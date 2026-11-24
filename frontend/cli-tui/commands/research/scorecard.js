@@ -512,9 +512,32 @@ async function buildScorecard(args, runtime = {}) {
 }
 
 async function commandScorecard(args) {
+  if (hasFlag(args, '--help') || hasFlag(args, '-h') || args[0] === 'help') {
+    const help = [
+      'Usage: ./sv scorecard [options]',
+      '',
+      'Options:',
+      '  --family <family>     Filter by asset family (equities, crypto, fx, commodities)',
+      '  --tf <timeframes>     Comma-separated timeframes (default: 1h,4h,1d)',
+      '  --min-conf <score>    Minimum confidence floor (default: 0.3)',
+      '  --top <n>             Top N rows to display (default: 50)',
+      '  --direction <dir>     Filter by direction (long, short, neutral)',
+      '  --allow-degraded      Include rows with degraded data quality',
+      '  --refresh, --sync     Refresh market data via backfill before scoring (default: false)',
+      '  --no-backfill         Ensure local binary TS data is used without network (default)',
+      '  --schema <2|3>        Scorecard schema version (default: 2)',
+      '  --json                Output raw JSON payload',
+      '',
+    ].join('\n');
+    process.stdout.write(help);
+    return 0;
+  }
+
   const isJson = hasFlag(args, '--json');
   const requestedSchema = optionValue(args, '--schema');
-  if (requestedSchema !== '3' && !hasFlag(args, '--no-backfill')) {
+  // ponytail: default to local binary TS reading; require explicit opt-in for network mass backfill
+  const shouldRefresh = (hasFlag(args, '--refresh') || hasFlag(args, '--sync') || hasFlag(args, '--backfill')) && !hasFlag(args, '--no-backfill');
+  if (requestedSchema !== '3' && shouldRefresh) {
     const options = parseScorecardOptions(args);
     if (!options.ok) {
       process.stderr.write(`[scorecard] ${options.error}\n`);
@@ -523,7 +546,7 @@ async function commandScorecard(args) {
     if (!isJson) process.stdout.write('\x1b[90m⌛ refreshing scorecard data...\x1b[0m\n');
     const refreshExitCode = await refreshScorecardData({ family: options.familyFilter, timeframes: options.tfKeys });
     if (refreshExitCode !== 0) {
-      process.stderr.write('[scorecard] refresh failed; refusing to score potentially stale data. Re-run with --no-backfill only for cache diagnostics.\n');
+      process.stderr.write('[scorecard] refresh failed; refusing to score potentially stale data. Re-run without --refresh for cache diagnostics.\n');
       return 1;
     }
   }
@@ -600,3 +623,13 @@ function renderShadowCatalog(result, { width = process.stdout.columns || 100, co
 }
 
 module.exports = { commandScorecard, buildScorecard, parseScorecardOptions, renderShadowCatalog, renderScorecard, summarizeExclusions, buildScorecardRefreshArgs, refreshScorecardData, SCORECARD_FAMILIES };
+
+if (require.main === module) {
+  // ponytail: CLI entrypoint for direct invocation without ./sv wrapper
+  commandScorecard(process.argv.slice(2)).then((code) => {
+    process.exit(typeof code === 'number' ? code : 0);
+  }).catch((err) => {
+    process.stderr.write(`[scorecard] fatal: ${err && err.message ? err.message : err}\n`);
+    process.exit(1);
+  });
+}

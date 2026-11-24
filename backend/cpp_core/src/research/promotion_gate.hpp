@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../utils/constants.hpp"
+
 #include <cstddef>
 #include <string>
 
@@ -19,7 +21,7 @@ struct PromotionGateThresholds {
     double min_sharpe = 1.0;
     double min_sortino = 1.0;
     double min_win_rate = 0.5;
-    double max_drawdown = 0.30;
+    double max_drawdown = constants::DEFAULT_MAX_DRAWDOWN_LIMIT;
     double max_cost_bps = 50.0;
     std::size_t min_trades = 30;
 };

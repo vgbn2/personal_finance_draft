@@ -8,6 +8,8 @@ const { GAMMA_BASE, inferWinner } = require('../../../../shared/lib/market/polym
 const { resolveRuntimePolicy } = require('../../../../shared/lib/settings/runtime_policy');
 // @ts-ignore
 const { SIZING_MODES, normalizeSizingIntent } = require('../../../../shared/lib/trading/position_sizing.js');
+// @ts-ignore
+const { POLYMARKET } = require('../../../../shared/lib/runtime/constants.js');
 import { classifyPolymarketGatewayError } from './errors';
 import {
   appendLedgerEvents,
@@ -247,8 +249,8 @@ export async function runPolymarketPaperRun(options: any = {}): Promise<any> {
   const virtualBalance = toNumber(options.virtualBalance, 100);
   const maxPositionUsd = toNumber(options.maxPositionUsd, 1);
   const maxConcurrent = Math.max(1, Math.floor(toNumber(options.maxConcurrent, 5)));
-  const maxEntryPrice = toNumber(options.maxEntryPrice, 0.15);
-  const maxSpread = toNumber(options.maxSpread, 0.08);
+  const maxEntryPrice = toNumber(options.maxEntryPrice, POLYMARKET.MAX_ENTRY_PRICE);
+  const maxSpread = toNumber(options.maxSpread, POLYMARKET.MAX_SPREAD);
   const minLiquidity = toNumber(options.minLiquidity, 0);
   const markets = Array.isArray(options.markets) ? options.markets : [];
   const fetchOrderBook = options.fetchOrderBook;

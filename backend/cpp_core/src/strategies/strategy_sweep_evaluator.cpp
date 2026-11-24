@@ -2,6 +2,7 @@
 #include <span>
 #include "technical_indicators/indicator_engine.hpp"
 #include "statistical_analysis/stats_engine.hpp"
+#include "utils/constants.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -84,7 +85,7 @@ BacktestResult StrategySweepEvaluator::evaluateStrategy(
     double entry_price = 0.0;
     double entry_equity = 1.0;
     double entry_signal_score = 0.0;
-    const double drag = cost_bps / 10000.0;
+    const double drag = cost_bps / constants::BPS_DIVISOR;
     const std::size_t first_scoring_index = std::max(lookback, scoring_start_index);
 
     for (std::size_t i = first_scoring_index; i < bars.size(); ++i) {

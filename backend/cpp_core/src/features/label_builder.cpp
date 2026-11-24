@@ -1,6 +1,7 @@
 #include "label_builder.hpp"
 #include <span>
 #include "lookahead_guard.hpp"
+#include "../utils/constants.hpp"
 
 #include <cmath>
 #include <utility>
@@ -60,7 +61,7 @@ FeatureFrame buildLabelFrame(std::span<const sovereign::OhlcvBar> bars, const La
         row.timeframe = bar.timeframe;
         row.set("label_horizon_bars", static_cast<double>(config.horizon_bars));
         row.set("forward_return", forward_return);
-        row.set("forward_return_bps", forward_return * 10000.0);
+        row.set("forward_return_bps", forward_return * constants::BPS_DIVISOR);
         row.set("label_direction", forward_return > 0.0 ? 1.0 : (forward_return < 0.0 ? -1.0 : 0.0));
         row.set("label_regime", forward_return >= config.positive_threshold ? 1.0 : (forward_return <= config.negative_threshold ? -1.0 : 0.0));
         row.set("label_valid", 1.0);

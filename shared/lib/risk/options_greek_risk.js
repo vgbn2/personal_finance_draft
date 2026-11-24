@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { REPO_ROOT } = require('../runtime/paths.js');
+const { RISK } = require('../runtime/constants.js');
 
 const SOVEREIGN_WEALTH_BIN = path.join(REPO_ROOT, 'backend/cpp_core/build/sovereign_wealth');
 
@@ -23,9 +24,9 @@ function validateOptionsGreeks(greeks = {}, limits = {}) {
   const vega = Number(greeks.vega ?? 0);
   const theta = Number(greeks.theta ?? 0);
 
-  const maxGamma = limits.max_gamma != null ? Number(limits.max_gamma) : 50.0;
-  const maxVega = limits.max_vega != null ? Number(limits.max_vega) : 10000.0;
-  const maxDelta = limits.max_delta != null ? Number(limits.max_delta) : 5.0;
+  const maxGamma = limits.max_gamma != null ? Number(limits.max_gamma) : RISK.MAX_GAMMA;
+  const maxVega = limits.max_vega != null ? Number(limits.max_vega) : RISK.MAX_VEGA;
+  const maxDelta = limits.max_delta != null ? Number(limits.max_delta) : RISK.MAX_DELTA;
   const failClosed = limits.fail_closed !== false;
 
   // 1. Try native C++ binary if available

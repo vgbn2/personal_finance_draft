@@ -11,6 +11,7 @@
 #include "data/binary_ts_reader.hpp"
 #include "data/binary_ts_merger.hpp"
 #include "machine_learning/onnx_model.hpp"
+#include "utils/constants.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -223,8 +224,8 @@ void printRejectedReasons(const std::vector<std::string>& reasons) {
 }
 
 int printStatus(const std::vector<std::string>& args) {
-    const auto snapshot = std::filesystem::path(optionValue(args, "--snapshot", "storage/data/cache/last_fetch.json"));
-    const auto quality = std::filesystem::path(optionValue(args, "--quality", "storage/data/cache/data_quality_report.json"));
+    const auto snapshot = std::filesystem::path(optionValue(args, "--snapshot", std::string(sovereign::constants::DEFAULT_SNAPSHOT_CACHE)));
+    const auto quality = std::filesystem::path(optionValue(args, "--quality", std::string(sovereign::constants::DEFAULT_QUALITY_REPORT)));
     const bool snapshotExists = std::filesystem::exists(snapshot);
     const bool qualityExists = std::filesystem::exists(quality);
 
@@ -293,7 +294,7 @@ int printStats(const std::vector<std::string>& args) {
 int printDataSummary(const std::vector<std::string>& args) {
     const std::string symbol = optionValue(args, "--symbol", "SPY");
     const std::string timeframe = optionValue(args, "--timeframe", "1d");
-    const auto input = std::filesystem::path(optionValue(args, "--input", "storage/data/cache/backtest_history.json"));
+    const auto input = std::filesystem::path(optionValue(args, "--input", std::string(sovereign::constants::DEFAULT_HISTORY_CACHE)));
     const std::size_t max_bars = parseSizeOption(args, "--max-bars", 0U);
     const auto snapshot = sovereign::loadMarketDataSnapshot(input, symbol, timeframe, max_bars);
     const auto& summary = snapshot.summary;
@@ -330,8 +331,8 @@ int printCorrelation(const std::vector<std::string>& args) {
     const std::string timeframe = optionValue(args, "--timeframe", "1d");
     const std::string method = optionValue(args, "--method", "pearson-levels");
     const bool use_returns = method == "pearson-returns" || method == "fx-returns";
-    const auto input = std::filesystem::path(optionValue(args, "--input", "storage/data/cache/backtest_history.json"));
-    const std::size_t max_bars = parseSizeOption(args, "--max-bars", 252U);
+    const auto input = std::filesystem::path(optionValue(args, "--input", std::string(sovereign::constants::DEFAULT_HISTORY_CACHE)));
+    const std::size_t max_bars = parseSizeOption(args, "--max-bars", static_cast<std::size_t>(sovereign::constants::TRADING_DAYS_PER_YEAR));
     std::vector<std::vector<double>> series;
     std::vector<std::string> rejected;
     std::size_t min_size = std::numeric_limits<std::size_t>::max();
@@ -451,7 +452,7 @@ int printCorrelation(const std::vector<std::string>& args) {
 }
 
 int printUniverse(const std::vector<std::string>& args) {
-    const auto input = std::filesystem::path(optionValue(args, "--input", "storage/data/cache/backtest_history.json"));
+    const auto input = std::filesystem::path(optionValue(args, "--input", std::string(sovereign::constants::DEFAULT_HISTORY_CACHE)));
     const std::size_t max_entries = parseSizeOption(args, "--max-entries", 0U);
     const auto universe = sovereign::loadMarketUniverse(input, max_entries);
     std::cout
@@ -544,7 +545,7 @@ int printIndicators(const std::vector<std::string>& args) {
     if (!input_arg.empty()) {
         input = std::filesystem::path(input_arg);
     } else {
-        const std::filesystem::path equities_partition("storage/data/cache/equities/backtest_history.json");
+        const std::filesystem::path equities_partition(sovereign::constants::DEFAULT_EQUITIES_PARTITION);
         if (std::filesystem::exists(equities_partition)) {
             input = equities_partition;
         } else {
@@ -618,7 +619,7 @@ int printIndicators(const std::vector<std::string>& args) {
 
 int printRiskCheck(const std::vector<std::string>& args) {
     sovereign::RiskLimits limits;
-    limits.max_drawdown = 0.30;
+    limits.max_drawdown = sovereign::constants::DEFAULT_MAX_DRAWDOWN_LIMIT;
     const std::string max_dd_str = optionValue(args, "--max-drawdown");
     if (!max_dd_str.empty()) {
         parseDoubleStrict(max_dd_str, limits.max_drawdown);
@@ -656,9 +657,9 @@ int printRiskCheck(const std::vector<std::string>& args) {
 
 int printOptionsRiskCheck(const std::vector<std::string>& args) {
     sovereign::OptionsRiskLimits limits;
-    limits.max_gamma = 50.0;
-    limits.max_vega = 10000.0;
-    limits.max_delta = 5.0;
+    limits.max_gamma = sovereign::constants::DEFAULT_MAX_GAMMA;
+    limits.max_vega = sovereign::constants::DEFAULT_MAX_VEGA;
+    limits.max_delta = sovereign::constants::DEFAULT_MAX_DELTA;
 
     const std::string max_gamma_str = optionValue(args, "--max-gamma");
     if (!max_gamma_str.empty()) {
@@ -844,7 +845,7 @@ int printBacktest(const std::vector<std::string>& args) {
     }
 
     // ── Mode A: native C++ signal from OHLCV bars ─────────────────────────────
-    const auto input = std::filesystem::path(optionValue(args, "--input", "storage/data/cache"));
+    const auto input = std::filesystem::path(optionValue(args, "--input", std::string(sovereign::constants::DEFAULT_CACHE_DIR)));
     const std::string symbols_str = optionValue(args, "--symbol");
     const std::string timeframe   = optionValue(args, "--timeframe", "1d");
     const std::size_t max_bars    = parseSizeOption(args, "--max-bars", 0U);
@@ -1113,7 +1114,7 @@ int printMl(const std::vector<std::string>& args) {
         return 1;
     }
     const std::string frame = optionValue(args, "--frame", "storage/data/ml/feature_frame.csv");
-    const std::string models_dir = optionValue(args, "--models-dir", "storage/models");
+    const std::string models_dir = optionValue(args, "--models-dir", std::string(sovereign::constants::DEFAULT_MODELS_DIR));
     const std::string manifest_path = optionValue(args, "--manifest", models_dir + "/serving_manifest.txt");
     const std::string only_model = optionValue(args, "--model");
     const std::size_t limit = parseSizeOption(args, "--limit", 0U);
@@ -1156,7 +1157,7 @@ int printMl(const std::vector<std::string>& args) {
 int printOptimize(const std::vector<std::string>& args) {
     const std::string symbols_arg = optionValue(args, "--symbols", "AAPL");
     const std::string timeframe = optionValue(args, "--timeframe", "1d");
-    const std::string ts_dir_arg = optionValue(args, "--ts-dir", "storage/data/ts");
+    const std::string ts_dir_arg = optionValue(args, "--ts-dir", std::string(sovereign::constants::DEFAULT_STORAGE_TS));
     const std::filesystem::path ts_dir(ts_dir_arg);
 
     std::vector<std::string> symbols;
@@ -1310,7 +1311,7 @@ bool parseSweepEvaluators(
 }
 
 int printSweep(const std::vector<std::string>& args) {
-    const std::filesystem::path ts_dir(optionValue(args, "--ts-dir", "storage/data/ts"));
+    const std::filesystem::path ts_dir(optionValue(args, "--ts-dir", std::string(sovereign::constants::DEFAULT_STORAGE_TS)));
     const std::string top_k_raw = optionValue(args, "--top-k");
     const std::string max_bars_raw = optionValue(args, "--max-bars");
     std::size_t top_k = 20U;
@@ -1476,7 +1477,7 @@ int printSweep(const std::vector<std::string>& args) {
 }
 
 int printMassBt(const std::vector<std::string>& args) {
-    const std::filesystem::path input(optionValue(args, "--input", "storage/data/ts"));
+    const std::filesystem::path input(optionValue(args, "--input", std::string(sovereign::constants::DEFAULT_STORAGE_TS)));
     double pos_size_pct = 0.1;
     const std::string pos_str = optionValue(args, "--position-size-pct");
     if (!pos_str.empty()) {
@@ -1731,7 +1732,7 @@ int main(int argc, char** argv) {
         const char* envLock = std::getenv("SOVEREIGN_KILL_SWITCH_LOCK");
         const auto lockPath = (envLock && *envLock)
             ? std::filesystem::path(envLock)
-            : std::filesystem::path("storage/data/cache/kill_switch.lock");
+            : std::filesystem::path(sovereign::constants::DEFAULT_KILL_SWITCH);
         if (args.size() > 1) {
             const std::string sub = args[1];
             if (sub == "engage") {

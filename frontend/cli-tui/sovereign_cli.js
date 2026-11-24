@@ -181,6 +181,11 @@ async function main() {
   const { loadSettings } = require('../../shared/lib/settings/user_settings.js');
   const isLegacyLayout = () => process.env.LEGACY_TUI === '1' || loadSettings().layout === 'legacy';
 
+  if (process.env.SOVEREIGN_NONINTERACTIVE === 'true') {
+    // ponytail: single-shot status report for explicit non-interactive invocation
+    return await handleCommand(['status']);
+  }
+
   if (!process.stdin.isTTY) {
     // No menu to loop without a real TTY (CI, piped stdin) -- same
     // single-shot fallback as before this engine-switch loop existed.

@@ -1,4 +1,5 @@
 const { OHLCV_FAMILIES, isFiniteNumber } = require('./validation');
+const { INDICATORS } = require('../runtime/constants');
 const {
   calculateSmartMoneyConceptSignals,
   calculateDivergenceSignals,
@@ -243,12 +244,12 @@ function bollingerBands(closes, period = 20) {
 const DEFAULT_PERIODS = {
   returnFast: 1,
   returnSlow: 5,
-  volatility: 20,
-  rsi: 14,
-  atr: 14,
-  bollinger: 20,
+  volatility: INDICATORS.BOLLINGER_PERIOD,
+  rsi: INDICATORS.RSI_PERIOD,
+  atr: INDICATORS.ATR_PERIOD,
+  bollinger: INDICATORS.BOLLINGER_PERIOD,
   structure: 2,
-  divergence: 14,
+  divergence: INDICATORS.RSI_PERIOD,
   sessionBins: 24,
   sessionMinimumBars: 5,
   sessionStartHour: 0,

@@ -1,11 +1,13 @@
 #pragma once
 
+#include "../utils/constants.hpp"
+
 namespace sovereign {
 
 struct RiskLimits {
-    double max_drawdown{0.30};
+    double max_drawdown{constants::DEFAULT_MAX_DRAWDOWN_LIMIT};
     bool fail_closed{true};
-    double max_concentration{0.25};
+    double max_concentration{constants::DEFAULT_MAX_CONCENTRATION};
 };
 
 struct OptionsGreeks {
@@ -16,9 +18,9 @@ struct OptionsGreeks {
 };
 
 struct OptionsRiskLimits {
-    double max_gamma{50.0};
-    double max_vega{10000.0};
-    double max_delta{5.0};
+    double max_gamma{constants::DEFAULT_MAX_GAMMA};
+    double max_vega{constants::DEFAULT_MAX_VEGA};
+    double max_delta{constants::DEFAULT_MAX_DELTA};
     bool fail_closed{true};
 };
 

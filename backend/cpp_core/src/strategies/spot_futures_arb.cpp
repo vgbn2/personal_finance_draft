@@ -1,4 +1,5 @@
 #include "spot_futures_arb.hpp"
+#include "../utils/constants.hpp"
 
 #include <cmath>
 
@@ -12,7 +13,7 @@ SpotFuturesArbSignal evaluateSpotFuturesArb(double spot_price, double futures_pr
         return signal;
     }
 
-    signal.basis_bps = (futures_price / spot_price - 1.0) * 10000.0;
+    signal.basis_bps = (futures_price / spot_price - 1.0) * constants::BPS_DIVISOR;
     signal.ok = true;
 
     if (signal.basis_bps >= entry_threshold_bps) {
@@ -26,7 +27,7 @@ SpotFuturesArbSignal evaluateSpotFuturesArb(double spot_price, double futures_pr
         signal.decision.reason = "basis_neutral";
     }
 
-    signal.decision.confidence = std::fabs(signal.basis_bps) / 100.0;
+    signal.decision.confidence = std::fabs(signal.basis_bps) / constants::PERCENT_MULTIPLIER;
     return signal;
 }
 

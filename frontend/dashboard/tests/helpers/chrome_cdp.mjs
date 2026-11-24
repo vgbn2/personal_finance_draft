@@ -33,11 +33,16 @@ async function stopProcess(child) {
 }
 
 export async function startDashboardServer(port = 4173) {
-  const localVite = path.resolve('node_modules/.bin/vite');
-  const viteBin = existsSync(localVite) ? localVite : path.resolve('../../node_modules/.bin/vite');
+  const dashboardDir = path.resolve(import.meta.dirname, '../..');
+  const localVite = path.resolve(dashboardDir, 'node_modules/.bin/vite');
+  const rootVite = path.resolve(dashboardDir, '../../node_modules/.bin/vite');
+  const viteBin = existsSync(localVite) ? localVite : (existsSync(rootVite) ? rootVite : 'vite');
   const child = spawn(viteBin, [
     'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort',
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  ], {
+    cwd: dashboardDir,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
   let output = '';
   child.stdout.on('data', (chunk) => { output += chunk; });
   child.stderr.on('data', (chunk) => { output += chunk; });

@@ -141,6 +141,10 @@ function which(cmd) {
 // Canonical storage path constants — import these; never recompute them per-file.
 const DEFAULT_SNAPSHOT      = path.join(STORAGE_DATA_DIR, 'cache', 'last_fetch.json');
 const DEFAULT_QUALITY_REPORT = path.join(STORAGE_DATA_DIR, 'cache', 'data_quality_report.json');
+const DEFAULT_HISTORY_CACHE = path.join(STORAGE_DATA_DIR, 'cache', 'backtest_history.json');
+const DEFAULT_KILL_SWITCH   = path.join(STORAGE_DATA_DIR, 'cache', 'kill_switch.lock');
+const DEFAULT_ANALYTICS_DB  = path.join(STORAGE_DATA_DIR, 'relational', 'analytics.db');
+const DEFAULT_STORAGE_TS    = STORAGE_TS_DIR;
 const DEFAULT_FEATURES      = path.join(STORAGE_DATA_DIR, 'features', 'latest_features.json');
 const DEFAULT_MODEL_REPORT  = path.join(STORAGE_DATA_DIR, 'models', 'latest_model_comparison.json');
 const DEFAULT_BACKTEST      = path.join(STORAGE_DATA_DIR, 'backtests', 'latest_backtest.json');
@@ -156,6 +160,10 @@ module.exports = {
     API_CACHE_DIR,
     DEFAULT_SNAPSHOT,
     DEFAULT_QUALITY_REPORT,
+    DEFAULT_HISTORY_CACHE,
+    DEFAULT_KILL_SWITCH,
+    DEFAULT_ANALYTICS_DB,
+    DEFAULT_STORAGE_TS,
     DEFAULT_FEATURES,
     DEFAULT_MODEL_REPORT,
     DEFAULT_BACKTEST,

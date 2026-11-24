@@ -1,18 +1,20 @@
 #pragma once
 
+#include "../utils/constants.hpp"
+
 #include <cmath>
 #include <cstddef>
 
 namespace sovereign {
 
 struct ResearchCostModelParams {
-    double commission_bps = 2.0;
+    double commission_bps = constants::DEFAULT_FEE_BPS;
     double spread_bps = 1.0;
     double slippage_bps = 0.5;
     double funding_bps = 0.0;
     double borrow_bps = 0.0;
     double fx_conversion_bps = 0.0;
-    double impact_coeff = 0.1;
+    double impact_coeff = constants::DEFAULT_IMPACT_COEFF;
 };
 
 class ResearchCostModel {

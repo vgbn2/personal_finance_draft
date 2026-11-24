@@ -137,7 +137,10 @@ function renderOptimize(payload, strategyMeta = null) {
   lines.push(`  Loss Prob (MC): ${toPct(payload.winner_mc_loss_prob)}`);
 
   lines.push(`\n[TESTING METRICS (Out-Of-Sample)]`);
-  lines.push(`  Trades:         ${payload.oos_trades}`);
+  const oosTradesDisplay = payload.oos_trades !== null && payload.oos_trades !== undefined
+    ? payload.oos_trades
+    : (payload.test_bars ? `${payload.test_bars} bars (untracked)` : 'N/A');
+  lines.push(`  Trades:         ${oosTradesDisplay}`);
   lines.push(`  Net Return:     ${toPct(payload.oos_net_return)}`);
   lines.push(`  Expected Value: ${toNum(payload.oos_ev)}`);
   lines.push(`  Overfit Warn:   ${payload.oos_overfit_warning ? 'YES (Severely Degraded)' : 'No'}`);
@@ -250,7 +253,8 @@ async function commandOptimize(args, helpers = {}) {
           winner_ev: cppResult.winner.train.expectancy,
           winner_tail_var_95: null,
           winner_mc_loss_prob: null,
-          oos_trades: 0,
+          test_bars: cppResult.test_bars ?? null,
+          oos_trades: cppResult.winner.test.trades ?? cppResult.winner.test.trade_count ?? null,
           oos_net_return: cppResult.winner.test.net_return,
           oos_ev: cppResult.winner.test.expectancy,
           oos_overfit_warning: cppResult.winner.test.overfit_warning,

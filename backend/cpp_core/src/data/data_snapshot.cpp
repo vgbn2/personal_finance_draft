@@ -1,6 +1,7 @@
 #include "data_snapshot.hpp"
 #include "binary_ts_reader.hpp"
 #include "data_validator.hpp"
+#include "../utils/constants.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -261,7 +262,7 @@ MarketDataSnapshot loadMarketDataSnapshot(
     // Try binary TS index first (input_path or storage/data/ts fallback)
     auto ts_res = BinaryTsReader::loadSymbolBinary(input_path, symbol, timeframe, max_bars);
     if (!ts_res.ok || ts_res.bars.empty()) {
-        ts_res = BinaryTsReader::loadSymbolBinary("storage/data/ts", symbol, timeframe, max_bars);
+        ts_res = BinaryTsReader::loadSymbolBinary(constants::DEFAULT_STORAGE_TS, symbol, timeframe, max_bars);
     }
     if (ts_res.ok && !ts_res.bars.empty()) {
         snapshot.bars = std::move(ts_res.bars);

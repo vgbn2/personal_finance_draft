@@ -129,8 +129,8 @@ IndicatorFrame IndicatorEngine::buildFrame(std::span<const OhlcvBar> bars, const
     const std::size_t period_ret_slow = getParam(params, "ret_slow", constants::PERIOD_RETURN_SLOW);
     const std::size_t period_vol = getParam(params, "vol_period", constants::PERIOD_VOLATILITY);
     const std::size_t period_rsi = getParam(params, "rsi_period", constants::PERIOD_RSI);
-    const double kalman_q = getParam(params, "kalman_q", 0.001);
-    const double kalman_r = getParam(params, "kalman_r", 1.0);
+    const double kalman_q = getParam(params, "kalman_q", constants::DEFAULT_KALMAN_Q);
+    const double kalman_r = getParam(params, "kalman_r", constants::DEFAULT_KALMAN_R);
     const std::size_t period_macd_fast = getParam(params, "macd_fast", constants::PERIOD_MACD_FAST);
     const std::size_t period_macd_slow = getParam(params, "macd_slow", constants::PERIOD_MACD_SLOW);
     const std::size_t period_sma_slow = getParam(params, "sma_slow", constants::PERIOD_SMA_SLOW);

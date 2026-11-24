@@ -18,6 +18,7 @@ const RED = `${ESC}[31m`;
 const GREEN = `${ESC}[32m`;
 const YELLOW = `${ESC}[33m`;
 const BLUE = `${ESC}[34m`;
+const MAGENTA = `${ESC}[35m`;
 const CYAN = `${ESC}[36m`;
 const WHITE = `${ESC}[37m`;
 
@@ -162,6 +163,7 @@ module.exports = {
   GREEN,
   YELLOW,
   BLUE,
+  MAGENTA,
   CYAN,
   WHITE,
   B_RED,
