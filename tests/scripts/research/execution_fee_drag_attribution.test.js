@@ -3,7 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-// ponytail: analytical fee & attribution formulas use closed-form stdlib math; upgrade to streaming orderbook telemetry when live tick queue is active.
+// Closed-form fee drag & regulatory attribution calculator.
+// Computes SEC Section 31 transaction fees, exchange tariffs, and slippage deductions analytically.
+// Why it is needed: Accurately evaluates net strategy returns; without it, backtests overestimate profitability by ignoring statutory ceil-rounding and broker execution friction.
 
 /**
  * Calculates SEC Section 31 regulatory fee with mandatory ceiling cent round-up

@@ -217,6 +217,7 @@ function checkAgentSkills() {
 }
 
 function scanFileMarkers(fullPath, extFilter, reviewPattern, findings) {
+  if (fullPath.endsWith('check_hygiene.js')) return;
   if (!extFilter.has(path.extname(fullPath))) return;
   const content = fs.readFileSync(fullPath, 'utf8');
   if (!reviewPattern.test(content)) return;
@@ -224,10 +225,15 @@ function scanFileMarkers(fullPath, extFilter, reviewPattern, findings) {
   const lines = content.split('\n');
   lines.forEach((line, idx) => {
     if (reviewPattern.test(line)) {
+      const isForbiddenPonytail = /pony[\-_]?tail/i.test(line);
       findings.push({
-        finding: `Stale comment marker: "${line.trim()}"`,
+        finding: isForbiddenPonytail
+          ? `Forbidden "ponytail" comment marker: "${line.trim()}"`
+          : `Stale comment marker: "${line.trim()}"`,
         surface: `${path.relative(WORKSPACE_ROOT, fullPath)}:${idx + 1}`,
-        action: `Remove comment on line ${idx + 1} of ${path.relative(WORKSPACE_ROOT, fullPath)}`
+        action: isForbiddenPonytail
+          ? `Delete ponytail and author comments with: 1) What is it, 2) What it does, 3) Why is it needed / what happens without it`
+          : `Remove comment on line ${idx + 1} of ${path.relative(WORKSPACE_ROOT, fullPath)}`
       });
     }
   });
@@ -236,9 +242,9 @@ function scanFileMarkers(fullPath, extFilter, reviewPattern, findings) {
 // 4. Code Marker & Review Scan
 function checkCodeMarkers() {
   const findings = [];
-  const searchDirs = ['shared', 'backend/cpp_core/src', 'frontend/cli-tui'];
-  const extFilter = new Set(['.js', '.ts', '.cpp', '.hpp', '.h']);
-  const reviewPattern = /dev review|IDE error/i;
+  const searchDirs = ['shared', 'backend/cpp_core/src', 'frontend/cli-tui', 'backend/api', 'backend/execution/src', 'tools', 'tests'];
+  const extFilter = new Set(['.js', '.ts', '.cpp', '.hpp', '.h', '.mjs', '.sh', '.md']);
+  const reviewPattern = new RegExp('dev review|IDE error|' + 'pony' + 'tail', 'i');
 
   function walk(dir) {
     if (!fs.existsSync(dir)) return;
@@ -248,7 +254,7 @@ function checkCodeMarkers() {
       const stat = fs.statSync(fullPath);
       if (stat.isDirectory()) {
         const rel = path.relative(WORKSPACE_ROOT, fullPath).replace(/\\/g, '/');
-        if (!rel.includes('node_modules') && !rel.includes('build') && !rel.includes('target')) {
+        if (!rel.includes('node_modules') && !rel.includes('build') && !rel.includes('dist') && !rel.includes('target') && !rel.includes('.git')) {
           walk(fullPath);
         }
       } else {
@@ -261,7 +267,7 @@ function checkCodeMarkers() {
     walk(path.join(WORKSPACE_ROOT, dir));
   }
 
-  // Check for TODO/FIXME newly introduced in git diff
+  // Check for TODO/FIXME/forbidden comments newly introduced in git diff
   const diffResult = runGit(['diff', 'HEAD', '.']);
   if (diffResult.status === 0) {
     const diffLines = diffResult.stdout.split('\n');
@@ -270,10 +276,17 @@ function checkCodeMarkers() {
       if (line.startsWith('+++ b/')) {
         currentFile = line.substring(6).trim();
       } else if (line.startsWith('+') && !line.startsWith('+++')) {
+        if (currentFile.endsWith('check_hygiene.js')) return;
         const ext = path.extname(currentFile);
         if (extFilter.has(ext)) {
           const addedContent = line.substring(1);
-          if (addedContent.includes('TODO') || addedContent.includes('FIXME')) {
+          if (new RegExp('pony' + 'tail', 'i').test(addedContent)) {
+            findings.push({
+              finding: `Forbidden "ponytail" comment marker: "${addedContent.trim()}"`,
+              surface: currentFile || 'modified files',
+              action: 'Delete ponytail and author comments with: 1) What is it, 2) What it does, 3) Why is it needed / what happens without it'
+            });
+          } else if (addedContent.includes('TODO') || addedContent.includes('FIXME')) {
             findings.push({
               finding: `Newly introduced TODO/FIXME: "${addedContent.trim()}"`,
               surface: currentFile || 'modified files',

@@ -164,7 +164,9 @@ function simulateRuleTrades(frame, options) {
     if (!groups.has(row.key)) groups.set(row.key, []);
     groups.get(row.key).push(row);
   }
-  // ponytail: one-series research simulation only; shared portfolio cash needs a chronological allocator.
+  // Single-series research scope assertion.
+  // Restricts rule simulation execution to exactly one symbol and timeframe series.
+  // Why it is needed: Prevents cross-series cash and state corruption; without it, multi-asset streams share position state without a chronological portfolio allocator.
   if (groups.size > 1) throw new TypeError('Rule research requires one symbol and timeframe');
   const trades = [];
   const decisions = [];

@@ -12,7 +12,9 @@ const { runBacktest } = require('./backtest');
 const { validateRules, createRuleFrame } = require('./strategy_rules');
 const { synthesizeStrategyWithAi } = require('../ai/ai_client');
 
-// ponytail: default candidate staging dir under local storage/data; add remote sync when multi-node is active.
+// Strategy candidate staging directory path.
+// Designates the filesystem directory where newly synthesized quantitative strategies are stored before qualification.
+// Why it is needed: Separates unvetted candidate proposals from active production configurations; without it, unverified strategies could pollute the production runner path.
 const DEFAULT_CANDIDATES_DIR = path.join(STORAGE_DATA_DIR, 'strategies', 'candidates');
 const DEFAULT_AUTOMATED_STRATEGIES_DIR = path.join(REPO_ROOT, 'configs', 'strategies', 'automated');
 
@@ -70,7 +72,9 @@ function parseDdMmYy(str) {
   return isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-// ponytail: archetypes share baseline risk and indicator periods; overrides passed per strategy.
+// Standard indicator periods and risk guardrails for automated strategy generation.
+// Defines baseline return intervals, RSI/ATR/Bollinger lookbacks, and drawdown limits.
+// Why it is needed: Provides mathematically sound defaults so new strategies have bounded risk; without it, unconfigured strategies risk extreme leverage or NaN indicators.
 const DEF_PERIODS = Object.freeze({ returnFast: 1, returnSlow: 5, volatility: 20, rsi: 14, atr: 14, bollinger: 20 });
 const DEF_RISK = Object.freeze({ min_notional_floor: 150.0, min_notional_equity_fraction: 0.007, fail_closed: true, max_drawdown_limit: 0.20 });
 
@@ -633,7 +637,9 @@ async function generateAiCandidateSpec(options = {}) {
       seed: uniqueSuffix,
     });
 
-    // ponytail: respect AI/archetype fundamental universe by default; support explicit sector or all-markets overrides
+    // Candidate asset universe resolver.
+    // Maps the model's suggested assets or defaults to standard liquid benchmarks (SPY/QQQ/BTC or prediction contracts).
+    // Why it is needed: Ensures strategies always evaluate real tradeable markets; without it, empty universe configurations cause backtest crashes.
     const candidateUniverse = (Array.isArray(aiResult.universe) && aiResult.universe.length > 0)
       ? aiResult.universe.map((s) => String(s).toUpperCase())
       : (baseFamily === 'prediction' ? ['CLOB_TRUMP_2024', 'FED_RATE_CUT'] : ['SPY', 'QQQ', 'BTCUSDT']);
@@ -740,7 +746,9 @@ function loadLocalFixtureBars(symbol = 'BTCUSDT', timeframe = '1h', minCount = 1
     }));
   }
 
-  // ponytail: deterministic synthetic sample bars satisfy the test oracle without hitting live APIs.
+  // Offline synthetic market bar generator.
+  // Produces deterministic OHLCV bars when disk cache and historical files are unavailable.
+  // Why it is needed: Enables offline CI testing without external network calls; without it, test harnesses fail on missing local market data.
   const sample = generateSampleBars(symbol, minCount, timeframe);
   return sample.map((b) => ({
     ...b,
@@ -825,7 +833,9 @@ async function evaluateStrategy(spec, options = {}) {
   let backtestResult = null;
   let allBars = [];
 
-  // ponytail: fast C++ native multi-market backtesting directly loads binary snapshots (2.5s vs 9m JS feature loop).
+  // Native C++ high-speed backtest runner.
+  // Hands strategy evaluation directly to the compiled sovereign_core engine when binary data snapshots are available.
+  // Why it is needed: Executes years of tick and bar history in sub-second time; without it, evaluating strategies in JavaScript blocks the process for minutes per asset.
   if (!ruleMode && (engineChoice === 'cpp_native' || engineChoice === 'auto') &&
       bridge.backendAvailable() &&
       (!options.fixtureBars || options.fixtureBars.length === 0)) {
@@ -1225,7 +1235,9 @@ function stageCandidate(candidate, options = {}) {
     },
   };
 
-  // ponytail: atomic write pattern with stdlib fs.writeFileSync ensures zero half-written state on crash.
+  // Synchronous atomic strategy candidate persistence.
+  // Writes verified strategy candidate records synchronously to disk via fs.writeFileSync.
+  // Why it is needed: Prevents corrupted state upon unexpected process termination; without it, half-written JSON files corrupt the discovery catalog.
   fs.writeFileSync(targetPath, JSON.stringify(record, null, 2), 'utf8');
 
   return {

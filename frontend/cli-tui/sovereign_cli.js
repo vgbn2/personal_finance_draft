@@ -182,7 +182,9 @@ async function main() {
   const isLegacyLayout = () => process.env.LEGACY_TUI === '1' || loadSettings().layout === 'legacy';
 
   if (process.env.SOVEREIGN_NONINTERACTIVE === 'true') {
-    // ponytail: single-shot status report for explicit non-interactive invocation
+    // Non-interactive execution guard.
+    // Dispatches a single-shot status report and terminates cleanly when SOVEREIGN_NONINTERACTIVE is enabled.
+    // Why it is needed: Enables headless automation and test runners; without it, launching the top-level CLI without arguments hangs indefinitely waiting for keyboard input.
     return await handleCommand(['status']);
   }
 

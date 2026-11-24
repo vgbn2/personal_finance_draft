@@ -70,9 +70,16 @@ test('TUI: backend visualize emits DEC Mode 2026 synchronized output markers', a
   });
 
   let raw = '';
-  child.stdout.on('data', (d) => { raw += d.toString(); });
-
-  await new Promise((resolve) => setTimeout(resolve, 800));
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 2500);
+    child.stdout.on('data', (d) => {
+      raw += d.toString();
+      if (raw.includes('\x1b[?2026h') && raw.includes('\x1b[?2026l')) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  });
   child.kill('SIGTERM');
 
   assert.ok(raw.includes('\x1b[?2026h'), 'Expected DEC synchronized output start marker \\x1b[?2026h');

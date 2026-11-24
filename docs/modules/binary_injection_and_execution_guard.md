@@ -145,7 +145,9 @@ while (ex_reader.hasNext() && in_reader.hasNext()) {
 ### Path Boundary Containment in Node.js Services
 From `backend/api/server/services/cli_executor.js`:
 ```javascript
-// ponytail: unified path containment check for report file arguments
+// Path containment security boundary.
+// Verifies user-supplied file paths resolve strictly within designated repository directory roots.
+// Why it is needed: Prevents directory traversal attacks; without it, attackers could supply relative paths (e.g. ../../etc/passwd) to access arbitrary system files.
 for (const field of ['input', 'model_report', 'backtest_report']) {
   if (query[field]) {
     const candidate = path.resolve(REPO_ROOT, String(query[field]));

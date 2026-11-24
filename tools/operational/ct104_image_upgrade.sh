@@ -135,7 +135,9 @@ function archive(directory, root) {
       assert.ok(name.split('/').every(part => part && part !== '.' && part !== '..'));
       assert.ok(!entries.has(name));
       const type = header[156];
-      // ponytail: ordinary USTAR files/directories only; qualify PAX/links before extending.
+      // USTAR entry type assertion.
+      // Restricts tar entries strictly to regular files (0, '0') and directories ('5').
+      // Why it is needed: Enforces archive predictability during container rootfs generation; without it, unhandled symlinks or PAX headers cause extraction corruption.
       assert.ok(type === 0 || type === 48 || type === 53);
       assert.equal(text(header.subarray(157, 257)), '');
       const size = number(header.subarray(124, 136));

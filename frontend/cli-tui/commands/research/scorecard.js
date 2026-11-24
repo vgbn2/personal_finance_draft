@@ -535,7 +535,9 @@ async function commandScorecard(args) {
 
   const isJson = hasFlag(args, '--json');
   const requestedSchema = optionValue(args, '--schema');
-  // ponytail: default to local binary TS reading; require explicit opt-in for network mass backfill
+  // Local binary cache preference.
+  // Evaluates locally cached binary time series by default, triggering network synchronization only when requested via --refresh, --sync, or --backfill.
+  // Why it is needed: Keeps CLI scorecard evaluation sub-second (<1.5s); without it, running scorecard triggers unrequested multi-minute network backfills.
   const shouldRefresh = (hasFlag(args, '--refresh') || hasFlag(args, '--sync') || hasFlag(args, '--backfill')) && !hasFlag(args, '--no-backfill');
   if (requestedSchema !== '3' && shouldRefresh) {
     const options = parseScorecardOptions(args);
@@ -624,8 +626,10 @@ function renderShadowCatalog(result, { width = process.stdout.columns || 100, co
 
 module.exports = { commandScorecard, buildScorecard, parseScorecardOptions, renderShadowCatalog, renderScorecard, summarizeExclusions, buildScorecardRefreshArgs, refreshScorecardData, SCORECARD_FAMILIES };
 
+// Standalone CLI execution entrypoint.
+// Invokes commandScorecard directly when this script is run as the Node main module.
+// Why it is needed: Enables direct execution (e.g. node scorecard.js --help); without it, sub-shell testing and external process scripts cannot invoke the scorecard directly.
 if (require.main === module) {
-  // ponytail: CLI entrypoint for direct invocation without ./sv wrapper
   commandScorecard(process.argv.slice(2)).then((code) => {
     process.exit(typeof code === 'number' ? code : 0);
   }).catch((err) => {

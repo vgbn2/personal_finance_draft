@@ -93,7 +93,9 @@ function parseCliArgs(argv) {
       options.archetype = args[++i];
     } else if (arg === '--family') {
       options.family = args[++i];
-      // ponytail: preserve archetype alias for backward compat; upgrade path: drop alias when callers pass both
+      // Strategy archetype argument alias fallback.
+      // Maps the legacy --family CLI flag to --archetype when --archetype is omitted.
+      // Why it is needed: Maintains backward compatibility; without it, automated scripts passing --family fail with undefined archetype errors.
       if (!options.archetype) {
         options.archetype = options.family;
       }

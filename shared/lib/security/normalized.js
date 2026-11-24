@@ -61,7 +61,9 @@ function containsForbiddenSymbols(str) {
  */
 function stripSpecialSymbols(str, replacement = '') {
   if (!str) return '';
-  // ponytail: regex replace covers all forbidden tokens in one pass
+  // Shell metacharacter and injection token stripper.
+  // Removes shell evaluation characters, quotes, null bytes, and traversal tokens in a single regex pass.
+  // Why it is needed: Prevents command injection vulnerabilities; without it, malicious inputs could escape process boundaries.
   return collapseSpace(String(str).replace(/[|&;$`><~#@!%*{}():"'\\/\0]/g, replacement));
 }
 
@@ -148,7 +150,9 @@ function isFormulaInjection(value) {
 function sanitizeCsvCell(value) {
   if (value == null) return '';
   const str = String(value);
-  // ponytail: prefix formula trigger with apostrophe to force text interpretation in Excel/Calc
+  // CSV formula injection escape prefixer.
+  // Prepends an apostrophe to force spreadsheet interpreters to treat formula-trigger characters as literal text.
+  // Why it is needed: Prevents spreadsheet formula execution (DDE attacks); without it, opening exported CSVs in Excel/Calc could execute malicious formulas.
   return CSV_FORMULA_REGEX.test(str) ? `'${str}` : str;
 }
 

@@ -257,7 +257,9 @@ function buildSignalStatusResponse(reports, perSymbol, signals, request, freshne
 }
 
 function signalStatus(query = {}, runtime = {}) {
-  // ponytail: unified path containment check for report file arguments
+  // Path containment security boundary.
+  // Rejects query file parameters that resolve outside approved repository storage trees.
+  // Why it is needed: Prevents directory traversal attacks; without it, requests with path escape sequences (e.g. ../../) could inspect arbitrary host files.
   for (const field of ['input', 'model_report', 'backtest_report']) {
     if (query[field]) {
       const candidate = path.resolve(REPO_ROOT, String(query[field]));

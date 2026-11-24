@@ -904,7 +904,9 @@ int printBacktest(const std::vector<std::string>& args) {
         }
         if (bars.empty()) continue;
         sovereign::BacktestResult res;
-        // ponytail: route named model/archetype to sweep evaluator; upgrade path: plug in full rule compiler when dynamic predicates needed
+        // Archetype evaluation selector.
+        // Routes designated strategy archetypes directly to the StrategySweepEvaluator for fast C++ execution.
+        // Why it is needed: Executes named heuristic strategies at native C++ speeds; without it, evaluations fall back to slower neural/model inference loops.
         if (!selector.empty()) {
             sovereign::strategies::SweepStrategyParams params;
             params.archetype = sovereign::strategies::stringToArchetype(selector);

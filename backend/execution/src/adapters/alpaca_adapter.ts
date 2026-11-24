@@ -27,7 +27,9 @@ export class AlpacaAdapter implements BrokerAdapter {
 
     if (options.client) {
       this.alpaca = options.client;
-      // ponytail: retain the existing legacy injection seam, not a second runtime owner.
+      // Legacy client injection compatibility wrapper.
+      // Translates older Alpaca SDK interface methods into the official v5 trading namespace.
+      // Why it is needed: Preserves compatibility with existing test fixtures and mock runners; without it, injecting legacy client instances throws undefined property errors on alpaca.trading.
       if (!this.alpaca.trading) {
         const legacy = options.client;
         const latestQuote = async (symbol: string) => {
@@ -236,7 +238,9 @@ export class AlpacaAdapter implements BrokerAdapter {
       const positions = await this.alpaca.trading.positions.getAllOpenPositions();
       if (!Array.isArray(positions)) throw new Error('Malformed Alpaca positions');
 
-      // ponytail: enrich only the latest 500 orders; paginate when full attribution is required.
+      // Position order attribution enrichment.
+      // Fetches the latest 500 orders to associate open positions with their original submission timestamps and client IDs.
+      // Why it is needed: Enables multi-strategy position tracking and holding-time validation; without it, positions lack the submission timestamps required for strategy risk checks.
       let orderMap: Record<string, { submitted_at?: string; filled_at?: string; client_order_id?: string }> = {};
       try {
         const closedOrders = await this.alpaca.trading.orders.getAllOrders({

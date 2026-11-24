@@ -925,9 +925,9 @@ async function fetchClobPriceHistory(tokenId, interval = '1d', noCache = false, 
 }
 
 /**
- * ponytail: bypass dead PMXT proxy; fetch raw trades directly from official Data API v2.
- * ceiling: 1,000 trades per call, unauthenticated public Cloudflare edge.
- * upgrade path: cursor pagination via pagination.next_cursor if market lifespan exceeds 1,000 trades.
+ * Polymarket Data API v2 direct trade history client.
+ * Fetches up to 1,000 raw executed market trades directly from Polymarket's official public API edge with disk caching.
+ * Why it is needed: Bypasses defunct third-party PMXT proxies; without it, prediction market trade history and fill telemetry fail to resolve.
  */
 async function fetchPolymarketV2TradesHistory(conditionId, tokenId = null, noCache = false) {
   if (!conditionId) return { ok: false, error: 'Missing conditionId' };

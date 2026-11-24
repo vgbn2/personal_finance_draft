@@ -92,7 +92,9 @@ function getDirectorySizeBytes(dirPath) {
   }
 }
 
-// ponytail: 5s throttle eliminates 95%+ of SSD disk write churn during multi-symbol loops
+// Status flush rate limiter.
+// Throttles daemon status disk writes to at most once every 5 seconds.
+// Why it is needed: Protects storage devices; without it, rapid multi-symbol ingestion loops cause excessive NVMe write wear and I/O thrashing.
 const STATUS_FLUSH_INTERVAL_MS = 5000;
 let lastDaemonStatusWrite = 0;
 
