@@ -79,7 +79,8 @@ test('cold cycle DEEP-fetches a missing symbol and rolls up coarser bins', async
   // No bin yet -> gate sees 'missing'.
   assert.equal(readTsIndex(tsDir, 'BTCUSDT', '1m'), null);
 
-  const summary = await runBackfillCycle({ tsDir, jobs, now: Date.now(), execute: fetch, rollup, cycle: 1 });
+  const logs = [];
+  const summary = await runBackfillCycle({ tsDir, jobs, now: Date.now(), execute: fetch, rollup, cycle: 1, log: (line) => logs.push(line) });
 
   assert.equal(summary.deep, 1, 'one deep fetch');
   assert.equal(summary.skipped, 0);
@@ -97,6 +98,11 @@ test('cold cycle DEEP-fetches a missing symbol and rolls up coarser bins', async
   const five = readTsIndex(tsDir, 'BTCUSDT', '5m');
   assert.equal(five.length, 6, '5m derived from 1m');
   assert.ok(readTsIndex(tsDir, 'BTCUSDT', '1h'), '1h bin present');
+
+  const baseBytes = fs.statSync(path.join(tsDir, 'BTCUSDT_1m.bin')).size;
+  const totalBytes = fs.readdirSync(tsDir).reduce((sum, name) => sum + fs.statSync(path.join(tsDir, name)).size, 0);
+  assert.ok(logs.some((line) => line.includes(` (+${(baseBytes / 1024).toFixed(2)} KB)`)), 'symbol growth displayed in KB');
+  assert.ok(logs.includes(`[BACKFILL] Cycle #1 finished: +${(totalBytes / 1024).toFixed(2)} KB added to storage (total: ${summary.storage_total_mb} MB)`), 'cycle growth displayed in KB while total stays MB');
 
   console.log(JSON.stringify({ type: 'backfill_daemon_test', case: 'cold_cycle', deep: summary.deep, rolled_up: summary.rolled_up, bars_1m: base1m.length, bars_5m: five.length, fetch_calls: calls.length }));
 });

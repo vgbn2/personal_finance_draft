@@ -454,7 +454,7 @@ async function runBackfillCycle(o) {
     let postBytes = 0;
     try { postBytes = fs.statSync(baseBinPath).size; } catch (_) {}
     const deltaBytes = Math.max(0, postBytes - preBytes);
-    const deltaStr = deltaBytes > 0 ? ` (+${(deltaBytes / (1024 * 1024)).toFixed(2)} MB)` : '';
+    const deltaStr = deltaBytes > 0 ? ` (+${(deltaBytes / 1024).toFixed(2)} KB)` : '';
     log(`[BACKFILL] ${job.symbol}  ok  ${elapsed}s${deltaStr}`);
 
     // Derive coarser bins from the freshly-written base bin. For an incremental
@@ -489,7 +489,7 @@ async function runBackfillCycle(o) {
   summary.polls_started = pollPacer.getState().started;
   summary.mb_added = mbAdded;
   summary.storage_total_mb = totalMb;
-  log(`[BACKFILL] Cycle #${cycle} finished: +${mbAdded} MB added to storage (total: ${totalMb} MB)`);
+  log(`[BACKFILL] Cycle #${cycle} finished: +${(diffBytes / 1024).toFixed(2)} KB added to storage (total: ${totalMb} MB)`);
   log(JSON.stringify({ type: 'backfill_cycle', ...summary }));
   return summary;
 }

@@ -46,4 +46,21 @@ inline InstrumentType instrumentTypeFromConfigKey(const std::string& key) {
     return (it != kTypeMap.end()) ? it->second : InstrumentType::Unknown;
 }
 
+inline bool isTradeable(InstrumentType type) {
+    switch (type) {
+    case InstrumentType::Equity:
+    case InstrumentType::Index:
+    case InstrumentType::Future:
+    case InstrumentType::Option:
+    case InstrumentType::FxPair:
+    case InstrumentType::CryptoSpot:
+    case InstrumentType::CryptoDerivative:
+        return true;
+    case InstrumentType::MacroSeries:
+    case InstrumentType::Unknown:
+    default:
+        return false;
+    }
+}
+
 } 
