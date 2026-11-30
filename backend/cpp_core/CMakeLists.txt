@@ -31,7 +31,16 @@ if(SOVEREIGN_ENABLE_ONNX_RUNTIME)
     set(ONNXRUNTIME_VERSION "1.17.1")
 
     if(CMAKE_SYSTEM_NAME MATCHES "Linux")
-        set(ONNXRUNTIME_URL "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}.tgz")
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$")
+            set(ONNXRUNTIME_NUGET_ARCH "x64")
+            set(ONNXRUNTIME_NUGET_SHA512 "ff7090059a83dd31a053dfccf9a1c44cf3ce52c64b9e89237e70d164efdacf6e9d670e5c7499d62024b032917c8070957a9a8d28e1801622c32b5a8cbfb224a6")
+        elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+            set(ONNXRUNTIME_NUGET_ARCH "arm64")
+            set(ONNXRUNTIME_NUGET_SHA512 "ff7090059a83dd31a053dfccf9a1c44cf3ce52c64b9e89237e70d164efdacf6e9d670e5c7499d62024b032917c8070957a9a8d28e1801622c32b5a8cbfb224a6")
+        else()
+            message(FATAL_ERROR "ONNX Runtime ${ONNXRUNTIME_VERSION} NuGet package does not support Linux processor ${CMAKE_SYSTEM_PROCESSOR}")
+        endif()
+        set(ONNXRUNTIME_URL "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ONNXRUNTIME_VERSION}/microsoft.ml.onnxruntime.${ONNXRUNTIME_VERSION}.nupkg")
     elseif(CMAKE_SYSTEM_NAME MATCHES "Darwin")
         set(ONNXRUNTIME_URL "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-osx-universal2-${ONNXRUNTIME_VERSION}.tgz")
     elseif(CMAKE_SYSTEM_NAME MATCHES "Windows")
@@ -43,20 +52,32 @@ if(SOVEREIGN_ENABLE_ONNX_RUNTIME)
     FetchContent_Declare(
         onnxruntime_release
         URL ${ONNXRUNTIME_URL}
+        URL_HASH SHA512=${ONNXRUNTIME_NUGET_SHA512}
+        DOWNLOAD_NAME "onnxruntime-${ONNXRUNTIME_VERSION}.zip"
     )
     FetchContent_MakeAvailable(onnxruntime_release)
+
+    if(CMAKE_SYSTEM_NAME MATCHES "Linux")
+        set(ONNXRUNTIME_INCLUDE_DIR "${onnxruntime_release_SOURCE_DIR}/build/native/include")
+        set(ONNXRUNTIME_LIBRARY "${onnxruntime_release_SOURCE_DIR}/runtimes/linux-${ONNXRUNTIME_NUGET_ARCH}/native/libonnxruntime.so")
+    elseif(CMAKE_SYSTEM_NAME MATCHES "Darwin")
+        set(ONNXRUNTIME_INCLUDE_DIR "${onnxruntime_release_SOURCE_DIR}/include")
+        set(ONNXRUNTIME_LIBRARY "${onnxruntime_release_SOURCE_DIR}/lib/libonnxruntime.dylib")
+    else()
+        set(ONNXRUNTIME_INCLUDE_DIR "${onnxruntime_release_SOURCE_DIR}/include")
+    endif()
 
     set(SOVEREIGN_ONNXRUNTIME_LIBDIR "${onnxruntime_release_SOURCE_DIR}/lib" CACHE INTERNAL "onnxruntime lib dir")
 
     add_library(onnxruntime::onnxruntime SHARED IMPORTED)
 
     set_target_properties(onnxruntime::onnxruntime PROPERTIES
-        INTERFACE_INCLUDE_DIRECTORIES "${onnxruntime_release_SOURCE_DIR}/include"
+        INTERFACE_INCLUDE_DIRECTORIES "${ONNXRUNTIME_INCLUDE_DIR}"
     )
 
     if(CMAKE_SYSTEM_NAME MATCHES "Linux")
         set_target_properties(onnxruntime::onnxruntime PROPERTIES
-            IMPORTED_LOCATION "${onnxruntime_release_SOURCE_DIR}/lib/libonnxruntime.so"
+            IMPORTED_LOCATION "${ONNXRUNTIME_LIBRARY}"
         )
     elseif(CMAKE_SYSTEM_NAME MATCHES "Darwin")
         set_target_properties(onnxruntime::onnxruntime PROPERTIES
@@ -81,6 +102,13 @@ function(sovereign_copy_onnx_runtime target)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${SOVEREIGN_ONNXRUNTIME_LIBDIR}/onnxruntime_providers_shared.dll" "$<TARGET_FILE_DIR:${target}>"
             VERBATIM)
+    elseif(SOVEREIGN_ENABLE_ONNX_RUNTIME AND CMAKE_SYSTEM_NAME MATCHES "Linux")
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${ONNXRUNTIME_LIBRARY}"
+                "$<TARGET_FILE_DIR:${target}>/libonnxruntime.so.1.17.1"
+            VERBATIM)
+        set_target_properties(${target} PROPERTIES BUILD_RPATH "$ORIGIN")
     endif()
 endfunction()
 
@@ -243,7 +271,7 @@ sovereign_copy_onnx_runtime(kronos_integration_test)
 
 target_compile_definitions(onnx_model_test PRIVATE
     SOVEREIGN_ONNX_RUNTIME_ENABLED=$<BOOL:${SOVEREIGN_ENABLE_ONNX_RUNTIME}>
-    SOVEREIGN_REPO_ROOT="${CMAKE_CURRENT_LIST_DIR}/../.."
+    SOVEREIGN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../.."
 )
 if(SOVEREIGN_ENABLE_ONNX_RUNTIME)
     target_link_libraries(onnx_model_test PRIVATE onnxruntime::onnxruntime)
