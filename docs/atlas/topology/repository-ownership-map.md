@@ -40,7 +40,7 @@ review_triggers:
   - cross-layer-persistence-change
 last_verified:
   revision: working-tree
-  base_commit: ccff80966d4141247cef995a9c55f89b836ec07a
+  base_commit: 957fc14d887d50955c84a0516f4e38fcae2ded3c
   method: manual-source-and-caller-review
 ---
 
