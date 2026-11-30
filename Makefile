@@ -8,8 +8,8 @@ build-core:
 	cmake -S . -B build
 	cmake --build build
 
-test:
-	ctest --test-dir build/cpp_core
+test: build-core
+	ctest --test-dir build/backend/cpp_core --output-on-failure --no-tests=error
 
 clean:
 	cmake -E remove_directory build
