@@ -399,11 +399,19 @@ test('interval discovery: stageCandidate enforces metric thresholds before disk 
 test('interval discovery: IntervalStrategyEngine executes cycle against local fixtures', async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-engine-candidates-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const fixtureBars = JSON.parse(fs.readFileSync(
+    path.resolve(__dirname, '../../fixtures/real_bars_btc.json'),
+    'utf8',
+  )).sources;
 
   const engine = new IntervalStrategyEngine({
     intervalSecs: 1,
     candidatesDir: tmpDir,
     yamlDir: tmpDir,
+    archetype: 'ema_macd_trend',
+    universe: ['BTCUSDT'],
+    fixtureBars,
+    useAi: false,
     minSharpe: -10, // allow staging for test verification
     minTrades: 0,   // allow staging for test verification
     maxDrawdown: 1.0, // allow staging for test verification
