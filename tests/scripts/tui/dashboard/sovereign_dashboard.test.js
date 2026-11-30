@@ -437,8 +437,17 @@ test('dashboard App: symbol picker Escape cancels without changing the flag\'s p
   assert.match(stdout.snapshot(), /Search: AAPL/);
 
   await send(stdin, instance, [keys.escape]);
-  assert.doesNotMatch(stdout.snapshot(), /Select symbol/, 'the picker overlay closed');
-  assert.match(stdout.snapshot(), /sovereign ingest --family all --timeframe 1h/,
+  // Ink holds a bare Escape briefly while deciding whether it starts a control
+  // sequence; wait for that parser decision so a stale frame cannot report a
+  // false modal failure before the existing Escape handler restores the flags.
+  let closedSnap = stdout.snapshot();
+  for (let attempt = 0; attempt < 30 && /Select symbol/.test(closedSnap); attempt += 1) {
+    await delay(10);
+    await instance.waitUntilRenderFlush();
+    closedSnap = stdout.snapshot();
+  }
+  assert.doesNotMatch(closedSnap, /Select symbol/, 'the picker overlay closed');
+  assert.match(closedSnap, /sovereign ingest --family all --timeframe 1h/,
     '--symbol stayed blank -- the typed-but-not-confirmed search query never reached flagValues');
 });
 
