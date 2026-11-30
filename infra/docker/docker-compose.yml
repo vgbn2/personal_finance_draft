@@ -521,4 +521,3 @@ networks:
 
 volumes:
   feedd-sock:
-

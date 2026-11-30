@@ -77,7 +77,7 @@ export function ServiceHealthSection({
                           : 'Never'}
                       </td>
                       <td className="text-[var(--text-faint)] font-mono text-[10px]">
-                        {service.error_code || service.reason || '—'}
+                        {service.error_code || service.reason || service.details || '—'}
                       </td>
                     </tr>
                   ))

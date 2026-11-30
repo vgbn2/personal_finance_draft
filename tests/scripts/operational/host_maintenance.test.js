@@ -14,12 +14,173 @@ const {
   checkRootDiskSpace,
   probeRunner,
   probeHost,
+  probeResourceTelemetry,
   createHostBackup,
 } = require('../../../shared/lib/runtime/host_maintenance');
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-host-maintenance-'));
 }
+
+function writeResourceFixture(root, cgroupPath, pressure = 'some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n') {
+  const procRoot = path.join(root, 'proc');
+  const cgroupRoot = path.join(root, 'cgroup');
+  const workerRoot = path.join(cgroupRoot, cgroupPath);
+  fs.mkdirSync(path.join(procRoot, 'pressure'), { recursive: true });
+  fs.mkdirSync(path.join(procRoot, 'self'), { recursive: true });
+  fs.mkdirSync(workerRoot, { recursive: true });
+  fs.writeFileSync(path.join(procRoot, 'meminfo'), 'MemTotal: 8192 kB\nMemAvailable: 4096 kB\n');
+  fs.writeFileSync(path.join(procRoot, 'pressure', 'memory'), pressure);
+  fs.writeFileSync(path.join(procRoot, 'self', 'cgroup'), `0::/${cgroupPath}\n`);
+  fs.writeFileSync(path.join(workerRoot, 'memory.current'), '2048\n');
+  fs.writeFileSync(path.join(workerRoot, 'memory.peak'), '4096\n');
+  fs.writeFileSync(path.join(workerRoot, 'memory.max'), '8192\n');
+  fs.writeFileSync(path.join(workerRoot, 'memory.events'), 'low 0\nhigh 2\nmax 0\noom 0\noom_kill 0\n');
+  fs.writeFileSync(path.join(workerRoot, 'memory.pressure'), pressure);
+  return { procRoot, cgroupRoot };
+}
+
+test('resource telemetry preserves raw PSI values without applying a policy threshold', () => {
+  const root = tempDir();
+  try {
+    const pressure = 'some avg10=0.50 avg60=0.25 avg300=0.10 total=100\nfull avg10=0.10 avg60=0.05 avg300=0.01 total=20\n';
+    const fixture = writeResourceFixture(root, 'system.slice/sv-host-health.service', pressure);
+    const result = probeResourceTelemetry({
+      now: Date.parse('2026-11-30T07:00:00Z'),
+      procRoot: fixture.procRoot,
+      cgroupRoot: fixture.cgroupRoot,
+    });
+
+    assert.equal(result.state, 'unknown');
+    assert.equal(result.ok, null);
+    assert.equal(result.coverage, 'incomplete');
+    assert.deepEqual(result.policy, { state: 'unset' });
+    assert.equal(result.scopes.host.state, 'unavailable');
+    assert.equal(result.scopes.guest.state, 'unavailable');
+    assert.equal(result.scopes.proc_view.memory.available_bytes, 4 * 1024 * 1024);
+    assert.equal(result.scopes.worker.state, 'unavailable');
+    assert.equal(result.scopes.health_container.memory.current_bytes, 2048);
+    assert.equal(result.scopes.health_container.memory.peak_bytes, 4096);
+    assert.equal(result.scopes.health_container.memory.events.high, 2);
+    assert.deepEqual(result.scopes.health_container.memory.limit, { state: 'finite', bytes: 8192 });
+    assert.equal(result.scopes.health_container.classification, 'psi_nonzero_observed');
+    assert.equal(result.scopes.health_container.pressure.full.avg10, 0.10);
+    assert.equal(result.scopes.health_container.pressure.full.total, 20);
+    assert.equal(result.scopes.health_container.pressure.full.total_us, 20);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('resource telemetry reports partial scopes incomplete rather than healthy', () => {
+  const root = tempDir();
+  try {
+    const fixture = writeResourceFixture(root, 'docker/sv-host-health', 'some avg10=0 avg60=0 avg300=0 total=0\nfull avg10=0 avg60=0 avg300=0 total=0\n');
+    const result = probeResourceTelemetry({
+      procRoot: fixture.procRoot,
+      cgroupRoot: fixture.cgroupRoot,
+    });
+    assert.equal(result.state, 'unknown');
+    assert.equal(result.ok, null);
+    assert.equal(result.scopes.host.state, 'unavailable');
+    assert.equal(result.scopes.guest.state, 'unavailable');
+    assert.equal(result.scopes.health_container.state, 'observed');
+    assert.equal(result.scopes.health_container.classification, 'psi_zero_observed');
+    assert.deepEqual(result.scopes.health_container.memory.limit, { state: 'finite', bytes: 8192 });
+
+    const unavailable = probeResourceTelemetry({
+      procRoot: fixture.procRoot,
+      cgroupRoot: path.join(root, 'missing-cgroup'),
+    });
+    assert.equal(unavailable.scopes.health_container.state, 'unavailable');
+    assert.equal(unavailable.scopes.host.state, 'unavailable');
+    assert.equal(unavailable.state, 'unknown');
+    assert.equal(unavailable.ok, null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('resource telemetry preserves prior OOM counters as history, not current failure', () => {
+  const root = tempDir();
+  try {
+    const fixture = writeResourceFixture(root, 'docker/sv-host-health', 'some avg10=0 avg60=0 avg300=0 total=0\nfull avg10=0 avg60=0 avg300=0 total=0\n');
+    fs.writeFileSync(path.join(fixture.cgroupRoot, 'docker/sv-host-health', 'memory.events'), 'low 0\nhigh 0\nmax 0\noom 2\noom_kill 1\n');
+    const result = probeResourceTelemetry({ procRoot: fixture.procRoot, cgroupRoot: fixture.cgroupRoot });
+    assert.equal(result.scopes.health_container.memory.events.oom, 2);
+    assert.equal(result.scopes.health_container.memory.events.oom_kill, 1);
+    assert.equal(result.state, 'unknown');
+    assert.equal(result.ok, null);
+    assert.equal(result.coverage, 'incomplete');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cgroup memory limit distinguishes unlimited, zero, and missing', () => {
+  const root = tempDir();
+  try {
+    const fixture = writeResourceFixture(root, 'limits');
+    const directory = path.join(fixture.cgroupRoot, 'limits');
+    fs.writeFileSync(path.join(directory, 'memory.max'), 'max\n');
+    assert.deepEqual(probeResourceTelemetry({ procRoot: fixture.procRoot, cgroupRoot: fixture.cgroupRoot }).scopes.health_container.memory.limit, { state: 'unlimited', bytes: null });
+    fs.writeFileSync(path.join(directory, 'memory.max'), '0\n');
+    assert.deepEqual(probeResourceTelemetry({ procRoot: fixture.procRoot, cgroupRoot: fixture.cgroupRoot }).scopes.health_container.memory.limit, { state: 'zero', bytes: 0 });
+    fs.unlinkSync(path.join(directory, 'memory.max'));
+    assert.deepEqual(probeResourceTelemetry({ procRoot: fixture.procRoot, cgroupRoot: fixture.cgroupRoot }).scopes.health_container.memory.limit, { state: 'missing', reason: 'file_missing' });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('positive transient full PSI remains observation with policy unset', () => {
+  const root = tempDir();
+  try {
+    const pressure = 'some avg10=0 avg60=0 avg300=0 total=0\nfull avg10=0.01 avg60=0 avg300=0 total=1200\n';
+    const fixture = writeResourceFixture(root, 'docker/sv-host-health', pressure);
+    const result = probeResourceTelemetry({ procRoot: fixture.procRoot, cgroupRoot: fixture.cgroupRoot });
+    assert.equal(result.scopes.health_container.classification, 'psi_nonzero_observed');
+    assert.equal(result.scopes.health_container.pressure.full.avg10, 0.01);
+    assert.equal(result.scopes.health_container.pressure.full.total, 1200);
+    assert.equal(result.scopes.health_container.pressure.full.total_us, 1200);
+    assert.deepEqual(result.policy, { state: 'unset' });
+    assert.equal(result.ok, null);
+    assert.equal(result.reason, 'resource_scope_incomplete');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('non-Linux resource telemetry is unsupported without degrading existing health', () => {
+  const result = probeResourceTelemetry({ platform: 'darwin' });
+  assert.equal(result.state, 'unsupported_platform');
+  assert.equal(result.ok, true);
+  assert.equal(result.scopes.health_container.state, 'unsupported_platform');
+});
+
+test('probeHost keeps non-Linux resource telemetry unsupported without failing resource health', () => {
+  const result = probeHost({ platform: 'darwin', checkRunner: false, tsDir: tempDir(), diskPath: os.tmpdir() });
+  assert.equal(result.checks.resource_pressure.ok, true);
+  assert.equal(result.checks.resource_pressure.reason, 'unsupported_platform');
+});
+
+test('resource telemetry marks the quant worker unavailable when its scope is not mounted', () => {
+  const root = tempDir();
+  try {
+    const fixture = writeResourceFixture(root, 'docker/quant-worker', 'some avg10=0 avg60=0 avg300=0 total=0\n');
+    const processDir = path.join(fixture.procRoot, '731');
+    fs.mkdirSync(processDir);
+    fs.writeFileSync(path.join(processDir, 'cmdline'), 'node\0tools/agent/quant_research_harness.js\0--once\0');
+    fs.writeFileSync(path.join(processDir, 'cgroup'), '0::/docker/quant-worker\n');
+
+    const result = probeResourceTelemetry({ procRoot: fixture.procRoot, cgroupRoot: fixture.cgroupRoot });
+
+    assert.equal(result.scopes.worker.state, 'unavailable');
+    assert.equal(result.scopes.worker.reason, 'worker_scope_not_exposed_to_container');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('probeRunner uses observable status freshness without claiming cross-container PID liveness', () => {
   const root = tempDir();
@@ -51,21 +212,36 @@ test('probeHost combines canonical freshness, disk, and runner health', () => {
     fs.utimesSync(bin, new Date(now - 1000), new Date(now - 1000));
     fs.writeFileSync(statusPath, JSON.stringify({ status: 'running', pid: 7, updated_at: new Date(now - 1000).toISOString() }));
 
+    const resources = writeResourceFixture(path.join(root, 'resources'), 'health.service');
+
     const result = probeHost({
       now, tsDir, diskPath: root, statusPath, tsMaxAgeMs: 5000,
       runnerMaxAgeMs: 5000, minFreeBytes: 0, minFreePercent: 0,
+      procRoot: resources.procRoot,
+      cgroupRoot: resources.cgroupRoot,
     });
-    assert.equal(result.ok, true);
+    assert.equal(result.ok, false);
     assert.equal(result.checks.canonical_data.reason, 'fresh');
     assert.equal(result.checks.disk.ok, true);
+    assert.equal(result.checks.resource_pressure.ok, null);
+    assert.equal(result.checks.resource_pressure.status, 'unknown');
+    assert.equal(result.state, 'unknown');
 
+    const pressure = 'some avg10=0.50 avg60=0.25 avg300=0.10 total=100\nfull avg10=0.10 avg60=0.05 avg300=0.01 total=20\n';
+    fs.writeFileSync(path.join(resources.procRoot, 'pressure', 'memory'), pressure);
+    fs.writeFileSync(path.join(resources.cgroupRoot, 'health.service', 'memory.pressure'), pressure);
     fs.utimesSync(bin, new Date(now - 10000), new Date(now - 10000));
     const stale = probeHost({
       now, tsDir, diskPath: root, statusPath, tsMaxAgeMs: 5000,
       runnerMaxAgeMs: 5000, minFreeBytes: 0, minFreePercent: 0,
+      procRoot: resources.procRoot,
+      cgroupRoot: resources.cgroupRoot,
     });
     assert.equal(stale.ok, false);
     assert.equal(stale.checks.canonical_data.reason, 'stale');
+    assert.equal(stale.checks.resource_pressure.ok, null);
+    assert.equal(stale.checks.resource_pressure.reason, 'resource_scope_incomplete');
+    assert.equal(stale.state, 'degraded');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -448,4 +624,3 @@ test('createHostBackup fails closed and creates no staging dir when root disk sp
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
-

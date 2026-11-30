@@ -100,6 +100,156 @@ function probeRunner(statusPath, now, maxAgeMs) {
   };
 }
 
+function readMemoryPressure(procRoot) {
+  return parseMemoryPressure(fs.readFileSync(path.join(procRoot, 'pressure', 'memory'), 'utf8'));
+}
+
+function parseMemoryPressure(contents) {
+  const pressure = {};
+  for (const line of contents.trim().split('\n')) {
+    const fields = line.trim().split(/\s+/);
+    if (!['some', 'full'].includes(fields[0])) continue;
+    const values = Object.fromEntries(fields.slice(1).map((field) => {
+      const separator = field.indexOf('=');
+      return [field.slice(0, separator), Number(field.slice(separator + 1))];
+    }));
+    if (['avg10', 'avg60', 'avg300', 'total'].some((key) => !Number.isFinite(values[key]))) {
+      throw new Error('invalid memory pressure record');
+    }
+    values.total_us = values.total;
+    pressure[fields[0]] = values;
+  }
+  if (!pressure.some) throw new Error('memory pressure record missing');
+  return pressure;
+}
+
+function readMemoryInfo(procRoot) {
+  const contents = fs.readFileSync(path.join(procRoot, 'meminfo'), 'utf8');
+  const values = Object.fromEntries(contents.split('\n').flatMap((line) => {
+    const match = line.match(/^([A-Za-z_()]+):\s+(\d+)\s+kB$/);
+    return match ? [[match[1], Number(match[2]) * 1024]] : [];
+  }));
+  if (!Number.isFinite(values.MemTotal) || !Number.isFinite(values.MemAvailable)) {
+    throw new Error('memory totals missing');
+  }
+  return { total_bytes: values.MemTotal, available_bytes: values.MemAvailable };
+}
+
+function readCgroupMemory(directory) {
+  const current = fs.readFileSync(path.join(directory, 'memory.current'), 'utf8').trim();
+  const peakPath = path.join(directory, 'memory.peak');
+  const events = fs.readFileSync(path.join(directory, 'memory.events'), 'utf8');
+  const eventValues = Object.fromEntries(events.trim().split('\n').map((line) => {
+    const [name, count] = line.trim().split(/\s+/);
+    return [name, Number(count)];
+  }));
+  if (!/^\d+$/.test(current) || Object.values(eventValues).some((value) => !Number.isFinite(value))) {
+    throw new Error('invalid cgroup memory counters');
+  }
+  let peak = null;
+  try {
+    const value = fs.readFileSync(peakPath, 'utf8').trim();
+    if (/^\d+$/.test(value)) peak = Number(value);
+  } catch {}
+  let limit;
+  try {
+    const value = fs.readFileSync(path.join(directory, 'memory.max'), 'utf8').trim();
+    if (value === 'max') limit = { state: 'unlimited', bytes: null };
+    else if (/^\d+$/.test(value)) {
+      const bytes = Number(value);
+      limit = bytes === 0 ? { state: 'zero', bytes } : { state: 'finite', bytes };
+    }
+    else limit = { state: 'missing', reason: 'invalid_memory_max' };
+  } catch (error) {
+    limit = { state: 'missing', reason: error.code === 'ENOENT' ? 'file_missing' : 'unreadable' };
+  }
+  return { current_bytes: Number(current), peak_bytes: peak, limit, events: eventValues };
+}
+
+function currentCgroupDirectory(cgroupRoot, procRoot) {
+  const entries = fs.readFileSync(path.join(procRoot, 'self', 'cgroup'), 'utf8').trim().split('\n');
+  const unified = entries.find((line) => line.startsWith('0::'));
+  if (!unified) throw Object.assign(new Error('unified cgroup path missing'), { code: 'source_unavailable' });
+  const relative = path.posix.normalize(unified.slice(3).replace(/^\/+/, ''));
+  if (relative === '..' || relative.startsWith('../') || path.posix.isAbsolute(relative)) {
+    throw Object.assign(new Error('invalid cgroup path'), { code: 'source_unavailable' });
+  }
+  return path.join(cgroupRoot, relative);
+}
+
+function probeResourceTelemetry(options = {}) {
+  const procRoot = options.procRoot || '/proc';
+  const cgroupRoot = options.cgroupRoot || '/sys/fs/cgroup';
+  const scopes = {};
+  const classifyPressure = (pressure) => {
+    const pressured = ['some', 'full'].some((kind) => pressure[kind]
+      && (pressure[kind].avg10 > 0 || pressure[kind].avg60 > 0 || pressure[kind].avg300 > 0));
+    return pressured ? 'psi_nonzero_observed' : 'psi_zero_observed';
+  };
+  if ((options.platform || process.platform) !== 'linux') {
+    return {
+      checked_at: new Date(options.now ?? Date.now()).toISOString(),
+      state: 'unsupported_platform',
+      ok: true,
+      reason: 'unsupported_platform',
+      scopes: {
+        host: { state: 'unsupported_platform' },
+        guest: { state: 'unsupported_platform' },
+        proc_view: { state: 'unsupported_platform' },
+        worker: { state: 'unsupported_platform' },
+        health_container: { state: 'unsupported_platform' },
+      },
+    };
+  }
+  const readScope = (name, root) => {
+    if (!root) {
+      scopes[name] = { state: 'unavailable', reason: 'source_not_configured' };
+      return;
+    }
+    try {
+      scopes[name] = {
+        state: 'observed',
+        memory: readMemoryInfo(root),
+        pressure: readMemoryPressure(root),
+      };
+      scopes[name].classification = classifyPressure(scopes[name].pressure);
+    } catch (error) {
+      scopes[name] = { state: 'unavailable', reason: error.code || 'telemetry_unreadable' };
+    }
+  };
+  scopes.host = { state: 'unavailable', reason: 'physical_host_not_exposed_to_container' };
+  scopes.guest = { state: 'unavailable', reason: 'guest_scope_not_exposed_to_container' };
+  readScope('proc_view', options.procRoot || '/proc');
+  scopes.worker = { state: 'unavailable', reason: 'worker_scope_not_exposed_to_container' };
+  try {
+    const directory = currentCgroupDirectory(options.cgroupRoot || '/sys/fs/cgroup', options.procRoot || '/proc');
+    const pressure = parseMemoryPressure(fs.readFileSync(path.join(directory, 'memory.pressure'), 'utf8'));
+    scopes.health_container = {
+      state: 'observed',
+      memory: readCgroupMemory(directory),
+      pressure,
+      classification: classifyPressure(pressure),
+    };
+  } catch (error) {
+    scopes.health_container = { state: 'unavailable', reason: error.code || 'telemetry_unreadable' };
+  }
+  const hasIncompleteScope = Object.values(scopes).some((scope) => scope.state !== 'observed'
+    || scope.memory?.limit?.state === 'missing');
+  const hasPressureScope = Object.values(scopes).some((scope) => scope.pressure?.full);
+  const complete = !hasIncompleteScope && hasPressureScope;
+  const state = complete ? 'observed' : 'unknown';
+  return {
+    checked_at: new Date(options.now ?? Date.now()).toISOString(),
+    state,
+    ok: null,
+    policy: { state: 'unset' },
+    status: 'unknown',
+    coverage: complete ? 'complete_for_exposed_scopes' : 'incomplete',
+    reason: complete ? 'resource_policy_unset' : 'resource_scope_incomplete',
+    scopes,
+  };
+}
+
 function probeHost(options = {}) {
   const now = options.now ?? Date.now();
   const tsDir = options.tsDir || STORAGE_TS_DIR;
@@ -135,11 +285,33 @@ function probeHost(options = {}) {
 
   const runner = options.checkRunner === false ? { ok: true, reason: 'disabled' }
     : probeRunner(statusPath, now, runnerMaxAgeMs);
-  const checks = { canonical_data: data, disk, runner };
+    const resources = probeResourceTelemetry({
+      now,
+      platform: options.platform,
+    cgroupRoot: options.cgroupRoot || process.env.HOST_HEALTH_CGROUP_ROOT || '/sys/fs/cgroup',
+    procRoot: options.procRoot || '/proc',
+  });
+  const checks = {
+    canonical_data: data,
+    disk,
+    runner,
+    resource_pressure: {
+      ok: resources.ok,
+      status: resources.status || resources.state,
+      reason: resources.reason || resources.state,
+    },
+  };
+  const checksOk = Object.entries(checks)
+    .filter(([name]) => name !== 'resource_pressure')
+    .every(([, check]) => check.ok);
+  const state = !checksOk ? 'degraded'
+    : (checks.resource_pressure.status === 'unknown' ? 'unknown' : 'observed');
   return {
-    ok: Object.values(checks).every((check) => check.ok),
+    ok: state === 'observed' && checks.resource_pressure.status !== 'unknown',
+    state,
     checked_at: new Date(now).toISOString(),
     checks,
+    resources,
   };
 }
 
@@ -356,6 +528,7 @@ module.exports = {
   newestCanonicalBinMtime,
   diskUsage,
   probeRunner,
+  probeResourceTelemetry,
   probeHost,
   completedBackups,
   pruneHostBackups,

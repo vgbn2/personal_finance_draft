@@ -72,12 +72,18 @@ async function runHostHealthLoop(options = {}) {
     const reason = lastResult.checks?.runner?.reason
       || lastResult.checks?.disk?.reason
       || lastResult.checks?.canonical_data?.reason
+      || (lastResult.checks?.resource_pressure?.ok === false
+        ? lastResult.checks.resource_pressure.reason
+        : null)
       || lastResult.error_code;
     const nextRunAt = new Date(nowMs() + intervalSecs * 1000).toISOString();
+    const state = lastResult.state === 'unknown' ? 'unknown'
+      : (lastResult.ok ? 'healthy' : 'degraded');
     publishHeartbeat('host_health', {
-      state: lastResult.ok ? 'healthy' : 'degraded',
-      success: lastResult.ok,
-      error_code: lastResult.ok ? null : errorCode(reason),
+      state: state === 'unknown' ? 'unavailable' : state,
+      success: state === 'healthy' ? true : (state === 'degraded' ? false : undefined),
+      error_code: state === 'unknown' ? null : (lastResult.ok ? null : errorCode(reason)),
+      details: state === 'unknown' ? (lastResult.checks?.resource_pressure?.reason || 'health_scope_unknown') : null,
       next_run_at: nextRunAt,
     });
     output(lastResult);
@@ -94,7 +100,8 @@ async function runHostHealthLoop(options = {}) {
   }
   /* eslint-enable no-await-in-loop */
 
-  return { cycles, result: lastResult, exitCode: watch ? 0 : (lastResult.ok ? 0 : 1) };
+  const exitCode = watch || lastResult.state === 'unknown' || lastResult.ok ? 0 : 1;
+  return { cycles, result: lastResult, exitCode };
 }
 
 async function main(args = process.argv.slice(2), dependencies = {}) {
