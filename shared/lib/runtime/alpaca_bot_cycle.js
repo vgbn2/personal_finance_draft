@@ -85,11 +85,15 @@ function resolveExitQty(positionQty, availableQty) {
  * @param {string} cycleId
  * @param {boolean} isLive
  */
-function buildExitOutcome(position, exitReason, currentPrice, sellQty, cycleId, isLive) {
+function buildExitOutcome(position, exitReason, currentPrice, sellQty, cycleId, isLive, exitOrderId = null) {
   const soldQty = Math.max(0, Math.min(Number(sellQty), Number(position.qty)));
-  const remainingQty = position.qty - soldQty;
+  const rawRemainingQty = position.qty - soldQty;
+  const remainingQty = rawRemainingQty <= Number.EPSILON * Math.max(1, Math.abs(position.qty)) * 4
+    ? 0
+    : rawRemainingQty;
   const historyEntry = {
     cycleId,
+    ...(exitOrderId ? { orderId: exitOrderId } : {}),
     positionId: position.positionId,
     strategyName: position.strategyName || position.strategy || null,
     symbol: position.symbol,
@@ -374,6 +378,7 @@ async function runAlpacaExitCheck(args = [], options = {}) {
               soldQty,
               result.cycleId,
               executionEnabled,
+              first.exitOrderId,
             );
             state.cycleHistory = [outcome.historyEntry, ...state.cycleHistory].slice(0, 50);
             result.sellsExecuted++;
@@ -522,12 +527,9 @@ async function runAlpacaExitCheck(args = [], options = {}) {
           const receipt = await tradeFn(sellArgs, { receipt: true });
           if (receipt?.ok !== true || typeof receipt.order?.orderId !== 'string' || !receipt.order.orderId) {
             result.errors.push(typeof receipt === 'number' && receipt !== 0
-              ? `Exit sell failed for ${symbol}: non-zero exit ${receipt}`
+              ? `Exit sell for ${symbol}: command exited ${receipt}; submission outcome is ambiguous and requires reconciliation`
               : `Exit sell for ${symbol}: order receipt unavailable; reconciliation required`);
-            if (typeof receipt !== 'number' || receipt === 0) {
-              for (const position of pendingExitPositions) position.exit_pending = true;
-              continue;
-            }
+            for (const position of pendingExitPositions) position.exit_pending = true;
             continue;
           }
           if (receipt.order.accountNamespace !== inventory.accountNamespace
