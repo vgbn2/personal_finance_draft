@@ -62,3 +62,7 @@ Backend-targeted CLI adapters/renderers are valid frontend code; their filename 
 | `frontend/cli-tui/commands/tools/backend_correlation.js` | Data synthesis/alignment policy mixed with legitimate native command adapter; lower-priority shared analysis separation. |
 
 Keep native launchers, chart rendering, progress, argument translation and terminal watch controls where presentation-specific. No blanket `backend*.js` moves. Full source evidence/caller/verification limits in temporary structured review `/tmp/opencode/cli-boundary-review.json`; this table preserves actionable conclusions if temporary output expires. These extractions remain unimplemented and require source revalidation, exact patches and domain-specific regression gates; the review itself does not prove runtime/security correctness.
+
+## Issue #97 current-path ownership map
+
+The complete bounded, source-cited cluster map, prioritized placement assessment, caller/side-effect notes and explicit unread boundaries are maintained in the [repository ownership topology Atlas](../atlas/topology/repository-ownership-map.md). It is the canonical map for this audit; this page retains only the controlled-debloat methodology and prior bounded candidate dispositions. The map is static source/config evidence, not test execution, runtime qualification, or permission to move files.
