@@ -53,6 +53,7 @@ test('inventory preservation contract detects removal of the unavailable guard',
       config: { maxPositions: 10 },
       positions: [{
         positionId: 'AAPL_1',
+        accountNamespace: 'alpaca:live:maintenance-fixture',
         symbol: 'AAPL',
         qty: 1,
         fillPrice: 100,
@@ -72,7 +73,12 @@ test('inventory preservation contract detects removal of the unavailable guard',
       stateStore,
       acquireLock: () => true,
       releaseLock: () => {},
-      fetchPositions: () => ({ status: 'unavailable', positions: [], reason: 'timeout' }),
+      fetchPositions: () => ({
+        status: 'unavailable',
+        accountNamespace: 'alpaca:live:maintenance-fixture',
+        positions: [],
+        reason: 'timeout',
+      }),
     });
     assert.equal(result.blocked, true);
     assert.equal(saved, false);
