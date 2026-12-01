@@ -585,6 +585,43 @@
       ]
     },
     {
+      "path": "docs/atlas/topology/repository-ownership-map.md",
+      "type": "atlas",
+      "id": "atlas.topology.system.repository-ownership-map",
+      "kind": "topology",
+      "audience": [
+        "architects",
+        "contributors",
+        "maintainers"
+      ],
+      "owner": "architecture",
+      "status": "canonical",
+      "source_paths": [
+        "tools/agent/quant_research_harness.js",
+        "shared/lib/strategy/interval_discovery.js",
+        "shared/lib/market/ts_index_storage.js",
+        "backend/cpp_core/src/main.cpp",
+        "backend/execution/src/index.ts",
+        "backend/api/app.js",
+        "backend/mcp_server/index.ts",
+        "frontend/cli-tui/sovereign_cli.js",
+        "frontend/dashboard/src/main.tsx",
+        "infra/docker/docker-compose.yml"
+      ],
+      "test_paths": [
+        "tests/scripts/strategy/interval_discovery_contract.test.js",
+        "tests/scripts/integration/engine/factorial_seam_pipeline.test.js",
+        "tests/scripts/integration/mcp_server_contract.test.js",
+        "tests/scripts/architecture/cli/core/structure_contract.test.js",
+        "tests/scripts/architecture/cli/core/documentation_contract.test.js"
+      ],
+      "review_triggers": [
+        "top-level-capability-owner-change",
+        "entrypoint-or-deployment-change",
+        "cross-layer-persistence-change"
+      ]
+    },
+    {
       "path": "docs/atlas/topology/README.md",
       "type": "reference",
       "audience": [
