@@ -169,21 +169,25 @@ test('actual CLI process exits zero for unknown and nonzero for degraded', () =>
     const script = `
       const { main } = require(${JSON.stringify(cliModule)});
       const { writeServiceHeartbeat } = require(${JSON.stringify(heartbeatModule)});
-      const state = process.env.TEST_HEALTH_STATE;
+      const state = %STATE%;
+      const directory = %DIRECTORY%;
       const nowMs = Date.parse('2026-11-30T08:00:00Z');
       main([], {
         nowMs: () => nowMs,
         probeHost: () => state === 'unknown'
           ? { ok: false, state: 'unknown', checks: { resource_pressure: { ok: null, status: 'unknown', reason: 'resource_policy_unset' } } }
           : { ok: false, state: 'degraded', checks: { disk: { ok: false, reason: 'disk_space_low' } } },
-        writeHeartbeat: (service, patch) => writeServiceHeartbeat(service, patch, { directory: process.env.TEST_HEARTBEAT_DIR, nowMs }),
+        writeHeartbeat: (service, patch) => writeServiceHeartbeat(service, patch, { directory, nowMs }),
         output: () => {},
       }).then((code) => { process.exitCode = code; });
     `;
     for (const [state, expected] of [['unknown', 0], ['degraded', 1]]) {
-      const result = spawnSync(process.execPath, ['-e', script], {
+      const childScript = script
+        .replace('%STATE%', JSON.stringify(state))
+        .replace('%DIRECTORY%', JSON.stringify(directory));
+      const result = spawnSync(process.execPath, ['-e', childScript], {
         cwd: path.resolve(__dirname, '../../..'),
-        env: { ...process.env, TEST_HEALTH_STATE: state, TEST_HEARTBEAT_DIR: directory },
+        env: process.env,
         encoding: 'utf8',
       });
       assert.equal(result.status, expected, result.stderr);
