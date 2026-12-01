@@ -19,10 +19,11 @@ const { Mt5Adapter } = require('../../../backend/execution/src/adapters/mt5_adap
 const { MockMt5Client } = require('../../fixtures/mock_mt5_bridge.js');
 
 test('Mt5Adapter starts TCP server, accepts registration, and routes trades', async () => {
-  const TEST_PORT = 18282;
-  const adapter = new Mt5Adapter({ port: TEST_PORT, host: '127.0.0.1', autoStartServer: false });
+  const adapter = new Mt5Adapter({ port: 0, host: '127.0.0.1', autoStartServer: false });
   await adapter.startServer();
 
+  const TEST_PORT = adapter.getListeningPort();
+  assert.ok(TEST_PORT > 0);
   const mockClient = new MockMt5Client(TEST_PORT, '127.0.0.1');
   await mockClient.connect();
 

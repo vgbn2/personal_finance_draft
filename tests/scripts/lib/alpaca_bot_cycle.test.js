@@ -29,6 +29,19 @@ const alpacaPositionsFixture = JSON.parse(fs.readFileSync(
   'utf8'
 ));
 
+test('default exit dispatcher loads the canonical trade command without placing an order', () => {
+  const cyclePath = require.resolve('../../../shared/lib/runtime/alpaca_bot_cycle');
+  const source = fs.readFileSync(cyclePath, 'utf8');
+  const match = source.match(/options\.commandTrade \|\| require\('([^']+)'\)\.commandTrade/);
+  assert.ok(match, 'default exit dispatcher must be covered');
+  const load = require('node:module').createRequire(cyclePath);
+  assert.equal(
+    load.resolve(match[1]),
+    require.resolve('../../../frontend/cli-tui/commands/trade/trade.js'),
+  );
+  assert.equal(typeof load(match[1]).commandTrade, 'function');
+});
+
 test('decideExit returns "target" when current price meets or exceeds the target', () => {
   assert.equal(decideExit(basePosition, 110, 1), 'target');
   assert.equal(decideExit(basePosition, 115, 1), 'target');
@@ -192,8 +205,11 @@ test('broker inventory failure preserves tracked positions and blocks the exit c
 
 test('composite: 10 attributed AAPL rows, 1 broker position, 1 exit command, deterministic reduction (ALPACA-EXIT-01)', async () => {
   const tenRows = Array.from({ length: 10 }, (_, i) => ({
+    positionId: `position-${i + 1}`,
+    accountNamespace: 'alpaca:paper:test-account',
     symbol: 'AAPL',
     qty: 1,
+    accountNamespace: 'alpaca:paper:test-account',
     fillPrice: 100,
     targetPrice: 200,
     stopPrice: 50,
@@ -218,19 +234,28 @@ test('composite: 10 attributed AAPL rows, 1 broker position, 1 exit command, det
   const tradeCalls = [];
   const mockCommandTrade = async (args) => {
     tradeCalls.push(args);
-    return 0; // exit success
+    return {
+      ok: true,
+      order: {
+        orderId: 'exit-fixture',
+        accountNamespace: 'alpaca:paper:test-account',
+        clientOrderId: args[args.indexOf('--client-order-id') + 1],
+      },
+    };
   };
 
   const prevEnv = process.env.ALPACA_PAPER_MAX_NOTIONAL;
   process.env.ALPACA_PAPER_MAX_NOTIONAL = '5'; // $5 entry cap, AAPL is $100.91
 
   try {
+    // Phase 1: Order submission transitions positions to exit_pending without premature P&L realization
     const result = await runAlpacaExitCheck(['--paper-provider'], {
       stateStore,
       acquireLock: () => true,
       releaseLock: () => {},
       fetchPositions: () => ({
         status: 'confirmed',
+        accountNamespace: 'alpaca:paper:test-account',
         positions: [{ symbol: 'AAPL', quantity: '10', marketValue: '1009.10' }], // $100.91/share
       }),
       commandTrade: mockCommandTrade,
@@ -242,16 +267,69 @@ test('composite: 10 attributed AAPL rows, 1 broker position, 1 exit command, det
     assert.equal(tradeCalls[0][1], 'AAPL');
     assert.equal(tradeCalls[0][2], '10', 'sell quantity must be sum of all exiting rows');
 
-    // 2. No cap rejection errors
+    // 2. No cap rejection errors, order submitted
     assert.equal(result.errors.length, 0, 'exit sell must not be rejected by entry notional cap');
-    assert.equal(result.sellsExecuted, 10);
+    assert.equal(result.sellsSubmitted, 10, 'all 10 rows must transition to exit_pending');
+    assert.equal(result.sellsExecuted, 0, 'no fills executed before broker confirmation');
 
-    // 3. Deterministic state reduction
+    // 3. State retained as exit_pending pending fill confirmation
     assert.ok(savedState, 'state must be saved');
-    assert.equal(savedState.positions.length, 0, 'all 10 exiting positions must be cleared from open positions');
+    assert.equal(savedState.positions.length, 10, 'all 10 positions must be preserved as exit_pending');
+    assert.ok(savedState.positions.every((p) => p.exit_pending === true), 'every position marked exit_pending');
+    assert.equal(savedState.cycleHistory.length, 0, 'cycle history must not record premature P&L before fill confirmation');
 
-    // 4. Attribution preserved
+    // Order-specific receipt, not missing inventory, confirms the execution price.
+    stateStore.loadState = () => structuredClone(savedState);
+    stateStore.saveState = (state) => { savedState = structuredClone(state); };
+    const fillResult = await runAlpacaExitCheck(['--paper-provider'], {
+      stateStore,
+      acquireLock: () => true,
+      releaseLock: () => {},
+      fetchPositions: () => ({
+        status: 'confirmed_empty',
+        accountNamespace: 'alpaca:paper:test-account',
+        positions: [], // Broker confirms all shares sold
+      }),
+      commandTrade: mockCommandTrade,
+      fetchOrder: () => ({
+        ok: true,
+        pending: {
+          account_namespace: 'alpaca:paper:test-account',
+          client_id: savedState.positions[0].exitClientOrderId,
+          order_id: 'exit-fixture',
+          symbol: 'AAPL',
+          side: 'sell',
+          quantity: 10,
+          filled_qty: 10,
+          filled_notional: 1100,
+          allocations: Array.from({ length: 10 }, (_, index) => ({
+            strategyId: `strat_${index + 1}`,
+            quantity: 1,
+            filled_qty: 1,
+          })),
+          terminal: true,
+        },
+        order: {
+          orderId: 'exit-fixture',
+          accountNamespace: 'alpaca:paper:test-account',
+          quantity: 10,
+          symbol: 'AAPL',
+          side: 'sell',
+          status: 'filled',
+          filledQty: 10,
+          filledAvgPrice: 110,
+        },
+      }),
+    });
+
+    // 4. Inhibit duplicate sell orders
+    assert.equal(tradeCalls.length, 1, 'duplicate sell must not be dispatched during fill reconciliation');
+    assert.equal(fillResult.sellsExecuted, 10, 'all 10 rows confirmed filled');
+    assert.equal(savedState.positions.length, 0, 'all 10 exiting positions must be cleared after fill confirmation');
+
+    // 5. Attribution preserved upon confirmed fill
     assert.equal(savedState.cycleHistory.length, 10, 'each strategy must receive individual exit attribution');
+    assert.ok(savedState.cycleHistory.every((entry) => entry.exitPrice === 110 && entry.realizedPnl === 10));
     const attributedStrategies = savedState.cycleHistory.map((h) => h.strategyName);
     for (let i = 1; i <= 10; i++) {
       assert.ok(attributedStrategies.includes(`strat_${i}`), `missing attribution for strat_${i}`);
@@ -276,14 +354,16 @@ test('composite: 10 attributed AAPL rows, 1 broker position, 1 exit command, det
       releaseLock: () => {},
       fetchPositions: () => ({
         status: 'confirmed',
+        accountNamespace: 'alpaca:paper:test-account',
         positions: [{ symbol: 'AAPL', quantity: '10', marketValue: '1009.10' }],
       }),
       commandTrade: async () => 1, // Broker failure exit code 1
     });
 
     assert.equal(failResult.errors.length, 1, 'must emit exactly 1 error instead of 10 identical errors');
-    assert.match(failResult.errors[0], /Exit sell failed for AAPL: non-zero exit 1/);
+    assert.match(failResult.errors[0], /non-zero exit 1/);
     assert.equal(failSavedState.positions.length, 10, 'all 10 positions must be preserved upon failure');
+    assert.ok(failSavedState.positions.every((position) => position.exit_pending), 'ambiguous submission must remain pending');
   } finally {
     if (prevEnv !== undefined) process.env.ALPACA_PAPER_MAX_NOTIONAL = prevEnv;
     else delete process.env.ALPACA_PAPER_MAX_NOTIONAL;
@@ -303,11 +383,21 @@ test('recorded pending exit skips duplicate sell and preserves file-backed track
   const rawPosition = alpacaPositionsFixture.positions.find((position) => position.symbol === 'AAPL');
   const openOrder = alpacaPositionsFixture.open_orders.find((order) => order.symbol === 'AAPL');
   const brokerPosition = normalizeAlpacaPosition(rawPosition, openOrder);
+  const persisted = alpacaBotState.loadState({ statePath });
+  persisted.positions = persisted.positions.map((position) => ({
+    ...position,
+    accountNamespace: 'alpaca:paper:test-account',
+  }));
+  alpacaBotState.saveState(persisted, { statePath });
 
   try {
     const result = await runAlpacaExitCheck(['--paper-provider'], {
       stateStore,
-      fetchPositions: () => ({ status: 'confirmed', positions: [brokerPosition] }),
+      fetchPositions: () => ({
+        status: 'confirmed',
+        accountNamespace: 'alpaca:paper:test-account',
+        positions: [brokerPosition],
+      }),
       commandTrade: async () => { throw new Error('duplicate sell dispatched'); },
     });
     const savedState = alpacaBotState.loadState({ statePath });
@@ -322,4 +412,126 @@ test('recorded pending exit skips duplicate sell and preserves file-backed track
     fs.rmSync(statePath, { force: true });
     fs.rmSync(lockPath, { force: true });
   }
+});
+
+test('order receipts: partial fills, replay, cancellation and missing legacy IDs preserve accounting', async () => {
+  let state = {
+    positions: [{
+      positionId: 'position-1',
+      symbol: 'AAPL',
+      qty: 2,
+      fillPrice: 100,
+      targetPrice: 105,
+      entryTimestamp: new Date().toISOString(),
+      exit_pending: true,
+      exitOrderId: 'exit-partial',
+      exitFilledQty: 0,
+      exitFilledNotional: 0,
+      exitReason: 'target',
+    }],
+    cycleHistory: [],
+  };
+  const clientOrderId = 'client-exit-partial';
+  let order = {
+    orderId: 'exit-partial',
+    symbol: 'AAPL',
+    side: 'sell',
+    quantity: 2,
+    status: 'partially_filled',
+    filledQty: 0.5,
+    filledAvgPrice: 110,
+    accountNamespace: 'alpaca:paper:test-account',
+  };
+  const pending = {
+    account_namespace: 'alpaca:paper:test-account',
+    client_id: clientOrderId,
+    order_id: 'exit-partial',
+    symbol: 'AAPL',
+    side: 'sell',
+    quantity: 1,
+    quantity: 2,
+    filled_qty: 0.5,
+    filled_notional: 55,
+    allocations: [{ strategyId: 'alpha', quantity: 2, filled_qty: 0.5 }],
+    terminal: false,
+  };
+  state.positions[0].exitOrderId = 'exit-partial';
+  state.positions[0] = {
+    ...state.positions[0],
+    accountNamespace: 'alpaca:paper:test-account',
+    exitClientOrderId: clientOrderId,
+    exitPlan: [{ positionId: 'position-1', strategyId: 'alpha', quantity: 2 }],
+    exitAllocations: [{ strategyId: 'alpha', quantity: 2 }],
+    exitFilledQty: 0,
+    exitFilledNotional: 0,
+    exitPositionFilledQty: 0,
+  };
+  const options = {
+    stateStore: {
+      LOCK_PATH: '/tmp/alpaca-order-receipt.lock',
+      loadState: () => structuredClone(state),
+      saveState: (next) => { state = structuredClone(next); },
+    },
+    acquireLock: () => true,
+    releaseLock: () => {},
+    // Manual/nonpending holdings must not influence this order's fill attribution.
+    fetchPositions: () => ({
+      status: 'confirmed',
+      accountNamespace: 'alpaca:paper:test-account',
+      positions: [{ symbol: 'AAPL', quantity: 50, marketValue: 5500 }],
+    }),
+    fetchOrder: () => ({ ok: true, order, pending: { ...pending } }),
+    commandTrade: async () => { throw new Error('duplicate sell dispatched'); },
+  };
+  let result = await runAlpacaExitCheck(['--paper-provider'], options);
+  assert.deepEqual(result.errors, []);
+  assert.equal(state.positions[0].qty, 1.5);
+  assert.equal(state.cycleHistory[0].realizedPnl, 5);
+  result = await runAlpacaExitCheck(['--paper-provider'], options);
+  assert.equal(result.sellsExecuted, 0, 'receipt replay must not double-account');
+  assert.equal(state.cycleHistory.length, 1);
+  order = { ...order, status: 'canceled', filledQty: 1, filledAvgPrice: 115 };
+  pending.quantity = 2;
+  pending.filled_qty = 1;
+  pending.filled_notional = 115;
+  pending.allocations[0].filled_qty = 1;
+  pending.terminal = true;
+  result = await runAlpacaExitCheck(['--paper-provider'], options);
+  assert.equal(result.errors.length, 0);
+  assert.equal(state.positions[0].qty, 1);
+  assert.equal(state.positions[0].exit_pending, false);
+  assert.equal(state.cycleHistory[0].exitPrice, 120, 'incremental fill price comes from cumulative notional delta');
+  assert.equal(state.cycleHistory[0].realizedPnl, 10);
+
+  state.positions[0].exit_pending = true;
+  state.positions[0].exitOrderId = null;
+  options.fetchPositions = () => ({
+    status: 'confirmed_empty',
+    accountNamespace: 'alpaca:paper:test-account',
+    positions: [],
+  });
+  const before = structuredClone(state);
+  result = await runAlpacaExitCheck(['--paper-provider'], options);
+  assert.equal(result.sellsExecuted, 0);
+  assert.deepEqual(state.positions, before.positions);
+  assert.deepEqual(state.cycleHistory, before.cycleHistory);
+  assert.match(result.errors[0], /legacy pending exit needs order reconciliation/);
+
+  state.positions.push({
+    accountNamespace: 'alpaca:paper:test-account',
+    symbol: 'AAPL',
+    qty: 1,
+    fillPrice: 100,
+    targetPrice: 105,
+    entryTimestamp: new Date().toISOString(),
+  });
+  options.fetchPositions = () => ({
+    status: 'confirmed',
+    accountNamespace: 'alpaca:paper:test-account',
+    positions: [{ symbol: 'AAPL', quantity: 50, marketValue: 5500 }],
+  });
+  result = await runAlpacaExitCheck(['--paper-provider'], options);
+  assert.equal(result.sellsSubmitted || 0, 0);
+  assert.equal(state.positions.length, 2);
+  assert.ok(result.errors.some((error) => /skipping duplicate exit/.test(error)));
 });

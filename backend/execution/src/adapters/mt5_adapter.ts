@@ -271,6 +271,12 @@ export class Mt5Adapter implements BrokerAdapter {
     return this.terminalInfo;
   }
 
+  public getListeningPort(): number | null {
+    if (!this.server) return null;
+    const address = this.server.address();
+    return typeof address === 'object' && address !== null ? address.port : null;
+  }
+
   public stop(): Promise<void> {
     this.rejectPendingRequests('MT5 adapter stopping');
     if (this.socket) {
