@@ -10,15 +10,24 @@ const test = require('node:test');
 const root = path.resolve(__dirname, '../../..');
 const composePath = path.join(root, 'infra/docker/docker-compose.yml');
 
-function cleanEnvironment() {
+function cleanEnvironment(scratch) {
+  const projectName = `quant-contract-${path.basename(scratch)}`
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '-');
   return {
+    ...process.env,
     PATH: process.env.PATH,
-    HOME: '/tmp/opencode',
+    HOME: scratch,
+    DOCKER_CONFIG: path.join(scratch, 'docker-config'),
     COMPOSE_DISABLE_ENV_FILE: '1',
+    COMPOSE_PROJECT_NAME: projectName,
   };
 }
 
 function renderCompose(profile, file = composePath) {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'quant-compose-'));
+  const environment = cleanEnvironment(scratch);
+  fs.mkdirSync(environment.DOCKER_CONFIG, { recursive: true });
   const args = [
     'compose',
     '--env-file', '/dev/null',
@@ -32,15 +41,35 @@ function renderCompose(profile, file = composePath) {
     }
   }
   args.push('config', '--no-env-resolution', '--format', 'json');
-  const result = spawnSync('docker', args, {
-    cwd: '/tmp/opencode',
-    encoding: 'utf8',
-    env: cleanEnvironment(),
-    timeout: 10000,
-  });
-  assert.ifError(result.error);
-  assert.equal(result.status, 0, 'keyless Compose rendering must preserve unrelated profiles');
-  return JSON.parse(result.stdout);
+  try {
+    const result = spawnSync('docker', args, {
+      cwd: scratch,
+      encoding: 'utf8',
+      env: environment,
+      timeout: 10000,
+    });
+    if (result.error) {
+      const pathEntries = String(environment.PATH || '').split(path.delimiter).filter(Boolean);
+      const dockerOnPath = pathEntries.some((entry) => {
+        const candidate = path.join(entry, 'docker');
+        try {
+          fs.accessSync(candidate, fs.constants.X_OK);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      assert.fail(
+        `Docker Compose could not start: ${result.error.code || result.error.message}; `
+        `cwd=${scratch} exists=${fs.existsSync(scratch)}; `
+        `dockerOnPath=${dockerOnPath}; PATH=${environment.PATH || '(empty)'}`,
+      );
+    }
+    assert.equal(result.status, 0, 'keyless Compose rendering must preserve unrelated profiles');
+    return JSON.parse(result.stdout);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 test('keyless quant Compose retains other profiles and has no credential default', () => {
@@ -79,7 +108,7 @@ test('actual keyless quant aliases reject startup before Node dispatch', () => {
         cwd: root,
         encoding: 'utf8',
         env: {
-          ...cleanEnvironment(),
+          ...cleanEnvironment(scratch),
           PATH: `${scratch}:${process.env.PATH}`,
           QUANT_TEST_MARKER: marker,
         },
