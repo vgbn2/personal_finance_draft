@@ -280,6 +280,8 @@
       "members": [
         {"name": "ALPACA_ADJUSTMENT", "default": "raw"},
         {"name": "ALPACA_DATA_FEED", "default": "iex", "allowed_surfaces": ["default_cli", "web", "mcp", "gateway_public", "gateway_account", "writer", "operator", "execution", "compose_backfill"]},
+        {"name": "ALPACA_DATA_BASE_URL", "default": "https://data.alpaca.markets", "allowed_surfaces": ["default_cli", "gateway_account", "execution"]},
+        {"name": "SOVEREIGN_ACCOUNT_LEDGER_PATH", "allowed_surfaces": ["gateway_account", "execution"]},
         {"name": "ALPACA_BASE_URL", "default": "https://paper-api.alpaca.markets", "allowed_surfaces": ["default_cli", "web", "mcp", "gateway_public", "gateway_account", "writer", "operator", "execution", "compose_backfill", "compose_portfolio_monitor"]},
         {
           "name": "ALPACA_LIVE_BASE_URL",
