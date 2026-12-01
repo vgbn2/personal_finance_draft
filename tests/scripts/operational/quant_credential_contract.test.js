@@ -13,7 +13,7 @@ const composePath = path.join(root, 'infra/docker/docker-compose.yml');
 function cleanEnvironment(supplied) {
   const env = {
     PATH: process.env.PATH,
-    HOME: '/tmp/opencode',
+    HOME: os.tmpdir(),
     COMPOSE_DISABLE_ENV_FILE: '1',
   };
   if (supplied !== undefined) {
@@ -37,7 +37,7 @@ function renderCompose(supplied, profile) {
   }
   args.push('config', '--no-env-resolution', '--format', 'json');
   const result = spawnSync('docker', args, {
-    cwd: '/tmp/opencode',
+    cwd: os.tmpdir(),
     encoding: 'utf8',
     env: cleanEnvironment(supplied),
     timeout: 10000,

@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 
 const {
@@ -18,6 +19,10 @@ const {
   withoutConcurrency,
 } = require('../../../../run_node_tests.js');
 const packageJson = require('../../../../../package.json');
+const entrypoint = fs.readFileSync(
+  path.resolve(__dirname, '../../../../../tests/run_test_entrypoint.js'),
+  'utf8',
+);
 
 test('svconsole-update scopes npm updates and stops before later gates on failure', () => {
   assert.equal(packageJson.scripts['svconsole-update'],
@@ -131,13 +136,26 @@ test('runner failure records carry a source revision', () => {
 test('every root Node test script routes failures through the RAG reporter', () => {
   const nodeTestScripts = Object.entries(packageJson.scripts)
     .filter(([name, command]) => name === 'test' || name.startsWith('test:'))
-    .filter(([, command]) => String(command).includes('.test.js') || String(command).includes('run_node_tests.js'));
+    .filter(([name, command]) => name === 'test'
+      || String(command).includes('.test.js')
+      || String(command).includes('run_node_tests.js'));
 
   assert.ok(nodeTestScripts.length > 0);
   for (const [name, command] of nodeTestScripts) {
+    if (name === 'test') {
+      assert.equal(command, 'node tests/run_test_entrypoint.js');
+      continue;
+    }
     assert.match(command, /node tests\/run_node_tests\.js/, `${name} bypasses the RAG-aware runner`);
     assert.doesNotMatch(command, /\bnode --test\b/, `${name} invokes the raw Node test runner`);
   }
+});
+
+test('normal npm test builds the isolated Alpaca contract before discovery', () => {
+  assert.match(entrypoint, /ALPACA_CONTRACT_ROOT: root/);
+  assert.match(entrypoint, /['"]build['"]/);
+  assert.match(entrypoint, /run_node_tests\.js/);
+  assert.match(entrypoint, /gatewayBuildStatus/);
 });
 
 test('canonical native and secret checks log command-level failures for RAG', () => {

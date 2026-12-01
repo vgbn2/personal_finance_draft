@@ -3,6 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
 const { sources: bars } = require('../../fixtures/real_bars_btc.json');
@@ -60,7 +62,7 @@ test('bounded recorded prefix retains the unfinished position without an invente
 });
 
 test('actual research CLI rejects rule YAML instead of evaluating its default model', async () => {
-  const directory = fs.mkdtempSync('/tmp/opencode/rule-cli-');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'rule-cli-'));
   try {
     const file = `${directory}/rules.yaml`;
     fs.writeFileSync(file, formatStrategyYaml({ name: 'boundary', universe: ['BTCUSDT'], timeframe: '1h', rules }));

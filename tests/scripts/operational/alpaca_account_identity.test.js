@@ -7,7 +7,7 @@ const { once } = require('node:events');
 const test = require('node:test');
 
 const root = process.env.ALPACA_CONTRACT_ROOT;
-assert.ok(root && root.startsWith('/tmp/opencode/'), 'Isolated source build required');
+assert.ok(root && path.isAbsolute(root), 'Isolated source build required');
 const { AlpacaAdapter } = require(path.join(root, 'backend/execution/dist/adapters/alpaca_adapter.js'));
 
 test('account namespace uses authenticated SDK account ID and configured paper/live mode', async (t) => {

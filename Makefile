@@ -10,7 +10,7 @@ build-core:
 	cmake -S backend/cpp_core -B "$(CORE_BUILD_DIR)"
 	cmake --build "$(CORE_BUILD_DIR)"
 
-test:
+test: build-core
 	ctest --test-dir "$(CORE_BUILD_DIR)" --output-on-failure --no-tests=error
 
 clean:

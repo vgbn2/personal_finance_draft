@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { once } = require('node:events');
@@ -11,7 +12,7 @@ const namespace = 'alpaca:paper:account-one';
 const other = 'alpaca:paper:account-two';
 
 function fixture(t) {
-  const dir = fs.mkdtempSync('/tmp/opencode/account-ledger-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'account-ledger-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return path.join(dir, 'ledger.json');
 }
@@ -100,7 +101,7 @@ test('ordered multi-strategy fills, within-strategy newest lot, restart, replay 
     process.stdout.write(JSON.stringify(l.loadAccountLedger(process.argv[2], process.argv[3])));
   `, require.resolve('../../../shared/lib/runtime/sub_positions_ledger'), file, namespace,
   JSON.stringify(receipt(sell, 4, 125, 'canceled'))], {
-    env: { PATH: process.env.PATH, HOME: '/tmp/opencode' },
+    env: { PATH: process.env.PATH, HOME: os.tmpdir() },
     encoding: 'utf8',
   });
   assert.equal(processReplay.status, 0, processReplay.stderr);
@@ -206,7 +207,7 @@ test('independent processes serialize same-account symbol; different accounts re
   const source = `const l=require(process.argv[1]);try{l.beginPendingOrder(JSON.parse(process.argv[3]),process.argv[2]);}catch(e){console.error(e.message);process.exitCode=2;}`;
   const run = async (input) => {
     const child = spawn(process.execPath, ['-e', source, modulePath, file, JSON.stringify(input)], {
-      env: { PATH: process.env.PATH, HOME: '/tmp/opencode' },
+      env: { PATH: process.env.PATH, HOME: os.tmpdir() },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let error = '';
@@ -265,7 +266,7 @@ test('actual process death before receipt rename preserves disk; stale-lock rest
     ledger.applyPendingOrderReceipt('crash', JSON.parse(process.argv[4]), process.argv[2], process.argv[3]);
   `, require.resolve('../../../shared/lib/runtime/sub_positions_ledger'), file, namespace,
   JSON.stringify(receipt(input, 2))], {
-    env: { PATH: process.env.PATH, HOME: '/tmp/opencode' },
+      env: { PATH: process.env.PATH, HOME: os.tmpdir() },
     encoding: 'utf8',
   });
   assert.equal(child.status, 73, child.stderr);

@@ -72,7 +72,12 @@ test('inventory preservation contract detects removal of the unavailable guard',
       stateStore,
       acquireLock: () => true,
       releaseLock: () => {},
-      fetchPositions: () => ({ status: 'unavailable', positions: [], reason: 'timeout' }),
+      fetchPositions: () => ({
+        status: 'unavailable',
+        accountNamespace: 'alpaca:live:account-one',
+        positions: [],
+        reason: 'timeout',
+      }),
     });
     assert.equal(result.blocked, true);
     assert.equal(saved, false);

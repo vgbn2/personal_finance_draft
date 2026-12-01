@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
@@ -19,12 +20,38 @@ function command(binary, args, input, expected = 0) {
   return result.stdout;
 }
 
+function ensureImage(imageRef) {
+  const inspected = spawnSync('docker', [
+    'image',
+    'inspect',
+    '--format',
+    '{{.Id}}',
+    imageRef,
+  ], {
+    encoding: 'utf8',
+    timeout: 60000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  if (inspected.status === 0) return inspected.stdout.trim();
+  assert.equal(inspected.status, 1, `docker image inspect failed: ${inspected.stderr}`);
+  assert.match(inspected.stderr, /No such image:/, inspected.stderr);
+  command('docker', ['pull', imageRef]);
+  return command('docker', [
+    'image',
+    'inspect',
+    '--format',
+    '{{.Id}}',
+    imageRef,
+  ]).trim();
+}
+
 test('raw numeric archives safely merge existing stopped-container state', { timeout: 240000 }, () => {
   assert.ok(!process.env.DOCKER_HOST && !process.env.DOCKER_CONTEXT, 'Local default daemon only');
   assert.equal(command('docker', ['context', 'show']).trim(), 'default');
   assert.equal(command('docker', ['context', 'inspect', 'default', '--format', '{{.Endpoints.docker.Host}}']).trim(), 'unix:///var/run/docker.sock');
-  const image = command('docker', ['image', 'inspect', '--format', '{{.Id}}', process.env.CT104_FIXTURE_IMAGE || 'node:24-bookworm-slim']).trim();
-  const root = fs.mkdtempSync('/tmp/opencode/ct104-upgrade-');
+  const imageRef = process.env.CT104_FIXTURE_IMAGE || 'node:24-bookworm-slim';
+  const image = ensureImage(imageRef);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ct104-upgrade-'));
   const owned = [];
   const docker = (args, input) => command('docker', args, input);
   function shell(script, args = [], expected = 0) {

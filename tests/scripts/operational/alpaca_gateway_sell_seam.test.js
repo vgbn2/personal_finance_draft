@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const http = require('node:http');
 const path = require('node:path');
 const { once } = require('node:events');
@@ -9,13 +10,13 @@ const test = require('node:test');
 
 // Require an explicitly isolated current-source build; never fall back to workspace dist.
 const root = process.env.ALPACA_CONTRACT_ROOT;
-assert.ok(root && root.startsWith('/tmp/opencode/'), 'Set ALPACA_CONTRACT_ROOT to an isolated build');
+assert.ok(root && path.isAbsolute(root), 'Set ALPACA_CONTRACT_ROOT to an isolated build');
 const { ExecutionGateway } = require(path.join(root, 'backend/execution/dist/index.js'));
 const { AlpacaAdapter } = require(path.join(root, 'backend/execution/dist/adapters/alpaca_adapter.js'));
 const ledger = require(path.join(root, 'shared/lib/runtime/sub_positions_ledger.js'));
 
 async function fixture(t, quantities) {
-  const dir = fs.mkdtempSync('/tmp/opencode/sell-seam-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sell-seam-'));
   const file = path.join(dir, 'ledger.json');
   const namespace = 'alpaca:paper:fixture-account';
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

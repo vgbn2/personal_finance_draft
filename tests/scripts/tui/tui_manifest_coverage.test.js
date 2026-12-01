@@ -269,7 +269,7 @@ test('TUI Manifest Command Surface Coverage Suite', async (t) => {
           totalPermutations++;
           const argv = buildArgvFromManifest(cmd, perm.flags);
 
-          tests.push(catTest.test(`${cmd.id} (${perm.label}): sovereign ${argv.join(' ')}`, async () => {
+          const commandTest = catTest.test(`${cmd.id} (${perm.label}): sovereign ${argv.join(' ')}`, async () => {
             const out = await runCommandHeadless(argv);
 
             results.push({
@@ -295,10 +295,16 @@ test('TUI Manifest Command Surface Coverage Suite', async (t) => {
               Number.isInteger(out.status),
               `Process did not exit with integer code. Signal: ${out.signal}, Error: ${out.error?.message}`
             );
-          }));
+          });
+
+          if (categoryKey === 'data') {
+            await commandTest;
+          } else {
+            tests.push(commandTest);
+          }
         }
       }
-      await Promise.all(tests);
+      if (categoryKey !== 'data') await Promise.all(tests);
     })
   );
 
