@@ -179,6 +179,19 @@ test('authenticated Alpaca namespace persists ordered allocations and applies cu
   assert.deepEqual(state.pending_orders['buy-client'].allocations.map(({ strategyId, quantity }) => ({ strategyId, quantity })), buy.allocations);
   assert.equal(f.requests.filter(({ method }) => method === 'POST').length, 1);
 
+  const beforeInvalidReceipt = JSON.parse(JSON.stringify(state));
+  assert.throws(() => ledger.applyPendingOrderReceipt('buy-client', {
+    orderId: 'unrelated-broker-order',
+    accountNamespace: namespace,
+    symbol: 'SPY',
+    side: 'buy',
+    status: 'filled',
+    quantity: 4,
+    filledQty: 4,
+    filledAvgPrice: 100,
+  }, f.file, namespace), /Receipt identity does not match pending order/);
+  assert.deepEqual(ledger.loadAccountLedger(f.file, namespace), beforeInvalidReceipt);
+
   const buyOrder = f.orders.get('fixture-order-1');
   f.orders.set(buyOrder.id, { ...buyOrder, status: 'filled', filled_qty: '4', filled_avg_price: '100' });
   await f.gateway.reconcilePendingOrders(true);
