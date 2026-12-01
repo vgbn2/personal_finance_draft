@@ -218,6 +218,19 @@ and heartbeat files without terminating otherwise healthy containers. Direct one
 nonzero failure exits for operator and CI use. Backup watch mode preserves `next_run_at` across recreation
 and falls back to the newest verified completed-backup manifest, preventing an immediate duplicate backup.
 
+Resource-pressure telemetry is scoped to the proc/cgroup view available inside `sv-host-health`;
+host, guest, and quant-worker scopes remain unavailable unless an existing read-only source exposes
+them. Unavailable scopes make aggregate resource status unknown, not healthy. PSI averages and
+cumulative durations are raw observations only; no implicit alert threshold or sustained-pressure
+policy is configured. Cgroup `memory.events` counters are retained as cumulative observations, not
+interpreted as current failure.
+`memory.max` is reported as finite, unlimited (`max`), zero, or missing. On non-Linux platforms,
+resource telemetry is marked unsupported and does not change the pre-existing canonical-data, disk,
+and runner health results. These container observations do not qualify natural workload/backup overlap.
+A host-side operator read of CT and `sv-quant` cgroup files at 2026-11-30 07:48 UTC is a separate
+observation path; it does not make those scopes visible inside `sv-host-health` or establish
+synchronized overlap evidence.
+
 `polymarket-research` requires a local `POLYMARKET_RESEARCH_SCOPE_FILE` JSON file that names the
 active markets and token ids to watch. The scheduler is bounded by archive-size and per-token
 retention limits, so it is a research archive, not a full live orderbook recorder. Enable the

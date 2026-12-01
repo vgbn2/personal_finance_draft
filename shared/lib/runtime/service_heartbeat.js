@@ -105,6 +105,7 @@ function writeServiceHeartbeat(service, patch = {}, options = {}) {
     next_run_at: Object.hasOwn(patch, 'next_run_at')
       ? isoOrNull(patch.next_run_at)
       : isoOrNull(previous.next_run_at),
+    details: typeof patch.details === 'string' ? patch.details.slice(0, 240) : null,
     attempt_count: finiteNonNegative(patch.attempt_count, finiteNonNegative(previous.attempt_count)) + (patch.attempted === false ? 0 : 1),
     success_count: finiteNonNegative(patch.success_count, finiteNonNegative(previous.success_count)) + (successful ? 1 : 0),
     ttl_ms: finiteNonNegative(patch.ttl_ms, SERVICE_TTLS_MS[name] || 15 * 60 * 1000),
@@ -133,6 +134,7 @@ function normalizeHeartbeat(service, value, nowMs, ttlMs) {
     last_attempt_at: isoOrNull(value.last_attempt_at),
     last_success_at: isoOrNull(value.last_success_at),
     next_run_at: isoOrNull(value.next_run_at),
+    details: typeof value.details === 'string' ? value.details.slice(0, 240) : null,
     attempt_count: finiteNonNegative(value.attempt_count),
     success_count: finiteNonNegative(value.success_count),
     ttl_ms: ttlMs,
