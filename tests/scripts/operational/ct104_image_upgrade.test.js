@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
@@ -24,7 +25,7 @@ test('raw numeric archives safely merge existing stopped-container state', { tim
   assert.equal(command('docker', ['context', 'show']).trim(), 'default');
   assert.equal(command('docker', ['context', 'inspect', 'default', '--format', '{{.Endpoints.docker.Host}}']).trim(), 'unix:///var/run/docker.sock');
   const image = command('docker', ['image', 'inspect', '--format', '{{.Id}}', process.env.CT104_FIXTURE_IMAGE || 'node:24-bookworm-slim']).trim();
-  const root = fs.mkdtempSync('/tmp/opencode/ct104-upgrade-');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ct104-upgrade-'));
   const owned = [];
   const docker = (args, input) => command('docker', args, input);
   function shell(script, args = [], expected = 0) {

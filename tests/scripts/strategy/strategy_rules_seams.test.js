@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { sources: bars } = require('../../fixtures/real_bars_btc.json');
 const { runBacktest } = require('../../../shared/lib/strategy/backtest');
@@ -27,7 +28,7 @@ function specification() {
 }
 
 test('recorded binary-store read produces the same rule decision as backtest', async () => {
-  const directory = fs.mkdtempSync('/tmp/opencode/rule-store-');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'rule-store-'));
   try {
     writeTsIndex(directory, { sources: bars });
     const strategy = { name: 'rule_seam', universe: ['BTCUSDT'], rules: specification() };

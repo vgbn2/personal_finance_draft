@@ -14,8 +14,9 @@ const { ExecutionGateway } = require(path.join(root, 'backend/execution/dist/ind
 
 test('gateway persists actual SDK HTTP receipts without booking requested quantities', async (t) => {
   const fs = require('node:fs');
+  const os = require('node:os');
   const ledger = require(path.join(root, 'shared/lib/runtime/sub_positions_ledger'));
-  const dir = fs.mkdtempSync('/tmp/opencode/gateway-http-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gateway-http-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'ledger.json');
   const f = await fixture(t);
@@ -48,15 +49,16 @@ test('gateway persists actual SDK HTTP receipts without booking requested quanti
   const restarted = new ExecutionGateway({ adapter: f.adapter, ledgerPath: file });
   await restarted.reconcilePendingOrders(true);
   await restarted.reconcilePendingOrders(true);
-  assert.equal(ledger.loadSubPositionsLedger(file).positions.SPY[0].quantity, 2);
-  assert.equal(ledger.loadSubPositionsLedger(file).positions.SPY[0].entry_price, 101);
+  const accountLedger = ledger.loadAccountLedger(file, 'alpaca:paper:account-fixture');
+  assert.equal(accountLedger.positions.SPY[0].quantity, 2);
+  assert.equal(accountLedger.positions.SPY[0].entry_price, 101);
   assert.equal(f.requests.filter((request) => request.method === 'POST').length, 1);
   f.state.submit.status = 'canceled';
   await restarted.reconcilePendingOrders(true);
   f.state.submitStatus = 503;
   const uncertain = { ...input, clientOrderId: 'uncertain-fixture', status: undefined };
   await gateway.execute(uncertain);
-  assert.equal(ledger.loadSubPositionsLedger(file).pending_orders['uncertain-fixture'].order_id, null);
+  assert.equal(ledger.loadAccountLedger(file, 'alpaca:paper:account-fixture').pending_orders['uncertain-fixture'].order_id, null);
   const submitted = f.requests.filter((request) => request.method === 'POST').length;
   f.state.submitStatus = 200;
   await gateway.execute({ ...input, clientOrderId: 'must-not-retry', status: undefined });
@@ -85,7 +87,7 @@ const order = {
 async function fixture(t) {
   const requests = [];
   const state = {
-    account: { cash: '0', buying_power: '250.25', equity: '300' },
+    account: { id: 'account-fixture', cash: '0', buying_power: '250.25', equity: '300' },
     positions: [position],
     orders: [order],
     submit: order,
@@ -247,10 +249,16 @@ test('SDK v5 to bot cycle: HTTP fill receipt controls P&L despite unrelated hold
   let state = {
     positions: [{
       symbol: 'BTC/USD',
+      positionId: 'position-fixture',
+      strategyName: 'alpha',
       qty: 2,
       fillPrice: 100,
+      accountNamespace: 'alpaca:paper:account-fixture',
       exit_pending: true,
       exitOrderId: order.id,
+      exitClientOrderId: 'client-fixture',
+      exitPlan: [{ positionId: 'position-fixture', strategyId: 'alpha', quantity: 2 }],
+      exitAllocations: [{ strategyId: 'alpha', quantity: 2 }],
       exitFilledQty: 0,
       exitFilledNotional: 0,
     }],
@@ -272,8 +280,36 @@ test('SDK v5 to bot cycle: HTTP fill receipt controls P&L despite unrelated hold
     },
     acquireLock: () => true,
     releaseLock: () => {},
-    fetchPositions: () => ({ status: 'confirmed_empty', positions: [] }),
-    fetchOrder: async (id) => ({ ok: true, order: await f.adapter.getOrder(id) }),
+    fetchPositions: () => ({
+      status: 'confirmed_empty',
+      positions: [],
+      accountNamespace: 'alpaca:paper:account-fixture',
+    }),
+    fetchOrder: async (id) => {
+      const receipt = await f.adapter.getOrder(id);
+      const filledQty = Number(receipt.filledQty);
+      const filledNotional = filledQty * Number(receipt.filledAvgPrice);
+      return {
+        ok: true,
+        order: {
+          ...receipt,
+          accountNamespace: 'alpaca:paper:account-fixture',
+          quantity: 2,
+        },
+        pending: {
+          account_namespace: 'alpaca:paper:account-fixture',
+          client_id: 'client-fixture',
+          order_id: id,
+          symbol: 'BTC/USD',
+          side: 'sell',
+          quantity: 2,
+          filled_qty: filledQty,
+          filled_notional: filledNotional,
+          allocations: [{ strategyId: 'alpha', quantity: 2, filled_qty: filledQty }],
+          terminal: ['filled', 'canceled', 'expired', 'rejected'].includes(receipt.status),
+        },
+      };
+    },
     commandTrade: async () => { throw new Error('duplicate sell'); },
   };
   const first = await runAlpacaExitCheck(['--paper-provider'], options);
@@ -325,6 +361,8 @@ test('gateway CLI: read-only order receipt crosses subprocess JSON boundary', as
   assert.equal(payload.order.filledQty, 0.75);
   assert.equal(payload.order.filledAvgPrice, 112);
   assert.deepEqual(f.requests.map((request) => [request.method, request.url.pathname]), [
+    ['GET', '/v2/account'],
+    ['GET', '/v2/account'],
     ['GET', '/v2/orders/order-fixture'],
   ]);
 

@@ -44,12 +44,12 @@ test('required orchestration shims reference existing canonical owners', () => {
 
 test('Make native targets share their build directory and reject zero tests', () => {
   for (const target of ['build-core', 'test']) {
-    const result = spawnSync('make', ['-n', target, 'CORE_BUILD_DIR=/tmp/opencode/native-check'], {
+    const result = spawnSync('make', ['-n', target, `CORE_BUILD_DIR=${path.join(os.tmpdir(), 'native-check')}`], {
       cwd: root,
       encoding: 'utf8',
     });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /\/tmp\/opencode\/native-check/);
+    assert.ok(result.stdout.includes(path.join(os.tmpdir(), 'native-check')));
     assert.doesNotMatch(result.stdout, /build\/cpp_core/);
     if (target === 'test') {
       assert.match(result.stdout, /--no-tests=error/);

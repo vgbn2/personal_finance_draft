@@ -3,24 +3,26 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { spawn, spawnSync } = require('node:child_process');
+const net = require('node:net');
 const path = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '../../../../');
 const CLI_PATH = path.join(REPO_ROOT, 'frontend', 'cli-tui', 'sovereign_cli.js');
 
 test('SV Console to MT5 Pipeline: trade balance, positions, quote, and diagnostics end-to-end', async () => {
-  const PORT = 18285;
+  const PORT = await reserveLoopbackPort();
+  const TERMINAL_ID = `MT5-TEST-${process.pid}-${PORT}`;
   const daemonCode = `
     const net = require('net');
     let sock = null;
-    let pollTimer = null;
+    let pollHandle = null;
 
     function schedulePoll() {
-      if (pollTimer) return;
-      pollTimer = setTimeout(() => {
-        pollTimer = null;
+      if (pollHandle) return;
+      pollHandle = setImmediate(() => {
+        pollHandle = null;
         poll();
-      }, 50);
+      });
     }
 
     function cleanup() {
@@ -37,7 +39,7 @@ test('SV Console to MT5 Pipeline: trade balance, positions, quote, and diagnosti
         sock = s;
         sock.write(JSON.stringify({
           type: 'REGISTER',
-          terminal_id: 'MT5-DEMO-665544',
+           terminal_id: ${JSON.stringify(TERMINAL_ID)},
           login: 665544,
           company: 'MetaQuotes Software Corp.',
           currency: 'USD',
@@ -71,7 +73,10 @@ test('SV Console to MT5 Pipeline: trade balance, positions, quote, and diagnosti
     function handleMsg(line) {
       try {
         const msg = JSON.parse(line);
-        if (msg.type === 'REGISTER_ACK') return;
+        if (msg.type === 'REGISTER_ACK') {
+          if (process.send) process.send({ type: 'bridge-ready' });
+          return;
+        }
         if (msg.type === 'ACCOUNT_GET' || msg.type === 'ACCOUNT_INFO') {
           sock.write(JSON.stringify({
             type: 'ACCOUNT_RESULT',
@@ -134,7 +139,7 @@ test('SV Console to MT5 Pipeline: trade balance, positions, quote, and diagnosti
   `;
 
   const daemonChild = spawn(process.execPath, ['-e', daemonCode], {
-    stdio: 'inherit',
+    stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
   });
 
   try {
@@ -144,7 +149,7 @@ test('SV Console to MT5 Pipeline: trade balance, positions, quote, and diagnosti
       encoding: 'utf8',
       env: {
         ...process.env,
-        MT5_LOGIN: '665544',
+         MT5_LOGIN: '665544',
         MT5_SERVER: 'MetaQuotes-Demo',
         MT5_PASSWORD: 'password123',
         SOVEREIGN_MT5_TERMINAL_PATH: CLI_PATH,
@@ -168,11 +173,14 @@ test('SV Console to MT5 Pipeline: trade balance, positions, quote, and diagnosti
     assert.equal(list.profiles.length, 3);
 
     // 3. sovereign trade balance --broker mt5 --json
-    const balResult = spawnSync(process.execPath, [CLI_PATH, 'trade', 'balance', '--broker', 'mt5', '--json'], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      env: { ...process.env, MT5_BRIDGE_PORT: String(PORT), MT5_CONNECT_TIMEOUT_MS: '3000' },
-    });
+    const balResult = await runCliWithBridge(daemonChild, [
+      CLI_PATH,
+      'trade',
+      'balance',
+      '--broker',
+      'mt5',
+      '--json',
+    ], bridgeEnvironment(PORT));
     assert.equal(balResult.status, 0, `Balance failed: ${balResult.stderr || balResult.stdout}`);
     const bal = JSON.parse(balResult.stdout.trim());
     assert.equal(bal.USD, 50000.0);
@@ -180,11 +188,14 @@ test('SV Console to MT5 Pipeline: trade balance, positions, quote, and diagnosti
     assert.equal(bal.FREE_MARGIN, 49500.0);
 
     // 4. sovereign trade positions --broker mt5 --json
-    const posResult = spawnSync(process.execPath, [CLI_PATH, 'trade', 'positions', '--broker', 'mt5', '--json'], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      env: { ...process.env, MT5_BRIDGE_PORT: String(PORT), MT5_CONNECT_TIMEOUT_MS: '3000' },
-    });
+    const posResult = await runCliWithBridge(daemonChild, [
+      CLI_PATH,
+      'trade',
+      'positions',
+      '--broker',
+      'mt5',
+      '--json',
+    ], bridgeEnvironment(PORT));
     assert.equal(posResult.status, 0, `Positions failed: ${posResult.stderr || posResult.stdout}`);
     const pos = JSON.parse(posResult.stdout.trim());
     const posList = pos.positions || pos;
@@ -195,10 +206,23 @@ test('SV Console to MT5 Pipeline: trade balance, positions, quote, and diagnosti
     assert.equal(posList[0].unrealizedPl, 10.0);
 
     // 5. sovereign trade buy EURUSD 1000 --broker mt5 --live --pin 1234 --json
-    const buyResult = spawnSync(process.execPath, [CLI_PATH, 'trade', 'buy', 'EURUSD', '1000', '--broker', 'mt5', '--live', '--pin', '1234', '--json'], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      env: { ...process.env, MT5_BRIDGE_PORT: String(PORT), SOVEREIGN_TRADE_PIN: '1234', SOVEREIGN_MOCK: 'true', CURRENT_PORTFOLIO_DRAWDOWN: '0.02', MT5_CONNECT_TIMEOUT_MS: '3000' },
+    const buyResult = await runCliWithBridge(daemonChild, [
+      CLI_PATH,
+      'trade',
+      'buy',
+      'EURUSD',
+      '1000',
+      '--broker',
+      'mt5',
+      '--live',
+      '--pin',
+      '1234',
+      '--json',
+    ], {
+      ...bridgeEnvironment(PORT),
+      SOVEREIGN_TRADE_PIN: '1234',
+      SOVEREIGN_MOCK: 'true',
+      CURRENT_PORTFOLIO_DRAWDOWN: '0.02',
     });
     assert.equal(buyResult.status, 0, `Buy order failed: ${buyResult.stderr || buyResult.stdout}`);
     const firstBrace = buyResult.stdout.indexOf('{');
@@ -213,3 +237,103 @@ test('SV Console to MT5 Pipeline: trade balance, positions, quote, and diagnosti
     daemonChild.kill('SIGKILL');
   }
 });
+
+function bridgeEnvironment(port) {
+  return {
+    ...process.env,
+    MT5_BRIDGE_HOST: '127.0.0.1',
+    MT5_BRIDGE_PORT: String(port),
+    MT5_CONNECT_TIMEOUT_MS: '3000',
+    SOVEREIGN_NONINTERACTIVE: 'true',
+  };
+}
+
+function reserveLoopbackPort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : null;
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        if (!port) {
+          reject(new Error('failed to reserve an isolated MT5 bridge port'));
+          return;
+        }
+        resolve(port);
+      });
+    });
+  });
+}
+
+function waitForBridgeReady(daemonChild, cliChild) {
+  return new Promise((resolve, reject) => {
+    const onMessage = (message) => {
+      if (message?.type !== 'bridge-ready') return;
+      cleanup();
+      resolve();
+    };
+    const onError = (error) => {
+      cleanup();
+      reject(error);
+    };
+    const onDaemonExit = (code, signal) => {
+      cleanup();
+      reject(new Error(`MT5 bridge exited before registration handshake (code=${code}, signal=${signal})`));
+    };
+    const onCliExit = (code, signal) => {
+      cleanup();
+      reject(new Error(`MT5 CLI exited before bridge registration handshake (code=${code}, signal=${signal})`));
+    };
+    const cleanup = () => {
+      daemonChild.off('message', onMessage);
+      daemonChild.off('error', onError);
+      daemonChild.off('exit', onDaemonExit);
+      cliChild.off('exit', onCliExit);
+    };
+
+    daemonChild.on('message', onMessage);
+    daemonChild.once('error', onError);
+    daemonChild.once('exit', onDaemonExit);
+    cliChild.once('exit', onCliExit);
+  });
+}
+
+function runCliWithBridge(daemonChild, args, env) {
+  const cliChild = spawn(process.execPath, args, {
+    cwd: REPO_ROOT,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const ready = waitForBridgeReady(daemonChild, cliChild);
+  const result = collectChildOutput(cliChild);
+
+  return ready.then(
+    () => result,
+    (error) => {
+      try {
+        cliChild.kill('SIGTERM');
+      } catch {}
+      throw error;
+    },
+  );
+}
+
+function collectChildOutput(child) {
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.once('close', (status, signal) => resolve({
+      status: status ?? 1,
+      signal,
+      stdout,
+      stderr,
+    }));
+  });
+}

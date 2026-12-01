@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const test = require('node:test');
 const {
   loadEnvironmentManifest,
@@ -19,7 +20,7 @@ test('SDK contract root is classified without entering production child environm
   for (const profile of manifest.profiles) {
     for (const surface of manifest.surfaces) {
       const projected = projectEnvironmentForSurface({
-        [name]: '/tmp/opencode/sdk-fixture',
+        [name]: os.tmpdir(),
       }, surface, { profile });
       assert.equal(Object.hasOwn(projected, name), profile === 'developer' && surface === 'process_internal');
     }

@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
@@ -17,7 +18,7 @@ test('captured SearXNG startup preserves image/state and publishes IPv4 loopback
     encoding: 'utf8',
     env: {
       PATH: process.env.PATH,
-      HOME: '/tmp/opencode',
+      HOME: os.tmpdir(),
       COMPOSE_DISABLE_ENV_FILE: '1',
       SEARXNG_ENV_FILE: '/dev/null',
     },

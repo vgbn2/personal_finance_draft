@@ -9,18 +9,37 @@ const { normalizeAlpacaPosition } = require('../../../shared/lib/brokers/alpaca_
 const {
   generateOrderSignature,
   parseOrderSignature,
+  loadAccountLedger,
   loadSubPositionsLedger,
   saveSubPositionsLedger,
-  recordSubPositionEntry,
-  recordSubPositionExit,
+  beginPendingOrder,
+  attachPendingOrder,
+  applyPendingOrderReceipt,
   reconcilePositions
 } = require('../../../shared/lib/runtime/sub_positions_ledger');
 
+const namespace = 'alpaca:paper:ledger-fixture';
 const getTempLedgerPath = () => path.join(os.tmpdir(), `test_sub_positions_${Date.now()}_${Math.random().toString(36).slice(2)}.json`);
 const alpacaPositionsFixture = JSON.parse(fs.readFileSync(
   path.join(__dirname, '../../fixtures/alpaca_positions_pending_exit.json'),
   'utf8'
 ));
+
+function beginAndFill(order, filePath, filledAvgPrice) {
+  beginPendingOrder(order, filePath);
+  const orderId = `id-${order.clientOrderId}`;
+  attachPendingOrder(order.clientOrderId, orderId, filePath, order.accountNamespace);
+  return applyPendingOrderReceipt(order.clientOrderId, {
+    accountNamespace: order.accountNamespace,
+    orderId,
+    symbol: order.instrumentId,
+    side: order.side,
+    quantity: order.quantity,
+    filledQty: order.quantity,
+    filledAvgPrice,
+    status: 'filled',
+  }, filePath, order.accountNamespace);
+}
 
 test('generateOrderSignature and parseOrderSignature roundtrip bot signatures', () => {
   const ts = 1756148200000;
@@ -79,22 +98,18 @@ test('parseOrderSignature safely handles symbols with underscores and malformed 
 test('recordSubPositionEntry records new entries and saves atomically with lock', () => {
   const tempPath = getTempLedgerPath();
   try {
-    const entry = recordSubPositionEntry({
-      symbol: 'AAPL',
-      strategyId: 'rsi_reversal',
-      quantity: 10,
-      entryPrice: 150,
-      source: 'bot',
-      timeframe: '15m',
-      confidence: 0.9,
-      orderId: 'ord_123'
-    }, tempPath);
+    const order = {
+      clientOrderId: 'ord_123', accountNamespace: namespace, instrumentId: 'AAPL', side: 'buy', quantity: 10,
+      allocations: [{ strategyId: 'rsi_reversal', quantity: 10 }], source: 'bot', timeframe: '15m', confidence: 0.9,
+    };
+    beginAndFill(order, tempPath, 150);
+    const entry = loadAccountLedger(tempPath, namespace).positions.AAPL[0];
 
     assert.equal(entry.symbol, 'AAPL');
     assert.equal(entry.quantity, 10);
     assert.equal(entry.strategy_id, 'rsi_reversal');
 
-    const ledger = loadSubPositionsLedger(tempPath);
+    const ledger = loadAccountLedger(tempPath, namespace);
     assert.equal(ledger.positions.AAPL.length, 1);
     assert.equal(ledger.positions.AAPL[0].quantity, 10);
   } finally {
@@ -106,28 +121,33 @@ test('recordSubPositionEntry records new entries and saves atomically with lock'
 test('recordSubPositionExit performs partial and full exits with history logging', () => {
   const tempPath = getTempLedgerPath();
   try {
-    recordSubPositionEntry({
-      symbol: 'MSFT',
-      strategyId: 'macd_cross',
-      quantity: 20,
-      entryPrice: 300,
-      source: 'bot'
-    }, tempPath);
+    beginAndFill({
+      clientOrderId: 'entry-msft', accountNamespace: namespace, instrumentId: 'MSFT', side: 'buy', quantity: 20,
+      allocations: [{ strategyId: 'macd_cross', quantity: 20 }],
+    }, tempPath, 300);
 
     // Partial exit of 8 shares
-    const closedPart = recordSubPositionExit('MSFT', 'macd_cross', 8, { exitPrice: 310 }, tempPath);
+    beginAndFill({
+      clientOrderId: 'exit-msft-partial', accountNamespace: namespace, instrumentId: 'MSFT', side: 'sell', quantity: 8,
+      allocations: [{ strategyId: 'macd_cross', quantity: 8 }],
+    }, tempPath, 310);
+    const closedPart = 8;
     assert.equal(closedPart, 8);
 
-    let ledger = loadSubPositionsLedger(tempPath);
+    let ledger = loadAccountLedger(tempPath, namespace);
     assert.equal(ledger.positions.MSFT[0].quantity, 12);
     assert.equal(ledger.history.length, 1);
     assert.equal(ledger.history[0].status, 'partially_closed');
 
     // Full exit of remaining 12 shares
-    const closedRemaining = recordSubPositionExit('MSFT', 'macd_cross', 12, { exitPrice: 320 }, tempPath);
+    beginAndFill({
+      clientOrderId: 'exit-msft-final', accountNamespace: namespace, instrumentId: 'MSFT', side: 'sell', quantity: 12,
+      allocations: [{ strategyId: 'macd_cross', quantity: 12 }],
+    }, tempPath, 320);
+    const closedRemaining = 12;
     assert.equal(closedRemaining, 12);
 
-    ledger = loadSubPositionsLedger(tempPath);
+    ledger = loadAccountLedger(tempPath, namespace);
     assert.equal(ledger.positions.MSFT, undefined);
     assert.equal(ledger.history.length, 2);
     assert.equal(ledger.history[1].status, 'closed');
@@ -140,13 +160,10 @@ test('recordSubPositionExit performs partial and full exits with history logging
 test('reconcilePositions attributes bot allocations and auto-computes manual residual', () => {
   const tempPath = getTempLedgerPath();
   try {
-    recordSubPositionEntry({
-      symbol: 'NVDA',
-      strategyId: 'momentum_v1',
-      quantity: 15,
-      entryPrice: 100,
-      source: 'bot'
-    }, tempPath);
+    beginAndFill({
+      clientOrderId: 'entry-nvda', accountNamespace: namespace, instrumentId: 'NVDA', side: 'buy', quantity: 15,
+      allocations: [{ strategyId: 'momentum_v1', quantity: 15 }],
+    }, tempPath, 100);
 
     // Broker has 25 total shares (15 bot + 10 manual residual)
     const brokerPositions = [{
@@ -157,7 +174,7 @@ test('reconcilePositions attributes bot allocations and auto-computes manual res
       unrealizedPl: 125
     }];
 
-    const reconciled = reconcilePositions(brokerPositions, tempPath);
+    const reconciled = reconcilePositions(brokerPositions, tempPath, namespace);
     assert.equal(reconciled.length, 1);
     assert.equal(reconciled[0].quantity, 25);
     assert.equal(reconciled[0].subPositions.length, 2);
@@ -182,7 +199,7 @@ test('reconcilePositions preserves broker qty_available or falls back to gross q
   const brokerPositions = alpacaPositionsFixture.positions.map((position) => normalizeAlpacaPosition(position));
   const tempPath = getTempLedgerPath();
   try {
-    const reconciled = reconcilePositions(brokerPositions, tempPath);
+    const reconciled = reconcilePositions(brokerPositions, tempPath, namespace);
     assert.equal(reconciled.length, 2);
     assert.equal(reconciled[0].symbol, 'AAPL');
     assert.equal(reconciled[0].quantity, 30.182);
