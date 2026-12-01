@@ -247,7 +247,7 @@ function buildTradeArgsFromActionFlag(args) {
 /**
  * Handles the 'trade' command.
  */
-async function commandTrade(args) {
+async function commandTrade(args, options = {}) {
   args = buildTradeArgsFromActionFlag(args);
   const subcommand = args[0];
 
@@ -411,13 +411,34 @@ async function commandTrade(args) {
   const execPath = String(launch.command || process.execPath).trim();
   const result = spawnSync(execPath, launch.args, {
     cwd: utils.REPO_ROOT,
-    stdio: 'inherit',
+    stdio: options.receipt === true ? 'pipe' : 'inherit',
+    encoding: 'utf8',
     shell: false,
     env: launch.env,
   });
   if (result.error) {
     console.error(`Trade gateway failed to start: ${result.error.message}`);
     return 1;
+  }
+  if (options.receipt === true) {
+    const output = String(result.stdout || '');
+    const firstBrace = output.indexOf('{');
+    const lastBrace = output.lastIndexOf('}');
+    if (firstBrace < 0 || lastBrace <= firstBrace) {
+      return {
+        ok: false,
+        error: 'Gateway returned no JSON order receipt',
+        output: output.slice(-1000),
+        stderr: String(result.stderr || '').slice(-1000),
+        exit_code: result.status,
+      };
+    }
+    try {
+      const payload = JSON.parse(output.slice(firstBrace, lastBrace + 1));
+      return { ...payload, ok: result.status === 0 && payload.ok !== false, exit_code: result.status };
+    } catch (error) {
+      return { ok: false, error: `Gateway returned invalid JSON: ${error.message}`, exit_code: result.status };
+    }
   }
   return result.status ?? 0;
 }

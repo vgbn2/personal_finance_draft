@@ -152,13 +152,35 @@ function recordSubPositionTrade(tradeType, lastTrade, strategy, qty, currentPric
   }
 }
 
-function maybeRecordAlpacaPaperEntry(providerPaper, tradeType, lastTrade, qty, strategy, currentPrice, strategyTimeframe, reservation, signalId) {
+function maybeRecordAlpacaPaperEntry(providerPaper, tradeType, lastTrade, qty, strategy, currentPrice, strategyTimeframe, reservation, signalId, receipt, runtimeOptions = {}) {
   if (!providerPaper || tradeType !== 'buy') return 0;
   const { fetchAlpacaPositions, recordAlpacaEntry } = require('../../../../shared/lib/runtime/alpaca_bot_cycle.js');
-  const brokerInventory = fetchAlpacaPositions(false);
+  if (!receipt?.order) {
+    console.warn(`[AUTOMATION] Paper order for ${lastTrade.symbol} has no authenticated order receipt; reconciliation remains pending.`);
+    return 0;
+  }
+  const brokerInventory = fetchAlpacaPositions(false, {
+    paperProvider: true,
+    runGatewayCommand: runtimeOptions.runGatewayCommand,
+  });
   const brokerPosition = brokerInventory.positions.find((position) => position.symbol === lastTrade.symbol);
-  if (brokerInventory.status === 'confirmed' && brokerPosition) {
-    recordAlpacaEntry({ symbol: lastTrade.symbol, qty, strategy, requestedPrice: currentPrice, live: false, timeframe: strategyTimeframe });
+  if (brokerInventory.status === 'confirmed' && brokerPosition && Number(receipt.order.filledQty) > 0) {
+    recordAlpacaEntry({
+      symbol: lastTrade.symbol,
+      qty,
+      strategy,
+      requestedPrice: currentPrice,
+      live: false,
+      timeframe: strategyTimeframe,
+      orderReceipt: receipt.order,
+    }, {
+      paperProvider: true,
+      ledgerPath: runtimeOptions.ledgerPath || process.env.SOVEREIGN_ACCOUNT_LEDGER_PATH,
+      runGatewayCommand: runtimeOptions.runGatewayCommand,
+      stateStore: runtimeOptions.stateStore,
+      acquireLock: runtimeOptions.acquireLock,
+      releaseLock: runtimeOptions.releaseLock,
+    });
     if (reservation) updateAlpacaPaperEntryIntent(signalId, 'confirmed');
     return 1;
   }
@@ -182,9 +204,10 @@ async function executeOrderForTrade(params) {
     reservation,
     signalId,
     currentPrice,
+    runtimeOptions,
   } = params;
 
-  const { commandTrade } = require('../trade/trade.js');
+  const commandTrade = params.commandTrade || require('../trade/trade.js').commandTrade;
   const tradeArgs = [
     tradeType,
     lastTrade.symbol,
@@ -203,15 +226,22 @@ async function executeOrderForTrade(params) {
     'bot',
   ];
   if (process.env.SOVEREIGN_TRADE_PIN) tradeArgs.push('--pin', process.env.SOVEREIGN_TRADE_PIN);
-  const tradeExitCode = await commandTrade(tradeArgs);
-  if (tradeExitCode !== 0) {
-    if (reservation) updateAlpacaPaperEntryIntent(signalId, 'released');
-    return { ok: false };
+  const tradeResult = await commandTrade(tradeArgs, { receipt: providerPaper && broker !== 'mt5' });
+  if (typeof tradeResult === 'number' ? tradeResult !== 0 : tradeResult?.ok !== true) {
+    if (reservation) updateAlpacaPaperEntryIntent(signalId, typeof tradeResult === 'number' ? 'released' : 'submitted');
+    return { ok: false, pending: typeof tradeResult !== 'number' };
   }
   if (reservation) updateAlpacaPaperEntryIntent(signalId, 'submitted');
-  recordSubPositionTrade(tradeType, lastTrade, strategy, qty, currentPrice, strategyTimeframe, trust, signature);
-  const added = maybeRecordAlpacaPaperEntry(providerPaper, tradeType, lastTrade, qty, strategy, currentPrice, strategyTimeframe, reservation, signalId);
-  return { ok: true, addedPositions: added };
+  if (!providerPaper) recordSubPositionTrade(tradeType, lastTrade, strategy, qty, currentPrice, strategyTimeframe, trust, signature);
+  let added = 0;
+  try {
+    added = maybeRecordAlpacaPaperEntry(providerPaper, tradeType, lastTrade, qty, strategy, currentPrice, strategyTimeframe, reservation, signalId, tradeResult, runtimeOptions);
+  } catch (error) {
+    if (reservation) updateAlpacaPaperEntryIntent(signalId, 'submitted');
+    console.warn(`[AUTOMATION] ${lastTrade.symbol} receipt attribution remains pending: ${error.message}`);
+    return { ok: true, addedPositions: 0, pending: true };
+  }
+  return { ok: true, addedPositions: added, pending: added === 0 && providerPaper };
 }
 const TIMEFRAME_TTL_MS = {
   '1m': 50 * 1000,
@@ -1303,6 +1333,5 @@ async function commandPropFirmMenu(args) {
 }
 
 module.exports = {
-  slugifyStrategyName, get_Current_Universe_Symbols, buildStrategyPlan, getStrategyRegistryPath, getStrategyDirectory, readStrategyRegistry, listStrategyFiles, strategySectionPresent, inspectStrategyFile, syncStrategyRegistry, strategyRegistryReport, registeredStrategyOptions, writeStrategyRegistry, interactiveStrategyWizard, commandPropFirmProfiles, commandStrategy, commandStrategyMenu, commandPropFirmMenu, runAutomatedStrategies, runAutomationPass, buildAutomationTrustDecision, buildStrategySizingDecision, deriveLiveStrategySignal
+  slugifyStrategyName, get_Current_Universe_Symbols, buildStrategyPlan, getStrategyRegistryPath, getStrategyDirectory, readStrategyRegistry, listStrategyFiles, strategySectionPresent, inspectStrategyFile, syncStrategyRegistry, strategyRegistryReport, registeredStrategyOptions, writeStrategyRegistry, interactiveStrategyWizard, commandPropFirmProfiles, commandStrategy, commandStrategyMenu, commandPropFirmMenu, runAutomatedStrategies, runAutomationPass, buildAutomationTrustDecision, buildStrategySizingDecision, deriveLiveStrategySignal, executeOrderForTrade
 };
-
