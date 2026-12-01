@@ -158,7 +158,7 @@ test('real bot -> CLI -> compiled gateway -> SDK loopback seam', async (t) => {
       process.exitCode = 1;
     });
   `;
-  const child = spawn(process.execPath, ['-e', script], {
+  const child = cp.spawn(process.execPath, ['-e', script], {
     cwd: repo,
     env: {
       PATH: process.env.PATH,
@@ -211,4 +211,90 @@ test('real bot -> CLI -> compiled gateway -> SDK loopback seam', async (t) => {
   assert.equal(requests.at(-2).body.side, 'sell');
   assert.equal(requests.at(-2).body.qty, '2');
   assert.equal(requests.some((request) => request.url.includes('paper-api.alpaca.markets')), false);
+});
+
+
+test('commandTrade receipt mode injects --json when omitted and parses compiled gateway receipt', async (t) => {
+  assert.ok(fs.existsSync(gatewayDist), 'compiled gateway is required');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-receipt-seam-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ledgerPath = path.join(dir, 'account-ledger.json');
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    let payload;
+    if (req.method === 'GET' && req.url === '/v2/account') {
+      payload = { id: 'account-receipt-seam', cash: '10000', equity: '10000', buying_power: '10000' };
+    } else if (req.method === 'GET' && req.url === '/v2/stocks/SPY/quotes/latest') {
+      payload = { quote: { bp: 500, ap: 500 } };
+    } else if (req.method === 'POST' && req.url === '/v2/orders') {
+      payload = { id: 'buy-receipt-order-1', status: 'filled' };
+    } else if (req.method === 'GET' && req.url === '/v2/orders/buy-receipt-order-1') {
+      payload = {
+        id: 'buy-receipt-order-1',
+        symbol: 'SPY',
+        side: 'buy',
+        status: 'filled',
+        qty: '1',
+        filled_qty: '1',
+        filled_avg_price: '500',
+      };
+    } else {
+      res.writeHead(404);
+      res.end('not found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(payload));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+
+  const script = `
+    const { commandTrade } = require('./frontend/cli-tui/commands/trade/trade.js');
+    commandTrade([
+      'buy', 'SPY', '1', 'market', '--paper-provider', '--paper-max-notional', '500',
+      '--strategy', 'paper_dca_test', '--source', 'bot'
+    ], { receipt: true }).then((result) => {
+      console.log(JSON.stringify(result));
+      if (!result || result.ok !== true) process.exitCode = 1;
+    }).catch((err) => {
+      console.error(err);
+      process.exitCode = 1;
+    });
+  `;
+  const child = cp.spawn(process.execPath, ['-e', script], {
+    cwd: repo,
+    env: {
+      PATH: process.env.PATH,
+      HOME: dir,
+      TMPDIR: dir,
+      SOVEREIGN_ENVIRONMENT_SURFACE: 'execution',
+      SOVEREIGN_EXECUTION_AUTHORIZED: 'false',
+      SOVEREIGN_RUNTIME_MODE: 'cloud-compute',
+      SOVEREIGN_ACCOUNT_LEDGER_PATH: ledgerPath,
+      CURRENT_PORTFOLIO_DRAWDOWN: '0',
+      SOVEREIGN_DISABLE_CPP: '1',
+      ALPACA_PAPER_API_KEY: 'fixture-key-not-valid',
+      ALPACA_PAPER_SECRET_KEY: 'fixture-secret-not-valid',
+      ALPACA_PAPER_BASE_URL: `http://127.0.0.1:${server.address().port}`,
+      ALPACA_DATA_BASE_URL: `http://127.0.0.1:${server.address().port}`,
+      SOVEREIGN_SKIP_DOTENV: '1',
+      SOVEREIGN_SKIP_LOCAL_ENV: '1',
+    },
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+  child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+  const [code, signal] = await once(child, 'exit');
+  assert.equal(signal, null, stderr);
+  assert.equal(code, 0, `${stderr}\n${stdout}`);
+  const receipt = JSON.parse(stdout.trim().split('\n').at(-1));
+  assert.equal(receipt.ok, true);
+  assert.equal(receipt.order.orderId, 'buy-receipt-order-1');
+  assert.equal(receipt.order.filledQty, 1);
+  assert.equal(receipt.order.filledAvgPrice, 500);
+  assert.equal(receipt.order.price, undefined);
+  assert.equal(receipt.order.accountNamespace, 'alpaca:paper:account-receipt-seam');
 });

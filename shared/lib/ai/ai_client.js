@@ -7,8 +7,15 @@ const ROUTER_CANDIDATES = [
   'http://100.120.66.1:20128/v1',
 ].filter(Boolean);
 
-const ROUTER_KEY = process.env.SOVEREIGN_ROUTER_KEY || 'sk-1b6920feeeab2737-617eb2-92380c8a';
+// 1. Router credential and model configuration resolved exclusively from environment.
+// 2. Leaves ROUTER_KEY empty when unset instead of embedding a fallback literal.
+// 3. Prevents accidental use or exposure of hardcoded credentials (#111).
+const ROUTER_KEY = process.env.SOVEREIGN_ROUTER_KEY || '';
 const ROUTER_MODEL = process.env.SOVEREIGN_ROUTER_MODEL || 'ag/gemini-3.8-flash';
+const ROUTER_FALLBACK_MODELS = String(process.env.SOVEREIGN_ROUTER_FALLBACK_MODELS || '')
+  .split(',')
+  .map((model) => model.trim())
+  .filter((model) => model && model !== ROUTER_MODEL);
 
 const OLLAMA_BASE = process.env.OLLAMA_BASE_URL || 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen-sovereign';
@@ -46,6 +53,7 @@ function postJson(urlStr, body) {
 }
 
 async function findWorkingRouterUrl() {
+  if (!ROUTER_KEY) return null;
   const now = Date.now();
   if (cachedWorkingRouterUrl && (now - lastRouterProbeAt) < PROBE_TTL_MS) {
     return cachedWorkingRouterUrl;
@@ -70,46 +78,87 @@ async function findWorkingRouterUrl() {
   return cachedWorkingRouterUrl || null;
 }
 
-/**
- * Ask the AI model. Checks 9Router (ag/gemini-3.8-flash) first, then falls back to local Ollama.
- * Returns { text, source } or null if unavailable.
- */
-async function ask(prompt, systemPrompt = '') {
-  // 1. Try 9Router
-  const routerUrl = await findWorkingRouterUrl();
-  if (routerUrl) {
-    try {
-      const messages = [];
-      if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
-      messages.push({ role: 'user', content: prompt });
+function reportAiFailure(stage, reason, started, status) {
+  // 1. Safe structured AI failure logger.
+  // 2. Emits stage, category, elapsed_ms, and optional HTTP status without payloads or keys.
+  // 3. Gives causal diagnostics for 401/429/503/timeout failures without leaking credentials.
+  console.error('[AI-FAILURE] ' + JSON.stringify({
+    stage,
+    reason,
+    elapsed_ms: Date.now() - started,
+    ...(status === undefined ? {} : { status }),
+  }));
+}
 
-      const res = await fetch(`${routerUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${ROUTER_KEY}`,
-        },
-        body: JSON.stringify({
-          model: ROUTER_MODEL,
-          messages,
-          stream: false,
-          temperature: 0.7,
-        }),
-        signal: AbortSignal.timeout(Number(process.env.SOVEREIGN_ROUTER_TIMEOUT_MS) || 45000),
-      });
+async function requestRouterChat(routerUrl, model, messages, started) {
+  try {
+    const res = await fetch(`${routerUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${ROUTER_KEY}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        stream: false,
+        temperature: 0.7,
+      }),
+      signal: AbortSignal.timeout(Number(process.env.SOVEREIGN_ROUTER_TIMEOUT_MS) || 45000),
+    });
 
-      if (res.ok) {
-        const data = await res.json();
-        const text = data.choices?.[0]?.message?.content;
-        if (text && typeof text === 'string') {
-          const usage = data.usage || null;
-          return { text: text.trim(), source: `router:${ROUTER_MODEL}`, usage };
-        }
-      }
-    } catch {
-      // fall through to Ollama fallback
+    if (!res.ok) {
+      reportAiFailure('router', 'http_error', started, res.status);
+      await res.body?.cancel();
+      return null;
     }
+
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content;
+    if (typeof text === 'string' && text.trim()) {
+      return { text: text.trim(), source: `router:${model}`, usage: data.usage || null };
+    }
+    reportAiFailure('router', 'empty_response', started);
+    return null;
+  } catch (error) {
+    const reason = error.name === 'TimeoutError'
+      ? 'timeout'
+      : (error.name === 'SyntaxError' ? 'response_json_invalid' : 'transport_error');
+    reportAiFailure('router', reason, started);
+    return null;
   }
+}
+
+async function askRouter(prompt, systemPrompt, allowFallback, started) {
+  if (!ROUTER_KEY) {
+    reportAiFailure('router', 'missing_key', started);
+    return null;
+  }
+  const routerUrl = await findWorkingRouterUrl();
+  if (!routerUrl) {
+    reportAiFailure('router', 'unavailable', started);
+    return null;
+  }
+  const messages = [];
+  if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
+  messages.push({ role: 'user', content: prompt });
+  const models = allowFallback ? [ROUTER_MODEL, ...ROUTER_FALLBACK_MODELS] : [ROUTER_MODEL];
+  for (const model of models) {
+    const result = await requestRouterChat(routerUrl, model, messages, started);
+    if (result) return result;
+  }
+  return null;
+}
+
+/**
+ * Ask the configured model; general callers retain fallback while strategy callers may disable it.
+ * Returns { text, source, usage } or null if unavailable.
+ */
+async function ask(prompt, systemPrompt = '', { allowFallback = true } = {}) {
+  const started = Date.now();
+  const routerResult = await askRouter(prompt, systemPrompt, allowFallback, started);
+  if (routerResult) return routerResult;
+  if (!allowFallback) return null;
 
   // 2. Fall back to local Ollama if configured
   try {
@@ -199,7 +248,8 @@ Output Format: Return strictly a single raw JSON object without markdown fences,
   "exit_signal": "exit barrier or timeout condition"
 }`;
 
-  const response = await ask(userPrompt, systemPrompt);
+  const started = Date.now();
+  const response = await ask(userPrompt, systemPrompt, { allowFallback: false });
   if (!response?.text) return null;
 
   if (response.usage) {
@@ -211,10 +261,13 @@ Output Format: Return strictly a single raw JSON object without markdown fences,
 
   try {
     let clean = response.text.trim();
-    const jsonMatch = clean.match(/```(?:json)?\s*([\s\S]*?)\s*```/) || clean.match(/(\{[\s\S]*\})/);
+    const jsonMatch = clean.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
     if (jsonMatch) clean = jsonMatch[1].trim();
     const parsed = JSON.parse(clean);
-    if (!parsed || typeof parsed !== 'object') return null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      reportAiFailure('strategy', 'strategy_shape_invalid', started);
+      return null;
+    }
 
     return {
       ...parsed,
@@ -222,6 +275,7 @@ Output Format: Return strictly a single raw JSON object without markdown fences,
       usage: response.usage || null,
     };
   } catch {
+    reportAiFailure('strategy', 'strategy_json_invalid', started);
     return null;
   }
 }
