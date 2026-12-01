@@ -8,7 +8,10 @@ const root = path.resolve(__dirname, '..');
 function run(command, args) {
   const result = spawnSync(command, args, {
     cwd: root,
-    env: process.env,
+    env: {
+      ...process.env,
+      ALPACA_CONTRACT_ROOT: root,
+    },
     stdio: 'inherit',
   });
 

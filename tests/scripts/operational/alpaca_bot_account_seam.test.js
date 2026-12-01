@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const cp = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const http = require('node:http');
 const path = require('node:path');
 const test = require('node:test');
@@ -33,7 +34,7 @@ test('bot account seam forwards the provider-paper positions selector', () => {
 
 test('real bot -> CLI -> compiled gateway -> SDK loopback seam', async (t) => {
   assert.ok(fs.existsSync(gatewayDist), 'compiled gateway is required; run npm run test:prepare:alpaca-contract');
-  const dir = fs.mkdtempSync('/tmp/opencode/alpaca-bot-cli-seam-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alpaca-bot-cli-seam-'));
   const ledgerPath = path.join(dir, 'account-ledger.json');
   const requestPath = path.join(dir, 'broker-requests.json');
   const server = http.createServer(async (req, res) => {

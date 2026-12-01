@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { once } = require('node:events');
@@ -11,7 +12,7 @@ const namespace = 'alpaca:paper:account-one';
 const other = 'alpaca:paper:account-two';
 
 function fixture(t) {
-  const dir = fs.mkdtempSync('/tmp/opencode/account-ledger-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'account-ledger-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return path.join(dir, 'ledger.json');
 }

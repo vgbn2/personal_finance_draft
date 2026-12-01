@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const cp = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
 const test = require('node:test');
@@ -14,7 +15,7 @@ const { AlpacaAdapter } = require(path.join(root, 'backend/execution/dist/adapte
 const ledger = require(path.join(root, 'shared/lib/runtime/sub_positions_ledger.js'));
 
 function accountFixture(t, accountId = 'account-a') {
-  const dir = fs.mkdtempSync('/tmp/opencode/account-gateway-test-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'account-gateway-test-'));
   const file = path.join(dir, 'ledger.json');
   const requests = [];
   const orders = new Map();
@@ -52,7 +53,7 @@ function accountFixture(t, accountId = 'account-a') {
       }
     } else {
       res.writeHead(404);
-      res.end(JSON.stringify({ message: `Unexpected fixture route ${req.method} ${req.url}` }));
+      res.end(JSON.stringify({ message: 'Unexpected fixture route' }));
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -221,7 +222,7 @@ test('wrong account and legacy root quarantine fail before any order POST', asyn
   assert.match(wrongAccountOrder.error, /Exit plan exceeds attributed holdings/);
   assert.equal(second.requests.filter(({ method }) => method === 'POST').length, 0);
 
-  const legacyDir = fs.mkdtempSync('/tmp/opencode/account-gateway-legacy-');
+  const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'account-gateway-legacy-'));
   const legacyPath = path.join(legacyDir, 'ledger.json');
   fs.writeFileSync(legacyPath, JSON.stringify({ positions: { SPY: [{ symbol: 'SPY', strategy_id: 'alpha', quantity: 1, entry_price: 100, status: 'open' }] }, history: [], pending_orders: {} }));
   t.after(() => fs.rmSync(legacyDir, { recursive: true, force: true }));
@@ -236,7 +237,7 @@ test('position reconciliation fails closed on legacy data and exposes authentica
   const f = await accountFixture(t);
   const namespace = await f.adapter.getAccountNamespace();
   assert.equal(namespace, 'alpaca:paper:account-a');
-  const legacyDir = fs.mkdtempSync('/tmp/opencode/account-gateway-position-');
+  const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'account-gateway-position-'));
   const file = path.join(legacyDir, 'ledger.json');
   fs.writeFileSync(file, JSON.stringify({ positions: { SPY: [{ symbol: 'SPY', strategy_id: 'alpha', quantity: 1, entry_price: 100, status: 'open' }] }, history: [], pending_orders: {} }));
   t.after(() => fs.rmSync(legacyDir, { recursive: true, force: true }));
@@ -244,7 +245,10 @@ test('position reconciliation fails closed on legacy data and exposes authentica
 });
 
 test('CLI allocations value is consumed as a flag value, not a positional order type', async (t) => {
-  const requestFile = path.join(fs.mkdtempSync('/tmp/opencode/account-gateway-cli-'), 'requests.json');
+  const requestFile = path.join(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'account-gateway-cli-')),
+    'requests.json',
+  );
   t.after(() => fs.rmSync(path.dirname(requestFile), { recursive: true, force: true }));
   const f = await startCliFixture(t, requestFile);
   const cliLedger = path.join(root, 'storage/data/runtime/ledger/sub_positions.json');

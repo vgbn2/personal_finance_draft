@@ -75,9 +75,16 @@ export class AlpacaAdapter implements BrokerAdapter {
         paper,
       };
       // The facade ignores baseUrl; generated APIs honor Configuration.basePath.
+      let basePathEnd = settings.baseUrl.length;
+      while (
+        basePathEnd > 0
+        && settings.baseUrl[basePathEnd - 1] === '/'
+      ) {
+        basePathEnd -= 1;
+      }
       const config = new trading.Configuration({
         ...credentials,
-        basePath: settings.baseUrl.replace(/\/+$/, ''),
+        basePath: settings.baseUrl.slice(0, basePathEnd),
       });
       this.alpaca = {
         trading: {

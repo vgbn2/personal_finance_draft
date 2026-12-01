@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
 const test = require('node:test');
@@ -14,7 +15,7 @@ const { AlpacaAdapter } = require(path.join(root, 'backend/execution/dist/adapte
 const ledger = require(path.join(root, 'shared/lib/runtime/sub_positions_ledger.js'));
 
 async function fixture(t, quantities) {
-  const dir = fs.mkdtempSync('/tmp/opencode/sell-seam-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sell-seam-'));
   const file = path.join(dir, 'ledger.json');
   const namespace = 'alpaca:paper:fixture-account';
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

@@ -2,13 +2,14 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const ledger = require('../../../shared/lib/runtime/sub_positions_ledger');
 const accountNamespace = 'alpaca:paper:00000000-0000-4000-8000-000000000001';
 
 test('pending receipts persist and apply only cumulative confirmed fills once', (t) => {
-  const dir = fs.mkdtempSync('/tmp/opencode/pending-ledger-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pending-ledger-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'ledger.json');
   const order = {
@@ -94,7 +95,7 @@ test('pending receipts persist and apply only cumulative confirmed fills once', 
 });
 
 test('unknown submissions and corrupt ledger fail closed across reloads', (t) => {
-  const dir = fs.mkdtempSync('/tmp/opencode/pending-recovery-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pending-recovery-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'ledger.json');
   const order = {
@@ -116,7 +117,7 @@ test('unknown submissions and corrupt ledger fail closed across reloads', (t) =>
 });
 
 test('failed atomic receipt commit retains prior pending state for safe replay', (t) => {
-  const dir = fs.mkdtempSync('/tmp/opencode/pending-commit-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pending-commit-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'ledger.json');
   ledger.beginPendingOrder({

@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
@@ -10,7 +11,7 @@ const { recordAlpacaEntry } = require('../../../shared/lib/runtime/alpaca_bot_cy
 const { executeOrderForTrade } = require('../../../frontend/cli-tui/commands/strategies/strategy');
 
 function fixture(t) {
-  const dir = fs.mkdtempSync('/tmp/opencode/alpaca-order-entry-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alpaca-order-entry-'));
   const state = { config: {}, positions: [], entryIntents: [], cycleHistory: [] };
   const stateStore = {
     LOCK_PATH: path.join(dir, 'bot.lock'),
