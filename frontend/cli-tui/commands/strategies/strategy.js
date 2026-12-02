@@ -165,6 +165,13 @@ function maybeRecordAlpacaPaperEntry(providerPaper, tradeType, lastTrade, qty, s
   });
   const brokerPosition = brokerInventory.positions.find((position) => position.symbol === lastTrade.symbol);
   if (brokerInventory.status === 'confirmed' && brokerPosition && Number(receipt.order.filledQty) > 0) {
+    // 1. What is it? Receipt symbol normalizer for maybeRecordAlpacaPaperEntry.
+    // 2. What does it do? Maps TradeOrder.instrumentId to orderReceipt.symbol when symbol is absent.
+    // 3. Why is it needed? Compiled execution gateway `buy --json` emits TradeOrder with `instrumentId`, which `recordAlpacaEntry` otherwise rejects.
+    const orderReceipt = {
+      ...receipt.order,
+      symbol: receipt.order.symbol ?? receipt.order.instrumentId,
+    };
     recordAlpacaEntry({
       symbol: lastTrade.symbol,
       qty,
@@ -172,7 +179,7 @@ function maybeRecordAlpacaPaperEntry(providerPaper, tradeType, lastTrade, qty, s
       requestedPrice: currentPrice,
       live: false,
       timeframe: strategyTimeframe,
-      orderReceipt: receipt.order,
+      orderReceipt,
     }, {
       paperProvider: true,
       ledgerPath: runtimeOptions.ledgerPath || process.env.SOVEREIGN_ACCOUNT_LEDGER_PATH,
@@ -1334,5 +1341,5 @@ async function commandPropFirmMenu(args) {
 }
 
 module.exports = {
-  slugifyStrategyName, get_Current_Universe_Symbols, buildStrategyPlan, getStrategyRegistryPath, getStrategyDirectory, readStrategyRegistry, listStrategyFiles, strategySectionPresent, inspectStrategyFile, syncStrategyRegistry, strategyRegistryReport, registeredStrategyOptions, writeStrategyRegistry, interactiveStrategyWizard, commandPropFirmProfiles, commandStrategy, commandStrategyMenu, commandPropFirmMenu, runAutomatedStrategies, runAutomationPass, buildAutomationTrustDecision, buildStrategySizingDecision, deriveLiveStrategySignal, executeOrderForTrade
+  slugifyStrategyName, get_Current_Universe_Symbols, buildStrategyPlan, getStrategyRegistryPath, getStrategyDirectory, readStrategyRegistry, listStrategyFiles, strategySectionPresent, inspectStrategyFile, syncStrategyRegistry, strategyRegistryReport, registeredStrategyOptions, writeStrategyRegistry, interactiveStrategyWizard, commandPropFirmProfiles, commandStrategy, commandStrategyMenu, commandPropFirmMenu, runAutomatedStrategies, runAutomationPass, buildAutomationTrustDecision, buildStrategySizingDecision, deriveLiveStrategySignal, maybeRecordAlpacaPaperEntry, executeOrderForTrade
 };
