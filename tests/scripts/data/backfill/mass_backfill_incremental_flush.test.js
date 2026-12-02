@@ -47,7 +47,7 @@ function bar(symbol, family, timeframe, tsMs, value) {
 test('writeTsIndex: N small incremental writes equal one big write (ts-index side of the flush refactor)', () => {
   const dayMs = 24 * 60 * 60 * 1000;
   const now = Date.now();
-  const allBars = Array.from({ length: 6 }, (_, i) => bar('BTCUSDT', 'crypto', '1d', now - i * dayMs, i));
+  const allBars = Array.from({ length: 6 }, (_, i) => bar('BTCUSDT', 'crypto', '1d', now - i * dayMs, i + 1));
 
   const incrementalDir = makeTmpDir('mbf-incremental-ts-');
   const oneShotDir = makeTmpDir('mbf-oneshot-ts-');

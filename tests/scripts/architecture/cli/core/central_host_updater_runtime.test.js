@@ -238,6 +238,7 @@ exit 0
           FAKE_BAD_LABEL: String(runOptions.badLabel === true),
           FAKE_DEPLOYMENT_PROFILE: runOptions.deploymentProfile || 'central-host',
           SOVEREIGN_CENTRAL_ENV_FILE: path.join(root, '.env.central'),
+          SOVEREIGN_DEPLOY_LOCK: path.join(root, 'central-deploy.lock'),
           SOVEREIGN_COMPOSE_PROJECT_NAME: 'docker',
           SOVEREIGN_PAPER_STORAGE_DIR: path.join(root, 'storage', 'data', 'paper_trading'),
         },
