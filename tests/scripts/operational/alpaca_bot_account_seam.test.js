@@ -297,4 +297,47 @@ test('commandTrade receipt mode injects --json when omitted and parses compiled 
   assert.equal(receipt.order.filledAvgPrice, 500);
   assert.equal(receipt.order.price, undefined);
   assert.equal(receipt.order.accountNamespace, 'alpaca:paper:account-receipt-seam');
+  assert.equal(receipt.order.instrumentId, 'SPY');
+
+  // Verify maybeRecordAlpacaPaperEntry accepts the compiled TradeOrder receipt
+  // (which carries instrumentId rather than symbol) and persists to bot state.
+  const { maybeRecordAlpacaPaperEntry } = require(path.join(repo, 'frontend/cli-tui/commands/strategies/strategy.js'));
+  const botStatePath = path.join(dir, 'bot-state.json');
+  const lockPath = path.join(dir, 'bot.lock');
+  const stateStore = {
+    LOCK_PATH: lockPath,
+    loadState: () => (fs.existsSync(botStatePath)
+      ? JSON.parse(fs.readFileSync(botStatePath, 'utf8'))
+      : { version: 1, config: { defaultStopLossPct: 0.08, defaultTakeProfitPct: 0.15, maxPositions: 10 }, positions: [], cycleHistory: [] }),
+    saveState: (next) => fs.writeFileSync(botStatePath, JSON.stringify(next, null, 2)),
+  };
+  const added = maybeRecordAlpacaPaperEntry(
+    true,
+    'buy',
+    { symbol: 'SPY' },
+    1,
+    { name: 'paper_dca_test', timeframe: '5m', risk: { stop_loss_pct: 0.08, take_profit_pct: 0.15 } },
+    500,
+    '5m',
+    null,
+    'sig-receipt-seam',
+    receipt,
+    {
+      ledgerPath,
+      stateStore,
+      runGatewayCommand: () => ({
+        ok: true,
+        accountNamespace: 'alpaca:paper:account-receipt-seam',
+        positions: [{ symbol: 'SPY', quantity: 1, qty_available: 1, averagePrice: 500, marketValue: 500, unrealizedPl: 0 }],
+      }),
+    },
+  );
+  assert.equal(added, 1);
+  const saved = stateStore.loadState();
+  assert.equal(saved.positions.length, 1);
+  assert.equal(saved.positions[0].symbol, 'SPY');
+  assert.equal(saved.positions[0].brokerOrderId, 'buy-receipt-order-1');
+  assert.equal(saved.positions[0].qty, 1);
+  assert.equal(saved.positions[0].fillPrice, 500);
+  assert.equal(saved.positions[0].accountNamespace, 'alpaca:paper:account-receipt-seam');
 });
