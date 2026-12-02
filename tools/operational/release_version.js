@@ -153,6 +153,33 @@ function bumpVersion(currentVersionStr, bump) {
 }
 
 /**
+ * Compare two semver strings numerically; returns >0 if a > b, <0 if a < b, 0 if equal.
+ */
+function compareSemver(a, b) {
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  if (pa.major !== pb.major) return pa.major - pb.major;
+  if (pa.minor !== pb.minor) return pa.minor - pb.minor;
+  return pa.patch - pb.patch;
+}
+
+// 1. What is it? Semver baseline selector for automated release version calculation.
+// 2. What does it do? Chooses the higher version between package.json and the latest existing vX.Y.Z git tag.
+// 3. Why is it needed? Prevents tag collisions (fatal: tag already exists) when an existing remote tag is ahead of package.json.
+function resolveBaseVersion(currentVersion, latestTag) {
+  const cur = parseSemver(currentVersion);
+  const currentStr = `${cur.major}.${cur.minor}.${cur.patch}`;
+  if (!latestTag) return currentStr;
+  try {
+    const tag = parseSemver(latestTag);
+    const tagStr = `${tag.major}.${tag.minor}.${tag.patch}`;
+    return compareSemver(tagStr, currentStr) > 0 ? tagStr : currentStr;
+  } catch {
+    return currentStr;
+  }
+}
+
+/**
  * Generate formatted Markdown changelog from commits.
  */
 function generateChangelog(newVersion, commits, date = new Date().toISOString().slice(0, 10)) {
@@ -213,12 +240,14 @@ function runReleaseManager(options = {}) {
   const dryRun = Boolean(options.dryRun);
   const apply = Boolean(options.apply);
   const bumpOverride = options.bump || 'auto';
+  const cwd = options.cwd || REPO_ROOT;
+  const pkgPath = options.pkgPath || path.join(cwd, 'package.json');
 
-  const pkg = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'));
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const currentVersion = pkg.version || '1.0.0';
 
-  const latestTag = getLatestSemverTag();
-  const commits = getCommitsSinceTag(latestTag);
+  const latestTag = getLatestSemverTag(cwd);
+  const commits = getCommitsSinceTag(latestTag, cwd);
   const bump = calculateBump(commits, bumpOverride);
 
   if (bump === 'none') {
@@ -233,24 +262,45 @@ function runReleaseManager(options = {}) {
     };
   }
 
-  const newVersion = bumpVersion(currentVersion, bump);
+  const baseVersion = resolveBaseVersion(currentVersion, latestTag);
+  const newVersion = bumpVersion(baseVersion, bump);
   const newTag = `v${newVersion}`;
   const changelog = generateChangelog(newVersion, commits);
 
   if (apply && !dryRun) {
     pkg.version = newVersion;
-    fs.writeFileSync(PKG_PATH, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
+    fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
   }
 
   return {
     releaseNeeded: true,
     currentVersion,
+    baseVersion,
     newVersion,
     tag: newTag,
     bump,
     commitsCount: commits.length,
     changelog,
   };
+}
+
+function formatReleaseOutput(result, { json, apply, dryRun }) {
+  if (json) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    return;
+  }
+  console.log(`Current Version: ${result.currentVersion}`);
+  console.log(`Release Needed:  ${result.releaseNeeded}`);
+  console.log(`Bump Level:      ${result.bump}`);
+  console.log(`New Version:     ${result.newVersion} (${result.tag})`);
+  console.log(`Commits Scanned: ${result.commitsCount}\n`);
+  if (!result.releaseNeeded) return;
+  console.log('--- CHANGELOG ---');
+  console.log(result.changelog);
+  console.log('-----------------');
+  if (apply && !dryRun) {
+    console.log(`\nUpdated ${PKG_PATH} to version ${result.newVersion}`);
+  }
 }
 
 // CLI entrypoint
@@ -262,28 +312,13 @@ if (require.main === module) {
   const bump = bumpArg ? bumpArg.split('=')[1] : 'auto';
 
   const result = runReleaseManager({ dryRun, apply, bump });
-
-  if (args.includes('--json')) {
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-  } else {
-    console.log(`Current Version: ${result.currentVersion}`);
-    console.log(`Release Needed:  ${result.releaseNeeded}`);
-    console.log(`Bump Level:      ${result.bump}`);
-    console.log(`New Version:     ${result.newVersion} (${result.tag})`);
-    console.log(`Commits Scanned: ${result.commitsCount}\n`);
-    if (result.releaseNeeded) {
-      console.log('--- CHANGELOG ---');
-      console.log(result.changelog);
-      console.log('-----------------');
-      if (apply && !dryRun) {
-        console.log(`\nUpdated ${PKG_PATH} to version ${result.newVersion}`);
-      }
-    }
-  }
+  formatReleaseOutput(result, { json: args.includes('--json'), apply, dryRun });
 }
 
 module.exports = {
   parseSemver,
+  compareSemver,
+  resolveBaseVersion,
   parseConventionalCommit,
   getLatestSemverTag,
   getCommitsSinceTag,
