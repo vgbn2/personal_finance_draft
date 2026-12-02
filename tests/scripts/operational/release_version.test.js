@@ -2,12 +2,19 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const {
   parseSemver,
+  compareSemver,
+  resolveBaseVersion,
   parseConventionalCommit,
   calculateBump,
   bumpVersion,
   generateChangelog,
+  runReleaseManager,
 } = require('../../../tools/operational/release_version');
 
 test('parseSemver parses standard and v-prefixed versions', () => {
@@ -95,4 +102,48 @@ test('generateChangelog categorizes features, bug fixes, and performance improve
   assert.match(changelog, /### Performance & Refactoring/);
   assert.match(changelog, /\*\*core\*\*: optimize ringbuffer \(`7890abc`\)/);
   assert.doesNotMatch(changelog, /[\u{1F300}-\u{1F9FF}]/u); // Zero emojis allowed
+});
+
+test('compareSemver and resolveBaseVersion prevent collisions when git tags lead package.json', () => {
+  assert.equal(compareSemver('1.8.19', '1.8.18') > 0, true);
+  assert.equal(compareSemver('1.8.18', '1.8.18'), 0);
+  assert.equal(compareSemver('1.8.17', '1.8.18') < 0, true);
+
+  assert.equal(resolveBaseVersion('1.8.18', 'v1.8.19'), '1.8.19');
+  assert.equal(resolveBaseVersion('1.9.0', 'v1.8.19'), '1.9.0');
+  assert.equal(resolveBaseVersion('1.8.18', null), '1.8.18');
+  assert.equal(resolveBaseVersion('1.8.18', 'not-a-tag'), '1.8.18');
+});
+
+test('runReleaseManager bumps past an existing semver tag in a real git repo', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-release-tag-'));
+  const gitEnv = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'Test Runner',
+    GIT_AUTHOR_EMAIL: 'test@example.com',
+    GIT_COMMITTER_NAME: 'Test Runner',
+    GIT_COMMITTER_EMAIL: 'test@example.com',
+  };
+  try {
+    execFileSync('git', ['init'], { cwd: tmpDir, env: gitEnv });
+    fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test-pkg', version: '1.8.18' }, null, 2));
+    execFileSync('git', ['add', 'package.json'], { cwd: tmpDir, env: gitEnv });
+    execFileSync('git', ['commit', '-m', 'chore: init'], { cwd: tmpDir, env: gitEnv });
+    execFileSync('git', ['tag', 'v1.8.19'], { cwd: tmpDir, env: gitEnv });
+    fs.writeFileSync(path.join(tmpDir, 'README.md'), 'updated\n');
+    execFileSync('git', ['add', 'README.md'], { cwd: tmpDir, env: gitEnv });
+    execFileSync('git', ['commit', '-m', 'fix(ops): resolve tag drift'], { cwd: tmpDir, env: gitEnv });
+
+    const res = runReleaseManager({ cwd: tmpDir, apply: true });
+    assert.equal(res.releaseNeeded, true);
+    assert.equal(res.currentVersion, '1.8.18');
+    assert.equal(res.baseVersion, '1.8.19');
+    assert.equal(res.newVersion, '1.8.20');
+    assert.equal(res.tag, 'v1.8.20');
+
+    const updatedPkg = JSON.parse(fs.readFileSync(path.join(tmpDir, 'package.json'), 'utf8'));
+    assert.equal(updatedPkg.version, '1.8.20');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
