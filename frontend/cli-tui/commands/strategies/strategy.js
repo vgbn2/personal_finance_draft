@@ -224,6 +224,7 @@ async function executeOrderForTrade(params) {
     String(trust.score ? trust.score / 100 : (strategy.risk?.signal_threshold || 0.65)),
     '--source',
     'bot',
+    ...(providerPaper && broker !== 'mt5' ? ['--json'] : []),
   ];
   if (process.env.SOVEREIGN_TRADE_PIN) tradeArgs.push('--pin', process.env.SOVEREIGN_TRADE_PIN);
   const tradeResult = await commandTrade(tradeArgs, { receipt: providerPaper && broker !== 'mt5' });

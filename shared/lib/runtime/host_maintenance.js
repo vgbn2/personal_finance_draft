@@ -28,20 +28,27 @@ function readJson(filePath) {
   }
 }
 
+function newestBinInDir(current, pending, newest) {
+  let latest = newest;
+  for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+    const fullPath = path.join(current, entry.name);
+    if (entry.isDirectory()) {
+      pending.push(fullPath);
+      continue;
+    }
+    if (!entry.isFile() || !entry.name.endsWith('.bin')) continue;
+    const mtimeMs = fs.statSync(fullPath).mtime.getTime();
+    if (latest === null || mtimeMs > latest) latest = mtimeMs;
+  }
+  return latest;
+}
+
 function newestCanonicalBinMtime(root) {
   if (!fs.existsSync(root)) return null;
   let newest = null;
   const pending = [root];
   while (pending.length) {
-    const current = pending.pop();
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-      const fullPath = path.join(current, entry.name);
-      if (entry.isDirectory()) pending.push(fullPath);
-      else if (entry.isFile() && entry.name.endsWith('.bin')) {
-        const mtimeMs = fs.statSync(fullPath).mtime.getTime();
-        if (newest === null || mtimeMs > newest) newest = mtimeMs;
-      }
-    }
+    newest = newestBinInDir(pending.pop(), pending, newest);
   }
   return newest;
 }
@@ -132,7 +139,30 @@ function readMemoryInfo(procRoot) {
   if (!Number.isFinite(values.MemTotal) || !Number.isFinite(values.MemAvailable)) {
     throw new Error('memory totals missing');
   }
-  return { total_bytes: values.MemTotal, available_bytes: values.MemAvailable };
+  const summary = { total_bytes: values.MemTotal, available_bytes: values.MemAvailable };
+  // 1. Optional host swap telemetry parser from /proc/meminfo.
+  // 2. Populates swap_total_bytes, swap_free_bytes, and swap_used_bytes when SwapTotal/SwapFree exist.
+  // 3. Preserves compatibility with minimal fixtures while surfacing host swap saturation (#105).
+  if (Number.isFinite(values.SwapTotal) && Number.isFinite(values.SwapFree)) {
+    summary.swap_total_bytes = values.SwapTotal;
+    summary.swap_free_bytes = values.SwapFree;
+    summary.swap_used_bytes = Math.max(0, values.SwapTotal - values.SwapFree);
+  }
+  return summary;
+}
+
+function readCgroupLimit(directory, filename, invalidReason) {
+  try {
+    const value = fs.readFileSync(path.join(directory, filename), 'utf8').trim();
+    if (value === 'max') return { state: 'unlimited', bytes: null };
+    if (/^\d+$/.test(value)) {
+      const bytes = Number(value);
+      return bytes === 0 ? { state: 'zero', bytes } : { state: 'finite', bytes };
+    }
+    return { state: 'missing', reason: invalidReason };
+  } catch (error) {
+    return { state: 'missing', reason: error.code === 'ENOENT' ? 'file_missing' : 'unreadable' };
+  }
 }
 
 function readCgroupMemory(directory) {
@@ -147,23 +177,28 @@ function readCgroupMemory(directory) {
     throw new Error('invalid cgroup memory counters');
   }
   let peak = null;
-  try {
+  if (fs.existsSync(peakPath)) {
     const value = fs.readFileSync(peakPath, 'utf8').trim();
     if (/^\d+$/.test(value)) peak = Number(value);
-  } catch {}
-  let limit;
-  try {
-    const value = fs.readFileSync(path.join(directory, 'memory.max'), 'utf8').trim();
-    if (value === 'max') limit = { state: 'unlimited', bytes: null };
-    else if (/^\d+$/.test(value)) {
-      const bytes = Number(value);
-      limit = bytes === 0 ? { state: 'zero', bytes } : { state: 'finite', bytes };
-    }
-    else limit = { state: 'missing', reason: 'invalid_memory_max' };
-  } catch (error) {
-    limit = { state: 'missing', reason: error.code === 'ENOENT' ? 'file_missing' : 'unreadable' };
   }
-  return { current_bytes: Number(current), peak_bytes: peak, limit, events: eventValues };
+  const limit = readCgroupLimit(directory, 'memory.max', 'invalid_memory_max');
+  // 1. Cgroup v2 swap counter reader for container/guest memory telemetry.
+  // 2. Reads memory.swap.current and memory.swap.max without failing if swap accounting is absent.
+  // 3. Required so cgroup swap usage and limits are visible during #105 memory-pressure audits.
+  let swapCurrent = null;
+  const swapCurrentPath = path.join(directory, 'memory.swap.current');
+  if (fs.existsSync(swapCurrentPath)) {
+    const value = fs.readFileSync(swapCurrentPath, 'utf8').trim();
+    if (/^\d+$/.test(value)) swapCurrent = Number(value);
+  }
+  const swapLimit = readCgroupLimit(directory, 'memory.swap.max', 'invalid_memory_swap_max');
+  return {
+    current_bytes: Number(current),
+    peak_bytes: peak,
+    limit,
+    events: eventValues,
+    swap: { current_bytes: swapCurrent, limit: swapLimit },
+  };
 }
 
 function currentCgroupDirectory(cgroupRoot, procRoot) {
@@ -352,11 +387,18 @@ function validateBackupTopology(backupRoot, sources) {
   }
 }
 
+function isTransientStagingFile(name) {
+  // 1. Transient atomic-write and file-lock predicate for host backup enumeration.
+  // 2. Excludes *.tmp, *.tmp.*, and *.write.lock staging artifacts from snapshot lists.
+  // 3. Prevents ENOENT failures when concurrent backfill writers rename or unlink staging files mid-backup (#108).
+  return name.endsWith('.tmp') || name.includes('.tmp.') || name.endsWith('.write.lock');
+}
+
 function listFiles(sourcePath) {
   if (!fs.existsSync(sourcePath)) return [];
   const stat = fs.lstatSync(sourcePath);
   if (stat.isSymbolicLink()) throw new Error(`Refusing symlink backup source: ${sourcePath}`);
-  if (stat.isFile()) return [sourcePath];
+  if (stat.isFile()) return isTransientStagingFile(path.basename(sourcePath)) ? [] : [sourcePath];
   if (!stat.isDirectory()) return [];
 
   const files = [];
@@ -364,7 +406,7 @@ function listFiles(sourcePath) {
     const child = path.join(sourcePath, entry.name);
     if (entry.isSymbolicLink()) throw new Error(`Refusing symlink in backup source: ${child}`);
     if (entry.isDirectory()) files.push(...listFiles(child));
-    else if (entry.isFile()) files.push(child);
+    else if (entry.isFile() && !isTransientStagingFile(entry.name)) files.push(child);
   }
   return files;
 }
@@ -454,6 +496,30 @@ function pruneHostBackups(options = {}) {
   };
 }
 
+// 1. Safe repo-relative failure annotation for backup file copy errors.
+// 2. Attaches normalized repo-relative path without exposing host mount prefixes or secrets.
+// 3. Eliminates opaque ENOENT diagnostics when a non-staging file disappears mid-backup (#108).
+async function copyBackupEntry(repoRoot, stagingDir, source) {
+  const relative = safeRelative(repoRoot, source);
+  const normalizedRelative = relative.split(path.sep).join('/');
+  try {
+    const result = await copyAndHash(source, path.join(stagingDir, relative));
+    return { path: normalizedRelative, ...result };
+  } catch (copyError) {
+    copyError.relativePath = normalizedRelative;
+    throw copyError;
+  }
+}
+
+function cleanupBackupStaging(stagingDir, error) {
+  try {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+  } catch (cleanupError) {
+    error.cleanupError = cleanupError.message;
+  }
+  error.stagingPath = fs.existsSync(stagingDir) ? stagingDir : null;
+}
+
 async function createHostBackup(options = {}) {
   if (options.checkRootDisk !== false) {
     (options.checkRootDiskSpace || checkRootDiskSpace)(options.rootPath || '/', options.rootDiskOptions);
@@ -470,6 +536,7 @@ async function createHostBackup(options = {}) {
 
   const sources = options.sources || [
     path.join(repoRoot, 'storage', 'data', 'ts'),
+    path.join(repoRoot, 'configs'),
     path.join(repoRoot, 'config'),
     ...DEFAULT_STATE_FILES.map((file) => path.join(repoRoot, path.relative(REPO_ROOT, file))),
   ];
@@ -480,9 +547,7 @@ async function createHostBackup(options = {}) {
   const manifestFiles = [];
   try {
     for (const source of uniqueFiles) {
-      const relative = safeRelative(repoRoot, source);
-      const result = await copyAndHash(source, path.join(stagingDir, relative));
-      manifestFiles.push({ path: relative.split(path.sep).join('/'), ...result });
+      manifestFiles.push(await copyBackupEntry(repoRoot, stagingDir, source));
     }
     const manifest = {
       kind: HOST_BACKUP_MANIFEST_KIND,
@@ -506,12 +571,7 @@ async function createHostBackup(options = {}) {
     });
     return { ok: retention.ok, backup_ok: true, backup_path: finalDir, retention, ...manifest };
   } catch (error) {
-    try {
-      fs.rmSync(stagingDir, { recursive: true, force: true });
-    } catch (cleanupError) {
-      error.cleanupError = cleanupError.message;
-    }
-    error.stagingPath = fs.existsSync(stagingDir) ? stagingDir : null;
+    cleanupBackupStaging(stagingDir, error);
     throw error;
   }
 }

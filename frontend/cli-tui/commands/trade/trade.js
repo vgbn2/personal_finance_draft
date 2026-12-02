@@ -247,6 +247,89 @@ function buildTradeArgsFromActionFlag(args) {
 /**
  * Handles the 'trade' command.
  */
+function printFormattedPosition(pos) {
+  const pnlColor = (pos.unrealizedPl >= 0) ? '\x1b[1;32m' : '\x1b[1;31m';
+  const pnlSign = pos.unrealizedPl >= 0 ? '+' : '';
+  console.log(`\x1b[1m${pos.symbol.padEnd(6)}\x1b[0m | Total Qty: \x1b[33m${pos.quantity}\x1b[0m | Avg: $${Number(pos.averagePrice).toFixed(2)} | Value: $${Number(pos.marketValue).toFixed(2)} | P&L: ${pnlColor}${pnlSign}$${Number(pos.unrealizedPl).toFixed(2)}\x1b[0m`);
+
+  if (Array.isArray(pos.subPositions) && pos.subPositions.length > 0) {
+    for (const sub of pos.subPositions) {
+      const isManual = sub.source === 'manual';
+      const tag = isManual ? '\x1b[1;35m[MANUAL]\x1b[0m' : `\x1b[1;34m[BOT:${sub.strategy_id}]\x1b[0m`;
+      const dateStr = sub.submittedAt ? new Date(sub.submittedAt).toLocaleString() : 'N/A';
+      const subPnlColor = (sub.unrealizedPl >= 0) ? '\x1b[32m' : '\x1b[31m';
+      const subPnlSign = sub.unrealizedPl >= 0 ? '+' : '';
+      console.log(`  ├─ ${tag} Qty: ${sub.quantity} @ $${Number(sub.averagePrice).toFixed(2)} | Value: $${Number(sub.marketValue).toFixed(2)} | P&L: ${subPnlColor}${subPnlSign}$${Number(sub.unrealizedPl).toFixed(2)}\x1b[0m | Subm: ${dateStr}`);
+    }
+  }
+  console.log('');
+}
+
+function commandTradePositions(args) {
+  try {
+    const isLive = hasFlag(args, '--live');
+    const isJson = hasFlag(args, '--json');
+    const broker = optionValue(args, '--broker', null);
+    const gatewayArgs = ['positions', ...(isLive ? ['--live'] : ['--paper-provider']), ...(broker ? ['--broker', broker] : []), '--json'];
+    const payload = runGatewayCommand(gatewayArgs);
+
+    if (!payload || !payload.ok) {
+      if (isJson) console.log(JSON.stringify({ ok: false, error: payload?.error || 'Failed to fetch positions' }));
+      else console.error(`[ERROR] ${payload?.error || 'Failed to fetch positions'}`);
+      return 1;
+    }
+
+    if (isJson) {
+      console.log(JSON.stringify(payload, null, 2));
+      return 0;
+    }
+
+    console.log('\n\x1b[1;36m=== ACTIVE POSITIONS & MULTI-STRATEGY ATTRIBUTION ===\x1b[0m\n');
+    const positions = payload.positions || [];
+    if (positions.length === 0) {
+      console.log('No active positions held.');
+      return 0;
+    }
+
+    for (const pos of positions) {
+      printFormattedPosition(pos);
+    }
+    return 0;
+  } catch (err) {
+    console.error(`[ERROR] ${err.message}`);
+    return 1;
+  }
+}
+
+async function authorizeLiveTradePin(args) {
+  const expectedPin = process.env.SOVEREIGN_TRADE_PIN;
+  const providedPin = optionValue(args, '--pin', null);
+  if (!expectedPin) {
+    if (isRichTerminal()) {
+      console.warn(`${A.B_YELLOW}[WARNING] SOVEREIGN_TRADE_PIN not set. LIVE trade proceeding without MFA gate.${A.RESET}`);
+      const finalProceed = await promptConfirm('Confirm LIVE execution WITHOUT PIN?');
+      return finalProceed ? null : 0;
+    }
+    // In non-interactive mode without a PIN set, we FAIL CLOSED for safety.
+    console.error(`${A.B_RED}[ERROR] SOVEREIGN_TRADE_PIN not set. Unattended LIVE execution blocked (Fail-Closed).${A.RESET}`);
+    return 1;
+  }
+
+  let inputPin = providedPin;
+  if (!inputPin && isRichTerminal()) {
+    inputPin = await promptText('Enter Trade PIN to confirm LIVE execution:', '');
+  }
+  if (!verifyPin(inputPin, expectedPin)) {
+    console.error(`${A.B_RED}[ERROR] Invalid or missing Trade PIN. LIVE execution blocked.${A.RESET}`);
+    if (!isRichTerminal() && !providedPin) {
+      console.error(`${A.GRAY}(Tip: For automated execution, set SOVEREIGN_TRADE_PIN and pass --pin <val> or ensure the environment is trusted.)${A.RESET}`);
+    }
+    return 1;
+  }
+  console.log(`${A.B_GREEN}[AUTH] PIN verified. Proceeding with LIVE trade...${A.RESET}`);
+  return null;
+}
+
 async function commandTrade(args, options = {}) {
   args = buildTradeArgsFromActionFlag(args);
   const subcommand = args[0];
@@ -266,56 +349,7 @@ async function commandTrade(args, options = {}) {
   }
 
   if (subcommand === 'positions') {
-    try {
-      const isLive = hasFlag(args, '--live');
-      const isJson = hasFlag(args, '--json');
-      const broker = optionValue(args, '--broker', null);
-      const gatewayArgs = ['positions', ...(isLive ? ['--live'] : ['--paper-provider']), ...(broker ? ['--broker', broker] : []), '--json'];
-      const payload = runGatewayCommand(gatewayArgs);
-
-      if (!payload || !payload.ok) {
-        if (isJson) {
-          console.log(JSON.stringify({ ok: false, error: payload?.error || 'Failed to fetch positions' }));
-        } else {
-          console.error(`[ERROR] ${payload?.error || 'Failed to fetch positions'}`);
-        }
-        return 1;
-      }
-
-      if (isJson) {
-        console.log(JSON.stringify(payload, null, 2));
-        return 0;
-      }
-
-      console.log('\n\x1b[1;36m=== ACTIVE POSITIONS & MULTI-STRATEGY ATTRIBUTION ===\x1b[0m\n');
-      const positions = payload.positions || [];
-      if (positions.length === 0) {
-        console.log('No active positions held.');
-        return 0;
-      }
-
-      for (const pos of positions) {
-        const pnlColor = (pos.unrealizedPl >= 0) ? '\x1b[1;32m' : '\x1b[1;31m';
-        const pnlSign = pos.unrealizedPl >= 0 ? '+' : '';
-        console.log(`\x1b[1m${pos.symbol.padEnd(6)}\x1b[0m | Total Qty: \x1b[33m${pos.quantity}\x1b[0m | Avg: $${Number(pos.averagePrice).toFixed(2)} | Value: $${Number(pos.marketValue).toFixed(2)} | P&L: ${pnlColor}${pnlSign}$${Number(pos.unrealizedPl).toFixed(2)}\x1b[0m`);
-
-        if (Array.isArray(pos.subPositions) && pos.subPositions.length > 0) {
-          for (const sub of pos.subPositions) {
-            const isManual = sub.source === 'manual';
-            const tag = isManual ? '\x1b[1;35m[MANUAL]\x1b[0m' : `\x1b[1;34m[BOT:${sub.strategy_id}]\x1b[0m`;
-            const dateStr = sub.submittedAt ? new Date(sub.submittedAt).toLocaleString() : 'N/A';
-            const subPnlColor = (sub.unrealizedPl >= 0) ? '\x1b[32m' : '\x1b[31m';
-            const subPnlSign = sub.unrealizedPl >= 0 ? '+' : '';
-            console.log(`  ├─ ${tag} Qty: ${sub.quantity} @ $${Number(sub.averagePrice).toFixed(2)} | Value: $${Number(sub.marketValue).toFixed(2)} | P&L: ${subPnlColor}${subPnlSign}$${Number(sub.unrealizedPl).toFixed(2)}\x1b[0m | Subm: ${dateStr}`);
-          }
-        }
-        console.log('');
-      }
-      return 0;
-    } catch (err) {
-      console.error(`[ERROR] ${err.message}`);
-      return 1;
-    }
+    return commandTradePositions(args);
   }
 
   if (subcommand === 'balance' && hasFlag(args, '--json')) {
@@ -372,40 +406,16 @@ async function commandTrade(args, options = {}) {
 
 
   if (hasFlag(args, '--live')) {
-    const expectedPin = process.env.SOVEREIGN_TRADE_PIN;
-    const providedPin = optionValue(args, '--pin', null);
-
-    if (expectedPin) {
-      let inputPin = providedPin;
-
-      // If no PIN provided via flag and we have a terminal, prompt for it
-      if (!inputPin && isRichTerminal()) {
-        inputPin = await promptText('Enter Trade PIN to confirm LIVE execution:', '');
-      }
-
-      if (!verifyPin(inputPin, expectedPin)) {
-        console.error(`${A.B_RED}[ERROR] Invalid or missing Trade PIN. LIVE execution blocked.${A.RESET}`);
-        if (!isRichTerminal() && !providedPin) {
-            console.error(`${A.GRAY}(Tip: For automated execution, set SOVEREIGN_TRADE_PIN and pass --pin <val> or ensure the environment is trusted.)${A.RESET}`);
-        }
-        return 1;
-      }
-      console.log(`${A.B_GREEN}[AUTH] PIN verified. Proceeding with LIVE trade...${A.RESET}`);
-    } else {
-      if (isRichTerminal()) {
-        console.warn(`${A.B_YELLOW}[WARNING] SOVEREIGN_TRADE_PIN not set. LIVE trade proceeding without MFA gate.${A.RESET}`);
-        const finalProceed = await promptConfirm('Confirm LIVE execution WITHOUT PIN?');
-        if (!finalProceed) return 0;
-      } else {
-        // In non-interactive mode without a PIN set, we FAIL CLOSED for safety.
-        console.error(`${A.B_RED}[ERROR] SOVEREIGN_TRADE_PIN not set. Unattended LIVE execution blocked (Fail-Closed).${A.RESET}`);
-        return 1;
-      }
-    }
+    const pinExitCode = await authorizeLiveTradePin(args);
+    if (pinExitCode !== null) return pinExitCode;
   }
 
+  // 1. Receipt-mode gateway flag injector.
+  // 2. Appends --json when options.receipt is requested and not already present in args.
+  // 3. Prevents JSON receipt extraction from failing with empty stdout when callers omit --json.
+  const gatewayArgs = options.receipt === true && !args.includes('--json') ? [...args, '--json'] : args;
   // The PIN is consumed by the local gate and must not be exposed in child argv.
-  const launch = buildTradeGatewayLaunch(stripFlagValue(args, '--pin'), {
+  const launch = buildTradeGatewayLaunch(stripFlagValue(gatewayArgs, '--pin'), {
     env: hasFlag(args, '--live') ? { SOVEREIGN_EXECUTION_AUTHORIZED: 'true' } : {},
   });
   const execPath = String(launch.command || process.execPath).trim();

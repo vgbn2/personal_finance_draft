@@ -624,3 +624,84 @@ test('createHostBackup fails closed and creates no staging dir when root disk sp
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('resource telemetry captures /proc/meminfo and cgroup v2 swap counters without breaking missing-swap fixtures', () => {
+  const root = tempDir();
+  try {
+    const fixture = writeResourceFixture(root, 'lxc/114');
+    fs.appendFileSync(path.join(fixture.procRoot, 'meminfo'), 'SwapTotal: 2048 kB\nSwapFree: 512 kB\n');
+    const cgroupDir = path.join(fixture.cgroupRoot, 'lxc/114');
+    fs.writeFileSync(path.join(cgroupDir, 'memory.swap.current'), '1048576\n');
+    fs.writeFileSync(path.join(cgroupDir, 'memory.swap.max'), '2097152\n');
+
+    const finite = probeResourceTelemetry({ procRoot: fixture.procRoot, cgroupRoot: fixture.cgroupRoot });
+    assert.equal(finite.scopes.proc_view.memory.swap_total_bytes, 2048 * 1024);
+    assert.equal(finite.scopes.proc_view.memory.swap_free_bytes, 512 * 1024);
+    assert.equal(finite.scopes.proc_view.memory.swap_used_bytes, 1536 * 1024);
+    assert.equal(finite.scopes.health_container.memory.swap.current_bytes, 1048576);
+    assert.deepEqual(finite.scopes.health_container.memory.swap.limit, { state: 'finite', bytes: 2097152 });
+
+    fs.writeFileSync(path.join(cgroupDir, 'memory.swap.max'), 'max\n');
+    assert.deepEqual(
+      probeResourceTelemetry({ procRoot: fixture.procRoot, cgroupRoot: fixture.cgroupRoot }).scopes.health_container.memory.swap.limit,
+      { state: 'unlimited', bytes: null },
+    );
+
+    fs.writeFileSync(path.join(cgroupDir, 'memory.swap.max'), '0\n');
+    assert.deepEqual(
+      probeResourceTelemetry({ procRoot: fixture.procRoot, cgroupRoot: fixture.cgroupRoot }).scopes.health_container.memory.swap.limit,
+      { state: 'zero', bytes: 0 },
+    );
+
+    fs.rmSync(path.join(cgroupDir, 'memory.swap.current'));
+    fs.rmSync(path.join(cgroupDir, 'memory.swap.max'));
+    const missing = probeResourceTelemetry({ procRoot: fixture.procRoot, cgroupRoot: fixture.cgroupRoot });
+    assert.equal(missing.scopes.health_container.memory.swap.current_bytes, null);
+    assert.deepEqual(missing.scopes.health_container.memory.swap.limit, { state: 'missing', reason: 'file_missing' });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('createHostBackup excludes transient staging/lock files and attaches relativePath on copy failure', async () => {
+  const root = tempDir();
+  try {
+    const tsDir = path.join(root, 'storage', 'data', 'ts');
+    fs.mkdirSync(tsDir, { recursive: true });
+    fs.writeFileSync(path.join(tsDir, 'SPY_1d.bin'), 'canonical');
+    fs.writeFileSync(path.join(tsDir, 'SPY_1d.bin.123.tmp'), 'staging');
+    fs.writeFileSync(path.join(tsDir, 'SPY_1d.bin.tmp.999'), 'staging-mid');
+    fs.writeFileSync(path.join(tsDir, 'SPY_1d.bin.write.lock'), 'lock');
+
+    const result = await createHostBackup({
+      repoRoot: root,
+      backupRoot: path.join(root, 'backups'),
+      sources: [tsDir],
+      timestamp: 'skip-transient',
+      checkRootDisk: false,
+    });
+    assert.equal(result.file_count, 1);
+    assert.deepEqual(result.files.map((f) => f.path), ['storage/data/ts/SPY_1d.bin']);
+
+    const unreadableDir = path.join(tsDir, 'SPY_1d.bin');
+    fs.rmSync(unreadableDir);
+    fs.mkdirSync(unreadableDir);
+    fs.writeFileSync(path.join(unreadableDir, 'nested.bin'), 'nested');
+    fs.chmodSync(path.join(unreadableDir, 'nested.bin'), 0o000);
+    if (process.getuid && process.getuid() !== 0) {
+      await assert.rejects(
+        createHostBackup({
+          repoRoot: root,
+          backupRoot: path.join(root, 'backups'),
+          sources: [tsDir],
+          timestamp: 'fail-relative',
+          checkRootDisk: false,
+        }),
+        (err) => err.relativePath === 'storage/data/ts/SPY_1d.bin/nested.bin',
+      );
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

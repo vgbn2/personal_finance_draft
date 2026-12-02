@@ -93,7 +93,9 @@ function parseCliArgs(argv) {
       options.archetype = args[++i];
     } else if (arg === '--family') {
       options.family = args[++i];
-      // ponytail: preserve archetype alias for backward compat; upgrade path: drop alias when callers pass both
+      // 1. Legacy archetype fallback from --family flag.
+      // 2. Populates options.archetype from options.family when --archetype is omitted.
+      // 3. Prevents caller breakage until all CLI invocations supply --archetype explicitly.
       if (!options.archetype) {
         options.archetype = options.family;
       }
@@ -152,6 +154,22 @@ function probeStateAndLedger() {
     goalExists,
     goalContent,
   };
+}
+
+function purgeRejectedCandidateArtifacts(createdYamls, checksum, failedGates) {
+  for (const yamlFile of createdYamls) {
+    try { fs.unlinkSync(path.join(AUTOMATED_STRATEGIES_DIR, yamlFile)); } catch {}
+  }
+  if (!checksum) return;
+  const candFile = path.join(CANDIDATES_DIR, `${checksum}.json`);
+  if (!fs.existsSync(candFile)) return;
+  try {
+    const candData = JSON.parse(fs.readFileSync(candFile, 'utf8'));
+    candData.status = 'rejected_candidate';
+    candData.failed_gates = failedGates;
+    candData.yaml_path = null;
+    fs.writeFileSync(candFile, JSON.stringify(candData, null, 2), 'utf8');
+  } catch {}
 }
 
 function runCycleWithInterception(options, cycleIdx) {
@@ -263,32 +281,9 @@ m.evaluateStrategy = async function(spec, evalOptions) {
     // Anti-Cheat Staging Gate Action:
     let yamlPath = null;
     if (!passed) {
-      // Actively purge any prematurely staged YAML
-      for (const yamlFile of createdYamls) {
-        const fullPath = path.join(AUTOMATED_STRATEGIES_DIR, yamlFile);
-        try {
-          fs.unlinkSync(fullPath);
-        } catch {}
-      }
-
-      // Mark candidate record in storage as rejected
-      const checksum = spec.checksum || expectedChecksum;
-      if (checksum) {
-        const candFile = path.join(CANDIDATES_DIR, `${checksum}.json`);
-        if (fs.existsSync(candFile)) {
-          try {
-            const candData = JSON.parse(fs.readFileSync(candFile, 'utf8'));
-            candData.status = 'rejected_candidate';
-            candData.failed_gates = failedGates;
-            candData.yaml_path = null;
-            fs.writeFileSync(candFile, JSON.stringify(candData, null, 2), 'utf8');
-          } catch {}
-        }
-      }
-    } else {
-      if (createdYamls.length > 0) {
-        yamlPath = path.join('configs/strategies/automated', createdYamls[0]);
-      }
+      purgeRejectedCandidateArtifacts(createdYamls, spec.checksum || expectedChecksum, failedGates);
+    } else if (createdYamls.length > 0) {
+      yamlPath = path.join('configs/strategies/automated', createdYamls[0]);
     }
 
     return {
