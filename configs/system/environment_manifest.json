@@ -345,6 +345,9 @@
         {"name": "SOVEREIGN_ROUTER_MODEL", "default": "ag/gemini-3.8-flash"},
         {"name": "SOVEREIGN_ROUTER_FALLBACK_MODELS", "default": ""},
         {"name": "SOVEREIGN_ROUTER_TIMEOUT_MS", "default": "45000"},
+        {"name": "SOVEREIGN_REPO_SLUG", "default": "vgbn2/personal_finance_draft"},
+        {"name": "SOVEREIGN_PROXMOX_HOST", "default": "hpdesk"},
+        {"name": "SOVEREIGN_CT_ID", "default": "114"},
         {"name": "OMP_NUM_THREADS", "default": "1", "allowed_surfaces": ["default_cli", "web", "mcp", "writer", "operator", "execution"]},
         {
           "name": "ORDERS_FILE",

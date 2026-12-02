@@ -1,5 +1,10 @@
 #!/usr/bin/env node
 
+if (process.argv[2] === '--version' || process.argv[2] === '-v') {
+  process.stdout.write(`v${require('../../package.json').version}\n`);
+  process.exit(0);
+}
+
 require('../../shared/lib/runtime/ts_register.js');
 require('#shared/runtime/env');
 global.suppressLogs = false;
