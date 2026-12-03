@@ -9,7 +9,7 @@ const {
   loadHistoricalSources,
   loadPredictionMarketHistory,
 } = require('../research/research.js');
-const { runMaintenance } = require('../../../../shared/lib/data/db_pruning.js');
+const { runMaintenance } = require('../../../../shared/lib/data/db_pruning.ts');
 const { validateSnapshot, writeJson, readSnapshot, mergeSnapshots, writePartitionedSnapshot, writeTsIndex, readTsIndex, recordKey, capSnapshotForJson } = require('../../../../shared/lib/market/validation.js');
 const utils = require('../../lib/utils.ts');
 const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');

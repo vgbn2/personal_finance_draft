@@ -142,7 +142,7 @@ async function commandFeaturesDump(args) {
 // cache file that `loadCryptoAggregateAnchors` reads. Separated from the CLI wrapper so the
 // write path is unit-testable with an injected fetcher (no network).
 async function refreshCryptoAggregates(opts = {}) {
-  const { buildCryptoAggregateSeries } = require('../../../../shared/lib/data/crypto_aggregates');
+  const { buildCryptoAggregateSeries } = require('../../../../shared/lib/data/crypto_aggregates.ts');
   const cacheRoot = opts.cacheRoot || path.join(REPO_ROOT, 'storage', 'data', 'cache');
   const outPath = opts.out || path.join(cacheRoot, 'crypto_aggregates.json');
 

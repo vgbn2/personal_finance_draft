@@ -11,7 +11,7 @@ const { isConfigured } = require('../../services/supabase_client.ts') as {
 const { resolveDeploymentProfile } = require('../../../../shared/lib/settings/deployment_profile.ts') as {
   resolveDeploymentProfile: () => { ok?: boolean } & Record<string, unknown>;
 };
-const { getQuarantineMetrics } = require('../../../../shared/lib/data/quarantine') as {
+const { getQuarantineMetrics } = require('../../../../shared/lib/data/quarantine.ts') as {
   getQuarantineMetrics: () => Record<string, unknown>;
 };
 
