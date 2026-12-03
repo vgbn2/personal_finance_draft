@@ -185,6 +185,9 @@ async function commandBrokerSetup(args, brokerName) {
 }
 
 async function commandSetup(args) {
+  if (hasFlag(args, '--doctor')) {
+    return commandDoctor(['--deep', ...args.filter((arg) => arg !== '--doctor')]);
+  }
   const broker = args[0];
   const knownSpecials = ['runtime', 'data'];
   if (broker && knownSpecials.includes(broker)) {
@@ -218,9 +221,9 @@ async function commandDoctor(args) {
   if (hasFlag(args, '--deep') || args[0] === 'deep' || args[0] === 'system') {
     let runSystemDoctor, renderDoctorTerminal;
     try {
-      ({ runSystemDoctor, renderDoctorTerminal } = require('../../../../tools/operational/system_doctor.js'));
-    } catch {
-      console.error('Deep system diagnostics are unavailable in this installation.');
+      ({ runSystemDoctor, renderDoctorTerminal } = require('./system_doctor.ts'));
+    } catch (err) {
+      console.error(`Deep system diagnostics failed to load: ${err.message}`);
       return 1;
     }
     const noNetwork = hasFlag(args, '--no-network');

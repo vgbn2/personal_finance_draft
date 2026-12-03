@@ -232,15 +232,32 @@ async function commandBackfill(args) {
   let snapshotResult = null;
 
   if (hasFlag(args, '--20-years')) {
-      let backfill20Years;
-      try {
-        ({ backfill20Years } = require('../../../../tools/data_ops/backfill_20_years.js'));
-      } catch {
-        console.error('The 20-year backfill tool is unavailable in this installation.');
-        return 1;
-      }
-      snapshotResult = await withLoadingAnimation(`Backfilling 20 years for ${symbol}`, () => backfill20Years(symbol), args);
+      const dryRun20y = hasFlag(args, '--dry-run');
+      snapshotResult = await withLoadingAnimation(
+        `Backfilling 20 years for ${symbol}`,
+        () => ingestMarketData({
+          symbol,
+          days: 20 * 365,
+          timeframe: '1d',
+          provider: 'yahoo',
+          dryRun: dryRun20y,
+        }),
+        args,
+      );
       if (!snapshotResult) return 1;
+      if (dryRun20y) {
+        printPayload({
+          ok: true,
+          mode: snapshotResult.mode || 'dry_run',
+          dry_run: true,
+          symbol,
+          timeframe: '1d',
+          provider: 'yahoo',
+          days: 20 * 365,
+          dry_run_plan: snapshotResult.dry_run_plan || null,
+        }, args);
+        return 0;
+      }
   }
 
   const output = optionValue(args, '--output', DEFAULT_HISTORY);
