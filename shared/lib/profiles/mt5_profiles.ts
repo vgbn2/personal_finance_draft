@@ -1,15 +1,46 @@
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
-const { REPO_ROOT, findTool } = require('../runtime/paths');
-const { writeJson } = require('../market/validation');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
+const crypto = require('node:crypto') as typeof import('node:crypto');
+const { REPO_ROOT, findTool } = require('../runtime/paths') as {
+  REPO_ROOT: string;
+  findTool: (name: string, envVar?: string) => string;
+};
+const { writeJson } = require('../market/validation') as {
+  writeJson: (filePath: string, data: unknown) => void;
+};
+
+export interface Mt5VaultOptions {
+  baseDir?: string;
+  storePath?: string;
+  keyPath?: string;
+  includeSecret?: boolean;
+  env?: Record<string, string | undefined>;
+}
+
+export interface Mt5ProfileRecord {
+  slot: string;
+  label: string;
+  account_type: string;
+  terminal_path: string;
+  login: string;
+  server: string;
+  password_ciphertext: string;
+  updated_at: string;
+  notes?: string;
+}
+
+export interface Mt5ProfileStore {
+  version: number;
+  updated_at?: string;
+  profiles: Record<string, Mt5ProfileRecord>;
+}
 
 const MT5_PROFILE_SLOTS = ['propfirm', 'test', 'live'];
 const DEFAULT_MT5_VAULT_DIR = path.join(REPO_ROOT, 'storage', 'secrets', 'mt5');
 const DEFAULT_MT5_STORE_PATH = path.join(DEFAULT_MT5_VAULT_DIR, 'profiles.json');
 const DEFAULT_MT5_KEY_PATH = path.join(DEFAULT_MT5_VAULT_DIR, 'vault.key');
 
-function normalizeMt5Slot(slot) {
+function normalizeMt5Slot(slot: unknown): string {
   const value = String(slot || '').trim().toLowerCase();
   if (!value) return '';
   if (['propfirm', 'prop', 'funded', 'challenge'].includes(value)) return 'propfirm';
@@ -18,7 +49,7 @@ function normalizeMt5Slot(slot) {
   return MT5_PROFILE_SLOTS.includes(value) ? value : '';
 }
 
-function slotLabel(slot) {
+function slotLabel(slot: unknown): string {
   const normalized = normalizeMt5Slot(slot);
   if (!normalized) return 'MT5';
   return normalized.charAt(0).toUpperCase() + normalized.slice(1);
@@ -31,7 +62,7 @@ function getMt5ProfileChoices() {
   }));
 }
 
-function resolveVaultOptions(options = {}) {
+function resolveVaultOptions(options: Mt5VaultOptions = {}) {
   const baseDir = options.baseDir || DEFAULT_MT5_VAULT_DIR;
   return {
     baseDir,
@@ -40,7 +71,7 @@ function resolveVaultOptions(options = {}) {
   };
 }
 
-function ensureVaultKey(options = {}) {
+function ensureVaultKey(options: Mt5VaultOptions = {}): Buffer {
   const { baseDir, keyPath } = resolveVaultOptions(options);
   fs.mkdirSync(baseDir, { recursive: true });
 
@@ -67,7 +98,7 @@ function ensureVaultKey(options = {}) {
   return key;
 }
 
-function encryptSecret(secret, options = {}) {
+function encryptSecret(secret: unknown, options: Mt5VaultOptions = {}): string {
   if (secret === undefined || secret === null || String(secret).length === 0) {
     return '';
   }
@@ -83,7 +114,7 @@ function encryptSecret(secret, options = {}) {
   return ['v1', iv.toString('base64'), tag.toString('base64'), ciphertext.toString('base64')].join(':');
 }
 
-function decryptSecret(payload, options = {}) {
+function decryptSecret(payload: unknown, options: Mt5VaultOptions = {}): string {
   if (!payload) return '';
 
   const [version, ivB64, tagB64, ciphertextB64] = String(payload).split(':');
@@ -101,11 +132,11 @@ function decryptSecret(payload, options = {}) {
   return plaintext.toString('utf8');
 }
 
-function getDefaultMt5TerminalPath() {
+function getDefaultMt5TerminalPath(): string {
   return findTool('metatrader5', 'SOVEREIGN_MT5_TERMINAL_PATH') || '';
 }
 
-function getMt5EnvCredentials(slot, env = process.env) {
+function getMt5EnvCredentials(slot: unknown, env: Record<string, string | undefined> = process.env) {
   const normalized = normalizeMt5Slot(slot);
   if (!normalized) return null;
   const prefix = normalized.toUpperCase();
@@ -130,17 +161,17 @@ function getMt5EnvCredentials(slot, env = process.env) {
   };
 }
 
-function readMt5ProfileStore(options = {}) {
+function readMt5ProfileStore(options: Mt5VaultOptions = {}): Mt5ProfileStore {
   const { storePath } = resolveVaultOptions(options);
   if (!fs.existsSync(storePath)) {
     return { version: 1, profiles: {} };
   }
 
   try {
-    const parsed = JSON.parse(fs.readFileSync(storePath, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(storePath, 'utf8')) as unknown;
     if (Array.isArray(parsed)) {
-      const profiles = {};
-      for (const entry of parsed) {
+      const profiles: Record<string, Mt5ProfileRecord> = {};
+      for (const entry of parsed as Array<Record<string, unknown>>) {
         const slot = normalizeMt5Slot(entry && (entry.slot || entry.profile || entry.kind));
         if (!slot) continue;
         profiles[slot] = {
@@ -158,10 +189,12 @@ function readMt5ProfileStore(options = {}) {
     }
 
     if (parsed && typeof parsed === 'object') {
-      const rawProfiles = parsed.profiles && typeof parsed.profiles === 'object' ? parsed.profiles : parsed;
-      const profiles = {};
-      for (const [key, entry] of Object.entries(rawProfiles)) {
-        if (!entry || typeof entry !== 'object') continue;
+      const obj = parsed as Record<string, unknown>;
+      const rawProfiles = (obj.profiles && typeof obj.profiles === 'object' ? obj.profiles : obj) as Record<string, unknown>;
+      const profiles: Record<string, Mt5ProfileRecord> = {};
+      for (const [key, rawEntry] of Object.entries(rawProfiles)) {
+        if (!rawEntry || typeof rawEntry !== 'object') continue;
+        const entry = rawEntry as Record<string, unknown>;
         const slot = normalizeMt5Slot(entry.slot || entry.kind || key);
         if (!slot) continue;
         profiles[slot] = {
@@ -177,24 +210,24 @@ function readMt5ProfileStore(options = {}) {
         };
       }
       return {
-        version: Number(parsed.version || 1),
-        updated_at: String(parsed.updated_at || parsed.updatedAt || ''),
+        version: Number(obj.version || 1),
+        updated_at: String(obj.updated_at || obj.updatedAt || ''),
         profiles,
       };
     }
   } catch (error) {
-    throw new Error(`Failed to read MT5 profile store: ${error.message}`);
+    throw new Error(`Failed to read MT5 profile store: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   return { version: 1, profiles: {} };
 }
 
-function writeMt5ProfileStore(store, options = {}) {
+function writeMt5ProfileStore(store: Mt5ProfileStore, options: Mt5VaultOptions = {}): void {
   const { storePath } = resolveVaultOptions(options);
   writeJson(storePath, store);
 }
 
-function summarizeMt5Profile(record) {
+function summarizeMt5Profile(record: Partial<Mt5ProfileRecord> & { accountType?: unknown; terminalPath?: unknown; passwordCiphertext?: unknown; updatedAt?: unknown } | null) {
   if (!record) return null;
   return {
     slot: normalizeMt5Slot(record.slot),
@@ -208,7 +241,7 @@ function summarizeMt5Profile(record) {
   };
 }
 
-function getMt5Profile(slot, options = {}) {
+function getMt5Profile(slot: unknown, options: Mt5VaultOptions = {}) {
   const normalized = normalizeMt5Slot(slot);
   if (!normalized) return null;
   const store = readMt5ProfileStore(options);
@@ -224,42 +257,45 @@ function getMt5Profile(slot, options = {}) {
     return summary;
   }
 
-  // Fallback to environment variables when slot is not in encrypted vault
   const envCreds = getMt5EnvCredentials(normalized, options.env || process.env);
   if (envCreds) {
     if (options.includeSecret) {
       return envCreds;
     }
-    const { password, ...summary } = envCreds;
+    const { password: _password, ...summary } = envCreds;
     return summary;
   }
 
   return null;
 }
 
-function listMt5Profiles(options = {}) {
+function listMt5Profiles(options: Mt5VaultOptions = {}) {
   const store = readMt5ProfileStore(options);
   return MT5_PROFILE_SLOTS.map((slot) => {
-    if (store.profiles[slot] && store.profiles[slot].login) {
-      return summarizeMt5Profile(store.profiles[slot]);
+    const record = store.profiles[slot];
+    if (record && record.login) {
+      return summarizeMt5Profile(record);
     }
     const envCreds = getMt5EnvCredentials(slot, options.env || process.env);
     if (envCreds) {
-      const { password, ...summary } = envCreds;
+      const { password: _password, ...summary } = envCreds;
       return summary;
     }
-    return summarizeMt5Profile(store.profiles[slot] || { slot });
+    return summarizeMt5Profile(record || { slot });
   });
 }
 
-function upsertMt5Profile(input, options = {}) {
+function upsertMt5Profile(
+  input: Record<string, unknown> = {},
+  options: Mt5VaultOptions = {},
+) {
   const slot = normalizeMt5Slot(input && input.slot);
   if (!slot) {
     throw new Error('MT5 profile slot is required');
   }
 
   const store = readMt5ProfileStore(options);
-  const existing = store.profiles[slot] || {};
+  const existing: Partial<Mt5ProfileRecord> = store.profiles[slot] || {};
   const now = new Date().toISOString();
   const hasPasswordField = Object.prototype.hasOwnProperty.call(input || {}, 'password');
   let passwordCiphertext = String(existing.password_ciphertext || '');
@@ -273,7 +309,7 @@ function upsertMt5Profile(input, options = {}) {
     }
   }
 
-  const record = {
+  const record: Mt5ProfileRecord = {
     slot,
     label: String(input.label || existing.label || slotLabel(slot)),
     account_type: String(input.accountType || input.account_type || existing.account_type || slot),
@@ -295,7 +331,7 @@ function upsertMt5Profile(input, options = {}) {
   return summarizeMt5Profile(record);
 }
 
-function deleteMt5Profile(slot, options = {}) {
+function deleteMt5Profile(slot: unknown, options: Mt5VaultOptions = {}) {
   const normalized = normalizeMt5Slot(slot);
   if (!normalized) {
     throw new Error('MT5 profile slot is required');

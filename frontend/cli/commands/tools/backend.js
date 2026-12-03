@@ -727,7 +727,7 @@ const { runBackendChart } = require('./backend_chart.js');
 
 async function runBackendVolatilitySmile(args = []) {
   const currency = optionValue(args, '--currency', 'BTC');
-  const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.js');
+  const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.ts');
   const db = getDefaultAnalyticsEngine();
   const records = db.getVolatilitySmile(currency);
   return {
@@ -739,7 +739,7 @@ async function runBackendVolatilitySmile(args = []) {
 
 async function runBackendNetGreeks(args = []) {
   const currency = optionValue(args, '--currency', 'BTC');
-  const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.js');
+  const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.ts');
   const db = getDefaultAnalyticsEngine();
   const greeks = db.getNetGreekExposure(currency);
   return {

@@ -3,7 +3,7 @@ import { ToolResponse } from '../lib/schemas';
 
 // CommonJS shared imports
 // @ts-ignore
-const { getDefaultAnalyticsEngine } = require('../../../shared/lib/storage/sqlite_analytics');
+const { getDefaultAnalyticsEngine } = require('../../../shared/lib/storage/sqlite_analytics.ts');
 // @ts-ignore
 const { calculate25DeltaSkew } = require('../../../shared/lib/strategy/options_smile_model');
 // @ts-ignore

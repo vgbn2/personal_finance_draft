@@ -269,7 +269,7 @@ async function commandAddPlatform(args) {
 async function commandMt5Profile(args) {
   const {
     listMt5Profiles, upsertMt5Profile, deleteMt5Profile, getMt5ProfileChoices,
-  } = require('#shared/profiles/mt5_profiles');
+  } = require('../../../../shared/lib/profiles/mt5_profiles.ts');
   const { promptPassword } = require('../../lib/auth.js');
   const subcommand = args[0] || 'list';
 
@@ -308,7 +308,7 @@ async function commandMt5Profile(args) {
     global.suppressLogs = false;
     const confirmed = await promptConfirm(`Delete MT5 profile for slot "${slot}"?`);
     if (!confirmed) return 0;
-    const { deleteMt5Profile: del } = require('#shared/profiles/mt5_profiles');
+    const { deleteMt5Profile: del } = require('../../../../shared/lib/profiles/mt5_profiles.ts');
     const removed = del(slot);
     printPayload({ ok: true, removed }, args);
     return 0;
@@ -323,7 +323,7 @@ async function commandMt5Doctor(args) {
     getMt5Profile,
     getMt5ProfileChoices,
     getDefaultMt5TerminalPath,
-  } = require('#shared/profiles/mt5_profiles');
+  } = require('../../../../shared/lib/profiles/mt5_profiles.ts');
 
   let slot = optionValue(args, '--slot', null);
   if (!slot) {
@@ -354,7 +354,7 @@ async function commandMt5Connect(args) {
   const { spawn } = require('node:child_process');
   const {
     getMt5Profile, getMt5ProfileChoices, getDefaultMt5TerminalPath,
-  } = require('#shared/profiles/mt5_profiles');
+  } = require('../../../../shared/lib/profiles/mt5_profiles.ts');
 
   let slot = optionValue(args, '--slot', null);
   if (!slot) {

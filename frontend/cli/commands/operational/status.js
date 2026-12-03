@@ -115,7 +115,7 @@ function summarizeOptionsCard() {
   let greeks = null;
   let smileRecords = [];
   try {
-    const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.js');
+    const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.ts');
     const analytics = getDefaultAnalyticsEngine();
     greeks = analytics.getNetGreekExposure('BTC');
     smileRecords = analytics.getVolatilitySmile('BTC');
@@ -421,7 +421,7 @@ function loadStatusPortfolio() {
 
       let greeksInfo = null;
       try {
-        const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.js');
+        const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.ts');
         const analytics = getDefaultAnalyticsEngine();
         const greeks = analytics.getNetGreekExposure('BTC');
         if (greeks) {

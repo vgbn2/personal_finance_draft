@@ -1,18 +1,57 @@
-'use strict';
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
 
-const fs = require('node:fs');
-const path = require('node:path');
-let DatabaseSync;
+interface SqliteStatement {
+  run: (...params: unknown[]) => { changes?: number };
+  get: (...params: unknown[]) => Record<string, unknown> | undefined;
+  all: (...params: unknown[]) => Array<Record<string, unknown>>;
+}
+
+interface SqliteDatabase {
+  exec: (sql: string) => void;
+  prepare: (sql: string) => SqliteStatement;
+  close: () => void;
+}
+
+let DatabaseSync: (new (dbPath: string) => SqliteDatabase) | undefined;
 try {
-  ({ DatabaseSync } = require('node:sqlite'));
+  ({ DatabaseSync } = require('node:sqlite') as { DatabaseSync?: new (dbPath: string) => SqliteDatabase });
 } catch {
   // node < 22.5.0: node:sqlite not built-in; guard at constructor
 }
-const { STORAGE_DATA_DIR } = require('../runtime/paths');
+const { STORAGE_DATA_DIR } = require('../runtime/paths') as { STORAGE_DATA_DIR: string };
 
 const DEFAULT_DB_PATH = path.join(STORAGE_DATA_DIR, 'relational', 'analytics.db');
 
+export interface FundingRateRecord {
+  symbol: string;
+  funding_rate?: number;
+  funding_time_ms: number;
+  mark_price?: number | null;
+  ingested_at?: string;
+}
+
+export interface OptionsSummaryRecord {
+  currency?: string;
+  instrument_name: string;
+  strike?: number | null;
+  option_type?: string | null;
+  expiration_ms?: number | null;
+  mark_price?: number | null;
+  mark_iv?: number | null;
+  delta?: number | null;
+  gamma?: number | null;
+  vega?: number | null;
+  theta?: number | null;
+  volume_usd?: number | null;
+  open_interest?: number | null;
+  ingested_at?: string;
+}
+
 class SqliteAnalyticsEngine {
+  dbPath: string;
+  db: SqliteDatabase;
+
   constructor(dbPath = DEFAULT_DB_PATH) {
     if (!DatabaseSync) {
       throw new Error('node:sqlite is unavailable on this Node runtime (requires Node.js v22.5+)');
@@ -30,7 +69,7 @@ class SqliteAnalyticsEngine {
     this._initSchema();
   }
 
-  _initPragmas() {
+  _initPragmas(): void {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
@@ -39,7 +78,7 @@ class SqliteAnalyticsEngine {
     `);
   }
 
-  _initSchema() {
+  _initSchema(): void {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS derivatives_funding_rates (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,19 +113,19 @@ class SqliteAnalyticsEngine {
     `);
   }
 
-  transaction(fn) {
+  transaction<T>(fn: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const result = fn();
       this.db.exec('COMMIT');
       return result;
     } catch (err) {
-      try { this.db.exec('ROLLBACK'); } catch (_) {}
+      try { this.db.exec('ROLLBACK'); } catch { /* ignore */ }
       throw err;
     }
   }
 
-  insertFundingRates(records = []) {
+  insertFundingRates(records: FundingRateRecord[] = []): number {
     if (!Array.isArray(records) || records.length === 0) return 0;
     const stmt = this.db.prepare(`
       INSERT OR IGNORE INTO derivatives_funding_rates (
@@ -103,7 +142,7 @@ class SqliteAnalyticsEngine {
           Number(r.funding_rate || 0),
           Number(r.funding_time_ms),
           Number.isFinite(r.mark_price) ? Number(r.mark_price) : null,
-          String(r.ingested_at || new Date().toISOString())
+          String(r.ingested_at || new Date().toISOString()),
         );
         if (res && res.changes) inserted += res.changes;
       }
@@ -111,7 +150,7 @@ class SqliteAnalyticsEngine {
     });
   }
 
-  getFundingRates(symbol, limit = 100) {
+  getFundingRates(symbol: string, limit = 100) {
     const stmt = this.db.prepare(`
       SELECT * FROM derivatives_funding_rates
       WHERE symbol = ?
@@ -121,7 +160,7 @@ class SqliteAnalyticsEngine {
     return stmt.all(String(symbol).toUpperCase(), Math.max(1, limit));
   }
 
-  getFundingTwap(symbol, lookbackMs = 86400000) {
+  getFundingTwap(symbol: string, lookbackMs = 86400000) {
     const sym = String(symbol).toUpperCase();
     const stmt = this.db.prepare(`
       SELECT
@@ -141,7 +180,6 @@ class SqliteAnalyticsEngine {
       return { symbol: sym, twap_rate: 0, sample_count: 0, apy_percent: 0, latest_time_ms: null };
     }
     const twap = Number(row.twap_rate || 0);
-    // 8-hour funding intervals -> 3 funding payments/day * 365 days = 1095 funding cycles/year
     const apyPercent = twap * 3 * 365 * 100;
     return {
       symbol: sym,
@@ -154,7 +192,7 @@ class SqliteAnalyticsEngine {
     };
   }
 
-  insertOptionsSummary(records = []) {
+  insertOptionsSummary(records: OptionsSummaryRecord[] = []): number {
     if (!Array.isArray(records) || records.length === 0) return 0;
     const stmt = this.db.prepare(`
       INSERT OR REPLACE INTO derivatives_options_summary (
@@ -182,7 +220,7 @@ class SqliteAnalyticsEngine {
           Number.isFinite(r.theta) ? Number(r.theta) : null,
           Number.isFinite(r.volume_usd) ? Number(r.volume_usd) : null,
           Number.isFinite(r.open_interest) ? Number(r.open_interest) : null,
-          String(r.ingested_at || new Date().toISOString())
+          String(r.ingested_at || new Date().toISOString()),
         );
         if (res && res.changes) inserted += res.changes;
       }
@@ -190,7 +228,7 @@ class SqliteAnalyticsEngine {
     });
   }
 
-  getOptionsSummary(currency, limit = 100) {
+  getOptionsSummary(currency: string, limit = 100) {
     const stmt = this.db.prepare(`
       SELECT * FROM derivatives_options_summary
       WHERE currency = ?
@@ -200,9 +238,9 @@ class SqliteAnalyticsEngine {
     return stmt.all(String(currency).toUpperCase(), Math.max(1, limit));
   }
 
-  getOptionsChain(currency, expirationMs = null) {
+  getOptionsChain(currency: string, expirationMs: number | null = null) {
     const curr = String(currency).toUpperCase();
-    let rows;
+    let rows: Array<Record<string, unknown>>;
     if (expirationMs !== null && Number.isFinite(Number(expirationMs))) {
       const stmt = this.db.prepare(`
         SELECT * FROM derivatives_options_summary
@@ -219,17 +257,20 @@ class SqliteAnalyticsEngine {
       rows = stmt.all(curr);
     }
 
-    // Group into strike-aligned call/put matrix
-    const chainsByExp = new Map();
+    const chainsByExp = new Map<number, Map<number, { strike: number; expiration_ms: number; call: unknown; put: unknown }>>();
     for (const row of rows) {
-      const exp = row.expiration_ms || 0;
-      if (!chainsByExp.has(exp)) chainsByExp.set(exp, new Map());
-      const strikeMap = chainsByExp.get(exp);
-      const strike = row.strike || 0;
-      if (!strikeMap.has(strike)) {
-        strikeMap.set(strike, { strike, expiration_ms: exp, call: null, put: null });
+      const exp = Number(row.expiration_ms || 0);
+      let strikeMap = chainsByExp.get(exp);
+      if (!strikeMap) {
+        strikeMap = new Map();
+        chainsByExp.set(exp, strikeMap);
       }
-      const pair = strikeMap.get(strike);
+      const strike = Number(row.strike || 0);
+      let pair = strikeMap.get(strike);
+      if (!pair) {
+        pair = { strike, expiration_ms: exp, call: null, put: null };
+        strikeMap.set(strike, pair);
+      }
       const optSummary = {
         instrument_name: row.instrument_name,
         mark_price: row.mark_price,
@@ -245,7 +286,7 @@ class SqliteAnalyticsEngine {
       else if (row.option_type === 'P') pair.put = optSummary;
     }
 
-    const result = [];
+    const result: Array<{ expiration_ms: number; strikes: Array<{ strike: number; expiration_ms: number; call: unknown; put: unknown }> }> = [];
     for (const [exp, strikeMap] of chainsByExp.entries()) {
       result.push({
         expiration_ms: exp,
@@ -255,7 +296,7 @@ class SqliteAnalyticsEngine {
     return result;
   }
 
-  getNetGreekExposure(currency) {
+  getNetGreekExposure(currency: string) {
     const curr = String(currency).toUpperCase();
     const stmt = this.db.prepare(`
       SELECT
@@ -282,7 +323,7 @@ class SqliteAnalyticsEngine {
     };
   }
 
-  getVolatilitySmile(currency, expirationMs = null) {
+  getVolatilitySmile(currency: string, expirationMs: number | null = null) {
     const curr = String(currency).toUpperCase();
     let targetExp = expirationMs;
     if (targetExp === null) {
@@ -293,7 +334,7 @@ class SqliteAnalyticsEngine {
         LIMIT 1
       `);
       const row = expStmt.get(curr);
-      if (row) targetExp = row.expiration_ms;
+      if (row && row.expiration_ms !== undefined) targetExp = Number(row.expiration_ms);
     }
     if (targetExp === null) return [];
 
@@ -314,16 +355,16 @@ class SqliteAnalyticsEngine {
     }));
   }
 
-  close() {
+  close(): void {
     try {
       this.db.close();
-    } catch (_) {}
+    } catch { /* ignore */ }
   }
 }
 
-let _defaultEngine = null;
+let _defaultEngine: SqliteAnalyticsEngine | null = null;
 
-function getDefaultAnalyticsEngine(dbPath) {
+function getDefaultAnalyticsEngine(dbPath?: string): SqliteAnalyticsEngine {
   if (!_defaultEngine || dbPath) {
     _defaultEngine = new SqliteAnalyticsEngine(dbPath);
   }

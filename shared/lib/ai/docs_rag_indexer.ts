@@ -1,7 +1,5 @@
-'use strict';
-
-const fs = require('node:fs');
-const path = require('node:path');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const INDEX_CACHE_PATH = path.join(REPO_ROOT, 'storage', 'data', 'cache', 'docs_rag_index.json');
@@ -23,23 +21,44 @@ const STOPWORDS = new Set([
   'too', 'under', 'until', 'up', 'very', 'was', 'wasn\'t', 'we', 'we\'d', 'we\'ll', 'we\'re', 'we\'ve', 'were', 'weren\'t',
   'what', 'what\'s', 'when', 'when\'s', 'where', 'where\'s', 'which', 'while', 'who', 'who\'s', 'whom', 'why', 'why\'s',
   'with', 'won\'t', 'would', 'wouldn\'t', 'you', 'you\'d', 'you\'ll', 'you\'re', 'you\'ve', 'your', 'yours', 'yourself',
-  'yourselves', 'const', 'function', 'return', 'let', 'var', 'import', 'require', 'export', 'module', 'class', 'type'
+  'yourselves', 'const', 'function', 'return', 'let', 'var', 'import', 'require', 'export', 'module', 'class', 'type',
 ]);
 
-function tokenize(text) {
+export interface DocChunk {
+  id?: number;
+  file: string;
+  header: string;
+  line: number;
+  content: string;
+  tokens?: string[];
+  tokenCount?: number;
+}
+
+export interface DocsIndex {
+  version: string;
+  corpus: string;
+  input_roots: string[];
+  created_at: string;
+  total_docs: number;
+  file_count: number;
+  term_count: number;
+  terms: Record<string, { df: number; idf: number }>;
+  chunks: DocChunk[];
+}
+
+function tokenize(text: unknown): string[] {
   if (typeof text !== 'string') return [];
-  const words = text
+  return text
     .toLowerCase()
-    .replace(/```[\s\S]*?```/g, ' ') // Strip code blocks
-    .replace(/`([^`]+)`/g, '$1') // Strip inline code backticks
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
     .replace(/[^a-z0-9_\-\s]/g, ' ')
     .split(/\s+/)
     .map((w) => w.trim())
     .filter((w) => w.length > 1 && !STOPWORDS.has(w));
-  return words;
 }
 
-function chunkMarkdownFile(filePath, repoRoot = REPO_ROOT) {
+function chunkMarkdownFile(filePath: string, repoRoot = REPO_ROOT): DocChunk[] {
   let content = '';
   try {
     content = fs.readFileSync(filePath, 'utf8');
@@ -50,15 +69,15 @@ function chunkMarkdownFile(filePath, repoRoot = REPO_ROOT) {
 
   const relPath = path.relative(repoRoot, filePath).replace(/\\/g, '/');
   const lines = content.split(/\r?\n/);
-  const chunks = [];
+  const chunks: DocChunk[] = [];
   let currentHeader = 'Preamble';
   let currentLine = 1;
-  let buffer = [];
+  let buffer: string[] = [];
 
   lines.forEach((line, index) => {
     const lineNum = index + 1;
     const headerMatch = line.match(/^#{1,4}\s+(.+)$/);
-    if (headerMatch) {
+    if (headerMatch && headerMatch[1]) {
       if (buffer.length > 0) {
         const text = buffer.join('\n').trim();
         if (text) {
@@ -95,9 +114,9 @@ function chunkMarkdownFile(filePath, repoRoot = REPO_ROOT) {
   return chunks;
 }
 
-function scanMarkdownFiles(dirs = ['docs', 'workspace'], repoRoot = REPO_ROOT) {
-  const filePaths = [];
-  function walk(dir) {
+function scanMarkdownFiles(dirs = ['docs', 'workspace'], repoRoot = REPO_ROOT): string[] {
+  const filePaths: string[] = [];
+  function walk(dir: string): void {
     const fullDir = path.join(repoRoot, dir);
     if (!fs.existsSync(fullDir)) return;
     const entries = fs.readdirSync(fullDir, { withFileTypes: true });
@@ -116,16 +135,23 @@ function scanMarkdownFiles(dirs = ['docs', 'workspace'], repoRoot = REPO_ROOT) {
   return filePaths.sort();
 }
 
-function readDocumentationManifest(repoRoot = REPO_ROOT) {
+interface DocManifest {
+  schema_version: string;
+  default_corpus?: string;
+  documents: Array<{ path: string; status: string }>;
+  historical_corpus?: { roots?: string[] };
+}
+
+function readDocumentationManifest(repoRoot = REPO_ROOT): DocManifest {
   const manifestPath = path.join(repoRoot, DOCUMENTATION_MANIFEST_PATH);
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as DocManifest;
   if (manifest.schema_version !== 'sovereign.documentation_manifest/v1' || !Array.isArray(manifest.documents)) {
     throw new Error('docs/documentation_manifest.json has an unsupported schema');
   }
   return manifest;
 }
 
-function resolveCorpusFiles(corpus, repoRoot = REPO_ROOT) {
+function resolveCorpusFiles(corpus: string, repoRoot = REPO_ROOT): string[] {
   if (!CORPUS_MODES.has(corpus)) {
     throw new Error(`Unsupported documentation corpus: ${corpus}`);
   }
@@ -143,39 +169,49 @@ function resolveCorpusFiles(corpus, repoRoot = REPO_ROOT) {
   return [...new Set(files)].sort();
 }
 
-function buildDocsIndex(opts = {}) {
+interface DocsIndexOptions {
+  repoRoot?: string;
+  dirs?: string[];
+  corpus?: string;
+  save?: boolean;
+  indexPath?: string;
+  forceRebuild?: boolean;
+  index?: DocsIndex;
+  limit?: number;
+}
+
+function buildDocsIndex(opts: DocsIndexOptions = {}): DocsIndex {
   const repoRoot = opts.repoRoot || REPO_ROOT;
   const manifest = opts.dirs ? null : readDocumentationManifest(repoRoot);
-  const corpus = opts.dirs ? 'explicit' : (opts.corpus || manifest.default_corpus || 'canonical');
+  const corpus = opts.dirs ? 'explicit' : (opts.corpus || manifest?.default_corpus || 'canonical');
   const filePaths = opts.dirs
     ? scanMarkdownFiles(opts.dirs, repoRoot)
     : resolveCorpusFiles(corpus, repoRoot);
 
-  const chunks = [];
+  const chunks: DocChunk[] = [];
   filePaths.forEach((filePath) => {
     const fileChunks = chunkMarkdownFile(filePath, repoRoot);
     chunks.push(...fileChunks);
   });
 
-  // TF-IDF Index Construction
   const N = chunks.length;
-  const docFreq = new Map();
+  const docFreq = new Map<string, number>();
 
   chunks.forEach((chunk, chunkId) => {
     chunk.id = chunkId;
-    const uniqueTokens = new Set(chunk.tokens);
+    const uniqueTokens = new Set(chunk.tokens || []);
     uniqueTokens.forEach((token) => {
       docFreq.set(token, (docFreq.get(token) || 0) + 1);
     });
   });
 
-  const termIndex = {};
+  const termIndex: Record<string, { df: number; idf: number }> = {};
   docFreq.forEach((df, token) => {
     const idf = Math.log((N + 1) / (df + 1)) + 1;
     termIndex[token] = { df, idf };
   });
 
-  const indexPayload = {
+  const indexPayload: DocsIndex = {
     version: INDEX_VERSION,
     corpus,
     input_roots: opts.dirs ? [...opts.dirs].sort() : [],
@@ -185,12 +221,12 @@ function buildDocsIndex(opts = {}) {
     term_count: Object.keys(termIndex).length,
     terms: termIndex,
     chunks: chunks.map((c) => ({
-      id: c.id,
+      id: c.id!,
       file: c.file,
       header: c.header,
       line: c.line,
       content: c.content,
-      tokenCount: c.tokens.length,
+      tokenCount: (c.tokens || []).length,
     })),
   };
 
@@ -203,31 +239,33 @@ function buildDocsIndex(opts = {}) {
   return indexPayload;
 }
 
-function loadOrBuildIndex(opts = {}) {
+function loadOrBuildIndex(opts: DocsIndexOptions = {}): DocsIndex {
   const indexPath = opts.indexPath || INDEX_CACHE_PATH;
-  const requestedCorpus = opts.dirs ? 'explicit' : (opts.corpus || readDocumentationManifest(opts.repoRoot || REPO_ROOT).default_corpus || 'canonical');
+  const requestedCorpus = opts.dirs
+    ? 'explicit'
+    : (opts.corpus || readDocumentationManifest(opts.repoRoot || REPO_ROOT).default_corpus || 'canonical');
   const requestedRoots = opts.dirs ? [...opts.dirs].sort() : [];
   if (!opts.forceRebuild) {
     try {
-      const data = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+      const data = JSON.parse(fs.readFileSync(indexPath, 'utf8')) as DocsIndex;
       const cachedRoots = Array.isArray(data?.input_roots) ? data.input_roots : [];
       const rootsMatch = JSON.stringify(cachedRoots) === JSON.stringify(requestedRoots);
       if (data && data.version === INDEX_VERSION && data.corpus === requestedCorpus && rootsMatch && Array.isArray(data.chunks)) {
         return data;
       }
-    } catch {}
+    } catch { /* rebuild below */ }
   }
   return buildDocsIndex(opts);
 }
 
-function searchDocs(query, opts = {}) {
+function searchDocs(query: string, opts: DocsIndexOptions = {}) {
   const index = opts.index || loadOrBuildIndex(opts);
   const queryTokens = tokenize(query);
   if (queryTokens.length === 0) {
     return { ok: true, query, results: [], total_results: 0 };
   }
 
-  const scores = new Map();
+  const scores = new Map<number, number>();
 
   queryTokens.forEach((token) => {
     const termData = index.terms[token];
@@ -235,10 +273,9 @@ function searchDocs(query, opts = {}) {
     const idf = termData.idf;
 
     index.chunks.forEach((chunk) => {
-      // Calculate Term Frequency (TF)
       const chunkTokens = tokenize(chunk.content);
       const tf = chunkTokens.filter((t) => t === token).length;
-      if (tf > 0) {
+      if (tf > 0 && chunk.id !== undefined) {
         const score = (tf / (chunkTokens.length || 1)) * idf;
         scores.set(chunk.id, (scores.get(chunk.id) || 0) + score);
       }
@@ -248,7 +285,7 @@ function searchDocs(query, opts = {}) {
   const limit = Math.max(1, opts.limit || 5);
   const results = Array.from(scores.entries())
     .map(([id, score]) => {
-      const chunk = index.chunks[id];
+      const chunk = index.chunks[id]!;
       return {
         score: Math.round(score * 10000) / 10000,
         file: chunk.file,

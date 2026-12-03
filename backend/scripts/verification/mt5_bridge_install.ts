@@ -37,7 +37,7 @@ function resolveTerminalRoots(): string[] {
 
   // Discover direct terminal path from profiles or default Program Files
   try {
-    const { getDefaultMt5TerminalPath } = require(path.join(REPO_ROOT, 'shared', 'lib', 'profiles', 'mt5_profiles')) as {
+    const { getDefaultMt5TerminalPath } = require(path.join(REPO_ROOT, 'shared', 'lib', 'profiles', 'mt5_profiles.ts')) as {
       getDefaultMt5TerminalPath: () => string | null;
     };
     const terminal = getDefaultMt5TerminalPath();
