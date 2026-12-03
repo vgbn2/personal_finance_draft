@@ -1,6 +1,6 @@
 'use strict';
 
-const { validateFactorResult, isTimestamp } = require('../../../contracts/analysis');
+const { validateFactorResult, isTimestamp } = require('../../../contracts/analysis/index.ts');
 
 function rejection(code, message, details = {}) {
   return { ok: false, error: { code, message, ...details } };

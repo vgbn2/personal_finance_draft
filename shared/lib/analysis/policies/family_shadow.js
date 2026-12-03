@@ -1,6 +1,6 @@
 'use strict';
 
-const { validateFactorResult, validateScorecardRow } = require('../../../contracts/analysis');
+const { validateFactorResult, validateScorecardRow } = require('../../../contracts/analysis/index.ts');
 
 function composeFamilyShadow({ assetDescriptor, factors, policy, now }) {
   if (!policy || policy.research_only !== true || policy.decision_ready !== false) return { ok: false, error: { code: 'invalid_policy', message: 'family policy must be explicitly research-only and not decision-ready' } };

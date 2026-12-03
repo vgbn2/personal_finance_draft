@@ -1,6 +1,6 @@
 'use strict';
 
-const { validateFactorResult, validateObservation } = require('../../../contracts/analysis');
+const { validateFactorResult, validateObservation } = require('../../../contracts/analysis/index.ts');
 
 const METRICS = Object.freeze({
   revenue: ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet'],

@@ -323,7 +323,7 @@ const {
   deriveMultiGrainInMemory,
   MultiGrainRollupPipeline,
   writeMultiGrainTsIndex,
-} = require('../../../../shared/lib/market/multi_grain_rollup.js');
+} = require('../../../../shared/lib/market/multi_grain_rollup.ts');
 
 module.exports = {
   DEFAULT_TS_DIR,

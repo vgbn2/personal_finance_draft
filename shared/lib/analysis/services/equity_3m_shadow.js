@@ -1,7 +1,7 @@
 'use strict';
 
 const artifact = require('../../../fixtures/analysis/sec_companyfacts_aapl_recorded.json');
-const { validateFactorResult } = require('../../../contracts/analysis');
+const { validateFactorResult } = require('../../../contracts/analysis/index.ts');
 const { normalizeSecCompanyFacts, buildSecFundamentalFactor } = require('../analyzers/sec_companyfacts');
 const { composeEquity3mShadow } = require('../policies/equity_3m_v1');
 

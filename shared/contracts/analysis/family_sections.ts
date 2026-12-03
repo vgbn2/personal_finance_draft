@@ -1,9 +1,10 @@
-'use strict';
+const { FAMILIES, SUBTYPES, DOMAINS } = require('./constants.ts') as {
+  FAMILIES: readonly string[];
+  SUBTYPES: readonly string[];
+  DOMAINS: readonly string[];
+};
 
-const { FAMILIES, SUBTYPES, DOMAINS } = require('./constants');
-
-// Applicability is intentionally descriptive. Scores and weights belong to policies.
-const FAMILY_SECTION_REGISTRY = Object.freeze({
+const FAMILY_SECTION_REGISTRY: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = Object.freeze({
   equity: {
     common_stock: ['technical', 'fundamental', 'macro', 'catalyst', 'data_quality'],
   },
@@ -25,14 +26,14 @@ const FAMILY_SECTION_REGISTRY = Object.freeze({
   },
 });
 
-function getFamilySections(family, subtype) {
-  const sections = FAMILY_SECTION_REGISTRY[family] && FAMILY_SECTION_REGISTRY[family][subtype];
+function getFamilySections(family: string, subtype: string): string[] | null {
+  const sections = FAMILY_SECTION_REGISTRY[family]?.[subtype];
   return sections ? sections.slice() : null;
 }
 
-function isKnownFamily(family) { return FAMILIES.includes(family); }
-function isKnownSubtype(subtype) { return SUBTYPES.includes(subtype); }
-function isKnownDomain(domain) { return DOMAINS.includes(domain); }
+function isKnownFamily(family: string): boolean { return FAMILIES.includes(family); }
+function isKnownSubtype(subtype: string): boolean { return SUBTYPES.includes(subtype); }
+function isKnownDomain(domain: string): boolean { return DOMAINS.includes(domain); }
 
 module.exports = {
   FAMILY_SECTION_REGISTRY,

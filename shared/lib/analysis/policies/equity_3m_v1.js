@@ -1,6 +1,6 @@
 'use strict';
 
-const { validateFactorResult, validateScorecardRow } = require('../../../contracts/analysis');
+const { validateFactorResult, validateScorecardRow } = require('../../../contracts/analysis/index.ts');
 
 const POLICY = Object.freeze({
   id: 'equity', version: '3m-v1-shadow', family: 'equity', horizon: '3m',

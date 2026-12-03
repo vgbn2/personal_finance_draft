@@ -1,5 +1,3 @@
-'use strict';
-
 const SCHEMA_VERSION = 3;
 
 const FAMILIES = Object.freeze([
@@ -8,7 +6,7 @@ const FAMILIES = Object.freeze([
   'fx_pair',
   'commodity',
   'index',
-]);
+] as const);
 
 const SUBTYPES = Object.freeze([
   'common_stock',
@@ -20,7 +18,7 @@ const SUBTYPES = Object.freeze([
   'metals',
   'agriculture',
   'index',
-]);
+] as const);
 
 const DOMAINS = Object.freeze([
   'technical',
@@ -34,12 +32,12 @@ const DOMAINS = Object.freeze([
   'sentiment',
   'catalyst',
   'data_quality',
-]);
+] as const);
 
-const DIRECTIONS = Object.freeze(['long', 'short', 'neutral']);
-const DECISION_STATES = Object.freeze(['eligible', 'degraded', 'excluded']);
-const QUALITIES = Object.freeze(['verified', 'estimated', 'degraded', 'unknown']);
-const HORIZONS = Object.freeze(['3m', 'intraday', '1d', '1w', '1m', '1y']);
+const DIRECTIONS = Object.freeze(['long', 'short', 'neutral'] as const);
+const DECISION_STATES = Object.freeze(['eligible', 'degraded', 'excluded'] as const);
+const QUALITIES = Object.freeze(['verified', 'estimated', 'degraded', 'unknown'] as const);
+const HORIZONS = Object.freeze(['3m', 'intraday', '1d', '1w', '1m', '1y'] as const);
 
 module.exports = {
   SCHEMA_VERSION,

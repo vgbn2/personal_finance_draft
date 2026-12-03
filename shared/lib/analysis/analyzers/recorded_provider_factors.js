@@ -1,6 +1,6 @@
 'use strict';
 
-const { validateFactorResult } = require('../../../contracts/analysis');
+const { validateFactorResult } = require('../../../contracts/analysis/index.ts');
 
 function fail(code, message, details = {}) { return { ok: false, error: { code, message, ...details } }; }
 function bounded(value, scale) { return Math.max(-1, Math.min(1, value / scale)); }
