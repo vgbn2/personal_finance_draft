@@ -1,11 +1,5 @@
 #!/usr/bin/env node
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const require = createRequire(import.meta.url);
-const __filename = fileURLToPath(import.meta.url);
-
+const path = require('node:path') as typeof import('node:path');
 const {
   DEFAULT_BACKUP_ROOT,
   checkRootDiskSpace,
@@ -28,7 +22,7 @@ const {
 };
 const { REPO_ROOT } = require('../../../shared/lib/runtime/paths') as { REPO_ROOT: string };
 
-export interface BackupResult {
+interface BackupResult {
   ok?: boolean;
   backup_ok?: boolean;
   error_code?: string | null;
@@ -37,7 +31,7 @@ export interface BackupResult {
   [key: string]: unknown;
 }
 
-export interface HostBackupOptions {
+interface HostBackupOptions {
   watch: boolean;
   intervalSecs: number;
   backupRoot: string;
@@ -48,7 +42,7 @@ export interface HostBackupOptions {
   };
 }
 
-export interface HostBackupLoopOptions extends Partial<HostBackupOptions> {
+interface HostBackupLoopOptions extends Partial<HostBackupOptions> {
   nowMs?: () => number;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<boolean>;
   createBackup?: (opts?: Record<string, unknown>) => Promise<BackupResult>;
@@ -93,7 +87,7 @@ function optionalNumber(
   return value;
 }
 
-export function parseHostBackupOptions(args: string[] = [], env: Record<string, string | undefined> = process.env): HostBackupOptions {
+function parseHostBackupOptions(args: string[] = [], env: Record<string, string | undefined> = process.env): HostBackupOptions {
   const destination = valueArg(args, '--destination') ?? env.HOST_BACKUP_ROOT;
   const intervalSecs = optionalNumber(
     args,
@@ -122,7 +116,7 @@ export function parseHostBackupOptions(args: string[] = [], env: Record<string, 
   };
 }
 
-export function newestCompletedBackupAt(
+function newestCompletedBackupAt(
   backupRoot: string,
   sourceRoot = REPO_ROOT,
   listBackups = completedBackups,
@@ -132,7 +126,7 @@ export function newestCompletedBackupAt(
   return Math.max(...backups.map((backup) => backup.createdAt));
 }
 
-export function resolveInitialBackupDueAt(options: {
+function resolveInitialBackupDueAt(options: {
   nowMs: number;
   intervalSecs: number;
   heartbeat?: { reason?: string; next_run_at?: string };
@@ -152,7 +146,7 @@ export function resolveInitialBackupDueAt(options: {
   return now;
 }
 
-export function waitForInterval(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
+function waitForInterval(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
   if (signal?.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
@@ -313,7 +307,7 @@ async function waitForWatchSchedule(
   return true;
 }
 
-export async function runHostBackupLoop(options: HostBackupLoopOptions = {}): Promise<{
+async function runHostBackupLoop(options: HostBackupLoopOptions = {}): Promise<{
   cycles: number;
   result: BackupResult | null;
   exitCode: number;
@@ -391,7 +385,7 @@ export async function runHostBackupLoop(options: HostBackupLoopOptions = {}): Pr
   };
 }
 
-export async function main(args: string[] = process.argv.slice(2), dependencies: HostBackupLoopOptions = {}): Promise<number> {
+async function main(args: string[] = process.argv.slice(2), dependencies: HostBackupLoopOptions = {}): Promise<number> {
   const parsed = parseHostBackupOptions(args, dependencies.env || process.env);
   const controller = dependencies.signal ? null : new AbortController();
   const signal = dependencies.signal || controller!.signal;
@@ -419,12 +413,12 @@ export async function main(args: string[] = process.argv.slice(2), dependencies:
   }
 }
 
-export function exitCodeForResult(result: BackupResult): number {
+function exitCodeForResult(result: BackupResult): number {
   if (result.ok) return 0;
   return result.backup_ok ? 3 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+if (require.main === module) {
   main().then((exitCode) => {
     process.exitCode = exitCode;
   }).catch((error: unknown) => {
@@ -438,3 +432,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
     process.exitCode = 1;
   });
 }
+
+module.exports = {
+  exitCodeForResult,
+  main,
+  newestCompletedBackupAt,
+  parseHostBackupOptions,
+  resolveInitialBackupDueAt,
+  runHostBackupLoop,
+  waitForInterval,
+};

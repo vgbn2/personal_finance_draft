@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const require = createRequire(import.meta.url);
-const __filename = fileURLToPath(import.meta.url);
-
 const { probeHost } = require('../../../shared/lib/runtime/host_maintenance') as {
   probeHost: (opts?: Record<string, unknown>) => HostProbeResult;
 };
@@ -14,7 +7,7 @@ const { errorCode, writeServiceHeartbeat } = require('../../../shared/lib/runtim
   writeServiceHeartbeat: (service: string, payload: Record<string, unknown>) => void;
 };
 
-export interface HostProbeResult {
+interface HostProbeResult {
   ok?: boolean;
   state?: string;
   error_code?: string | null;
@@ -27,7 +20,7 @@ export interface HostProbeResult {
   [key: string]: unknown;
 }
 
-export interface HostHealthOptions {
+interface HostHealthOptions {
   watch: boolean;
   intervalSecs: number;
   probeOptions: {
@@ -39,7 +32,7 @@ export interface HostHealthOptions {
   };
 }
 
-export interface HostHealthLoopOptions extends Partial<HostHealthOptions> {
+interface HostHealthLoopOptions extends Partial<HostHealthOptions> {
   nowMs?: () => number;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<boolean>;
   probeHost?: (opts?: Record<string, unknown>) => HostProbeResult;
@@ -58,7 +51,7 @@ function numericArg(args: string[], name: string, fallback: number): number {
   return value;
 }
 
-export function parseHostHealthOptions(args: string[] = [], env: Record<string, string | undefined> = process.env): HostHealthOptions {
+function parseHostHealthOptions(args: string[] = [], env: Record<string, string | undefined> = process.env): HostHealthOptions {
   const intervalSecs = numericArg(
     args,
     '--interval-secs',
@@ -78,7 +71,7 @@ export function parseHostHealthOptions(args: string[] = [], env: Record<string, 
   };
 }
 
-export function waitForInterval(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
+function waitForInterval(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
   if (signal?.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
@@ -93,7 +86,7 @@ export function waitForInterval(milliseconds: number, signal?: AbortSignal): Pro
   });
 }
 
-export async function runHostHealthLoop(options: HostHealthLoopOptions = {}): Promise<{
+async function runHostHealthLoop(options: HostHealthLoopOptions = {}): Promise<{
   cycles: number;
   result: HostProbeResult;
   exitCode: number;
@@ -152,7 +145,7 @@ export async function runHostHealthLoop(options: HostHealthLoopOptions = {}): Pr
   return { cycles, result: lastResult, exitCode };
 }
 
-export async function main(args: string[] = process.argv.slice(2), dependencies: HostHealthLoopOptions = {}): Promise<number> {
+async function main(args: string[] = process.argv.slice(2), dependencies: HostHealthLoopOptions = {}): Promise<number> {
   const options = parseHostHealthOptions(args, dependencies.env || process.env);
   const controller = dependencies.signal ? null : new AbortController();
   const signal = dependencies.signal || controller!.signal;
@@ -179,7 +172,7 @@ export async function main(args: string[] = process.argv.slice(2), dependencies:
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+if (require.main === module) {
   main().then((exitCode) => {
     process.exitCode = exitCode;
   }).catch((error: unknown) => {
@@ -189,3 +182,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
     process.exitCode = 2;
   });
 }
+
+module.exports = {
+  main,
+  parseHostHealthOptions,
+  runHostHealthLoop,
+  waitForInterval,
+};

@@ -1,17 +1,14 @@
-import fs from 'node:fs';
-import { createRequire } from 'node:module';
-import net from 'node:net';
-import path from 'node:path';
-
-const require = createRequire(import.meta.url);
+const fs = require('node:fs') as typeof import('node:fs');
+const net = require('node:net') as typeof import('node:net');
+const path = require('node:path') as typeof import('node:path');
 const { REPO_ROOT } = require('../../../shared/lib/runtime/paths') as { REPO_ROOT: string };
 
-export const VALID_IP_CHANGE_POLICIES = Object.freeze(['audit', 'reauth'] as const);
-export const DEFAULT_MAX_ENTRIES = 1000;
-export const DEFAULT_TTL_DAYS = 30;
+const VALID_IP_CHANGE_POLICIES = Object.freeze(['audit', 'reauth'] as const);
+const DEFAULT_MAX_ENTRIES = 1000;
+const DEFAULT_TTL_DAYS = 30;
 const WRITE_INTERVAL_MS = 5 * 60 * 1000;
 
-export interface SessionEntry {
+interface SessionEntry {
   principal_id: string;
   identity_type: string;
   role: string;
@@ -24,7 +21,7 @@ export interface SessionEntry {
   last_risk_reason: string;
 }
 
-export interface NetworkContext {
+interface NetworkContext {
   source_ip: string | null;
   socket_ip: string | null;
   source: string;
@@ -32,13 +29,13 @@ export interface NetworkContext {
   tunnel_opaque: boolean;
 }
 
-export interface IpRiskAssessment {
+interface IpRiskAssessment {
   level: string;
   reason: string;
   changed: boolean;
 }
 
-export interface PrincipalLike {
+interface PrincipalLike {
   id: string;
   identity_type: string;
   role: string;
@@ -46,7 +43,7 @@ export interface PrincipalLike {
   session_id?: string | null;
 }
 
-export interface SessionDecision {
+interface SessionDecision {
   tracked: boolean;
   allowed: boolean;
   action: string;
@@ -55,7 +52,7 @@ export interface SessionDecision {
   risk: IpRiskAssessment;
 }
 
-export function parseBoolean(value: unknown, fallback = false): boolean {
+function parseBoolean(value: unknown, fallback = false): boolean {
   if (value === undefined || value === null || value === '') return fallback;
   const normalized = String(value).trim().toLowerCase();
   if (normalized === 'true') return true;
@@ -63,7 +60,7 @@ export function parseBoolean(value: unknown, fallback = false): boolean {
   return fallback;
 }
 
-export function normalizeIp(value: unknown): string | null {
+function normalizeIp(value: unknown): string | null {
   let normalized = String(value || '').trim();
   if (!normalized) return null;
   if (normalized.startsWith('::ffff:')) normalized = normalized.slice(7);
@@ -72,7 +69,7 @@ export function normalizeIp(value: unknown): string | null {
   return net.isIP(normalized) ? normalized.toLowerCase() : null;
 }
 
-export function isLoopbackIp(value: unknown): boolean {
+function isLoopbackIp(value: unknown): boolean {
   const ip = normalizeIp(value);
   return Boolean(ip && (
     ip === '::1'
@@ -80,7 +77,7 @@ export function isLoopbackIp(value: unknown): boolean {
   ));
 }
 
-export function requestNetworkContext(
+function requestNetworkContext(
   req: { socket?: { remoteAddress?: string | null } | null; headers?: Record<string, unknown> } | null | undefined,
   {
     trustProxy = parseBoolean(process.env.SOVEREIGN_TRUST_PROXY, false),
@@ -105,7 +102,7 @@ export function requestNetworkContext(
   };
 }
 
-export function evaluateIpRisk(
+function evaluateIpRisk(
   previousIp: unknown,
   currentIp: unknown,
   { tunnelOpaque = false }: { tunnelOpaque?: boolean } = {},
@@ -128,7 +125,7 @@ function finiteInteger(value: unknown, fallback: number, minimum: number, maximu
     : fallback;
 }
 
-export interface AuthSessionRegistryOptions {
+interface AuthSessionRegistryOptions {
   enabled?: boolean;
   registryPath?: string;
   policy?: string;
@@ -137,7 +134,7 @@ export interface AuthSessionRegistryOptions {
   now?: () => number;
 }
 
-export class AuthSessionRegistry {
+class AuthSessionRegistry {
   enabled: boolean;
   registryPath: string;
   policy: string;
@@ -394,4 +391,17 @@ export class AuthSessionRegistry {
   }
 }
 
-export const authSessionRegistry = new AuthSessionRegistry();
+const authSessionRegistry = new AuthSessionRegistry();
+
+module.exports = {
+  AuthSessionRegistry,
+  DEFAULT_MAX_ENTRIES,
+  DEFAULT_TTL_DAYS,
+  VALID_IP_CHANGE_POLICIES,
+  authSessionRegistry,
+  evaluateIpRisk,
+  isLoopbackIp,
+  normalizeIp,
+  parseBoolean,
+  requestNetworkContext,
+};

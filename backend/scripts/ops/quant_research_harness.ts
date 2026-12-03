@@ -1,13 +1,8 @@
 #!/usr/bin/env node
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+const assert: typeof import('node:assert/strict') = require('node:assert/strict');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
 
-const require = createRequire(import.meta.url);
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 
 interface CandidateSpec {
@@ -44,14 +39,14 @@ const {
   resolveUniverse: (opts: { allMarkets: boolean; universe: string | null; family: string | null }) => unknown;
 };
 
-export const DEFAULT_GATES = Object.freeze({
+const DEFAULT_GATES = Object.freeze({
   minTrades: 30,
   minSharpe: 1.0,
   maxDrawdown: 0.15,
   minWinRate: 0.4,
 });
 
-export interface HarnessOptions {
+interface HarnessOptions {
   cycles: number;
   archetype: string | null;
   family: string | null;
@@ -64,7 +59,7 @@ export interface HarnessOptions {
   ledgerPath: string;
 }
 
-export interface GateVerdict {
+interface GateVerdict {
   trades: number;
   sharpe: number;
   maxDd: number;
@@ -73,7 +68,7 @@ export interface GateVerdict {
   status: 'PASS' | 'REJECT';
 }
 
-export interface HarnessRecord {
+interface HarnessRecord {
   recorded_at: string;
   checksum: string;
   strategy_name: string;
@@ -117,7 +112,7 @@ function parseArgs(argv: string[]): HarnessOptions {
   return opts;
 }
 
-export function evaluateGates(evaluation: StrategyEvaluation, gates = DEFAULT_GATES): GateVerdict {
+function evaluateGates(evaluation: StrategyEvaluation, gates = DEFAULT_GATES): GateVerdict {
   const trades = Number(evaluation.trades ?? evaluation.trade_count ?? 0);
   const sharpe = Number(evaluation.sharpe_ratio ?? 0);
   const maxDd = Number(evaluation.max_drawdown ?? 1);
@@ -135,7 +130,7 @@ export function evaluateGates(evaluation: StrategyEvaluation, gates = DEFAULT_GA
  * Does: Appends one serialized evaluation record and verifies the last line matches without rewriting prior records.
  * Why: Prevents silent truncation or multi-megabyte full-file rewrites on 27k+ record ledgers.
  */
-export function appendLedgerRecord(ledgerPath: string, record: HarnessRecord): void {
+function appendLedgerRecord(ledgerPath: string, record: HarnessRecord): void {
   fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
   const line = JSON.stringify(record);
   fs.appendFileSync(ledgerPath, `${line}\n`, 'utf8');
@@ -151,7 +146,7 @@ export function appendLedgerRecord(ledgerPath: string, record: HarnessRecord): v
   }
 }
 
-export async function runHarness(argv: string[] = process.argv.slice(2)): Promise<HarnessRecord[]> {
+async function runHarness(argv: string[] = process.argv.slice(2)): Promise<HarnessRecord[]> {
   const opts = parseArgs(argv);
   const records: HarnessRecord[] = [];
   for (let i = 0; i < opts.cycles; i++) {
@@ -199,9 +194,11 @@ export async function runHarness(argv: string[] = process.argv.slice(2)): Promis
   return records;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+if (require.main === module) {
   runHarness().catch((err: unknown) => {
     console.error(err instanceof Error && err.stack ? err.stack : String(err));
     process.exitCode = 1;
   });
 }
+
+module.exports = { DEFAULT_GATES, evaluateGates, appendLedgerRecord, runHarness };

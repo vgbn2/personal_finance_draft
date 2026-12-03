@@ -1,7 +1,4 @@
-import crypto from 'node:crypto';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
+const crypto = require('node:crypto') as typeof import('node:crypto');
 const {
   CAPABILITIES,
   buildPrincipal,
@@ -11,35 +8,35 @@ const {
 const { authenticateServiceToken } = require('../../../shared/lib/auth/service_principals');
 const defaultAuthClient = require('../services/supabase_client');
 
-export const CLIENT_CAPABILITIES = Object.freeze([
+const CLIENT_CAPABILITIES = Object.freeze([
   CAPABILITIES.STATUS_READ,
   CAPABILITIES.DATA_READ,
   CAPABILITIES.RESEARCH_READ,
 ]);
 
-export interface RequestToken {
+interface RequestToken {
   value: string;
   source: 'sovereign_header' | 'bearer';
 }
 
-export interface RequestLike {
+interface RequestLike {
   headers?: Record<string, string | string[] | undefined>;
   socket?: { remoteAddress?: string | undefined } | null;
 }
 
-export interface SocketLike {
+interface SocketLike {
   handshake?: { auth?: { token?: unknown } };
   request?: { socket?: { remoteAddress?: string | undefined } | null };
 }
 
-export function constantTimeEqual(left: unknown, right: unknown): boolean {
+function constantTimeEqual(left: unknown, right: unknown): boolean {
   const leftBuffer = Buffer.from(String(left || ''));
   const rightBuffer = Buffer.from(String(right || ''));
   if (leftBuffer.length !== rightBuffer.length || leftBuffer.length === 0) return false;
   return crypto.timingSafeEqual(leftBuffer, rightBuffer);
 }
 
-export function requestTokens(req: RequestLike | null | undefined): RequestToken[] {
+function requestTokens(req: RequestLike | null | undefined): RequestToken[] {
   const tokens: RequestToken[] = [];
   const sovereignToken = req && req.headers
     ? req.headers['x-sovereign-token']
@@ -60,7 +57,7 @@ export function requestTokens(req: RequestLike | null | undefined): RequestToken
   return tokens;
 }
 
-export function tokenSessionId(opaqueAuthBearer: unknown): string | null {
+function tokenSessionId(opaqueAuthBearer: unknown): string | null {
   if (!opaqueAuthBearer) return null;
   return crypto.scryptSync(String(opaqueAuthBearer), 'sovereign_session_salt', 32).toString('hex').slice(0, 24);
 }
@@ -70,7 +67,7 @@ function isLoopbackAddress(addr: unknown): boolean {
   return s === '127.0.0.1' || s === '::1' || s === '::ffff:127.0.0.1';
 }
 
-export function isLoopbackRequest(req: RequestLike | null | undefined): boolean {
+function isLoopbackRequest(req: RequestLike | null | undefined): boolean {
   const address = req && req.socket ? String(req.socket.remoteAddress || '') : '';
   if (!address || !isLoopbackAddress(address)) return false;
 
@@ -88,12 +85,12 @@ export function isLoopbackRequest(req: RequestLike | null | undefined): boolean 
   return true;
 }
 
-export function humanSessionId(userId: unknown): string | null {
+function humanSessionId(userId: unknown): string | null {
   if (!userId) return null;
   return crypto.createHmac('sha256', 'sovereign_human_session_id').update(`human:${String(userId)}`).digest('hex').slice(0, 24);
 }
 
-export function parseUserRoleMap(raw: unknown): Record<string, string> {
+function parseUserRoleMap(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== 'string') return {};
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -109,7 +106,7 @@ export function parseUserRoleMap(raw: unknown): Record<string, string> {
   }
 }
 
-export function resolveHumanRole(
+function resolveHumanRole(
   user: { id?: string; app_metadata?: { sovereign_role?: unknown } } | null | undefined,
   env: Record<string, string | undefined> = process.env,
 ): string {
@@ -124,13 +121,13 @@ export function resolveHumanRole(
   return fallback === 'service' ? 'viewer' : fallback;
 }
 
-export function isLocalGuestAllowed(env: Record<string, string | undefined> = process.env): boolean {
+function isLocalGuestAllowed(env: Record<string, string | undefined> = process.env): boolean {
   if (env.SOVEREIGN_ALLOW_LOCAL_GUEST === 'true') return true;
   if (env.SOVEREIGN_ALLOW_LOCAL_GUEST === 'false') return false;
   return !env.SOVEREIGN_API_TOKEN && !env.SOVEREIGN_CLIENT_TOKEN;
 }
 
-export async function resolvePrincipal(
+async function resolvePrincipal(
   req: RequestLike | null | undefined,
   {
     env = process.env,
@@ -215,7 +212,7 @@ export async function resolvePrincipal(
   });
 }
 
-export async function resolveSocketPrincipal(
+async function resolveSocketPrincipal(
   socket: SocketLike | null | undefined,
   options: Parameters<typeof resolvePrincipal>[1] = {},
 ): Promise<Record<string, unknown>> {
@@ -234,3 +231,17 @@ export async function resolveSocketPrincipal(
   };
   return resolvePrincipal(request, options);
 }
+
+module.exports = {
+  CLIENT_CAPABILITIES,
+  constantTimeEqual,
+  parseUserRoleMap,
+  requestTokens,
+  resolveHumanRole,
+  resolvePrincipal,
+  resolveSocketPrincipal,
+  humanSessionId,
+  isLocalGuestAllowed,
+  isLoopbackRequest,
+  tokenSessionId,
+};
