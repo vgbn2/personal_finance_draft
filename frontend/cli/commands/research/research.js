@@ -13,7 +13,7 @@ const {
 } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
 
 const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.js');
-const { guardEquitySessionBars } = require('../../../../shared/lib/market/equity_session.js');
+const { guardEquitySessionBars } = require('../../../../shared/lib/market/equity_session.ts');
 const { upsertStrategyGradeRecord, inferStrategyTaxonomy, normalizeStrategyPath } = require('../../../../shared/lib/strategy/registry.js');
 
 const { filterFeatureFrame, runBacktest, splitFeatureFrame, rollingWalkForward } = require('../../../../shared/lib/strategy/backtest.js');

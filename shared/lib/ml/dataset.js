@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { REPO_ROOT, STORAGE_TS_DIR } = require('../runtime/paths');
 const { readTsIndex } = require('../market/validation');
-const { guardEquitySessionBars } = require('../market/equity_session');
+const { guardEquitySessionBars } = require('../market/equity_session.ts');
 
 const NATIVE_CRYPTO_5M_PROVIDERS = new Set(['binance', 'coinbase', 'twelve', 'finnhub']);
 const DAILY_OR_ABOVE_TIMEFRAMES = new Set(['1d', '1w', '1mo']);

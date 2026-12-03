@@ -4,7 +4,7 @@ const {
   YAHOO_INDEX_SYMBOLS,
   YAHOO_COMMODITY_SYMBOLS,
   YAHOO_FX_SYMBOLS,
-} = require('./provider_symbols.js');
+} = require('./provider_symbols.ts');
 
 const PRICE_BEARING_FAMILIES = Object.freeze([
   'crypto',

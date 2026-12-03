@@ -5,7 +5,7 @@
 
 const path = require('node:path');
 const fs = require('node:fs');
-const { guardEquitySessionBars } = require('../../../../shared/lib/market/equity_session.js');
+const { guardEquitySessionBars } = require('../../../../shared/lib/market/equity_session.ts');
 
 const { readSnapshot, validateSnapshot, readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
 

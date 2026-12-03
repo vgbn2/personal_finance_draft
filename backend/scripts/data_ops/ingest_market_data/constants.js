@@ -8,7 +8,7 @@ const {
   YAHOO_COMMODITY_SYMBOLS,
   YAHOO_COMMODITY_REVERSE,
   YAHOO_FX_SYMBOLS,
-} = require('../../../../shared/lib/market/provider_symbols.js');
+} = require('../../../../shared/lib/market/provider_symbols.ts');
 
 const SUPPORTED_INTERVALS = {
   '1m':  1  * 60 * 1000,

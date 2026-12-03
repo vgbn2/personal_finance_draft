@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { withFileLockSync } = require('../runtime/file_lock.js');
-const PROVIDER_PRIORITY = require('./provider_priority.js');
+const PROVIDER_PRIORITY = require('./provider_priority.ts');
 
 const TS_MAGIC = 'SOVT';
 const HEADER_BYTES = 8;

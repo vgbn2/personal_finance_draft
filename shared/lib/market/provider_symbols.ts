@@ -1,9 +1,4 @@
-'use strict';
-
-// Canonical provider-symbol mappings shared by ingestion and the configured
-// market-universe resolver. Keep this module pure so read-only consumers do not
-// need to import provider fetchers or CLI code.
-const YAHOO_INDEX_SYMBOLS = Object.freeze({
+const YAHOO_INDEX_SYMBOLS: Readonly<Record<string, string>> = Object.freeze({
   SPX: '^GSPC',
   NDX: '^NDX',
   DJI: '^DJI',
@@ -20,7 +15,7 @@ const YAHOO_INDEX_SYMBOLS = Object.freeze({
   MIB: 'FTSEMIB.MI',
 });
 
-const YAHOO_COMMODITY_SYMBOLS = Object.freeze({
+const YAHOO_COMMODITY_SYMBOLS: Readonly<Record<string, string>> = Object.freeze({
   XAUUSD: 'GC=F',
   XAGUSD: 'SI=F',
   XCUUSD: 'HG=F',
@@ -32,7 +27,7 @@ const YAHOO_COMMODITY_SYMBOLS = Object.freeze({
   SOYBN: 'ZS=F',
 });
 
-const YAHOO_FX_SYMBOLS = Object.freeze({
+const YAHOO_FX_SYMBOLS: Readonly<Record<string, string>> = Object.freeze({
   EURUSD: 'EURUSD=X',
   EURJPY: 'EURJPY=X',
   EURGBP: 'EURGBP=X',
@@ -45,7 +40,7 @@ const YAHOO_FX_SYMBOLS = Object.freeze({
   USDSEK: 'USDSEK=X',
 });
 
-const YAHOO_COMMODITY_REVERSE = Object.freeze(
+const YAHOO_COMMODITY_REVERSE: Readonly<Record<string, string>> = Object.freeze(
   Object.fromEntries(Object.entries(YAHOO_COMMODITY_SYMBOLS).map(([symbol, providerSymbol]) => (
     [providerSymbol, symbol]
   ))),

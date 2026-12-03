@@ -8,7 +8,7 @@ const {
 const { findBackendBinary } = require('../runtime/paths.js');
 const { isCppDisabled } = require('../runtime/backend_bridge.js');
 const { recordComputeEvent } = require('../runtime/compute_trace.ts');
-const PROVIDER_PRIORITY = require('./provider_priority.js');
+const PROVIDER_PRIORITY = require('./provider_priority.ts');
 
 const OHLCV_FAMILIES = new Set(['equities', 'indices', 'commodities', 'crypto', 'fx', 'prediction_market']);
 

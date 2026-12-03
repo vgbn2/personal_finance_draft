@@ -11,7 +11,7 @@ const {
   promptConfirm,
   isRichTerminal
 } = require('../../tui');
-const { resolveSymbols } = require('../../../shared/lib/market/symbol_resolver');
+const { resolveSymbols } = require('../../../shared/lib/market/symbol_resolver.ts');
 const {
   REPO_ROOT,
   BACKEND_CANDIDATES,
