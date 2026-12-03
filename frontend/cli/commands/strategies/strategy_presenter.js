@@ -161,6 +161,7 @@ function parseStrategyYaml(text) {
     timeframe:         yaml.timeframe || null,
     universe:          asArray(sec.universe),
     risk:              asObj(sec.risk),
+    promotion:         asObj(sec.promotion),
     indicators:        asObj(sec.indicators),
     indicator_periods: asObj(sec.indicator_periods),
     features: {
@@ -250,6 +251,7 @@ function inspectStrategyFile(filePath, options = {}) {
     timeframe: yaml.timeframe,
     universe: yaml.universe,
     risk: yaml.risk,
+    promotion: yaml.promotion,
     features: yaml.features,
     indicators: yaml.indicators,
     indicator_periods: yaml.indicator_periods,
@@ -260,6 +262,55 @@ function inspectStrategyFile(filePath, options = {}) {
     last_backtest_at: gradeRecord.last_backtest_at,
     issues,
   };
+}
+
+// What: Live-eligibility gate for automated strategy selection.
+// How: Rejects disabled strategies, fixture paths/roles, non-promoted statuses (e.g. draft), and promotion flags that disable backtest/walk-forward.
+// Why: Prevents unpromoted drafts or test fixtures (such as paper_dca_test.yaml) from ever entering live execution even if trust reports pass.
+function isLiveEligibleStrategy(strategy) {
+  if (!strategy || strategy.enabled !== true) {
+    return { eligible: false, reason: 'disabled' };
+  }
+  const normalizedPath = String(strategy.path || '').replace(/\\/g, '/');
+  if (
+    normalizedPath.startsWith('configs/strategies/fixtures/') ||
+    normalizedPath.includes('/fixtures/') ||
+    String(strategy.role || '').trim().toLowerCase() === 'fixture'
+  ) {
+    return { eligible: false, reason: 'fixture_excluded' };
+  }
+  const status = String(strategy.status || '').trim().toLowerCase();
+  if (status !== 'promoted' && status !== 'live') {
+    return { eligible: false, reason: `status=${status || 'unknown'}` };
+  }
+  const promo = strategy.promotion;
+  if (!promo || typeof promo !== 'object' || Array.isArray(promo)) {
+    return { eligible: false, reason: 'promotion_metadata_invalid' };
+  }
+  if (promo.require_backtest !== true || promo.require_walk_forward !== true) {
+    return { eligible: false, reason: 'promotion_requirements_unmet' };
+  }
+  return { eligible: true, reason: null };
+}
+
+// What: Automation strategy selector for paper and live execution passes.
+// How: Retains all enabled strategies in paper/dry-run mode, and filters through isLiveEligibleStrategy when isLive is true.
+// Why: Keeps paper fixture discovery intact while enforcing fail-closed promotion and fixture exclusion on live runs.
+function selectAutomationStrategies(strategies, { isLive = false, onSkip = null } = {}) {
+  const enabled = (Array.isArray(strategies) ? strategies : []).filter((s) => s && s.enabled === true);
+  if (!isLive) {
+    return enabled;
+  }
+  const selected = [];
+  for (const strategy of enabled) {
+    const check = isLiveEligibleStrategy(strategy);
+    if (check.eligible) {
+      selected.push(strategy);
+    } else if (typeof onSkip === 'function') {
+      onSkip(strategy, check.reason);
+    }
+  }
+  return selected;
 }
 
 function buildAutomationTrustDecision(report, minTrustScore, isLive) {
@@ -368,6 +419,8 @@ module.exports = {
   parseStrategyYaml,
   strategySectionPresent,
   inspectStrategyFile,
+  isLiveEligibleStrategy,
+  selectAutomationStrategies,
   buildAutomationTrustDecision,
   buildStrategySizingDecision,
   classifyInstrument,

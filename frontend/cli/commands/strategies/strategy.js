@@ -51,6 +51,8 @@ const {
   parseStrategyYaml,
   strategySectionPresent,
   inspectStrategyFile,
+  isLiveEligibleStrategy,
+  selectAutomationStrategies,
   buildAutomationTrustDecision,
   buildStrategySizingDecision,
   resolveStrategyTimeframe,
@@ -678,12 +680,15 @@ async function runAutomationPass(args, strategiesOverride = null) {
     let openPositionCount = inventory.openPositionCount;
     const maxOpenPositions = inventory.maxOpenPositions;
 
+    const onSkipLive = (strategy, reason) => {
+        console.log(`[AUTOMATION] ${strategy.name || strategy.path} skipped: not_live_eligible (${reason}).`);
+    };
     let targetStrategies;
     if (strategiesOverride) {
-        targetStrategies = strategiesOverride;
+        targetStrategies = selectAutomationStrategies(strategiesOverride, { isLive, onSkip: onSkipLive });
     } else {
         const files = readStrategyRegistry();
-        targetStrategies = files.map(inspectStrategyFile).filter(s => s.enabled);
+        targetStrategies = selectAutomationStrategies(files.map(inspectStrategyFile), { isLive, onSkip: onSkipLive });
     }
 
     const allowedTimeframes = providerPaper
@@ -1347,5 +1352,5 @@ async function commandPropFirmMenu(args) {
 }
 
 module.exports = {
-  slugifyStrategyName, get_Current_Universe_Symbols, buildStrategyPlan, getStrategyRegistryPath, getStrategyDirectory, readStrategyRegistry, listStrategyFiles, strategySectionPresent, inspectStrategyFile, syncStrategyRegistry, strategyRegistryReport, registeredStrategyOptions, writeStrategyRegistry, interactiveStrategyWizard, commandPropFirmProfiles, commandStrategy, commandStrategyMenu, commandPropFirmMenu, runAutomatedStrategies, runAutomationPass, buildAutomationTrustDecision, buildStrategySizingDecision, deriveLiveStrategySignal, maybeRecordAlpacaPaperEntry, executeOrderForTrade
+  slugifyStrategyName, get_Current_Universe_Symbols, buildStrategyPlan, getStrategyRegistryPath, getStrategyDirectory, readStrategyRegistry, listStrategyFiles, strategySectionPresent, inspectStrategyFile, isLiveEligibleStrategy, selectAutomationStrategies, syncStrategyRegistry, strategyRegistryReport, registeredStrategyOptions, writeStrategyRegistry, interactiveStrategyWizard, commandPropFirmProfiles, commandStrategy, commandStrategyMenu, commandPropFirmMenu, runAutomatedStrategies, runAutomationPass, buildAutomationTrustDecision, buildStrategySizingDecision, deriveLiveStrategySignal, maybeRecordAlpacaPaperEntry, executeOrderForTrade
 };
