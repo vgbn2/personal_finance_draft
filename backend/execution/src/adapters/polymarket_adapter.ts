@@ -247,19 +247,22 @@ export class PolymarketAdapter implements BrokerAdapter {
 
     const results: Array<{ orderId: string; instrumentId: string; status: string }> = [];
     for (let i = 0; i < preparedOrders.length; i++) {
-      const { client, signedOrder } = preparedOrders[i];
+      const prepared = preparedOrders[i];
+      const order = orders[i];
+      if (!prepared || !order) continue;
+      const { client, signedOrder } = prepared;
       try {
         const resp = signedOrder?.simulated ? null : await client.postOrder(signedOrder);
         results.push({
           orderId: resp?.orderID || resp?.id || `sim-leg-${i + 1}-${Date.now()}`,
-          instrumentId: orders[i].instrumentId,
+          instrumentId: order.instrumentId,
           status: resp?.status || 'SUBMITTED',
         });
       } catch (postErr) {
         if (this.simulateIfMissingCredentials) {
           results.push({
             orderId: `sim-leg-${i + 1}-${Date.now()}`,
-            instrumentId: orders[i].instrumentId,
+            instrumentId: order.instrumentId,
             status: 'SUBMITTED',
           });
         } else {

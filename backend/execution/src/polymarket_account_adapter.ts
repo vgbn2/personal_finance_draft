@@ -11,7 +11,7 @@ import {
   polymarketProbeCandidates,
   summarizePolymarketApiCredShape,
   traceCsvFile,
-} from './polymarket/index.js';
+} from './polymarket/index.ts';
 import { PolymarketAdapter } from './polymarket_execution';
 import type { Position } from './polymarket_execution';
 export type { Position } from './polymarket_execution';
@@ -568,7 +568,7 @@ export async function fetchPolymarketProbe(address: string): Promise<{ ok: boole
 export async function probeCandidateSet(addresses: string[]): Promise<{ ok: boolean; signerAddress?: string | null; probes: any[]; error?: string }> {
   const unique = Array.from(new Set(addresses.map((value) => String(value || '').trim()).filter(Boolean)));
   if (unique.length === 0) return { ok: true, probes: [] };
-  const first = await fetchPolymarketProbe(unique[0]);
+  const first = await fetchPolymarketProbe(unique[0]!);
   const signerAddress = first.signerAddress;
   const probes = [first];
   for (const address of unique.slice(1)) {

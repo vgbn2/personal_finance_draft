@@ -174,7 +174,7 @@ export class Mt5Adapter implements BrokerAdapter {
       const match = String(order.timeframe).match(/^(\d+)([mhd])$/i);
       if (match) {
         const val = Number(match[1]);
-        const unit = match[2].toLowerCase();
+        const unit = (match[2] ?? 'm').toLowerCase();
         if (unit === 'm') tfMinutes = val;
         else if (unit === 'h') tfMinutes = val * 60;
         else if (unit === 'd') tfMinutes = val * 1440;

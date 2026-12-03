@@ -1,0 +1,8 @@
+mirror the parent architechture folder here 1-1
+at Thu Nov 12 05:24:56 AM +07 2026
+process to do this next update:
+vgbn@steamlinux:~/Documents/codeptit/personal_finance/backend$ tree
+use
+tree | xclip -selection clipboard
+naming:
+og file+test

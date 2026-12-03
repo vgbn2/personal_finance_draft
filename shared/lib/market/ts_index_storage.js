@@ -5,10 +5,10 @@ const {
   refreshFileLockSync,
   withFileLockSync,
 } = require('../runtime/file_lock.js');
-const { REPO_ROOT } = require('../runtime/paths.js');
+const { findBackendBinary } = require('../runtime/paths.js');
+const { isCppDisabled } = require('../runtime/backend_bridge.js');
+const { recordComputeEvent } = require('../runtime/compute_trace.ts');
 const PROVIDER_PRIORITY = require('./provider_priority.js');
-
-const SOVEREIGN_WEALTH_BIN = path.join(REPO_ROOT, 'backend/cpp_core/build/sovereign_wealth');
 
 const OHLCV_FAMILIES = new Set(['equities', 'indices', 'commodities', 'crypto', 'fx', 'prediction_market']);
 
@@ -344,123 +344,70 @@ function mergeWriteBinUnlocked(tsDir, meta, incoming, lockHandle) {
   const incomingPriority = PROVIDER_PRIORITY[meta.provider] ?? 0;
   const existingWinsOnTie = existingPriority > incomingPriority;
 
-  // ── Native C++ Streaming Merger Fast-Path ──
-  // If sovereign_wealth binary exists, stream-merge in native C++ via stdin (zero temp files on input)
-  if (fs.existsSync(SOVEREIGN_WEALTH_BIN)) {
-    const outTmp = atomicTempPath(bin);
-    try {
-      const incBuffer = encodeTsRecords(incDedup);
-      const incHeader = Buffer.allocUnsafe(TS_HEADER_BYTES);
-      incHeader.write(TS_MAGIC, 0, 'ascii');
-      incHeader.writeUInt32LE(incDedup.length, 4);
-      const inputBuffer = Buffer.concat([incHeader, incBuffer]);
-
-      const args = [
-        'ts-merge',
-        '--incoming', '-',
-        '--out', outTmp,
-      ];
-      if (fs.existsSync(bin)) {
-        args.push('--existing', bin);
-      }
-      if (existingWinsOnTie) {
-        args.push('--existing-wins');
-      }
-
-      const res = spawnSync(SOVEREIGN_WEALTH_BIN, args, {
-        input: inputBuffer,
-        encoding: 'utf8',
-        timeout: 30000,
-        maxBuffer: 64 * 1024 * 1024,
-      });
-      if (res.status === 0) {
-        let payload;
-        try { payload = JSON.parse(res.stdout.trim()); } catch (_) { payload = null; }
-        if (payload && payload.ok) {
-          requireTsWriteLock(lockHandle);
-          renameWithRetry(outTmp, bin);
-          const count = payload.count;
-          const tmpMeta = atomicTempPath(metaPath);
-          fs.writeFileSync(tmpMeta, JSON.stringify({ ...meta, count }), 'utf8');
-          renameWithRetry(tmpMeta, metaPath);
-          return;
-        }
-      }
-    } catch (_) {
-      // Fall through to JS implementation on any error
-    } finally {
-      try { if (fs.existsSync(outTmp)) fs.unlinkSync(outTmp); } catch (_) {}
-    }
+  // Fail-closed C++ streaming merger path.
+  // Discovers sovereign_wealth via canonical findBackendBinary() and delegates binary TS merges strictly to C++.
+  // Without fail-closed enforcement, missing or disabled C++ binaries silently fall back to a divergent JS merger.
+  if (isCppDisabled()) {
+    const error = new TsIndexIntegrityError('native_cpp_disabled: SOVEREIGN_DISABLE_CPP is enabled (fail-closed)');
+    error.code = 'NATIVE_CPP_UNAVAILABLE';
+    throw error;
+  }
+  const backendBin = findBackendBinary();
+  if (!backendBin) {
+    const error = new TsIndexIntegrityError('native_cpp_missing: sovereign_wealth binary not found via findBackendBinary() (fail-closed)');
+    error.code = 'NATIVE_CPP_UNAVAILABLE';
+    throw error;
   }
 
-  // ── JavaScript Fallback Path ──
-  let existBuf = null;
-  let existCount = 0;
-  if (fs.existsSync(bin) && fs.existsSync(metaPath)) {
-    const b = fs.readFileSync(bin);
-    if (b.length >= TS_HEADER_BYTES && b.toString('ascii', 0, 4) === TS_MAGIC) {
-      const c = b.readUInt32LE(4);
-      if (b.length >= TS_HEADER_BYTES + c * TS_RECORD_BYTES) { existBuf = b; existCount = c; }
+  const outTmp = atomicTempPath(bin);
+  try {
+    const incBuffer = encodeTsRecords(incDedup);
+    const incHeader = Buffer.allocUnsafe(TS_HEADER_BYTES);
+    incHeader.write(TS_MAGIC, 0, 'ascii');
+    incHeader.writeUInt32LE(incDedup.length, 4);
+    const inputBuffer = Buffer.concat([incHeader, incBuffer]);
+
+    const args = [
+      'ts-merge',
+      '--incoming', '-',
+      '--out', outTmp,
+    ];
+    if (fs.existsSync(bin)) {
+      args.push('--existing', bin);
     }
-  }
+    if (existingWinsOnTie) {
+      args.push('--existing-wins');
+    }
 
-  const maxCount = existCount + incDedup.length;
-  const out = Buffer.allocUnsafe(TS_HEADER_BYTES + maxCount * TS_RECORD_BYTES);
-  let w = 0;
+    const res = spawnSync(backendBin, args, {
+      input: inputBuffer,
+      encoding: 'utf8',
+      timeout: 30000,
+      maxBuffer: 64 * 1024 * 1024,
+      shell: false,
+    });
+    recordComputeEvent({ stage: 'ts_index_storage', command: args[0] || 'merge', engine: 'native_cpp', binaryPath: backendBin, ok: res.status === 0, detail: res.error?.message || null });
 
-  const copyExisting = (k) => {
-    const src = TS_HEADER_BYTES + k * TS_RECORD_BYTES;
-    existBuf.copy(out, TS_HEADER_BYTES + w * TS_RECORD_BYTES, src, src + TS_RECORD_BYTES);
-    w += 1;
-  };
-  const writeIncoming = (x) => {
-    const off = TS_HEADER_BYTES + w * TS_RECORD_BYTES;
-    out.writeDoubleLE(x.ms, off);
-    out.writeDoubleLE(Number(x.r.open)   || 0, off + 8);
-    out.writeDoubleLE(Number(x.r.high)   || 0, off + 16);
-    out.writeDoubleLE(Number(x.r.low)    || 0, off + 24);
-    out.writeDoubleLE(Number(x.r.close)  || 0, off + 32);
-    out.writeDoubleLE(Number(x.r.volume) || 0, off + 40);
-    w += 1;
-  };
-  const existMs = (k) => existBuf.readDoubleLE(TS_HEADER_BYTES + k * TS_RECORD_BYTES);
-
-  let i = 0;
-  let j = 0;
-  let recordsSinceLockRefresh = 0;
-  const checkpointLock = (processed = 1) => {
-    recordsSinceLockRefresh += processed;
-    if (recordsSinceLockRefresh < 100_000) return;
+    if (res.error) {
+      throw new TsIndexIntegrityError(`native_ts_merge_spawn_failed:${res.error.message}`);
+    }
+    if (res.status !== 0) {
+      throw new TsIndexIntegrityError(`native_ts_merge_exit_${String(res.status)}`);
+    }
+    let payload;
+    try { payload = JSON.parse((res.stdout || '').trim()); } catch (_) { payload = null; }
+    if (!payload || !payload.ok) {
+      throw new TsIndexIntegrityError('native_ts_merge_invalid_payload');
+    }
     requireTsWriteLock(lockHandle);
-    recordsSinceLockRefresh = 0;
-  };
-  while (i < existCount && j < incDedup.length) {
-    const em = existMs(i);
-    const im = incDedup[j].ms;
-    if (em === im) {
-      if (existingWinsOnTie) copyExisting(i); else writeIncoming(incDedup[j]);
-      i += 1; j += 1; checkpointLock(2);
-    } else if (em < im) {
-      copyExisting(i); i += 1; checkpointLock();
-    } else {
-      writeIncoming(incDedup[j]); j += 1; checkpointLock();
-    }
+    renameWithRetry(outTmp, bin);
+    const count = payload.count;
+    const tmpMeta = atomicTempPath(metaPath);
+    fs.writeFileSync(tmpMeta, JSON.stringify({ ...meta, count }), 'utf8');
+    renameWithRetry(tmpMeta, metaPath);
+  } finally {
+    try { if (fs.existsSync(outTmp)) fs.unlinkSync(outTmp); } catch (_) {}
   }
-  while (i < existCount) { copyExisting(i); i += 1; checkpointLock(); }
-  while (j < incDedup.length) { writeIncoming(incDedup[j]); j += 1; checkpointLock(); }
-
-  const count = w;
-  out.write(TS_MAGIC, 0, 'ascii');
-  out.writeUInt32LE(count, 4);
-  const finalBuf = out.subarray(0, TS_HEADER_BYTES + count * TS_RECORD_BYTES);
-
-  requireTsWriteLock(lockHandle);
-  const tmpBin = atomicTempPath(bin);
-  const tmpMeta = atomicTempPath(metaPath);
-  fs.writeFileSync(tmpBin, finalBuf);
-  renameWithRetry(tmpBin, bin);
-  fs.writeFileSync(tmpMeta, JSON.stringify({ ...meta, count }), 'utf8');
-  renameWithRetry(tmpMeta, metaPath);
 }
 
 function mergeWriteBin(tsDir, meta, incoming) {

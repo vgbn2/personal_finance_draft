@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-const { buildCorrelationMatrix } = require('../server/services/cli_executor');
+const { buildCorrelationMatrix } = require('../services/cli_executor');
 
-const HISTORY_FIXTURE = path.join(__dirname, '../../..', 'tests', 'fixtures', 'backend_history_sample.json');
+const HISTORY_FIXTURE = path.join(__dirname, '../../..', 'tests', 'backend', 'data', 'feeds', 'backend_history_sample.json');
 
 function validateMatrix(payload, expectedTimeframe) {
   assert.equal(payload.ok, true);

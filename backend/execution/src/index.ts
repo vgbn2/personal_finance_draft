@@ -103,9 +103,9 @@ import {
   summarizePortfolio as summarizeInternalPaperPortfolio,
   traceCsvFile,
   validateProposedOrdersPayload,
-} from './polymarket/index.js';
+} from './polymarket/index.ts';
 // @ts-ignore
-const { runPolymarketOrderbookLiteBackfill } = require('../../../frontend/cli-tui/commands/trade/polymarket_backtest.js');
+const { runPolymarketOrderbookLiteBackfill } = require('../../../frontend/cli/commands/trade/polymarket_backtest.js');
 // @ts-ignore
 const { buildAlpacaPortfolioAdapterSpecs } = require('../../../shared/lib/brokers/alpaca_portfolio_scope.js');
 // @ts-ignore
@@ -115,7 +115,7 @@ const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_b
 // @ts-ignore
 const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy');
 // @ts-ignore
-const { verifyPin } = require('../../../frontend/cli-tui/lib/auth.js');
+const { verifyPin } = require('../../../frontend/cli/lib/auth.js');
 // @ts-ignore
 const { getActivePropFirmProfile } = require('../../../shared/lib/profiles/prop_firms.js');
 
@@ -133,18 +133,20 @@ const ansi = {
   boldCyan:    '\x1b[1;36m',
 } as const;
 
-enum OrderSide {
-  BUY = 'buy',
-  SELL = 'sell'
-}
+const OrderSide = {
+  BUY: 'buy',
+  SELL: 'sell',
+} as const;
+type OrderSide = (typeof OrderSide)[keyof typeof OrderSide];
 
-enum OrderStatus {
-  PROPOSED = 'proposed',
-  RISK_REJECTED = 'risk_rejected',
-  SUBMITTED = 'submitted',
-  FILLED = 'filled',
-  FAILED = 'failed'
-}
+const OrderStatus = {
+  PROPOSED: 'proposed',
+  RISK_REJECTED: 'risk_rejected',
+  SUBMITTED: 'submitted',
+  FILLED: 'filled',
+  FAILED: 'failed',
+} as const;
+type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus];
 
 export interface RiskContext {
   referencePrice: number;
@@ -560,6 +562,7 @@ function positionalArguments(args: string[], start: number): string[] {
   ]);
   for (let index = start; index < args.length; index += 1) {
     const value = args[index];
+    if (value === undefined) continue;
     if (!value.startsWith('--')) {
       values.push(value);
       continue;
@@ -1095,7 +1098,7 @@ export async function main() {
       try {
         const limitArg = args.find((arg, index) => index > 1 && /^\d+$/.test(arg));
         const categoryIndex = args.indexOf('--category');
-        const category = categoryIndex >= 0 && args[categoryIndex + 1] ? args[categoryIndex + 1] : 'crypto';
+        const category = categoryIndex >= 0 && args[categoryIndex + 1] ? (args[categoryIndex + 1] ?? 'crypto') : 'crypto';
         const limit = Number(limitArg) || 25;
         const result = await fetchPolymarketGammaMarkets(limit, { category });
         if (useJson) {
@@ -1129,7 +1132,7 @@ export async function main() {
       try {
         const limitArg = args.find((arg: string, index: number) => index > 1 && /^\d+$/.test(arg));
         const categoryIndex = args.indexOf('--category');
-        const category = categoryIndex >= 0 && args[categoryIndex + 1] ? args[categoryIndex + 1] : 'crypto';
+        const category = categoryIndex >= 0 && args[categoryIndex + 1] ? (args[categoryIndex + 1] ?? 'crypto') : 'crypto';
         const limit = Number(limitArg) || 15;
         const result = await fetchPolymarketGammaEvents(limit, { category });
         console.log(JSON.stringify({ ok: true, source: result.source, category, count: result.count, data: result.data }));
@@ -1462,7 +1465,7 @@ export async function main() {
       const kIdx = args.indexOf('--key');
       const vIdx = args.indexOf('--value');
       const key   = kIdx !== -1 ? args[kIdx + 1] : '';
-      const value = vIdx !== -1 ? args[vIdx + 1] : '';
+      const value = vIdx !== -1 ? (args[vIdx + 1] ?? '') : '';
       const state = loadBotState();
       if (key && value !== '') {
         try {

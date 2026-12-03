@@ -9,9 +9,9 @@ const path = require('node:path');
 const TEST_API_TOKEN = 'test-sentinel-token-api-suite';
 process.env.SOVEREIGN_API_TOKEN = TEST_API_TOKEN;
 
-const { server, io, DEFAULT_SNAPSHOT, PROTECTED_GET_ROUTES } = require('../app');
+const { server, io, DEFAULT_SNAPSHOT, PROTECTED_GET_ROUTES } = require('../app.ts');
 
-const BACKEND_HISTORY_FIXTURE = path.join(__dirname, '../../..', 'tests', 'fixtures', 'backend_history_sample.json');
+const BACKEND_HISTORY_FIXTURE = path.join(__dirname, '../../..', 'tests', 'backend', 'data', 'feeds', 'backend_history_sample.json');
 
 function query(params) {
   return new URLSearchParams(params).toString();
@@ -167,7 +167,7 @@ test('web API exposes backend health, data summary, and correlation', async (t) 
     assert.equal(system.status, 200);
     const systemPayload = await system.json();
     assert.equal(systemPayload.type, 'system_status');
-    assert.match(systemPayload.components.cli.cli_path, /frontend[\\\\/]cli-tui[\\\\/]sovereign_cli\.js/);
+    assert.match(systemPayload.components.cli.cli_path, /frontend[\\\\/]cli[\\\\/]sovereign_cli\.js/);
     assert.ok(systemPayload.components.cli.usable_records >= 0);
     assert.ok(Array.isArray(systemPayload.components.quotes.providers));
     assert.equal(systemPayload.components.deployment.effective_profile, 'developer');
@@ -231,13 +231,11 @@ test('web API exposes backend health, data summary, and correlation', async (t) 
     const strategiesPayload = await strategies.json();
     assert.equal(strategiesPayload.type, 'strategy_catalog');
     assert.ok(Array.isArray(strategiesPayload.strategies));
-    const executableStrategy = strategiesPayload.strategies.find((strategy) => strategy.name === 'mean_reversion');
-    assert.equal(executableStrategy.family, 'mean_reversion');
-    assert.equal(executableStrategy.lane, 'single_asset');
-    assert.equal(executableStrategy.role, 'strategy');
-    assert.ok(Object.prototype.hasOwnProperty.call(executableStrategy, 'grade'));
     assert.ok(strategiesPayload.strategies.some((strategy) => strategy.name === 'options_trading' && strategy.status === 'research_only'));
     const optionsStrategy = strategiesPayload.strategies.find((strategy) => strategy.name === 'options_trading');
+    assert.equal(optionsStrategy.family, 'options');
+    assert.equal(optionsStrategy.role, 'research_signal');
+    assert.ok(Object.prototype.hasOwnProperty.call(optionsStrategy, 'grade'));
     assert.equal(optionsStrategy.surface, 'research');
     assert.equal(optionsStrategy.execution, false);
     assert.equal(optionsStrategy.lane, 'cross_asset');

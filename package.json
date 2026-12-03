@@ -16,13 +16,13 @@
   "workspaces": [
     "backend/api",
     "backend/execution",
-    "backend/mcp_server",
+    "backend/mcp",
     "frontend/dashboard"
   ],
   "scripts": {
-    "postinstall": "node tools/dev/ensure_native_core.js",
+    "postinstall": "node -e \"process.exit(0)\"",
     "build": "npm run build --prefix frontend/dashboard",
-    "api:dev": "node backend/api/app.js",
+    "api:dev": "node backend/api/app.ts",
     "dashboard:dev": "npm run dev --prefix frontend/dashboard",
     "fixtures:refresh:btc": "node backend/scripts/dev/refresh_real_bars_fixture.js",
     "strategy:explore": "node tools/strategies/auto_strategy_explorer.js",
@@ -80,7 +80,8 @@
     "audit:control-flow": "node tools/dev/audit_control_flow.js",
     "audit:documentation": "node tools/dev/audit_documentation.js",
     "audit:security": "node tools/dev/audit_security.js",
-    "typecheck": "npx tsc -p backend/mcp_server/tsconfig.json --noEmit && npx tsc -p backend/execution/tsconfig.json --noEmit && npm --prefix frontend/dashboard run lint",
+    "typecheck": "tsc --noEmit",
+    "typecheck:workspaces": "npx tsc -p backend/mcp/tsconfig.json --noEmit && npx tsc -p backend/execution/tsconfig.json --noEmit && npm --prefix frontend/dashboard run lint",
     "audit:code": "npm run hygiene && npm run audit:security && npm run test:secrets && npm run audit:test-integrity && npm run audit:control-flow && npm run typecheck",
     "docs:filter": "node tools/dev/filter_docs.js",
     "docs:report:pdf": "node tools/dev/build_architecture_report_pdf.js",

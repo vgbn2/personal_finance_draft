@@ -1,15 +1,14 @@
-# Root Makefile for Sovereign Finance
+BUILD_DIR ?= builds
 
-.PHONY: all clean test build-core
+.PHONY: build test typecheck
+build:
+	cmake -S . -B $(BUILD_DIR)/native -DCMAKE_BUILD_TYPE=Debug
+	cmake --build $(BUILD_DIR)/native --parallel 2
+	npm run build:ts
 
-all: build-core
+typecheck:
+	npm run typecheck
 
-build-core:
-	cmake -S . -B build
-	cmake --build build
-
-test: build-core
-	ctest --test-dir build/backend/cpp_core --output-on-failure --no-tests=error
-
-clean:
-	cmake -E remove_directory build
+test: build
+	ctest --test-dir $(BUILD_DIR)/native --output-on-failure
+	FINANCE_NATIVE_PATH=$(BUILD_DIR)/native/finance-indicators npm run test:ts

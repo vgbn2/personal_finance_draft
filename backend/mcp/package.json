@@ -1,0 +1,21 @@
+{
+  "name": "sovereign-mcp-server",
+  "private": true,
+  "version": "1.0.0",
+  "description": "MCP Server bridge for Sovereign CLI",
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "main": "../../dist/mcp/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node ../../dist/mcp/index.js",
+    "inspect": "mcp-inspector ../../dist/mcp/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "~5.9.3"
+  }
+}

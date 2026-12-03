@@ -12,7 +12,12 @@ function getTs() {
   return tsInstance;
 }
 
-if (!require.extensions['.ts']) {
+// Node 24+ native TypeScript type-stripping guard.
+// Skips registering a custom typescript.transpileModule hook when Node natively supports .ts execution.
+// Without this guard, Node 24 worktrees without the typescript package installed crash when requiring .ts modules.
+const hasNativeTsStrip = Boolean(process.features && process.features.typescript);
+
+if (!hasNativeTsStrip && !require.extensions['.ts']) {
   require.extensions['.ts'] = function(module, filename) {
     const ts = getTs();
     const content = fs.readFileSync(filename, 'utf8');
@@ -25,7 +30,10 @@ if (!require.extensions['.ts']) {
     });
     module._compile(compiled.outputText, filename);
   };
+}
 
+if (!Module._sovereignTsResolvePatched) {
+  Module._sovereignTsResolvePatched = true;
   const originalResolve = Module._resolveFilename;
   Module._resolveFilename = function(request, parent, isMain, options) {
     try {

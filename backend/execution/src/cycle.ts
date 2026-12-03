@@ -31,7 +31,7 @@ const GAMMA_API_CYCLE = 'https://gamma-api.polymarket.com';
 async function fetchMarketEndDateIso(slug: string): Promise<string | null> {
   try {
     const parts = slug.split('--');
-    const eventSlug  = parts[0];
+    const eventSlug  = parts[0] ?? slug;
     const marketSlug = parts.slice(1).join('--');
     const res = await fetchWithRetry(`${GAMMA_API_CYCLE}/events?slug=${encodeURIComponent(eventSlug)}`);
     if (!res.ok) return null;
@@ -449,8 +449,9 @@ export async function runCycle(
         }).sort((a, b) => b.edge - a.edge);
 
         const belowThreshold = allCandidates.filter(c => c.edge < config.minEdgeThreshold && !openSlugs.has(c.bet.slug));
-        if (belowThreshold.length > 0) {
-          skipped.push(`${belowThreshold.length} bets below minEdge ${(config.minEdgeThreshold * 100).toFixed(0)}% (top skipped: ${belowThreshold[0].bet.slug} @ ${(belowThreshold[0].edge * 100).toFixed(1)}%)`);
+        const topSkipped = belowThreshold[0];
+        if (belowThreshold.length > 0 && topSkipped) {
+          skipped.push(`${belowThreshold.length} bets below minEdge ${(config.minEdgeThreshold * 100).toFixed(0)}% (top skipped: ${topSkipped.bet.slug} @ ${(topSkipped.edge * 100).toFixed(1)}%)`);
         }
 
         const candidates = allCandidates

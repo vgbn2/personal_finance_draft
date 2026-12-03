@@ -1114,10 +1114,10 @@ function runBacktest(featureFrame, options = {}) {
     };
   }
 
-  // C++ core is the default engine when the binary is available.
-  // Set engine: 'js' to force JS path.
-  const engine = options.engine || 'auto';
-  let fallbackReason = engine === 'js' ? null : 'native_backend_unavailable';
+  // C++ core is required unless JavaScript is explicitly requested.
+  const engine = options.engine || 'cpp_native';
+  if (engine === 'js') return withEngineProvenance(runBacktestJs(featureFrame, options), engine);
+  let fallbackReason = 'native_backend_unavailable';
   if (engine !== 'js') {
     try {
       const bridge = require('../runtime/backend_bridge');

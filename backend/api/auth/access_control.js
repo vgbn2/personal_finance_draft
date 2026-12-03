@@ -1,0 +1,222 @@
+'use strict';
+
+const crypto = require('node:crypto');
+const {
+  CAPABILITIES,
+  buildPrincipal,
+  capabilitiesForRole,
+  normalizeRole,
+} = require('../../../shared/lib/auth/access_policy');
+const { authenticateServiceToken } = require('../../../shared/lib/auth/service_principals');
+const defaultAuthClient = require('../services/supabase_client');
+
+const CLIENT_CAPABILITIES = Object.freeze([
+  CAPABILITIES.STATUS_READ,
+  CAPABILITIES.DATA_READ,
+  CAPABILITIES.RESEARCH_READ,
+]);
+
+function constantTimeEqual(left, right) {
+  const leftBuffer = Buffer.from(String(left || ''));
+  const rightBuffer = Buffer.from(String(right || ''));
+  if (leftBuffer.length !== rightBuffer.length || leftBuffer.length === 0) return false;
+  return crypto.timingSafeEqual(leftBuffer, rightBuffer);
+}
+
+function requestTokens(req) {
+  const tokens = [];
+  const sovereignToken = req && req.headers
+    ? req.headers['x-sovereign-token']
+    : null;
+  if (typeof sovereignToken === 'string' && sovereignToken) {
+    tokens.push({ value: sovereignToken, source: 'sovereign_header' });
+  }
+  const authorization = req && req.headers
+    ? req.headers.authorization
+    : null;
+  if (typeof authorization === 'string') {
+    const trimmed = authorization.trim();
+    if (trimmed.length > 7 && trimmed.slice(0, 7).toLowerCase() === 'bearer ') {
+      const token = trimmed.slice(7).trim();
+      if (token) tokens.push({ value: token, source: 'bearer' });
+    }
+  }
+  return tokens;
+}
+
+function tokenSessionId(opaqueAuthBearer) {
+  if (!opaqueAuthBearer) return null;
+  return crypto.scryptSync(String(opaqueAuthBearer), 'sovereign_session_salt', 32).toString('hex').slice(0, 24);
+}
+
+function isLoopbackAddress(addr) {
+  const s = String(addr || '').trim();
+  return s === '127.0.0.1' || s === '::1' || s === '::ffff:127.0.0.1';
+}
+
+function isLoopbackRequest(req) {
+  const address = req && req.socket ? String(req.socket.remoteAddress || '') : '';
+  if (!address || !isLoopbackAddress(address)) return false;
+
+  // Screening reverse proxy headers: prevent remote callers from inheriting loopback operator privileges
+  if (req && req.headers) {
+    const forwardedFor = req.headers['x-forwarded-for'];
+    if (forwardedFor) {
+      const clientIp = String(forwardedFor).split(',')[0].trim();
+      if (!isLoopbackAddress(clientIp)) return false;
+    }
+    const realIp = req.headers['x-real-ip'];
+    if (realIp && !isLoopbackAddress(realIp)) return false;
+  }
+
+  return true;
+}
+
+function humanSessionId(userId) {
+  if (!userId) return null;
+  return crypto.createHmac('sha256', 'sovereign_human_session_id').update(`human:${String(userId)}`).digest('hex').slice(0, 24);
+}
+
+function parseUserRoleMap(raw) {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const roles = {};
+    for (const [userId, role] of Object.entries(parsed)) {
+      const normalized = normalizeRole(role);
+      if (userId && normalized && normalized !== 'service') roles[String(userId)] = normalized;
+    }
+    return roles;
+  } catch (_) {
+    return {};
+  }
+}
+
+function resolveHumanRole(user, env = process.env) {
+  const roleMap = parseUserRoleMap(env.SOVEREIGN_USER_ROLE_MAP);
+  if (user && user.id && roleMap[user.id]) return roleMap[user.id];
+  const trustedClaim = user && (
+    user.app_metadata && user.app_metadata.sovereign_role
+  );
+  const claimedRole = normalizeRole(trustedClaim);
+  if (claimedRole && claimedRole !== 'service') return claimedRole;
+  const fallback = normalizeRole(env.SOVEREIGN_DEFAULT_USER_ROLE, 'viewer');
+  return fallback === 'service' ? 'viewer' : fallback;
+}
+
+function isLocalGuestAllowed(env = process.env) {
+  if (env.SOVEREIGN_ALLOW_LOCAL_GUEST === 'true') return true;
+  if (env.SOVEREIGN_ALLOW_LOCAL_GUEST === 'false') return false;
+  return !env.SOVEREIGN_API_TOKEN && !env.SOVEREIGN_CLIENT_TOKEN;
+}
+
+async function resolvePrincipal(req, {
+  env = process.env,
+  getAuthStatusFn = defaultAuthClient.getAuthStatus,
+} = {}) {
+  const apiToken = String(env.SOVEREIGN_API_TOKEN || '');
+  const clientToken = String(env.SOVEREIGN_CLIENT_TOKEN || '');
+  const tokens = requestTokens(req);
+
+  for (const token of tokens) {
+    const service = authenticateServiceToken(token.value, { env });
+    if (service) return service;
+  }
+
+  for (const token of tokens) {
+    if (isLoopbackRequest(req) && apiToken && constantTimeEqual(token.value, apiToken)) {
+      return buildPrincipal({
+        id: 'host-api',
+        identityType: 'service',
+        role: 'owner',
+        authenticated: true,
+        source: 'api_token',
+        sessionId: tokenSessionId(token.value),
+      });
+    }
+  }
+
+  for (const token of tokens) {
+    if (isLoopbackRequest(req) && clientToken && constantTimeEqual(token.value, clientToken)) {
+      return buildPrincipal({
+        id: 'remote-client',
+        identityType: 'service',
+        role: 'service',
+        capabilities: CLIENT_CAPABILITIES,
+        authenticated: true,
+        source: 'client_token',
+        sessionId: tokenSessionId(token.value),
+      });
+    }
+  }
+
+  const bearer = tokens.find((token) => token.source === 'bearer');
+  if (bearer && bearer.value !== 'local-operator-token' && typeof getAuthStatusFn === 'function') {
+    const auth = await getAuthStatusFn(req);
+    if (auth && auth.authenticated === true) {
+      const user = auth.user || {};
+      const role = resolveHumanRole(user, env);
+      return buildPrincipal({
+        id: user.id || 'local-user',
+        identityType: 'human',
+        role,
+        capabilities: capabilitiesForRole(role),
+        authenticated: true,
+        source: 'local_auth',
+        sessionId: humanSessionId(user.id || 'local-user'),
+      });
+    }
+  }
+
+  // Auto-grant operator role on loopback interface for local development when guest access is permitted
+  const isLocalGuestCandidate = tokens.length === 0
+    || (tokens.length === 1 && tokens[0].value === 'local-operator-token');
+
+  if (isLoopbackRequest(req) && isLocalGuestAllowed(env) && isLocalGuestCandidate) {
+    return buildPrincipal({
+      id: 'local-operator',
+      identityType: 'human',
+      role: 'operator',
+      capabilities: capabilitiesForRole('operator'),
+      authenticated: true,
+      source: 'local_guest',
+      sessionId: humanSessionId('local-operator'),
+    });
+  }
+
+  return buildPrincipal({
+    source: tokens.length > 0 ? 'invalid_credentials' : 'none',
+  });
+}
+
+async function resolveSocketPrincipal(socket, options = {}) {
+  if (!socket) {
+    console.warn('[SECURITY] resolveSocketPrincipal called with null/undefined socket');
+    return buildPrincipal({ source: 'none' });
+  }
+  const token = socket.handshake
+    && socket.handshake.auth
+    && typeof socket.handshake.auth.token === 'string'
+    ? socket.handshake.auth.token
+    : '';
+  const request = {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    socket: socket.request ? socket.request.socket : null,
+  };
+  return resolvePrincipal(request, options);
+}
+
+module.exports = {
+  CLIENT_CAPABILITIES,
+  constantTimeEqual,
+  parseUserRoleMap,
+  requestTokens,
+  resolveHumanRole,
+  resolvePrincipal,
+  resolveSocketPrincipal,
+  humanSessionId,
+  isLocalGuestAllowed,
+  isLoopbackRequest,
+  tokenSessionId,
+};

@@ -10,11 +10,11 @@ const {
   readPublicArtifact,
   ARTIFACTS_DIR,
   DELAY_MS,
-} = require('../server/services/public_artifact_publisher');
+} = require('../services/public_artifact_publisher');
 
-const publicMarketSummary = require('../server/routes/public/public_market_summary');
-const publicFreshness = require('../server/routes/public/public_freshness');
-const publicResearchSummary = require('../server/routes/public/public_research_summary');
+const publicMarketSummary = require('../routes/public/public_market_summary.ts').default;
+const publicFreshness = require('../routes/public/public_freshness.ts').default;
+const publicResearchSummary = require('../routes/public/public_research_summary.ts').default;
 
 test('B2 Public Artifact Publisher: generates 24h-delayed signed static artifacts', () => {
   const result = generatePublicMarketArtifacts();

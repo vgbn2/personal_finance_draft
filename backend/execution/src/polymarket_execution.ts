@@ -3,8 +3,8 @@ import { type BotExecutionOptions, type BotOrderIntent } from './cycle';
 import {
   classifyPolymarketGatewayError,
   validateProposedOrdersPayload,
-} from './polymarket/index.js';
-import { fetchPolymarketOrderBook as fetchOrderBook } from './polymarket_account_adapter.js';
+} from './polymarket/index.ts';
+import { fetchPolymarketOrderBook as fetchOrderBook } from './polymarket_account_adapter.ts';
 // @ts-ignore
 const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.js');
 // @ts-ignore
@@ -17,18 +17,20 @@ function toFiniteNumber(value: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-export enum OrderSide {
-  BUY = 'buy',
-  SELL = 'sell'
-}
+export const OrderSide = {
+  BUY: 'buy',
+  SELL: 'sell',
+} as const;
+export type OrderSide = (typeof OrderSide)[keyof typeof OrderSide];
 
-export enum OrderStatus {
-  PROPOSED = 'proposed',
-  RISK_REJECTED = 'risk_rejected',
-  SUBMITTED = 'submitted',
-  FILLED = 'filled',
-  FAILED = 'failed'
-}
+export const OrderStatus = {
+  PROPOSED: 'proposed',
+  RISK_REJECTED: 'risk_rejected',
+  SUBMITTED: 'submitted',
+  FILLED: 'filled',
+  FAILED: 'failed',
+} as const;
+export type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus];
 
 export interface TradeOrder {
   instrumentId: string;
@@ -225,10 +227,9 @@ export function buildPolymarketBotExecutionOptions(executionGatewayFactory: (ada
         timestamp: new Date(),
       };
       const approved = await gateway.validateOrder(order);
-      return {
-        approved,
-        reason: approved ? undefined : 'Order rejected by pre-trade risk controls',
-      };
+      return approved
+        ? { approved }
+        : { approved, reason: 'Order rejected by pre-trade risk controls' };
     },
   };
 }

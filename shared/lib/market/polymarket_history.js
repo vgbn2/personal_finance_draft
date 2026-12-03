@@ -925,7 +925,6 @@ async function fetchClobPriceHistory(tokenId, interval = '1d', noCache = false, 
 }
 
 /**
- * ponytail: bypass dead PMXT proxy; fetch raw trades directly from official Data API v2.
  * ceiling: 1,000 trades per call, unauthenticated public Cloudflare edge.
  * upgrade path: cursor pagination via pagination.next_cursor if market lifespan exceeds 1,000 trades.
  */

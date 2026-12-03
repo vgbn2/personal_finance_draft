@@ -11,14 +11,14 @@ const {
   isValidPromotionId,
   isPathWithinAllowedRoots,
   sanitizeSymbol,
-} = require('../server/services/input_validator');
+} = require('../services/input_validator');
 
 const {
   checkSnapshotReadiness,
   checkDataSeriesSufficiency,
-} = require('../server/services/data_readiness');
+} = require('../services/data_readiness');
 
-const sigmaBandRoute = require('../server/routes/market/sigma_band');
+const sigmaBandRoute = require('../routes/market/sigma_band');
 
 test('input_validator - symbol validation & sanitization', () => {
   assert.equal(isValidSymbol('AAPL'), true);

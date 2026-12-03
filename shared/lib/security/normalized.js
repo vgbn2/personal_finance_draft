@@ -61,7 +61,6 @@ function containsForbiddenSymbols(str) {
  */
 function stripSpecialSymbols(str, replacement = '') {
   if (!str) return '';
-  // ponytail: regex replace covers all forbidden tokens in one pass
   return collapseSpace(String(str).replace(/[|&;$`><~#@!%*{}():"'\\/\0]/g, replacement));
 }
 
@@ -148,7 +147,6 @@ function isFormulaInjection(value) {
 function sanitizeCsvCell(value) {
   if (value == null) return '';
   const str = String(value);
-  // ponytail: prefix formula trigger with apostrophe to force text interpretation in Excel/Calc
   return CSV_FORMULA_REGEX.test(str) ? `'${str}` : str;
 }
 

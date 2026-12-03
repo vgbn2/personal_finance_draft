@@ -8,7 +8,7 @@ const {
   getAuthStatus,
   getDatabaseStatus,
   isConfigured,
-} = require('../server/services/supabase_client');
+} = require('../services/supabase_client');
 
 test('getUserConfig throws classified error on null client or invalid parameters', async () => {
   await assert.rejects(

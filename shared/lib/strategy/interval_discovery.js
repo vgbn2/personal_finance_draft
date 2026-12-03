@@ -11,7 +11,6 @@ const { readTsIndex } = require('../market/validation');
 const { runBacktest } = require('./backtest');
 const { synthesizeStrategyWithAi } = require('../ai/ai_client');
 
-// ponytail: default candidate staging dir under local storage/data; add remote sync when multi-node is active.
 const DEFAULT_CANDIDATES_DIR = path.join(STORAGE_DATA_DIR, 'strategies', 'candidates');
 const DEFAULT_AUTOMATED_STRATEGIES_DIR = path.join(REPO_ROOT, 'configs', 'strategies', 'automated');
 
@@ -69,7 +68,6 @@ function parseDdMmYy(str) {
   return isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-// ponytail: archetypes share baseline risk and indicator periods; overrides passed per strategy.
 const DEF_PERIODS = Object.freeze({ returnFast: 1, returnSlow: 5, volatility: 20, rsi: 14, atr: 14, bollinger: 20 });
 const DEF_RISK = Object.freeze({ min_notional_floor: 150.0, min_notional_equity_fraction: 0.007, fail_closed: true, max_drawdown_limit: 0.20 });
 
@@ -621,7 +619,6 @@ async function generateAiCandidateSpec(options = {}) {
       seed: uniqueSuffix,
     });
 
-    // ponytail: respect AI/archetype fundamental universe by default; support explicit sector or all-markets overrides
     const candidateUniverse = (Array.isArray(aiResult.universe) && aiResult.universe.length > 0)
       ? aiResult.universe.map((s) => String(s).toUpperCase())
       : (baseFamily === 'prediction' ? ['CLOB_TRUMP_2024', 'FED_RATE_CUT'] : ['SPY', 'QQQ', 'BTCUSDT']);
@@ -722,7 +719,6 @@ function loadLocalFixtureBars(symbol = 'BTCUSDT', timeframe = '1h', minCount = 1
     }));
   }
 
-  // ponytail: deterministic synthetic sample bars satisfy the test oracle without hitting live APIs.
   const sample = generateSampleBars(symbol, minCount, timeframe);
   return sample.map((b) => ({
     ...b,
@@ -805,9 +801,10 @@ async function evaluateStrategy(spec, options = {}) {
   let backtestResult = null;
   let allBars = [];
 
-  // ponytail: fast C++ native multi-market backtesting directly loads binary snapshots (2.5s vs 9m JS feature loop).
+  if (engineChoice === 'cpp_native' || engineChoice === 'auto') {
+    bridge.resolveEngineExecution('interval_discovery');
+  }
   if ((engineChoice === 'cpp_native' || engineChoice === 'auto') &&
-      bridge.backendAvailable() &&
       (!options.fixtureBars || options.fixtureBars.length === 0)) {
     try {
       backtestResult = runBacktest(
@@ -869,7 +866,7 @@ async function evaluateStrategy(spec, options = {}) {
       horizon: spec.risk?.max_holding_days ?? spec.horizon ?? 5,
       costBps: spec.cost_bps ?? 5,
       timeframe,
-      engine: engineChoice === 'cpp_native' ? 'cpp_frame' : engineChoice,
+      engine: engineChoice === 'cpp_native' || engineChoice === 'auto' ? 'cpp_frame' : engineChoice,
       from: fromIso,
       to: toIso,
     });
@@ -1185,7 +1182,6 @@ function stageCandidate(candidate, options = {}) {
     },
   };
 
-  // ponytail: atomic write pattern with stdlib fs.writeFileSync ensures zero half-written state on crash.
   fs.writeFileSync(targetPath, JSON.stringify(record, null, 2), 'utf8');
 
   return {

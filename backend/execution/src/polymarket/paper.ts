@@ -1,6 +1,11 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
+import { createRequire } from 'node:module';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // @ts-ignore
 const { GAMMA_BASE, inferWinner } = require('../../../../shared/lib/market/polymarket_history');
@@ -8,13 +13,13 @@ const { GAMMA_BASE, inferWinner } = require('../../../../shared/lib/market/polym
 const { resolveRuntimePolicy } = require('../../../../shared/lib/settings/runtime_policy');
 // @ts-ignore
 const { SIZING_MODES, normalizeSizingIntent } = require('../../../../shared/lib/trading/position_sizing.js');
-import { classifyPolymarketGatewayError } from './errors';
+import { classifyPolymarketGatewayError } from './errors.ts';
 import {
   appendLedgerEvents,
   initializeLedger,
   ledgerPaths,
   loadLedgerProjection,
-} from './paper_ledger';
+} from './paper_ledger.ts';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 export const DEFAULT_STORAGE_DIR = path.join(REPO_ROOT, 'storage', 'data', 'paper_trading');

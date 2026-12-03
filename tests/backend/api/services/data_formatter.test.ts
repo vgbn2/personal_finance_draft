@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { formatTableRow, summarizeStatus } from '../../../../backend/api/services/data_formatter.ts';
+
+test('formatTableRow returns original values without coercion', () => {
+  const value = { count: 2 };
+  assert.deepEqual(formatTableRow(12, value), { label: 12, value });
+});
+
+test('summarizeStatus preserves source truthiness and fallback semantics', () => {
+  assert.deepEqual(summarizeStatus({ ok: 'yes', degraded: 1, type: 'ready' }), {
+    ok: true,
+    degraded: true,
+    type: 'ready',
+  });
+  assert.deepEqual(summarizeStatus({ ok: false, degraded: false, type: '' }), {
+    ok: false,
+    degraded: false,
+    type: 'unknown',
+  });
+  assert.deepEqual(summarizeStatus(null), { ok: false, degraded: false, type: 'unknown' });
+});
