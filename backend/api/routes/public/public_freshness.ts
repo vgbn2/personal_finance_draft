@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { readPublicArtifact } = require('../../services/public_artifact_publisher.js') as {
+const { readPublicArtifact } = require('../../services/public_artifact_publisher.ts') as {
   readPublicArtifact: (name: string) => unknown;
 };
 

@@ -2,7 +2,7 @@ const { signalStatus } = require('../../services/cli_executor');
 const {
   createSovereignSupabaseClient,
   getAuthStatus,
-} = require('../../services/supabase_client');
+} = require('../../services/supabase_client.ts');
 const {
   appendWorkflowEvent,
   digest,

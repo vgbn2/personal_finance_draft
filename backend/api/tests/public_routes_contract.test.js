@@ -10,7 +10,7 @@ const {
   readPublicArtifact,
   ARTIFACTS_DIR,
   DELAY_MS,
-} = require('../services/public_artifact_publisher');
+} = require('../services/public_artifact_publisher.ts');
 
 const publicMarketSummary = require('../routes/public/public_market_summary.ts').default;
 const publicFreshness = require('../routes/public/public_freshness.ts').default;
