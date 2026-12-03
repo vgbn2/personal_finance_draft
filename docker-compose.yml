@@ -16,7 +16,7 @@ x-runtime-build: &runtime-build
 
 x-runtime-env: &runtime-env
   NODE_ENV: production
-  SOVEREIGN_DEPLOYMENT_PROFILE: ${SOVEREIGN_DEPLOYMENT_PROFILE:-local}
+  SOVEREIGN_DEPLOYMENT_PROFILE: ${SOVEREIGN_DEPLOYMENT_PROFILE:-all-in-one}
   SOVEREIGN_RUNTIME_MODE: ${SOVEREIGN_RUNTIME_MODE:-local-compute}
   LIVE_TRADING: "false"
   SOVEREIGN_EXECUTION_AUTHORIZED: "false"
@@ -91,6 +91,7 @@ services:
     environment:
       <<: *runtime-env
       SOVEREIGN_FEEDD_SOCK: /var/run/sovereign/feedd.sock
+      SOVEREIGN_FEEDD_SOCKET: /var/run/sovereign/feedd.sock
       NODE_OPTIONS: --max-old-space-size=768
     volumes:
       - ./storage:/app/storage
@@ -109,6 +110,8 @@ services:
       target: feedd-runtime
     image: ${SOVEREIGN_FEEDD_IMAGE_REF:-sovereign-trades:feedd-refactor}
     restart: unless-stopped
+    environment:
+      SOVEREIGN_FEEDD_SOCKET: /var/run/sovereign/feedd.sock
     env_file:
       - path: .env
         required: false
@@ -211,9 +214,28 @@ services:
       - internal-net
     command: ["sh", "-c", "while true; do node backend/scripts/ops/quant_research_harness.ts --once || true; sleep $${QUANT_INTERVAL_SECS:-60}; done"]
 
+  searxng:
+    container_name: sv-searxng
+    logging: *default-logging
+    profiles: [search]
+    image: ${SOVEREIGN_SEARXNG_IMAGE:-searxng/searxng@sha256:a36a9d52d6f9014eb032998e72cb8c82beb6a3f8a17dd05da4bc2e0fcd73bd7f}
+    restart: unless-stopped
+    ports:
+      - "${SOVEREIGN_SEARXNG_BIND:-127.0.0.1}:8888:8080"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - searxng-config:/etc/searxng
+      - searxng-cache:/var/cache/searxng
+    networks:
+      - internal-net
+
 networks:
   internal-net:
     driver: bridge
 
 volumes:
   feedd-sock:
+  searxng-config:
+  searxng-cache:

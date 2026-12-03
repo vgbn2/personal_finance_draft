@@ -30,9 +30,12 @@ test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-clos
     assert.equal(existsSync(resolve(root, rel)), true, `Missing referenced path: ${rel}`);
   }
 
-  for (const service of ['web:', 'paper-bot:', 'alpaca-paper-bot:', 'feedd:', 'backfill:', 'portfolio-monitor:', 'host-health:', 'host-backup:', 'quant:']) {
+  for (const service of ['web:', 'paper-bot:', 'alpaca-paper-bot:', 'feedd:', 'backfill:', 'portfolio-monitor:', 'host-health:', 'host-backup:', 'quant:', 'searxng:']) {
     assert.ok(compose.includes(service), `Missing compose service: ${service}`);
   }
+  assert.match(compose, /SOVEREIGN_DEPLOYMENT_PROFILE: \$\{SOVEREIGN_DEPLOYMENT_PROFILE:-all-in-one\}/);
+  assert.match(compose, /SOVEREIGN_FEEDD_SOCKET: \/var\/run\/sovereign\/feedd\.sock/);
+  assert.match(compose, /\$\{SOVEREIGN_SEARXNG_BIND:-127\.0\.0\.1\}:8888:8080/);
   assert.match(compose, /\$\{SOVEREIGN_WEB_BIND:-127\.0\.0\.1\}:8787:8787/);
   assert.match(compose, /LIVE_TRADING: "false"/);
   assert.match(compose, /SOVEREIGN_EXECUTION_AUTHORIZED: "false"/);
