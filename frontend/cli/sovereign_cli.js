@@ -183,7 +183,7 @@ async function main() {
     return await handleCommand(args);
   }
 
-  const { loadSettings } = require('../../shared/lib/settings/user_settings.js');
+  const { loadSettings } = require('../../shared/lib/settings/user_settings.ts');
   const isLegacyLayout = () => process.env.LEGACY_TUI === '1' || loadSettings().layout === 'legacy';
 
   if (!process.stdin.isTTY) {

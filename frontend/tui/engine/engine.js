@@ -1,7 +1,7 @@
 const readline = require('node:readline');
 const MANIFEST = require('../manifest');
 const A = require('../../../shared/lib/ui/ansi');
-const { formatTimeForSettings, layoutConfig } = require('../../../shared/lib/settings/runtime');
+const { formatTimeForSettings, layoutConfig } = require('../../../shared/lib/settings/runtime.ts');
 const { registerCtrlCPress } = require('../../cli/lib/exit_guard');
 const { renderSigmaSparkline, renderCorrelationHeatmap, centerCell } = require('../visualizations');
 const {

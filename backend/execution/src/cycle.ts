@@ -18,7 +18,7 @@ const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_b
 // @ts-ignore
 const { fetchWithRetry } = require('../../../shared/lib/runtime/fetch_retry');
 // @ts-ignore
-const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy');
+const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy.ts');
 
 // ─── Gamma end-date helper ────────────────────────────────────────────────────
 

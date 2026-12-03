@@ -3,7 +3,7 @@ const { cacheStats, isCacheEnabled } = require('../../services/ttl_cache.ts');
 const { isConfigured } = require('../../services/supabase_client.ts');
 const {
   resolveDeploymentProfile,
-} = require('../../../../shared/lib/settings/deployment_profile');
+} = require('../../../../shared/lib/settings/deployment_profile.ts');
 const {
   getQuarantineMetrics,
 } = require('../../../../shared/lib/data/quarantine');

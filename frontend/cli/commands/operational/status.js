@@ -19,7 +19,7 @@ const A = require('../../../../shared/lib/ui/ansi.js');
 const { buildTradeGatewayLaunch, runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.js');
 const { parseGatewayJsonOutput } = require('../trade/trade_polymarket.js');
 const { buildAggregatedPortfolioSnapshot } = require('../../../../backend/execution/src/polymarket.js');
-const { resolveRuntimePolicy } = require('../../../../shared/lib/settings/runtime_policy.js');
+const { resolveRuntimePolicy } = require('../../../../shared/lib/settings/runtime_policy.ts');
 
 const utils = require('../../lib/utils.ts');
 const { usage, helpText, pageText, optionValue, hasFlag, printPayload, currentPhaseLabel, formatHumanNumber, formatHumanPayload, renderHumanValue, safeReadJson, labelState, numericOption } = utils;

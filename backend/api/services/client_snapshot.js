@@ -19,7 +19,7 @@ const {
 } = require('../../../frontend/cli/commands/research/bias');
 const {
   resolveRuntimePolicy,
-} = require('../../../shared/lib/settings/runtime_policy');
+} = require('../../../shared/lib/settings/runtime_policy.ts');
 
 const CACHE_DIR = path.join(STORAGE_DATA_DIR, 'cache');
 const DEFAULT_CLIENT_PATHS = Object.freeze({

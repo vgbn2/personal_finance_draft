@@ -4,12 +4,35 @@
 // independent loops. Intervals are minutes. A larger minimum is slower and safer.
 const GLOBAL_BOT_INTERVAL_MIN = 1;
 
-function positiveMinutes(value, fallback) {
+export interface BotIntervalOptions {
+  requestedMinutes?: number | string | null;
+  settings?: {
+    trading?: {
+      bot_interval_min?: number | string;
+      polling_interval?: number | string;
+    };
+  };
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface BotIntervalResolution {
+  global_minimum_min: number;
+  personal_interval_min: number;
+  admin_minimum_min: number;
+  effective_interval_min: number;
+  constrained_by: 'admin' | 'personal' | 'global';
+}
+
+function positiveMinutes(value: unknown, fallback: number): number {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : fallback;
 }
 
-function resolveBotInterval({ requestedMinutes = null, settings = {}, env = process.env } = {}) {
+function resolveBotInterval({
+  requestedMinutes = null,
+  settings = {},
+  env = process.env,
+}: BotIntervalOptions = {}): BotIntervalResolution {
   const globalMinimum = positiveMinutes(env.SOVEREIGN_GLOBAL_BOT_INTERVAL_MIN, GLOBAL_BOT_INTERVAL_MIN);
   const configuredPersonal = settings?.trading?.bot_interval_min;
   const legacyPersonal = Number(settings?.trading?.polling_interval) / 60;

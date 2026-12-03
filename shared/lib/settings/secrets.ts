@@ -1,32 +1,45 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { REPO_ROOT } = require('../runtime/paths');
-const { ENV_PATH } = require('../runtime/env');
-const { parseEnvLine, serializeEnvValue, redactValue } = require('../brokers/common');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
+const crypto = require('node:crypto') as typeof import('node:crypto');
+const { REPO_ROOT } = require('../runtime/paths') as { REPO_ROOT: string };
+const { ENV_PATH } = require('../runtime/env') as { ENV_PATH: string };
+const { parseEnvLine, serializeEnvValue, redactValue } = require('../brokers/common') as {
+  parseEnvLine: (line: string) => { key: string; value: string } | null;
+  serializeEnvValue: (val: unknown) => string;
+  redactValue: (val: string) => string;
+};
 
 const DEFAULT_TEMPLATE_PATH = path.join(REPO_ROOT, '.env.example');
+
+export type SecretRule = 'port' | 'boolean' | 'url' | 'number';
+
+export interface EnvSchema {
+  allowedKeys: Set<string>;
+  rules: Map<string, SecretRule>;
+}
+
+export type SecretValidationResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Load and parse the schema of allowed keys and rules from .env.example
  */
-function loadEnvSchema(templatePath = DEFAULT_TEMPLATE_PATH) {
+function loadEnvSchema(templatePath: string = DEFAULT_TEMPLATE_PATH): EnvSchema {
   if (!fs.existsSync(templatePath)) {
     throw new Error(`Template file not found at: ${templatePath}`);
   }
 
   const content = fs.readFileSync(templatePath, 'utf8');
-  const allowedKeys = new Set();
-  const rules = new Map();
+  const allowedKeys = new Set<string>();
+  const rules = new Map<string, SecretRule>();
 
   for (const line of content.split(/\r?\n/)) {
     const match = line.match(/^\s*#?\s*([A-Z0-9_]+)=/);
-    if (!match) continue;
+    if (!match || !match[1]) continue;
     const key = match[1];
     allowedKeys.add(key);
 
-    // Rule inference
     if (key.includes('PORT')) {
       rules.set(key, 'port');
     } else if (
@@ -66,7 +79,7 @@ function loadEnvSchema(templatePath = DEFAULT_TEMPLATE_PATH) {
 /**
  * Validate a single key-value pair against the schema
  */
-function validateSecretKey(key, value, schema) {
+function validateSecretKey(key: string, value: unknown, schema: EnvSchema): SecretValidationResult {
   if (!schema.allowedKeys.has(key)) {
     return {
       ok: false,
@@ -77,12 +90,10 @@ function validateSecretKey(key, value, schema) {
   const rule = schema.rules.get(key);
   const strVal = String(value ?? '').trim();
 
-  // Empty string is allowed (unsetting/clearing a secret)
   if (strVal === '') {
     return { ok: true };
   }
 
-  // Reject null bytes
   if (strVal.includes('\0')) {
     return {
       ok: false,
@@ -143,8 +154,8 @@ function validateSecretKey(key, value, schema) {
 /**
  * Validate an entire batch of secrets atomically
  */
-function validateSecretsBatch(entries, schema) {
-  const errors = [];
+function validateSecretsBatch(entries: Array<[string, unknown]>, schema: EnvSchema): { ok: boolean; errors: string[] } {
+  const errors: string[] = [];
   for (const [key, val] of entries) {
     const res = validateSecretKey(key, val, schema);
     if (!res.ok) {
@@ -160,31 +171,34 @@ function validateSecretsBatch(entries, schema) {
 /**
  * Parse batch input from JSON or .env text format
  */
-function parseBatchInput(rawText) {
+function parseBatchInput(rawText: unknown): Array<[string, unknown]> {
   const trimmed = String(rawText || '').trim();
   if (!trimmed) return [];
 
-  // Try JSON first
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
     try {
-      const parsed = JSON.parse(trimmed);
+      const parsed = JSON.parse(trimmed) as unknown;
       if (Array.isArray(parsed)) {
-        // [{key, value}] or [[key, value]]
-        return parsed.map((item) => {
-          if (Array.isArray(item)) return [item[0], item[1]];
-          if (item && typeof item === 'object') return [item.key || item.name, item.value];
-          return null;
-        }).filter((item) => item && item[0]);
+        return parsed
+          .map((item): [string, unknown] | null => {
+            if (Array.isArray(item) && item[0]) return [String(item[0]), item[1]];
+            if (item && typeof item === 'object') {
+              const obj = item as Record<string, unknown>;
+              const k = obj.key || obj.name;
+              if (k) return [String(k), obj.value];
+            }
+            return null;
+          })
+          .filter((item): item is [string, unknown] => item !== null && Boolean(item[0]));
       } else if (parsed && typeof parsed === 'object') {
-        return Object.entries(parsed);
+        return Object.entries(parsed as Record<string, unknown>);
       }
     } catch {
       // Not JSON, fall back to dotenv parsing
     }
   }
 
-  // Parse as .env lines
-  const entries = [];
+  const entries: Array<[string, unknown]> = [];
   for (const line of trimmed.split(/\r?\n/)) {
     const parsed = parseEnvLine(line);
     if (parsed) {
@@ -197,13 +211,13 @@ function parseBatchInput(rawText) {
 /**
  * Read secrets from target file and return key-value pairs (with redacted values)
  */
-function listSecrets(envPath = ENV_PATH) {
+function listSecrets(envPath: string = ENV_PATH): Array<{ key: string; value: string; set: boolean }> {
   if (!fs.existsSync(envPath)) {
     return [];
   }
 
   const content = fs.readFileSync(envPath, 'utf8');
-  const items = [];
+  const items: Array<{ key: string; value: string; set: boolean }> = [];
   for (const line of content.split(/\r?\n/)) {
     const parsed = parseEnvLine(line);
     if (parsed) {
@@ -220,13 +234,16 @@ function listSecrets(envPath = ENV_PATH) {
 /**
  * Atomically write secrets to target file with POSIX 0600 permissions
  */
-function writeSecrets(entries, envPath = ENV_PATH) {
+function writeSecrets(
+  entries: Array<[string, unknown]>,
+  envPath: string = ENV_PATH,
+): { ok: true; env_path: string; updated: string[]; added: string[]; mode: string } {
   const wanted = new Map(entries.map(([k, v]) => [k, String(v ?? '')]));
   const existingLines = fs.existsSync(envPath)
     ? fs.readFileSync(envPath, 'utf8').split(/\r?\n/)
     : [];
 
-  const seen = new Set();
+  const seen = new Set<string>();
   const rewritten = existingLines.map((line) => {
     const parsed = parseEnvLine(line);
     if (!parsed || !wanted.has(parsed.key)) return line;
@@ -234,7 +251,7 @@ function writeSecrets(entries, envPath = ENV_PATH) {
     return `${parsed.key}=${serializeEnvValue(wanted.get(parsed.key))}`;
   });
 
-  const additions = [];
+  const additions: string[] = [];
   for (const [key, value] of wanted.entries()) {
     if (seen.has(key)) continue;
     additions.push(`${key}=${serializeEnvValue(value)}`);
@@ -250,14 +267,12 @@ function writeSecrets(entries, envPath = ENV_PATH) {
   const targetDir = path.dirname(envPath);
   fs.mkdirSync(targetDir, { recursive: true, mode: 0o700 });
 
-  // Write atomically via sibling temp file
   const tempPath = `${envPath}.tmp.${process.pid}.${Date.now()}`;
   fs.writeFileSync(tempPath, `${output.join('\n')}\n`, { encoding: 'utf8', mode: 0o600 });
   fs.chmodSync(tempPath, 0o600);
   fs.renameSync(tempPath, envPath);
   fs.chmodSync(envPath, 0o600);
 
-  // Synchronize process.env
   for (const [key, value] of wanted.entries()) {
     process.env[key] = String(value);
   }
@@ -266,16 +281,15 @@ function writeSecrets(entries, envPath = ENV_PATH) {
     ok: true,
     env_path: envPath,
     updated: [...seen],
-    added: additions.map((line) => line.split('=')[0]),
+    added: additions.map((line) => line.split('=')[0] ?? ''),
     mode: '0600',
   };
 }
 
-const crypto = require('node:crypto');
 const VAULT_MAGIC = Buffer.from('SOVV\x01', 'binary');
 const VAULT_SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 };
 
-function deriveVaultKeyAsync(password, salt) {
+function deriveVaultKeyAsync(password: string, salt: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     crypto.scrypt(password, salt, 32, VAULT_SCRYPT_PARAMS, (err, key) => {
       if (err) reject(err);
@@ -284,7 +298,11 @@ function deriveVaultKeyAsync(password, salt) {
   });
 }
 
-async function encryptSecretsVault(plaintext, password, vaultPath) {
+async function encryptSecretsVault(
+  plaintext: string,
+  password: string,
+  vaultPath: string,
+): Promise<{ ok: true; vault_path: string; bytes: number }> {
   if (typeof password !== 'string' || password.length < 8) {
     throw new Error('ERR_VAULT_WEAK_PASSWORD: Vault password must be at least 8 characters');
   }
@@ -306,7 +324,7 @@ async function encryptSecretsVault(plaintext, password, vaultPath) {
   return { ok: true, vault_path: vaultPath, bytes: payload.length };
 }
 
-async function decryptSecretsVault(password, vaultPath) {
+async function decryptSecretsVault(password: string, vaultPath: string): Promise<string> {
   const buf = fs.readFileSync(vaultPath);
   if (buf.length < 49 || !buf.subarray(0, 5).equals(VAULT_MAGIC)) {
     throw new Error('ERR_INVALID_VAULT_HEADER');

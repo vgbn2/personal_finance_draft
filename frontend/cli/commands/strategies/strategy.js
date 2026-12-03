@@ -35,7 +35,7 @@ const {
   upsertPropFirmProfile,
   resolvePropFirmProfile,
 } = require('../../../../shared/lib/profiles/prop_firms.js');
-const { featureGate, loadRuntimeSettings } = require('../../../../shared/lib/settings/runtime.js');
+const { featureGate, loadRuntimeSettings } = require('../../../../shared/lib/settings/runtime.ts');
 const { normalizeSizingIntent, roundDownToStep } = require('../../../../shared/lib/trading/position_sizing.js');
 
 const utils = require('../../lib/utils.ts');

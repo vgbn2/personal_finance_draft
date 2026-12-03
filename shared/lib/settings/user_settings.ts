@@ -1,8 +1,35 @@
-const fs = require('node:fs');
-const path = require('node:path');
+'use strict';
 
-const { DEFAULT_USER_SETTINGS } = require('../runtime/paths');
-const { writeJson } = require('../market/validation');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
+
+const { DEFAULT_USER_SETTINGS } = require('../runtime/paths') as { DEFAULT_USER_SETTINGS: string };
+const { writeJson } = require('../market/validation') as { writeJson: (target: string, data: unknown) => void };
+
+export interface UserSettings {
+  timezone: string;
+  layout: string;
+  favorite_symbols: string[];
+  trading: {
+    position_size: number;
+    max_drawdown: number;
+    stop_loss: number;
+    take_profit: number;
+    min_edge: number;
+    max_positions: number;
+    polling_interval: number;
+    bot_interval_min: number;
+    backfill_interval_min: number;
+    [key: string]: unknown;
+  };
+  feature_flags: Record<string, boolean>;
+  alerts: {
+    email: boolean;
+    push: boolean;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
 
 const VALID_TIMEZONES = new Set([
   'UTC', 'America/New_York', 'America/Chicago', 'America/Los_Angeles',
@@ -20,7 +47,7 @@ const VALID_FLAGS = new Set([
   'ai_agent_trading', 'auto_backfill',
 ]);
 
-const DEFAULTS = {
+const DEFAULTS: UserSettings = {
   timezone: 'UTC',
   layout: 'default',
   favorite_symbols: ['AAPL', 'MSFT', 'SPY', 'BTCUSDT', 'ETHUSDT'],
@@ -47,7 +74,7 @@ const DEFAULTS = {
   alerts: { email: true, push: false },
 };
 
-function cloneDefaultSettings() {
+function cloneDefaultSettings(): UserSettings {
   return {
     ...DEFAULTS,
     favorite_symbols: [...DEFAULTS.favorite_symbols],
@@ -57,26 +84,26 @@ function cloneDefaultSettings() {
   };
 }
 
-function resolveSettingsPath(override) {
+function resolveSettingsPath(override?: string | null): string {
   return override || process.env.SOVEREIGN_USER_SETTINGS_PATH || DEFAULT_USER_SETTINGS;
 }
 
-function safeReadJson(filePath) {
+function safeReadJson(filePath: string): Record<string, unknown> | null {
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return JSON.parse(fs.readFileSync(filePath, 'utf8')) as Record<string, unknown>;
   } catch {
     return null;
   }
 }
 
-function normalizeFavoriteSymbols(value) {
+function normalizeFavoriteSymbols(value: unknown): string[] {
   const values = Array.isArray(value)
     ? value
     : String(value || '')
       .split(',')
       .map((entry) => entry.trim());
 
-  const seen = new Set();
+  const seen = new Set<string>();
   return values
     .map((entry) => String(entry || '').trim().toUpperCase())
     .filter((entry) => {
@@ -86,20 +113,20 @@ function normalizeFavoriteSymbols(value) {
     });
 }
 
-function loadSettings(settingsPath) {
+function loadSettings(settingsPath?: string | null): UserSettings {
   const stored = safeReadJson(resolveSettingsPath(settingsPath));
   if (!stored || typeof stored !== 'object') return cloneDefaultSettings();
   return {
-    timezone: stored.timezone || DEFAULTS.timezone,
-    layout: stored.layout || DEFAULTS.layout,
+    timezone: (typeof stored.timezone === 'string' && stored.timezone) ? stored.timezone : DEFAULTS.timezone,
+    layout: (typeof stored.layout === 'string' && stored.layout) ? stored.layout : DEFAULTS.layout,
     favorite_symbols: normalizeFavoriteSymbols(stored.favorite_symbols ?? DEFAULTS.favorite_symbols),
-    trading: { ...DEFAULTS.trading, ...(stored.trading || {}) },
-    feature_flags: { ...DEFAULTS.feature_flags, ...(stored.feature_flags || {}) },
-    alerts: { ...DEFAULTS.alerts, ...(stored.alerts || {}) },
+    trading: { ...DEFAULTS.trading, ...((stored.trading as Record<string, unknown>) || {}) },
+    feature_flags: { ...DEFAULTS.feature_flags, ...((stored.feature_flags as Record<string, boolean>) || {}) },
+    alerts: { ...DEFAULTS.alerts, ...((stored.alerts as Record<string, unknown>) || {}) },
   };
 }
 
-function persistSettings(settings, settingsPath) {
+function persistSettings(settings: UserSettings, settingsPath?: string | null): void {
   const target = resolveSettingsPath(settingsPath);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   writeJson(target, settings);

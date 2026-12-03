@@ -9,7 +9,7 @@ const {
   loadSettings,
   normalizeFavoriteSymbols,
   persistSettings,
-} = require('../../../../shared/lib/settings/user_settings');
+} = require('../../../../shared/lib/settings/user_settings.ts');
 const utils = require('../../lib/utils');
 const { printPayload } = utils;
 

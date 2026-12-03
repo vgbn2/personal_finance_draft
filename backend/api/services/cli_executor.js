@@ -12,7 +12,7 @@ const {
   DEFAULT_MODEL_REPORT,
   DEFAULT_BACKTEST,
 } = require('../../../shared/lib/runtime/paths');
-const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy');
+const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy.ts');
 
 const {
   MEMORY_CACHE,

@@ -10,7 +10,7 @@ const { REPO_ROOT } = require('../../../shared/lib/runtime/paths.js');
 const { normalizeRole } = require('../../../shared/lib/auth/access_policy.js');
 const {
   validateDeploymentProfile,
-} = require('../../../shared/lib/settings/deployment_profile.js');
+} = require('../../../shared/lib/settings/deployment_profile.ts');
 
 const MIN_API_TOKEN_LENGTH = 24;
 const DEFAULT_MIN_FREE_BYTES = 10 * 1024 ** 3;
