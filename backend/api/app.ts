@@ -91,7 +91,7 @@ const {
   backendDataSummary,
   backendStatus,
   DEFAULT_SNAPSHOT,
-} = require('./services/cli_executor.js') as {
+} = require('./services/cli_executor.ts') as {
   backendUniverse: (query: Record<string, unknown>) => unknown;
   backendDataSummary: (query: Record<string, unknown>) => unknown;
   backendStatus: (query: Record<string, unknown>) => unknown;

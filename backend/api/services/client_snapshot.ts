@@ -1,7 +1,7 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
 
 const {
   DEFAULT_QUALITY_REPORT,
@@ -9,20 +9,63 @@ const {
   REPO_ROOT,
   STORAGE_DATA_DIR,
   STORAGE_TS_DIR,
-} = require('../../../shared/lib/runtime/paths');
+} = require('../../../shared/lib/runtime/paths.ts') as {
+  DEFAULT_QUALITY_REPORT: string;
+  DEFAULT_SNAPSHOT: string;
+  REPO_ROOT: string;
+  STORAGE_DATA_DIR: string;
+  STORAGE_TS_DIR: string;
+};
 const {
   familyFreshnessThresholdMs,
-} = require('../../../shared/lib/market/validation');
-const { errorCode } = require('../../../shared/lib/runtime/service_heartbeat');
+} = require('../../../shared/lib/market/validation') as {
+  familyFreshnessThresholdMs: (record: Record<string, unknown>) => number;
+};
+const { errorCode } = require('../../../shared/lib/runtime/service_heartbeat') as {
+  errorCode: (value: unknown) => string | null;
+};
 const {
   computeCachedBias,
-} = require('../../../frontend/cli/commands/research/bias');
+} = require('../../../frontend/cli/commands/research/bias') as {
+  computeCachedBias: (symbol: string, options: Record<string, unknown>) => Promise<Record<string, unknown>>;
+};
 const {
   resolveRuntimePolicy,
-} = require('../../../shared/lib/settings/runtime_policy.ts');
+} = require('../../../shared/lib/settings/runtime_policy.ts') as {
+  resolveRuntimePolicy: (options?: Record<string, unknown>) => unknown;
+};
+
+interface JsonSnapshot {
+  available: boolean;
+  value: Record<string, unknown> | null;
+  modified_at: string | null;
+  error: string | null;
+}
+
+interface ClientPaths {
+  snapshot: string;
+  quality: string;
+  poller: string;
+  runStatus: string;
+  botState: string;
+}
+
+interface ClientStatusOptions {
+  now?: number;
+  paths?: Partial<ClientPaths>;
+  readJsonSnapshot?: (filePath: string) => JsonSnapshot;
+  resolveRuntimePolicy?: (options?: Record<string, unknown>) => unknown;
+  familyFreshnessThresholdMs?: (record: Record<string, unknown>) => number;
+}
+
+interface CachedBiasOptions {
+  now?: number;
+  tsDir?: string;
+  computeCachedBias?: (symbol: string, options: Record<string, unknown>) => Promise<Record<string, unknown>>;
+}
 
 const CACHE_DIR = path.join(STORAGE_DATA_DIR, 'cache');
-const DEFAULT_CLIENT_PATHS = Object.freeze({
+const DEFAULT_CLIENT_PATHS: Readonly<ClientPaths> = Object.freeze({
   snapshot: DEFAULT_SNAPSHOT,
   quality: DEFAULT_QUALITY_REPORT,
   poller: path.join(CACHE_DIR, 'backfill_daemon_status.json'),
@@ -33,44 +76,54 @@ const SYMBOL_PATTERN = /^[A-Z0-9._:-]{1,32}$/;
 const RUNNING_POLLER_STALE_MS = 10 * 60 * 1000;
 const SLEEPING_POLLER_GRACE_MS = 2 * 60 * 1000;
 
-function isoOrNull(value) {
-  const timestamp = Date.parse(value);
+function isoOrNull(value: unknown): string | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const timestamp = Date.parse(String(value));
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }
 
-function ageMs(value, now) {
-  const timestamp = Date.parse(value);
+function ageMs(value: unknown, now: number): number | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const timestamp = Date.parse(String(value));
   return Number.isFinite(timestamp) ? Math.max(0, now - timestamp) : null;
 }
 
-function sourcePath(filePath) {
+function sourcePath(filePath: string): string {
   return path.relative(REPO_ROOT, filePath).split(path.sep).join('/');
 }
 
-function readJsonSnapshot(filePath) {
+function readJsonSnapshot(filePath: string): JsonSnapshot {
   try {
     const stat = fs.statSync(filePath);
-    const value = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const value = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Record<string, unknown> | null;
     return {
       available: true,
       value,
       modified_at: stat.mtime.toISOString(),
       error: null,
     };
-  } catch (error) {
+  } catch (error: unknown) {
+    const errCode = error && typeof error === 'object' && 'code' in error
+      ? (error as { code?: unknown }).code
+      : undefined;
     return {
       available: false,
       value: null,
       modified_at: null,
-      error: error && error.code === 'ENOENT' ? 'not_found' : 'unreadable',
+      error: errCode === 'ENOENT' ? 'not_found' : 'unreadable',
     };
   }
 }
 
-function summarizeData(snapshotFile, qualityFile, now, freshnessThreshold) {
+function summarizeData(
+  snapshotFile: JsonSnapshot,
+  qualityFile: JsonSnapshot,
+  now: number,
+  freshnessThreshold: (record: Record<string, unknown>) => number,
+): Record<string, unknown> {
   const snapshot = snapshotFile.value;
-  const records = Array.isArray(snapshot?.sources) ? snapshot.sources : [];
-  let latestRecordAt = null;
+  const records = Array.isArray(snapshot?.sources) ? (snapshot.sources as Record<string, unknown>[]) : [];
+  let latestRecordAt: string | null = null;
   let freshnessKnown = 0;
   let staleRecords = 0;
 
@@ -81,7 +134,7 @@ function summarizeData(snapshotFile, qualityFile, now, freshnessThreshold) {
     }
     const threshold = freshnessThreshold(record || {});
     const recordAge = timestamp ? ageMs(timestamp, now) : null;
-    if (Number.isFinite(threshold) && Number.isFinite(recordAge)) {
+    if (Number.isFinite(threshold) && recordAge !== null && Number.isFinite(recordAge)) {
       freshnessKnown += 1;
       if (recordAge > threshold) staleRecords += 1;
     }
@@ -101,8 +154,8 @@ function summarizeData(snapshotFile, qualityFile, now, freshnessThreshold) {
     latest_record_at: latestRecordAt,
     latest_record_age_ms: ageMs(latestRecordAt, now),
     records: records.length,
-    usable_records: Number.isFinite(quality?.usable_records) ? quality.usable_records : null,
-    rejected_records: Number.isFinite(quality?.rejected_records) ? quality.rejected_records : null,
+    usable_records: typeof quality?.usable_records === 'number' && Number.isFinite(quality.usable_records) ? quality.usable_records : null,
+    rejected_records: typeof quality?.rejected_records === 'number' && Number.isFinite(quality.rejected_records) ? quality.rejected_records : null,
     provider_errors: Array.isArray(quality?.provider_errors)
       ? quality.provider_errors.length
       : (Array.isArray(snapshot?.errors) ? snapshot.errors.length : null),
@@ -117,7 +170,11 @@ function summarizeData(snapshotFile, qualityFile, now, freshnessThreshold) {
   };
 }
 
-function summarizePoller(pollerFile, runStatusFile, now) {
+function summarizePoller(
+  pollerFile: JsonSnapshot,
+  runStatusFile: JsonSnapshot,
+  now: number,
+): Record<string, unknown> {
   const report = pollerFile.value;
   const status = typeof report?.status === 'string' ? report.status : null;
   const updatedAt = isoOrNull(report?.updated_at);
@@ -125,24 +182,26 @@ function summarizePoller(pollerFile, runStatusFile, now) {
   const nextRunAt = isoOrNull(report?.next_run_at);
   const nextRunAgeMs = ageMs(nextRunAt, now);
   const active = status === 'running' || status === 'sleeping';
-  let stale = null;
-  if (status === 'running') stale = !Number.isFinite(updatedAgeMs) || updatedAgeMs > RUNNING_POLLER_STALE_MS;
-  if (status === 'sleeping') stale = Number.isFinite(nextRunAgeMs) && nextRunAgeMs > SLEEPING_POLLER_GRACE_MS;
+  let stale: boolean | null = null;
+  if (status === 'running') stale = updatedAgeMs === null || !Number.isFinite(updatedAgeMs) || updatedAgeMs > RUNNING_POLLER_STALE_MS;
+  if (status === 'sleeping') stale = nextRunAgeMs !== null && Number.isFinite(nextRunAgeMs) && nextRunAgeMs > SLEEPING_POLLER_GRACE_MS;
   if (status === 'idle' || status === 'stopped') stale = false;
 
   const loops = runStatusFile.available && runStatusFile.value && typeof runStatusFile.value === 'object'
     ? runStatusFile.value
     : null;
   const loopsAvailable = Boolean(loops && Object.keys(loops).length > 0);
-  const rawOutcome = report?.last_outcome;
+  const rawOutcome = report?.last_outcome as Record<string, unknown> | undefined;
   const lastOutcome = rawOutcome && typeof rawOutcome === 'object'
     ? {
-      ok: rawOutcome.ok === true,
-      symbol: typeof rawOutcome.symbol === 'string' ? rawOutcome.symbol.slice(0, 32) : null,
-      family: typeof rawOutcome.family === 'string' ? rawOutcome.family.slice(0, 32) : null,
-      action: typeof rawOutcome.action === 'string' ? rawOutcome.action.slice(0, 48) : null,
-      error_code: rawOutcome.error_code ? errorCode(rawOutcome.error_code) : (rawOutcome.error ? errorCode(rawOutcome.error) : null),
-    }
+        ok: rawOutcome.ok === true,
+        symbol: typeof rawOutcome.symbol === 'string' ? rawOutcome.symbol.slice(0, 32) : null,
+        family: typeof rawOutcome.family === 'string' ? rawOutcome.family.slice(0, 32) : null,
+        action: typeof rawOutcome.action === 'string' ? rawOutcome.action.slice(0, 48) : null,
+        error_code: rawOutcome.error_code
+          ? errorCode(rawOutcome.error_code)
+          : (rawOutcome.error ? errorCode(rawOutcome.error) : null),
+      }
     : null;
 
   return {
@@ -150,8 +209,8 @@ function summarizePoller(pollerFile, runStatusFile, now) {
     active,
     status,
     stale,
-    pid: Number.isInteger(report?.pid) ? report.pid : null,
-    cycle: Number.isFinite(report?.cycle) ? report.cycle : null,
+    pid: Number.isInteger(report?.pid) ? report?.pid : null,
+    cycle: typeof report?.cycle === 'number' && Number.isFinite(report.cycle) ? report.cycle : null,
     families: Array.isArray(report?.families) ? report.families : [],
     once: typeof report?.once === 'boolean' ? report.once : null,
     last_outcome: lastOutcome,
@@ -168,20 +227,20 @@ function summarizePoller(pollerFile, runStatusFile, now) {
   };
 }
 
-function summarizeBot(botFile, now) {
+function summarizeBot(botFile: JsonSnapshot, now: number): Record<string, unknown> {
   const state = botFile.value;
-  const config = state?.config && typeof state.config === 'object' ? state.config : null;
-  const history = Array.isArray(state?.cycleHistory) ? state.cycleHistory : [];
+  const config = state?.config && typeof state.config === 'object' ? (state.config as Record<string, unknown>) : null;
+  const history = Array.isArray(state?.cycleHistory) ? (state.cycleHistory as Record<string, unknown>[]) : [];
   const latestCycle = history[0] || null;
   const lastCycleAt = isoOrNull(state?.lastCycleAt || latestCycle?.completedAt);
   const lastCycleAgeMs = ageMs(lastCycleAt, now);
   const enabled = typeof config?.enabled === 'boolean' ? config.enabled : null;
-  const intervalMs = Number.isFinite(config?.intervalMinutes)
+  const intervalMs = typeof config?.intervalMinutes === 'number' && Number.isFinite(config.intervalMinutes)
     ? config.intervalMinutes * 60 * 1000
     : null;
   const stale = enabled === true
-    ? (!Number.isFinite(lastCycleAgeMs)
-      || (Number.isFinite(intervalMs) && lastCycleAgeMs > intervalMs * 2))
+    ? (lastCycleAgeMs === null || !Number.isFinite(lastCycleAgeMs)
+      || (intervalMs !== null && Number.isFinite(intervalMs) && lastCycleAgeMs > intervalMs * 2))
     : (enabled === false ? false : null);
 
   return {
@@ -189,15 +248,15 @@ function summarizeBot(botFile, now) {
     enabled,
     live_trading_configured: typeof config?.liveTrading === 'boolean' ? config.liveTrading : null,
     positions: Array.isArray(state?.positions) ? state.positions.length : null,
-    max_positions: Number.isFinite(config?.maxPositions) ? config.maxPositions : null,
-    interval_minutes: Number.isFinite(config?.intervalMinutes) ? config.intervalMinutes : null,
+    max_positions: typeof config?.maxPositions === 'number' && Number.isFinite(config.maxPositions) ? config.maxPositions : null,
+    interval_minutes: typeof config?.intervalMinutes === 'number' && Number.isFinite(config.intervalMinutes) ? config.intervalMinutes : null,
     last_cycle_at: lastCycleAt,
     last_cycle_age_ms: lastCycleAgeMs,
     last_cycle: latestCycle ? {
       completed_at: isoOrNull(latestCycle.completedAt),
       dry_run: typeof latestCycle.dryRun === 'boolean' ? latestCycle.dryRun : null,
-      sells_executed: Number.isFinite(latestCycle.sellsExecuted) ? latestCycle.sellsExecuted : null,
-      buys_filled: Number.isFinite(latestCycle.buysFilled) ? latestCycle.buysFilled : null,
+      sells_executed: typeof latestCycle.sellsExecuted === 'number' && Number.isFinite(latestCycle.sellsExecuted) ? latestCycle.sellsExecuted : null,
+      buys_filled: typeof latestCycle.buysFilled === 'number' && Number.isFinite(latestCycle.buysFilled) ? latestCycle.buysFilled : null,
       errors: Array.isArray(latestCycle.errors) ? latestCycle.errors.length : null,
     } : null,
     locked_at: isoOrNull(state?.lockedAt),
@@ -210,9 +269,12 @@ function summarizeBot(botFile, now) {
   };
 }
 
-function buildClientStatus(_query = {}, options = {}) {
+function buildClientStatus(
+  _query: Record<string, unknown> = {},
+  options: ClientStatusOptions = {},
+): Record<string, unknown> {
   const now = typeof options.now === 'number' ? options.now : Date.now();
-  const paths = { ...DEFAULT_CLIENT_PATHS, ...(options.paths || {}) };
+  const paths: ClientPaths = { ...DEFAULT_CLIENT_PATHS, ...(options.paths || {}) };
   const readSnapshot = options.readJsonSnapshot || readJsonSnapshot;
   const resolvePolicy = options.resolveRuntimePolicy || resolveRuntimePolicy;
   const freshnessThreshold = options.familyFreshnessThresholdMs || familyFreshnessThresholdMs;
@@ -225,7 +287,7 @@ function buildClientStatus(_query = {}, options = {}) {
   const poller = summarizePoller(pollerFile, runStatusFile, now);
   const bot = summarizeBot(botFile, now);
 
-  let runtimePolicy = null;
+  let runtimePolicy: unknown = null;
   let runtimePolicyAvailable = true;
   try {
     runtimePolicy = resolvePolicy({ now: new Date(now).toISOString() });
@@ -257,7 +319,10 @@ function buildClientStatus(_query = {}, options = {}) {
   };
 }
 
-async function buildCachedBias(query = {}, options = {}) {
+async function buildCachedBias(
+  query: Record<string, unknown> = {},
+  options: CachedBiasOptions = {},
+): Promise<Record<string, unknown>> {
   const symbol = String(query.symbol || 'BTCUSDT').trim().toUpperCase();
   if (!SYMBOL_PATTERN.test(symbol)) {
     return {
@@ -271,7 +336,7 @@ async function buildCachedBias(query = {}, options = {}) {
   const now = typeof options.now === 'number' ? options.now : Date.now();
   const tsDir = options.tsDir || STORAGE_TS_DIR;
   const compute = options.computeCachedBias || computeCachedBias;
-  let result;
+  let result: Record<string, unknown>;
   try {
     result = await compute(symbol, {
       now,
@@ -288,7 +353,7 @@ async function buildCachedBias(query = {}, options = {}) {
       error: 'cached bias could not be computed from local cache',
     };
   }
-  const timeframes = Array.isArray(result?.timeframes) ? result.timeframes : [];
+  const timeframes = Array.isArray(result?.timeframes) ? (result.timeframes as Record<string, unknown>[]) : [];
   const available = timeframes.some((entry) => !entry.error);
 
   return {
@@ -303,7 +368,7 @@ async function buildCachedBias(query = {}, options = {}) {
     stale: typeof result?.stale === 'boolean' ? result.stale : !available,
     timeframes,
     provenance: {
-      ...(result?.provenance || {}),
+      ...((result?.provenance && typeof result.provenance === 'object' ? result.provenance : {}) as Record<string, unknown>),
       cache_only: true,
       auto_backfill: false,
       provider_fetch: false,

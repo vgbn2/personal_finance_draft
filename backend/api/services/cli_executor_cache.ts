@@ -1,6 +1,6 @@
-const path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const { Worker } = require('node:worker_threads');
+const path = require('node:path') as typeof import('node:path');
+const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
+const { Worker } = require('node:worker_threads') as typeof import('node:worker_threads');
 
 const {
   findBackendBinary,
@@ -8,36 +8,55 @@ const {
   REPO_ROOT,
   BACKEND_CANDIDATES,
   CLI_CANDIDATES,
-} = require('../../../shared/lib/runtime/paths');
+} = require('../../../shared/lib/runtime/paths.ts') as {
+  findBackendBinary: () => string | null;
+  findNodeCli: () => string | null;
+  REPO_ROOT: string;
+  BACKEND_CANDIDATES: string[];
+  CLI_CANDIDATES: string[];
+};
 
-const MEMORY_CACHE = new Map();
+interface CacheEntry<T> {
+  timestamp: number;
+  payload: T;
+}
+
+interface ScorecardCacheEntry {
+  timestamp: number;
+  promise: Promise<Record<string, unknown>>;
+}
+
+export type ExecutorPayload = Record<string, unknown>;
+
+const MEMORY_CACHE = new Map<string, CacheEntry<ExecutorPayload>>();
 const MEMORY_CACHE_TTL_MS = 5000; // 5 seconds cache for dashboard snappiness
-const SCORECARD_CACHE = new Map();
+const SCORECARD_CACHE = new Map<string, ScorecardCacheEntry>();
 const SCORECARD_CACHE_TTL_MS = 30000;
 const SCORECARD_CACHE_MAX_ENTRIES = 32;
 
-function stableKey(key) {
+function stableKey(key: unknown): string {
   if (typeof key === 'string') return key;
   if (key && typeof key === 'object') {
     try {
-      const keys = Object.keys(key).sort();
-      const obj = {};
-      for (const k of keys) obj[k] = key[k];
+      const record = key as Record<string, unknown>;
+      const keys = Object.keys(record).sort();
+      const obj: Record<string, unknown> = {};
+      for (const k of keys) obj[k] = record[k];
       return JSON.stringify(obj);
-    } catch (_err) {
+    } catch {
       return String(key);
     }
   }
   return String(key);
 }
 
-function withCache(rawKey, producer) {
+function withCache(rawKey: unknown, producer: () => ExecutorPayload): ExecutorPayload {
   const key = stableKey(rawKey);
   const now = Date.now();
-  if (MEMORY_CACHE.has(key)) {
-    const { timestamp, payload } = MEMORY_CACHE.get(key);
-    if (now - timestamp < MEMORY_CACHE_TTL_MS) {
-      return { ...payload, from_memory_cache: true };
+  const existing = MEMORY_CACHE.get(key);
+  if (existing) {
+    if (now - existing.timestamp < MEMORY_CACHE_TTL_MS) {
+      return { ...existing.payload, from_memory_cache: true };
     }
   }
   const payload = producer();
@@ -45,7 +64,10 @@ function withCache(rawKey, producer) {
   return payload;
 }
 
-async function withScorecardCache(rawKey, producer) {
+async function withScorecardCache(
+  rawKey: unknown,
+  producer: () => Promise<ExecutorPayload>,
+): Promise<ExecutorPayload> {
   const key = stableKey(rawKey);
   const now = Date.now();
   const cached = SCORECARD_CACHE.get(key);
@@ -56,25 +78,31 @@ async function withScorecardCache(rawKey, producer) {
 
   const promise = Promise.resolve()
     .then(producer)
-    .catch((error) => ({ ok: false, type: 'scorecard', error: error.message }));
+    .catch((error: unknown) => ({
+      ok: false,
+      type: 'scorecard',
+      error: error instanceof Error ? error.message : String(error),
+    }));
   SCORECARD_CACHE.set(key, { timestamp: now, promise });
 
   if (SCORECARD_CACHE.size > SCORECARD_CACHE_MAX_ENTRIES) {
     const oldestKey = SCORECARD_CACHE.keys().next().value;
-    SCORECARD_CACHE.delete(oldestKey);
+    if (oldestKey !== undefined) {
+      SCORECARD_CACHE.delete(oldestKey);
+    }
   }
 
   return promise;
 }
 
-function runScorecardWorker(args) {
+function runScorecardWorker(args: string[]): Promise<ExecutorPayload> {
   return new Promise((resolve) => {
-    const worker = new Worker(path.join(__dirname, '../workers/scorecard_worker.js'), {
+    const worker = new Worker(path.join(__dirname, '../workers/scorecard_worker.ts'), {
       workerData: { args },
       resourceLimits: { maxOldGenerationSizeMb: 512 },
     });
     let settled = false;
-    const finish = (payload) => {
+    const finish = (payload: ExecutorPayload): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
@@ -85,23 +113,23 @@ function runScorecardWorker(args) {
       finish({ ok: false, type: 'scorecard', error_code: 'scorecard_timeout', error: 'scorecard calculation timed out' });
     }, 30000);
     timeout.unref();
-    worker.once('message', finish);
-    worker.once('error', (error) => finish({ ok: false, type: 'scorecard', error_code: 'scorecard_worker_error', error: error.message }));
-    worker.once('exit', (code) => {
+    worker.once('message', (payload: ExecutorPayload) => finish(payload));
+    worker.once('error', (error: Error) => finish({ ok: false, type: 'scorecard', error_code: 'scorecard_worker_error', error: error.message }));
+    worker.once('exit', (code: number) => {
       if (code !== 0) finish({ ok: false, type: 'scorecard', error_code: 'scorecard_worker_exit', error: `scorecard worker exited with code ${code}` });
     });
   });
 }
 
-function locateBackendBinary() {
+function locateBackendBinary(): string | null {
   return findBackendBinary();
 }
 
-function locateNodeCli() {
+function locateNodeCli(): string | null {
   return findNodeCli();
 }
 
-function runBackend(commandArgs) {
+function runBackend(commandArgs: string[]): ExecutorPayload {
   const binary = locateBackendBinary();
   if (!binary) {
     return {
@@ -131,22 +159,23 @@ function runBackend(commandArgs) {
       available: true,
       path: binary,
       exit_code: result.status,
-      ...JSON.parse(result.stdout),
+      ...(JSON.parse(result.stdout) as Record<string, unknown>),
     };
-  } catch (error) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
     return {
       available: true,
       ok: false,
       path: binary,
       exit_code: result.status,
-      error: `Unable to parse backend JSON: ${error.message}`,
+      error: `Unable to parse backend JSON: ${message}`,
       stdout: result.stdout,
       stderr: result.stderr,
     };
   }
 }
 
-function runNodeCli(commandArgs) {
+function runNodeCli(commandArgs: string[]): ExecutorPayload {
   const cliPath = locateNodeCli();
   if (!cliPath) {
     return {
@@ -175,13 +204,14 @@ function runNodeCli(commandArgs) {
     return {
       exit_code: result.status,
       cli_path: path.relative(REPO_ROOT, cliPath),
-      ...JSON.parse(result.stdout),
+      ...(JSON.parse(result.stdout) as Record<string, unknown>),
     };
-  } catch (error) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
     return {
       ok: false,
       exit_code: result.status,
-      error: `Unable to parse CLI JSON: ${error.message}`,
+      error: `Unable to parse CLI JSON: ${message}`,
       stdout: result.stdout,
       stderr: result.stderr,
     };

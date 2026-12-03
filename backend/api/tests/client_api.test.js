@@ -27,7 +27,7 @@ const {
 const {
   buildCachedBias,
   buildClientStatus,
-} = require('../services/client_snapshot');
+} = require('../services/client_snapshot.ts');
 
 function listen() {
   return new Promise((resolve) => {
@@ -227,7 +227,7 @@ test('configured MCP gate rejects spoofed headers and preserves normal API autho
 test('client snapshot builders use cached readers and no side-effect primitives', async () => {
   const now = Date.parse('2026-07-24T00:00:00.000Z');
   const source = fs.readFileSync(
-    path.join(__dirname, '../services/client_snapshot.js'),
+    path.join(__dirname, '../services/client_snapshot.ts'),
     'utf8',
   );
   assert.doesNotMatch(source, /\b(?:spawn|spawnSync|exec|execFile|fetch)\s*\(/);
