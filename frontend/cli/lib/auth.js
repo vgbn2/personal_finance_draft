@@ -73,6 +73,7 @@ function verifyPin(candidate, expected) {
   const hashB = /^[0-9a-f]{64}$/.test(expected)
     ? Buffer.from(expected)
     : Buffer.from(hashPin(expected));
+  if (hashA.length !== hashB.length) return false;
   return crypto.timingSafeEqual(hashA, hashB);
 }
 

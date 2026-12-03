@@ -74,6 +74,12 @@ services:
     networks:
       - internal-net
     command: ["node", "frontend/cli/sovereign_cli.js", "run", "bot", "paper"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   alpaca-paper-bot:
     container_name: sv-bot-alpaca-paper
@@ -99,6 +105,12 @@ services:
     networks:
       - internal-net
     command: ["node", "frontend/cli/sovereign_cli.js", "run", "bot", "alpaca-paper", "--interval", "5", "--min-trust-score", "50", "--paper-max-notional", "5", "--paper-daily-max-notional", "50", "--allowed-timeframes", "5m,15m"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   feedd:
     container_name: sv-feedd
@@ -112,13 +124,16 @@ services:
     restart: unless-stopped
     environment:
       SOVEREIGN_FEEDD_SOCKET: /var/run/sovereign/feedd.sock
-    env_file:
-      - path: .env
-        required: false
     volumes:
       - feedd-sock:/var/run/sovereign
     networks:
       - internal-net
+    healthcheck:
+      test: ["CMD", "test", "-S", "/var/run/sovereign/feedd.sock"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   backfill:
     container_name: sv-backfill
@@ -138,6 +153,12 @@ services:
     networks:
       - internal-net
     command: ["node", "frontend/cli/sovereign_cli.js", "backfill-daemon", "--interval-secs", "1800"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   portfolio-monitor:
     container_name: sv-portfolio-monitor
@@ -156,6 +177,12 @@ services:
     networks:
       - internal-net
     command: ["node", "frontend/cli/sovereign_cli.js", "portfolio-monitor", "--json", "--scope", "both", "--alpaca-scope", "paper", "--interval-secs", "60", "--timeout-ms", "45000"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   host-health:
     container_name: sv-host-health
@@ -164,9 +191,6 @@ services:
     build: *runtime-build
     image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
     restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
     environment:
       <<: *runtime-env
     volumes:
@@ -175,6 +199,12 @@ services:
     networks:
       - internal-net
     command: ["node", "backend/scripts/ops/host_health.ts", "--watch", "--no-runner", "--interval-secs", "300", "--ts-max-age-min", "120", "--min-free-gb", "10", "--min-free-percent", "10"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('host_health')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   host-backup:
     container_name: sv-host-backup
@@ -183,9 +213,6 @@ services:
     build: *runtime-build
     image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
     restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
     environment:
       <<: *runtime-env
     volumes:
@@ -194,6 +221,12 @@ services:
     networks:
       - internal-net
     command: ["node", "backend/scripts/ops/host_backup.ts", "--watch", "--interval-secs", "86400", "--destination", "/data/backups", "--retention-days", "30", "--max-count", "14"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('host_backup')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   quant:
     container_name: sv-quant
@@ -213,6 +246,12 @@ services:
     networks:
       - internal-net
     command: ["sh", "-ec", "while true; do node backend/scripts/ops/quant_research_harness.ts --once; sleep $${QUANT_INTERVAL_SECS:-60}; done"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('quant_research_harness')||c.includes('sh')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   searxng:
     container_name: sv-searxng
@@ -222,9 +261,6 @@ services:
     restart: unless-stopped
     ports:
       - "${SOVEREIGN_SEARXNG_BIND:-127.0.0.1}:8888:8080"
-    env_file:
-      - path: .env
-        required: false
     volumes:
       - searxng-config:/etc/searxng
       - searxng-cache:/var/cache/searxng
