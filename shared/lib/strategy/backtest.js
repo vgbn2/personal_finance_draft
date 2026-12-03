@@ -10,7 +10,7 @@ const {
   getActivePropFirmProfile,
   normalizeProfile,
   resolvePropFirmProfile,
-} = require('../profiles/prop_firms');
+} = require('../profiles/prop_firms.ts');
 
 function maxDrawdown(equityCurve) {
   let peak = 1;

@@ -1,11 +1,54 @@
-const fs = require('node:fs');
-const path = require('node:path');
-const { REPO_ROOT } = require('../runtime/paths');
-const { writeJson } = require('../market/validation');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
+const { REPO_ROOT } = require('../runtime/paths') as { REPO_ROOT: string };
+const { writeJson } = require('../market/validation') as { writeJson: (filePath: string, data: unknown) => void };
+
+export type AccountType = 'one_step' | 'two_step' | 'instant';
+
+export interface PropFirmRules {
+  max_daily_loss: number;
+  max_total_loss: number;
+  min_trading_days: number;
+  profit_target: number | null;
+  consistency_cap: number;
+  max_news_window_minutes: number;
+  allow_overnight: boolean;
+  allow_weekend: boolean;
+  allow_hedging: boolean;
+  allow_ea: boolean;
+}
+
+export interface PropFirmPhase {
+  name: string;
+  profit_target: number | null;
+  notes?: string;
+}
+
+export interface PropFirmProfile {
+  id: string;
+  name: string;
+  firm: string;
+  account_type: AccountType;
+  step_count: number;
+  description: string;
+  tags?: string[];
+  rules: PropFirmRules;
+  phases: PropFirmPhase[];
+  custom_metrics?: Record<string, unknown>;
+  notes?: string[];
+  updated_at?: string;
+}
+
+export interface PropFirmStore {
+  version: number;
+  active_profile_id: string;
+  profiles: Record<string, PropFirmProfile>;
+  updated_at: string;
+}
 
 const PROP_FIRM_STORE_PATH = path.join(REPO_ROOT, 'configs', 'trading', 'prop_firms.json');
 
-const ACCOUNT_TYPE_DEFAULTS = {
+const ACCOUNT_TYPE_DEFAULTS: Readonly<Record<AccountType, PropFirmRules>> = {
   one_step: {
     max_daily_loss: 0.04,
     max_total_loss: 0.05,
@@ -44,13 +87,13 @@ const ACCOUNT_TYPE_DEFAULTS = {
   },
 };
 
-function normalizeText(value, fallback = '') {
+function normalizeText(value: unknown, fallback = ''): string {
   const text = String(value ?? '').trim();
   if (text) return text;
   return String(fallback ?? '').trim();
 }
 
-function slugify(value) {
+function slugify(value: unknown): string {
   return normalizeText(value)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
@@ -58,7 +101,7 @@ function slugify(value) {
     .replace(/^_|_$/g, '');
 }
 
-function toBoolean(value, fallback = false) {
+function toBoolean(value: unknown, fallback = false): boolean {
   if (typeof value === 'boolean') return value;
   if (value === null || value === undefined || value === '') return fallback;
   const text = String(value).trim().toLowerCase();
@@ -67,22 +110,22 @@ function toBoolean(value, fallback = false) {
   return fallback;
 }
 
-function toNumber(value, fallback = null) {
+function toNumber(value: unknown, fallback: number | null = null): number | null {
   if (value === null || value === undefined || value === '') return fallback;
   const number = Number(value);
   return Number.isFinite(number) ? number : fallback;
 }
 
-function normalizeAccountType(value) {
+function normalizeAccountType(value: unknown): AccountType {
   const text = slugify(value);
   if (!text) return 'two_step';
   if (['1_step', 'one_step', 'one', 'single_step', 'single'].includes(text)) return 'one_step';
   if (['2_step', 'two_step', 'two', 'multi_step', 'evaluation'].includes(text)) return 'two_step';
   if (['instant', 'direct', 'funded', 'funding'].includes(text)) return 'instant';
-  return ['one_step', 'two_step', 'instant'].includes(text) ? text : 'two_step';
+  return (['one_step', 'two_step', 'instant'].includes(text) ? text : 'two_step') as AccountType;
 }
 
-function defaultProfiles() {
+function defaultProfiles(): Record<string, PropFirmProfile> {
   return {
     vprop_starter_2_step: {
       id: 'vprop_starter_2_step',
@@ -203,7 +246,7 @@ function defaultProfiles() {
   };
 }
 
-function defaultStore() {
+function defaultStore(): PropFirmStore {
   return {
     version: 1,
     active_profile_id: 'vprop_starter_2_step',
@@ -212,12 +255,14 @@ function defaultStore() {
   };
 }
 
-function normalizeProfile(raw = {}) {
+function normalizeProfile(rawInput: Record<string, unknown> = {}): PropFirmProfile {
+  const raw = rawInput || {};
   const accountType = normalizeAccountType(raw.account_type || raw.accountType || raw.type);
   const id = slugify(raw.id || raw.name || `${raw.firm || 'propfirm'}_${accountType}`) || `propfirm_${accountType}`;
-  const baseRules = {
-    ...(ACCOUNT_TYPE_DEFAULTS[accountType] || ACCOUNT_TYPE_DEFAULTS.two_step),
-    ...(raw.rules && typeof raw.rules === 'object' ? raw.rules : {}),
+  const defaults = ACCOUNT_TYPE_DEFAULTS[accountType];
+  const baseRules: Record<string, unknown> = {
+    ...defaults,
+    ...(raw.rules && typeof raw.rules === 'object' ? (raw.rules as Record<string, unknown>) : {}),
   };
   const directRuleKeys = [
     'max_daily_loss',
@@ -237,27 +282,26 @@ function normalizeProfile(raw = {}) {
     }
   }
 
-  const rules = {
-    ...baseRules,
-    max_daily_loss: toNumber(baseRules.max_daily_loss, ACCOUNT_TYPE_DEFAULTS[accountType].max_daily_loss),
-    max_total_loss: toNumber(baseRules.max_total_loss, ACCOUNT_TYPE_DEFAULTS[accountType].max_total_loss),
-    min_trading_days: Math.max(0, Math.floor(toNumber(baseRules.min_trading_days, ACCOUNT_TYPE_DEFAULTS[accountType].min_trading_days))),
+  const rules: PropFirmRules = {
+    max_daily_loss: toNumber(baseRules.max_daily_loss, defaults.max_daily_loss) ?? defaults.max_daily_loss,
+    max_total_loss: toNumber(baseRules.max_total_loss, defaults.max_total_loss) ?? defaults.max_total_loss,
+    min_trading_days: Math.max(0, Math.floor(toNumber(baseRules.min_trading_days, defaults.min_trading_days) ?? defaults.min_trading_days)),
     profit_target: baseRules.profit_target === null
       ? null
-      : toNumber(baseRules.profit_target, ACCOUNT_TYPE_DEFAULTS[accountType].profit_target),
-    consistency_cap: toNumber(baseRules.consistency_cap, ACCOUNT_TYPE_DEFAULTS[accountType].consistency_cap),
-    max_news_window_minutes: Math.max(0, Math.floor(toNumber(baseRules.max_news_window_minutes, ACCOUNT_TYPE_DEFAULTS[accountType].max_news_window_minutes))),
-    allow_overnight: toBoolean(baseRules.allow_overnight, ACCOUNT_TYPE_DEFAULTS[accountType].allow_overnight),
-    allow_weekend: toBoolean(baseRules.allow_weekend, ACCOUNT_TYPE_DEFAULTS[accountType].allow_weekend),
-    allow_hedging: toBoolean(baseRules.allow_hedging, ACCOUNT_TYPE_DEFAULTS[accountType].allow_hedging),
-    allow_ea: toBoolean(baseRules.allow_ea, ACCOUNT_TYPE_DEFAULTS[accountType].allow_ea),
+      : toNumber(baseRules.profit_target, defaults.profit_target),
+    consistency_cap: toNumber(baseRules.consistency_cap, defaults.consistency_cap) ?? defaults.consistency_cap,
+    max_news_window_minutes: Math.max(0, Math.floor(toNumber(baseRules.max_news_window_minutes, defaults.max_news_window_minutes) ?? defaults.max_news_window_minutes)),
+    allow_overnight: toBoolean(baseRules.allow_overnight, defaults.allow_overnight),
+    allow_weekend: toBoolean(baseRules.allow_weekend, defaults.allow_weekend),
+    allow_hedging: toBoolean(baseRules.allow_hedging, defaults.allow_hedging),
+    allow_ea: toBoolean(baseRules.allow_ea, defaults.allow_ea),
   };
 
   const stepCount = Number.isFinite(Number(raw.step_count))
     ? Math.max(0, Math.floor(Number(raw.step_count)))
     : (accountType === 'one_step' ? 1 : accountType === 'instant' ? 0 : 2);
-  const phases = Array.isArray(raw.phases)
-    ? raw.phases.map((phase, index) => ({
+  const phases: PropFirmPhase[] = Array.isArray(raw.phases)
+    ? raw.phases.map((phase: Record<string, unknown>, index: number) => ({
         name: normalizeText(phase && phase.name, `step_${index + 1}`),
         profit_target: phase && phase.profit_target !== undefined ? toNumber(phase.profit_target, null) : null,
         notes: normalizeText(phase && phase.notes, ''),
@@ -271,13 +315,13 @@ function normalizeProfile(raw = {}) {
       : []);
 
   const customMetrics = raw.custom_metrics && typeof raw.custom_metrics === 'object' && !Array.isArray(raw.custom_metrics)
-    ? raw.custom_metrics
+    ? (raw.custom_metrics as Record<string, unknown>)
     : {};
 
   return {
     id,
     name: normalizeText(raw.name, id),
-    firm: normalizeText(raw.firm, raw.name || id),
+    firm: normalizeText(raw.firm, normalizeText(raw.name, id)),
     account_type: accountType,
     step_count: stepCount,
     description: normalizeText(raw.description, ''),
@@ -290,19 +334,24 @@ function normalizeProfile(raw = {}) {
   };
 }
 
-function loadPropFirmStore(options = {}) {
+function loadPropFirmStore(options: { storePath?: string } = {}): PropFirmStore {
   const storePath = options.storePath || PROP_FIRM_STORE_PATH;
   if (!fs.existsSync(storePath)) {
     return defaultStore();
   }
   try {
-    const parsed = JSON.parse(fs.readFileSync(storePath, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(storePath, 'utf8')) as {
+      version?: unknown;
+      active_profile_id?: unknown;
+      profiles?: unknown;
+      updated_at?: unknown;
+    };
     if (!parsed || typeof parsed !== 'object') {
       return defaultStore();
     }
-    const profilesSource = Array.isArray(parsed.profiles)
-      ? Object.fromEntries(parsed.profiles.map((profile) => [profile.id || slugify(profile.name), normalizeProfile(profile)]))
-      : Object.fromEntries(Object.entries(parsed.profiles || {}).map(([id, profile]) => [id, normalizeProfile({ id, ...profile })]));
+    const profilesSource: Record<string, PropFirmProfile> = Array.isArray(parsed.profiles)
+      ? Object.fromEntries((parsed.profiles as Array<Record<string, unknown>>).map((profile) => [String(profile.id || slugify(profile.name)), normalizeProfile(profile)]))
+      : Object.fromEntries(Object.entries((parsed.profiles || {}) as Record<string, Record<string, unknown>>).map(([id, profile]) => [id, normalizeProfile({ id, ...profile })]));
     return {
       version: Number.isFinite(Number(parsed.version)) ? Number(parsed.version) : 1,
       active_profile_id: normalizeText(parsed.active_profile_id, 'vprop_starter_2_step'),
@@ -314,13 +363,13 @@ function loadPropFirmStore(options = {}) {
   }
 }
 
-function savePropFirmStore(store, options = {}) {
+function savePropFirmStore(store: PropFirmStore, options: { storePath?: string } = {}): PropFirmStore {
   const storePath = options.storePath || PROP_FIRM_STORE_PATH;
-  const payload = {
+  const payload: PropFirmStore = {
     version: 1,
     active_profile_id: normalizeText(store.active_profile_id, 'vprop_starter_2_step'),
     profiles: Object.fromEntries(
-      Object.entries(store.profiles || {}).map(([id, profile]) => [id, normalizeProfile({ id, ...profile })])
+      Object.entries(store.profiles || {}).map(([id, profile]) => [id, normalizeProfile({ id, ...(profile as unknown as Record<string, unknown>) })]),
     ),
     updated_at: new Date().toISOString(),
   };
@@ -328,38 +377,71 @@ function savePropFirmStore(store, options = {}) {
   return payload;
 }
 
-function getPropFirmProfiles(options = {}) {
+function getPropFirmProfiles(options: { storePath?: string } = {}): PropFirmProfile[] {
   const store = loadPropFirmStore(options);
-  return Object.values(store.profiles).map((profile) => normalizeProfile(profile));
+  return Object.values(store.profiles).map((profile) => normalizeProfile(profile as unknown as Record<string, unknown>));
 }
 
-function resolvePropFirmProfile(ref, options = {}) {
+function resolvePropFirmProfile(ref: unknown, options: { storePath?: string } = {}): PropFirmProfile | null {
   const store = loadPropFirmStore(options);
   const normalizedRef = normalizeText(ref, '').toLowerCase();
   if (!normalizedRef || normalizedRef === 'active' || normalizedRef === 'default') {
     const active = store.profiles[store.active_profile_id] || null;
-    return active ? normalizeProfile(active) : null;
+    return active ? normalizeProfile(active as unknown as Record<string, unknown>) : null;
   }
   if (['none', 'off', 'disabled', 'skip'].includes(normalizedRef)) {
     return null;
   }
 
-  const direct = store.profiles[ref] || store.profiles[slugify(ref)] || null;
-  if (direct) return normalizeProfile(direct);
+  const direct = store.profiles[String(ref)] || store.profiles[slugify(ref)] || null;
+  if (direct) return normalizeProfile(direct as unknown as Record<string, unknown>);
 
   const matched = Object.values(store.profiles).find((profile) => {
     const normalizedName = normalizeText(profile.name).toLowerCase();
     const normalizedFirm = normalizeText(profile.firm).toLowerCase();
     return normalizedName === normalizedRef || normalizedFirm === normalizedRef;
   });
-  return matched ? normalizeProfile(matched) : null;
+  return matched ? normalizeProfile(matched as unknown as Record<string, unknown>) : null;
 }
 
-function getActivePropFirmProfile(options = {}) {
+function getActivePropFirmProfile(options: { storePath?: string } = {}): PropFirmProfile | null {
   return resolvePropFirmProfile('active', options);
 }
 
-function getPropFirmProfileChoices(options = {}) {
+function formatPropFirmProfileLabel(profile: PropFirmProfile | Record<string, unknown>, activeId: string | null = null): string {
+  const normalized = normalizeProfile(profile as Record<string, unknown>);
+  const name = normalizeText(normalized.name, normalized.id);
+  const firm = normalizeText(normalized.firm, normalized.id);
+  const status = normalized.id === activeId ? '[ACTIVE]' : '[     ]';
+  const ruleBits = [
+    `DD ${Math.round((normalized.rules.max_daily_loss || 0) * 1000) / 10}%`,
+    `TD ${normalized.rules.min_trading_days}`,
+    `Loss ${Math.round((normalized.rules.max_total_loss || 0) * 1000) / 10}%`,
+  ].join(' | ');
+  return `${status} ${name} (${firm} | ${normalized.account_type} | ${normalized.id}) ${ruleBits}`;
+}
+
+function formatPropFirmChoiceLabel(profile: PropFirmProfile | Record<string, unknown>, activeId: string | null = null): string {
+  const normalized = normalizeProfile(profile as Record<string, unknown>);
+  const name = normalizeText(normalized.name, normalized.id);
+  const firm = normalizeText(normalized.firm, normalized.id);
+  const status = normalized.id === activeId ? '[ACTIVE] ' : '';
+  return `${status}${name} | ${firm}`;
+}
+
+function formatPropFirmChoiceDescription(profile: PropFirmProfile | Record<string, unknown>): string {
+  const normalized = normalizeProfile(profile as Record<string, unknown>);
+  const dailyLoss = Math.round((normalized.rules.max_daily_loss || 0) * 1000) / 10;
+  const totalLoss = Math.round((normalized.rules.max_total_loss || 0) * 1000) / 10;
+  return [
+    normalized.account_type,
+    `DD ${dailyLoss}%`,
+    `TD ${normalized.rules.min_trading_days}`,
+    `Loss ${totalLoss}%`,
+  ].join(' | ');
+}
+
+function getPropFirmProfileChoices(options: { storePath?: string } = {}) {
   const profiles = getPropFirmProfiles(options);
   const activeId = loadPropFirmStore(options).active_profile_id;
   return profiles
@@ -372,7 +454,7 @@ function getPropFirmProfileChoices(options = {}) {
     }));
 }
 
-function upsertPropFirmProfile(input = {}, options = {}) {
+function upsertPropFirmProfile(input: Record<string, unknown> = {}, options: { storePath?: string } = {}): PropFirmStore {
   const store = loadPropFirmStore(options);
   const profile = normalizeProfile(input);
   store.profiles[profile.id] = profile;
@@ -382,7 +464,7 @@ function upsertPropFirmProfile(input = {}, options = {}) {
   return savePropFirmStore(store, options);
 }
 
-function deletePropFirmProfile(id, options = {}) {
+function deletePropFirmProfile(id: unknown, options: { storePath?: string } = {}): boolean {
   const store = loadPropFirmStore(options);
   const key = slugify(id);
   if (!key || !store.profiles[key]) return false;
@@ -394,18 +476,19 @@ function deletePropFirmProfile(id, options = {}) {
   return true;
 }
 
-function setActivePropFirmProfile(id, options = {}) {
+function setActivePropFirmProfile(id: unknown, options: { storePath?: string } = {}): PropFirmProfile {
   const store = loadPropFirmStore(options);
   const key = slugify(id);
-  if (!key || !store.profiles[key]) {
-    throw new Error(`Prop firm profile not found: ${id}`);
+  const found = key ? store.profiles[key] : undefined;
+  if (!key || !found) {
+    throw new Error(`Prop firm profile not found: ${String(id)}`);
   }
   store.active_profile_id = key;
   savePropFirmStore(store, options);
-  return normalizeProfile(store.profiles[key]);
+  return normalizeProfile(found as unknown as Record<string, unknown>);
 }
 
-function flattenRules(profile = {}) {
+function flattenRules(profile: Record<string, unknown> = {}) {
   const normalized = normalizeProfile(profile);
   return {
     profile_id: normalized.id,
@@ -415,39 +498,6 @@ function flattenRules(profile = {}) {
     step_count: normalized.step_count,
     ...normalized.rules,
   };
-}
-
-function formatPropFirmProfileLabel(profile, activeId = null) {
-  const normalized = normalizeProfile(profile);
-  const name = normalizeText(normalized.name, normalized.id);
-  const firm = normalizeText(normalized.firm, normalized.id);
-  const status = normalized.id === activeId ? '[ACTIVE]' : '[     ]';
-  const ruleBits = [
-    `DD ${Math.round((normalized.rules.max_daily_loss || 0) * 1000) / 10}%`,
-    `TD ${normalized.rules.min_trading_days}`,
-    `Loss ${Math.round((normalized.rules.max_total_loss || 0) * 1000) / 10}%`,
-  ].join(' | ');
-  return `${status} ${name} (${firm} | ${normalized.account_type} | ${normalized.id}) ${ruleBits}`;
-}
-
-function formatPropFirmChoiceLabel(profile, activeId = null) {
-  const normalized = normalizeProfile(profile);
-  const name = normalizeText(normalized.name, normalized.id);
-  const firm = normalizeText(normalized.firm, normalized.id);
-  const status = normalized.id === activeId ? '[ACTIVE] ' : '';
-  return `${status}${name} | ${firm}`;
-}
-
-function formatPropFirmChoiceDescription(profile) {
-  const normalized = normalizeProfile(profile);
-  const dailyLoss = Math.round((normalized.rules.max_daily_loss || 0) * 1000) / 10;
-  const totalLoss = Math.round((normalized.rules.max_total_loss || 0) * 1000) / 10;
-  return [
-    normalized.account_type,
-    `DD ${dailyLoss}%`,
-    `TD ${normalized.rules.min_trading_days}`,
-    `Loss ${totalLoss}%`,
-  ].join(' | ');
 }
 
 module.exports = {

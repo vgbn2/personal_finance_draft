@@ -34,7 +34,7 @@ const {
   slugify,
   upsertPropFirmProfile,
   resolvePropFirmProfile,
-} = require('../../../../shared/lib/profiles/prop_firms.js');
+} = require('../../../../shared/lib/profiles/prop_firms.ts');
 const { featureGate, loadRuntimeSettings } = require('../../../../shared/lib/settings/runtime.ts');
 const { normalizeSizingIntent, roundDownToStep } = require('../../../../shared/lib/trading/position_sizing.ts');
 

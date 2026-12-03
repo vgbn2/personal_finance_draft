@@ -117,7 +117,7 @@ const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_p
 // @ts-ignore
 const { verifyPin } = require('../../../frontend/cli/lib/auth.js');
 // @ts-ignore
-const { getActivePropFirmProfile } = require('../../../shared/lib/profiles/prop_firms.js');
+const { getActivePropFirmProfile } = require('../../../shared/lib/profiles/prop_firms.ts');
 
 const ansi = {
   reset:       '\x1b[0m',

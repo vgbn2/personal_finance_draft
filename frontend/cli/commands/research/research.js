@@ -29,7 +29,7 @@ const { mergeSnapshots, readSnapshot,
 const { runInteractiveMenu, handleIntersection, promptSelect,
         promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
 const { createProgress } = require('../../../tui/progress.ts');
-const { resolvePropFirmProfile } = require('../../../../shared/lib/profiles/prop_firms.js');
+const { resolvePropFirmProfile } = require('../../../../shared/lib/profiles/prop_firms.ts');
 const { classifyStrategyAssetMode, formatStrategyAssetModeLabel } = require('../../../../shared/lib/strategy/registry.js');
 
 const { loadResearchConfig } = require('../../lib/research_config.js');

@@ -1,4 +1,4 @@
-const { getActivePropFirmProfile } = require('../profiles/prop_firms.js') as {
+const { getActivePropFirmProfile } = require('../profiles/prop_firms.ts') as {
   getActivePropFirmProfile: (opts?: Record<string, unknown>) => { id?: string; rules?: Record<string, unknown> } | null;
 };
 
