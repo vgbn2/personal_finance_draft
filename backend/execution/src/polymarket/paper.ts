@@ -7,7 +7,7 @@ import polymarketHistory from '../../../../shared/lib/market/polymarket_history.
 // @ts-ignore
 import runtimePolicy from '../../../../shared/lib/settings/runtime_policy.ts';
 // @ts-ignore
-import positionSizing from '../../../../shared/lib/trading/position_sizing.js';
+import positionSizing from '../../../../shared/lib/trading/position_sizing.ts';
 import { classifyPolymarketGatewayError } from './errors.ts';
 import {
   appendLedgerEvents,

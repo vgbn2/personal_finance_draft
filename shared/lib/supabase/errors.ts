@@ -8,31 +8,39 @@ const NETWORK_CODES = new Set([
   'ENOTFOUND',
 ]);
 
-function flattenErrorMessages(error) {
-  const messages = [];
-  let current = error;
+interface ErrorLike {
+  message?: unknown;
+  code?: unknown;
+  cause?: unknown;
+}
+
+function flattenErrorMessages(error: unknown): string {
+  const messages: string[] = [];
+  let current: unknown = error;
   for (let depth = 0; current && depth < 3; depth += 1) {
-    if (typeof current.message === 'string' && current.message.trim()) {
-      messages.push(current.message.trim());
+    const e = current as ErrorLike;
+    if (typeof e.message === 'string' && e.message.trim()) {
+      messages.push(e.message.trim());
     }
-    current = current.cause || null;
+    current = e.cause || null;
   }
   return messages.join(' | ');
 }
 
-function flattenErrorCodes(error) {
-  const codes = [];
-  let current = error;
+function flattenErrorCodes(error: unknown): string[] {
+  const codes: string[] = [];
+  let current: unknown = error;
   for (let depth = 0; current && depth < 3; depth += 1) {
-    if (typeof current.code === 'string' && current.code.trim()) {
-      codes.push(current.code.trim().toUpperCase());
+    const e = current as ErrorLike;
+    if (typeof e.code === 'string' && e.code.trim()) {
+      codes.push(e.code.trim().toUpperCase());
     }
-    current = current.cause || null;
+    current = e.cause || null;
   }
   return codes;
 }
 
-function isLikelySupabaseNetworkError(error) {
+function isLikelySupabaseNetworkError(error: unknown): boolean {
   if (!error) return false;
   const codes = flattenErrorCodes(error);
   if (codes.some((code) => NETWORK_CODES.has(code))) return true;
@@ -46,12 +54,13 @@ function isLikelySupabaseNetworkError(error) {
   );
 }
 
-function classifySupabaseError(error, action = 'reach Supabase') {
+function classifySupabaseError(error: unknown, action = 'reach Supabase'): string {
   if (isLikelySupabaseNetworkError(error)) {
     return `Unable to ${action}. Check network access, the Supabase URL, and the publishable key.`;
   }
-  const message = error && typeof error.message === 'string' && error.message.trim()
-    ? error.message.trim()
+  const e = error as ErrorLike | null | undefined;
+  const message = e && typeof e.message === 'string' && e.message.trim()
+    ? e.message.trim()
     : 'Unknown Supabase error';
   return message;
 }

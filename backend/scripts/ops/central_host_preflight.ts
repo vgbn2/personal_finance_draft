@@ -7,7 +7,7 @@ const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
 const { REPO_ROOT } = require('../../../shared/lib/runtime/paths.js') as { REPO_ROOT: string };
-const { normalizeRole } = require('../../../shared/lib/auth/access_policy.js') as {
+const { normalizeRole } = require('../../../shared/lib/auth/access_policy.ts') as {
   normalizeRole: (role: unknown) => string | null;
 };
 const {

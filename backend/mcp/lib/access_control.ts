@@ -1,8 +1,8 @@
 // Shared auth modules are CommonJS and compile outside this TypeScript package.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { authenticateServiceToken } = require('../../../shared/lib/auth/service_principals');
+const { authenticateServiceToken } = require('../../../shared/lib/auth/service_principals.ts');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { authorize, CAPABILITIES } = require('../../../shared/lib/auth/access_policy');
+const { authorize, CAPABILITIES } = require('../../../shared/lib/auth/access_policy.ts');
 
 const TOOL_CAPABILITIES: Record<string, string> = Object.freeze({
   get_system_status: CAPABILITIES.STATUS_READ,

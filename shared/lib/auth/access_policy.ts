@@ -1,5 +1,3 @@
-'use strict';
-
 const CAPABILITIES = Object.freeze({
   STATUS_READ: 'status.read',
   DATA_READ: 'data.read',
@@ -16,11 +14,13 @@ const CAPABILITIES = Object.freeze({
   SAFETY_CONTROL: 'safety.control',
   LOCAL_FILE_OVERRIDE: 'local_file_override.read',
   LIVE_EXECUTE: 'live.execute',
-});
+} as const);
 
-const ALL_CAPABILITIES = Object.freeze(Object.values(CAPABILITIES));
+export type Capability = (typeof CAPABILITIES)[keyof typeof CAPABILITIES];
 
-const ROLE_CAPABILITIES = Object.freeze({
+const ALL_CAPABILITIES: readonly Capability[] = Object.freeze(Object.values(CAPABILITIES));
+
+const ROLE_CAPABILITIES: Readonly<Record<string, readonly Capability[]>> = Object.freeze({
   viewer: Object.freeze([
     CAPABILITIES.STATUS_READ,
     CAPABILITIES.DATA_READ,
@@ -56,7 +56,7 @@ const ROLE_CAPABILITIES = Object.freeze({
 
 const VALID_ROLES = Object.freeze(Object.keys(ROLE_CAPABILITIES));
 
-const PUBLIC_GET_ROUTES = new Set([
+const PUBLIC_GET_ROUTES = new Set<string>([
   '/health',
   '/api/auth/status',
   '/api/public/market-summary',
@@ -64,7 +64,7 @@ const PUBLIC_GET_ROUTES = new Set([
   '/api/public/research-summary',
 ]);
 
-const CLIENT_ROUTE_CAPABILITIES = Object.freeze({
+const CLIENT_ROUTE_CAPABILITIES: Readonly<Record<string, Capability>> = Object.freeze({
   '/api/bias': CAPABILITIES.RESEARCH_READ,
   '/api/bot/status': CAPABILITIES.STATUS_READ,
   '/api/client/status': CAPABILITIES.STATUS_READ,
@@ -76,7 +76,7 @@ const CLIENT_ROUTE_CAPABILITIES = Object.freeze({
   '/api/universe': CAPABILITIES.DATA_READ,
 });
 
-const PROTECTED_GET_CAPABILITIES = Object.freeze({
+const PROTECTED_GET_CAPABILITIES: Readonly<Record<string, Capability>> = Object.freeze({
   '/api/status': CAPABILITIES.STATUS_READ,
   '/api/data/summary': CAPABILITIES.DATA_READ,
   '/api/analytics': CAPABILITIES.RESEARCH_READ,
@@ -109,7 +109,7 @@ const PROTECTED_GET_CAPABILITIES = Object.freeze({
   '/api/cluster/status': CAPABILITIES.STATUS_READ,
 });
 
-const MUTATION_CAPABILITIES = Object.freeze({
+const MUTATION_CAPABILITIES: Readonly<Record<string, Capability>> = Object.freeze({
   '/api/config': CAPABILITIES.USER_CONFIG_WRITE,
   '/api/signal/promote': CAPABILITIES.SIGNAL_PROMOTE,
   '/api/combined-analysis/promote': CAPABILITIES.SIGNAL_PROMOTE,
@@ -123,22 +123,33 @@ const MUTATION_CAPABILITIES = Object.freeze({
   '/api/cluster/status': CAPABILITIES.SAFETY_CONTROL,
 });
 
-function normalizeRole(value, fallback = null) {
+export interface Principal {
+  readonly id: string | null;
+  readonly identity_type: string;
+  readonly role: string | null;
+  readonly capabilities: readonly Capability[];
+  readonly authenticated: boolean;
+  readonly source: string;
+  readonly session_id: string | null;
+  readonly acting_user_id: string | null;
+}
+
+function normalizeRole(value: unknown, fallback: string | null = null): string | null {
   const normalized = String(value || '').trim().toLowerCase();
   if (VALID_ROLES.includes(normalized)) return normalized;
   return fallback && VALID_ROLES.includes(fallback) ? fallback : null;
 }
 
-function capabilitiesForRole(role) {
+function capabilitiesForRole(role: unknown): Capability[] {
   const normalized = normalizeRole(role);
-  return normalized ? [...ROLE_CAPABILITIES[normalized]] : [];
+  return normalized ? [...(ROLE_CAPABILITIES[normalized] ?? [])] : [];
 }
 
-function normalizeCapabilities(values = []) {
+function normalizeCapabilities(values: unknown = []): Capability[] {
   if (!Array.isArray(values)) return [];
   return [...new Set(values
     .map((value) => String(value || '').trim())
-    .filter((value) => ALL_CAPABILITIES.includes(value)))];
+    .filter((value): value is Capability => (ALL_CAPABILITIES as readonly string[]).includes(value)))];
 }
 
 function buildPrincipal({
@@ -150,7 +161,16 @@ function buildPrincipal({
   source = 'none',
   sessionId = null,
   actingUserId = null,
-} = {}) {
+}: {
+  id?: string | null;
+  identityType?: string;
+  role?: string | null;
+  capabilities?: readonly string[] | null;
+  authenticated?: boolean;
+  source?: string;
+  sessionId?: string | null;
+  actingUserId?: string | null;
+} = {}): Principal {
   const normalizedRole = normalizeRole(role);
   const effectiveCapabilities = capabilities === null
     ? capabilitiesForRole(normalizedRole)
@@ -170,10 +190,16 @@ function buildPrincipal({
 function requiredCapabilities({
   method = 'GET',
   pathname = '/',
-  hasClientToken = false,
+  hasClientToken: _hasClientToken = false,
   hasPrivilegedOverride = false,
   query = {},
-} = {}) {
+}: {
+  method?: string;
+  pathname?: string;
+  hasClientToken?: boolean;
+  hasPrivilegedOverride?: boolean;
+  query?: Record<string, unknown>;
+} = {}): Capability[] {
   const normalizedMethod = String(method || 'GET').toUpperCase();
   const route = String(pathname || '/');
 
@@ -206,28 +232,26 @@ function requiredCapabilities({
     ];
   }
 
-  if (PROTECTED_GET_CAPABILITIES[route]) {
-    return [PROTECTED_GET_CAPABILITIES[route]];
+  const protectedCap = PROTECTED_GET_CAPABILITIES[route];
+  if (protectedCap) {
+    return [protectedCap];
   }
 
   if (PUBLIC_GET_ROUTES.has(route)) return [];
 
-  // Unknown API reads fail closed. Static assets never reach this policy with
-  // an /api prefix and remain publicly reachable for the login shell.
   if (route === '/api' || route.startsWith('/api/')) {
     return [CAPABILITIES.STATUS_READ];
   }
 
-  // Non-API static assets retain public behavior.
   return [];
 }
 
-function authorize(principal, capabilities = []) {
+function authorize(principal: Principal | null | undefined, capabilities: unknown = []) {
   const requested = Array.isArray(capabilities)
     ? [...new Set(capabilities.map((value) => String(value || '').trim()).filter(Boolean))]
     : [];
   const required = normalizeCapabilities(capabilities);
-  const unknown = requested.filter((capability) => !ALL_CAPABILITIES.includes(capability));
+  const unknown = requested.filter((capability) => !(ALL_CAPABILITIES as readonly string[]).includes(capability));
   if (unknown.length > 0) {
     return {
       allowed: false,
@@ -243,7 +267,7 @@ function authorize(principal, capabilities = []) {
       authenticated: Boolean(principal && principal.authenticated),
       reason: 'public',
       required,
-      missing: [],
+      missing: [] as string[],
     };
   }
   if (!principal || principal.authenticated !== true) {
@@ -252,7 +276,7 @@ function authorize(principal, capabilities = []) {
       authenticated: false,
       reason: 'authentication_required',
       required,
-      missing: required,
+      missing: required as string[],
     };
   }
   const granted = new Set(normalizeCapabilities(principal.capabilities));
@@ -262,7 +286,7 @@ function authorize(principal, capabilities = []) {
     authenticated: true,
     reason: missing.length === 0 ? 'authorized' : 'insufficient_capability',
     required,
-    missing,
+    missing: missing as string[],
   };
 }
 

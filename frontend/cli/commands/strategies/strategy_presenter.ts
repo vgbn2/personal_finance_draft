@@ -26,7 +26,7 @@ const { DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.js
 const { parseYamlRecursive } = require('../../../../shared/lib/runtime/config_loader.js') as {
   parseYamlRecursive: (lines: string[]) => [Record<string, unknown>, number];
 };
-const { normalizeSizingIntent } = require('../../../../shared/lib/trading/position_sizing.js') as {
+const { normalizeSizingIntent } = require('../../../../shared/lib/trading/position_sizing.ts') as {
   normalizeSizingIntent: (input: Record<string, unknown>) => Record<string, unknown>;
 };
 const { optionValue, REPO_ROOT } = require('../../lib/utils.ts') as {

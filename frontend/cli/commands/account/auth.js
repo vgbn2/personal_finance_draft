@@ -2,12 +2,12 @@ const A = require('../../../../shared/lib/ui/ansi');
 const auth = require('../../lib/auth');
 const {
   ALL_CAPABILITIES,
-} = require('../../../../shared/lib/auth/access_policy');
+} = require('../../../../shared/lib/auth/access_policy.ts');
 const {
   createServicePrincipal,
   listServicePrincipals,
   revokeServicePrincipal,
-} = require('../../../../shared/lib/auth/service_principals');
+} = require('../../../../shared/lib/auth/service_principals.ts');
 
 function paint(code, text) { return A.c(code, text); }
 

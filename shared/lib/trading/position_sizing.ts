@@ -1,30 +1,50 @@
-'use strict';
-
 const SIZING_MODES = Object.freeze([
   'units',
   'notional',
   'risk_budget',
   'contracts',
   'lots',
-]);
+] as const);
 
-function finitePositive(value) {
+export interface SizingIntent {
+  mode?: string;
+  value?: unknown;
+  stopPrice?: unknown;
+  currency?: string;
+  [key: string]: unknown;
+}
+
+export interface InstrumentContract {
+  instrumentId?: string;
+  assetClass?: string;
+  quantityStep?: unknown;
+  contractMultiplier?: unknown;
+  unitsPerLot?: unknown;
+  maxQuantity?: unknown;
+  minQuantity?: unknown;
+  minNotional?: unknown;
+  quoteCurrency?: string;
+  metadataSource?: string;
+  observedAt?: string;
+}
+
+function finitePositive(value: unknown): number | null {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-function finiteNonNegative(value) {
+function finiteNonNegative(value: unknown): number | null {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
-function decimalPlaces(value) {
+function decimalPlaces(value: number): number {
   const text = String(value).toLowerCase();
   if (text.includes('e-')) return Number(text.split('e-')[1]) || 0;
-  return text.includes('.') ? text.split('.')[1].length : 0;
+  return text.includes('.') ? (text.split('.')[1]?.length ?? 0) : 0;
 }
 
-function roundDownToStep(value, step) {
+function roundDownToStep(value: unknown, step: unknown): number {
   const numericValue = finitePositive(value);
   const numericStep = finitePositive(step);
   if (numericValue === null || numericStep === null) return 0;
@@ -34,11 +54,11 @@ function roundDownToStep(value, step) {
   return Number((steps * numericStep).toFixed(precision));
 }
 
-function stableDecimal(value, precision = 9) {
+function stableDecimal(value: number, precision = 9): number {
   return Number(Number(value).toFixed(precision));
 }
 
-function reject(code, reason, requestedIntent, details = {}) {
+function reject(code: string, reason: string, requestedIntent: SizingIntent | null, details: Record<string, unknown> = {}) {
   return {
     ok: false,
     code,
@@ -56,11 +76,19 @@ function normalizeSizingIntent({
   portfolioEquity,
   minEquityFraction = 0.007,
   minNotionalFloor = 150.0,
+}: {
+  intent?: SizingIntent | null;
+  instrument?: InstrumentContract | null;
+  referencePrice?: unknown;
+  availableNotional?: unknown;
+  portfolioEquity?: unknown;
+  minEquityFraction?: number;
+  minNotionalFloor?: number;
 }) {
   const requestedIntent = intent && typeof intent === 'object' ? { ...intent } : null;
   const mode = String(requestedIntent?.mode || '').trim().toLowerCase();
   const requestedValue = finitePositive(requestedIntent?.value);
-  if (!SIZING_MODES.includes(mode)) {
+  if (!(SIZING_MODES as readonly string[]).includes(mode)) {
     return reject('unsupported_sizing_mode', `unsupported sizing mode: ${mode || 'missing'}`, requestedIntent);
   }
   if (requestedValue === null) {
@@ -93,17 +121,18 @@ function normalizeSizingIntent({
       );
     }
     exposureMultiplier *= unitsPerLot;
-  } else if (unitsPerLot !== null && (instrument?.assetClass === 'fx' || instrument?.assetClass === 'commodities' || String(instrument?.instrumentId).match(/^[A-Z]{6}$/))) {
-    // For FX/CFD instruments where quantityStep is in lots (e.g. 0.01),
-    // notional and risk_budget sizing scales by unitsPerLot so quantity is in lots.
+  } else if (
+    unitsPerLot !== null
+    && (instrument?.assetClass === 'fx' || instrument?.assetClass === 'commodities' || String(instrument?.instrumentId).match(/^[A-Z]{6}$/))
+  ) {
     exposureMultiplier *= unitsPerLot;
   }
 
-  let rawQuantity;
+  let rawQuantity: number;
   if (mode === 'notional') {
     rawQuantity = requestedValue / (price * exposureMultiplier);
   } else if (mode === 'risk_budget') {
-    const stopPrice = finiteNonNegative(requestedIntent.stopPrice);
+    const stopPrice = finiteNonNegative(requestedIntent?.stopPrice);
     if (stopPrice === null || Math.abs(price - stopPrice) < 1e-8) {
       return reject(
         'invalid_stop_price',
@@ -116,7 +145,7 @@ function normalizeSizingIntent({
     rawQuantity = requestedValue;
   }
 
-  const bindingCaps = [];
+  const bindingCaps: string[] = [];
   const available = finitePositive(availableNotional);
   if (available !== null) {
     const cashQuantity = available / (price * exposureMultiplier);
@@ -176,7 +205,7 @@ function normalizeSizingIntent({
     quantity,
     quantity_step: quantityStep,
     contract_multiplier: contractMultiplier,
-    units_per_lot: mode === 'lots' ? Number(instrument.unitsPerLot) : null,
+    units_per_lot: mode === 'lots' ? Number(instrument?.unitsPerLot) : null,
     projected_notional: projectedNotional,
     requested_notional: requestedNotional,
     residual_notional: requestedNotional === null
@@ -187,7 +216,7 @@ function normalizeSizingIntent({
     instrument: {
       instrument_id: instrument?.instrumentId || null,
       asset_class: instrument?.assetClass || null,
-      quote_currency: instrument?.quoteCurrency || requestedIntent.currency || null,
+      quote_currency: instrument?.quoteCurrency || requestedIntent?.currency || null,
       metadata_source: instrument?.metadataSource || null,
       observed_at: instrument?.observedAt || null,
     },

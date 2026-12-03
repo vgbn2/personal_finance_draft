@@ -36,7 +36,7 @@ const {
   resolvePropFirmProfile,
 } = require('../../../../shared/lib/profiles/prop_firms.js');
 const { featureGate, loadRuntimeSettings } = require('../../../../shared/lib/settings/runtime.ts');
-const { normalizeSizingIntent, roundDownToStep } = require('../../../../shared/lib/trading/position_sizing.js');
+const { normalizeSizingIntent, roundDownToStep } = require('../../../../shared/lib/trading/position_sizing.ts');
 
 const utils = require('../../lib/utils.ts');
 const { usage, helpText, pageText, optionValue, hasFlag, printPayload, currentPhaseLabel, formatHumanNumber, formatHumanPayload, renderHumanValue, safeReadJson, labelState, numericOption, get_Current_Universe_Symbols } = utils;
