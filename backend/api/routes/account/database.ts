@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import type { IncomingMessage } from 'node:http';
 
 const require = createRequire(import.meta.url);
-const { getDatabaseStatus } = require('../../services/supabase_client.js') as {
+const { getDatabaseStatus } = require('../../services/supabase_client.ts') as {
   getDatabaseStatus: (req?: IncomingMessage) => Promise<unknown> | unknown;
 };
 

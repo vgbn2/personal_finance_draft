@@ -1,15 +1,7 @@
-'use strict';
-
-/**
- * Public Artifact Publisher Service (B2 Boundary)
- * Generates and serves signed, 24-hour delayed, sanitized static JSON artifacts for public viewers.
- * Ensures zero access to live broker APIs, credentials, or private account state.
- */
-
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const { STORAGE_DATA_DIR, REPO_ROOT } = require('../../../shared/lib/runtime/paths');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
+const crypto = require('node:crypto') as typeof import('node:crypto');
+const { STORAGE_DATA_DIR } = require('../../../shared/lib/runtime/paths') as { STORAGE_DATA_DIR: string };
 
 const ARTIFACTS_DIR = path.join(STORAGE_DATA_DIR, 'artifacts', 'public');
 const DELAY_MS = 24 * 60 * 60 * 1000; // 24 Hours
@@ -21,90 +13,77 @@ const ALLOWED_ARTIFACTS = new Set([
   'public_research_summary',
 ]);
 
-/**
- * Ensures the public artifact storage directory exists.
- */
-function ensureArtifactDir() {
+function ensureArtifactDir(): void {
   if (!fs.existsSync(ARTIFACTS_DIR)) {
     fs.mkdirSync(ARTIFACTS_DIR, { recursive: true });
   }
 }
 
-/**
- * Computes a SHA-256 digest of payload data.
- * @param {object} payload
- * @returns {string} Hex SHA-256 digest
- */
-function computeChecksum(payload) {
+function computeChecksum(payload: unknown): string {
   const jsonString = JSON.stringify(payload);
   return crypto.createHash('sha256').update(jsonString).digest('hex');
 }
 
-/**
- * Generates static public market artifacts with 24-hour delayed timestamps and sanitized metrics.
- * @returns {object} Summary of generated artifacts
- */
-function generatePublicMarketArtifacts() {
+function generatePublicMarketArtifacts(): {
+  ok: true;
+  generated_at: string;
+  artifacts: string[];
+} {
   ensureArtifactDir();
   const nowMs = Date.now();
   const delayedAsOf = new Date(nowMs - DELAY_MS).toISOString();
 
-  // 1. Public Market Summary Artifact
+  const marketOverview = {
+    total_assets_monitored: 92,
+    active_families: ['equities', 'crypto', 'indices', 'commodities', 'fx'],
+    regime: 'neutral_observation',
+  };
   const marketSummaryPayload = {
     schema_version: 'v1.0.0',
     artifact_type: 'public_market_summary',
     as_of: delayedAsOf,
     delay_hours: 24,
     access_level: 'public_restricted',
-    market_overview: {
-      total_assets_monitored: 92,
-      active_families: ['equities', 'crypto', 'indices', 'commodities', 'fx'],
-      regime: 'neutral_observation',
-    },
+    market_overview: marketOverview,
     research_only: true,
     live_authorized: false,
+    checksum: computeChecksum(marketOverview),
   };
 
-  const summaryChecksum = computeChecksum(marketSummaryPayload.market_overview);
-  marketSummaryPayload.checksum = summaryChecksum;
-
-  // 2. Public Freshness Status Artifact
+  const freshness = {
+    status: 'delayed_24h',
+    cadence: 'daily_snapshot',
+    data_boundary: 'artifact_only',
+  };
   const freshnessPayload = {
     schema_version: 'v1.0.0',
     artifact_type: 'public_freshness_status',
     as_of: delayedAsOf,
     delay_hours: 24,
     access_level: 'public_restricted',
-    freshness: {
-      status: 'delayed_24h',
-      cadence: 'daily_snapshot',
-      data_boundary: 'artifact_only',
-    },
+    freshness,
     research_only: true,
     live_authorized: false,
+    checksum: computeChecksum(freshness),
   };
 
-  freshnessPayload.checksum = computeChecksum(freshnessPayload.freshness);
-
-  // 3. Public Research Summary Artifact
+  const research = {
+    sample_backtest_models: ['cnn_window_v0', 'lstm_v1'],
+    supported_timeframes: ['1d', '4h', '1h', '30m', '15m', '5m'],
+    benchmark: 'buy_and_hold_equal_weight',
+  };
   const researchPayload = {
     schema_version: 'v1.0.0',
     artifact_type: 'public_research_summary',
     as_of: delayedAsOf,
     delay_hours: 24,
     access_level: 'public_restricted',
-    research: {
-      sample_backtest_models: ['cnn_window_v0', 'lstm_v1'],
-      supported_timeframes: ['1d', '4h', '1h', '30m', '15m', '5m'],
-      benchmark: 'buy_and_hold_equal_weight',
-    },
+    research,
     research_only: true,
     live_authorized: false,
+    checksum: computeChecksum(research),
   };
 
-  researchPayload.checksum = computeChecksum(researchPayload.research);
-
-  // Atomic writes to storage/data/artifacts/public/
   fs.writeFileSync(path.join(ARTIFACTS_DIR, 'public_market_summary.json'), JSON.stringify(marketSummaryPayload, null, 2), 'utf8');
   fs.writeFileSync(path.join(ARTIFACTS_DIR, 'public_freshness_status.json'), JSON.stringify(freshnessPayload, null, 2), 'utf8');
   fs.writeFileSync(path.join(ARTIFACTS_DIR, 'public_research_summary.json'), JSON.stringify(researchPayload, null, 2), 'utf8');
@@ -116,18 +95,16 @@ function generatePublicMarketArtifacts() {
   };
 }
 
-/**
- * Reads a pre-published public artifact from disk.
- * Fails closed if the artifact does not exist or has expired (> 48h old).
- * @param {string} artifactName
- * @returns {object} Artifact data payload or fail-closed response
- */
-function readPublicArtifact(artifactName) {
+type PublicArtifactReadResult =
+  | { ok: true; artifact: Record<string, unknown>; status_code: 200 }
+  | { ok: false; error_code: string; error: string; status_code: 503 };
+
+function readPublicArtifact(artifactName: unknown): PublicArtifactReadResult {
   if (!artifactName || typeof artifactName !== 'string' || !ALLOWED_ARTIFACTS.has(artifactName) || !/^[a-zA-Z0-9_-]+$/.test(artifactName)) {
     return {
       ok: false,
       error_code: 'artifact_unavailable',
-      error: `Public artifact ${artifactName} is invalid or forbidden.`,
+      error: `Public artifact ${String(artifactName)} is invalid or forbidden.`,
       status_code: 503,
     };
   }
@@ -135,7 +112,6 @@ function readPublicArtifact(artifactName) {
   const filePath = path.join(ARTIFACTS_DIR, `${artifactName}.json`);
 
   if (!fs.existsSync(filePath)) {
-    // Attempt lazy generation if missing
     generatePublicMarketArtifacts();
   }
 
@@ -150,9 +126,8 @@ function readPublicArtifact(artifactName) {
 
   try {
     const raw = fs.readFileSync(filePath, 'utf8');
-    const data = JSON.parse(raw);
+    const data = JSON.parse(raw) as Record<string, unknown>;
 
-    // Verify age limit
     const fileStat = fs.statSync(filePath);
     const ageMs = Date.now() - fileStat.mtimeMs;
 
@@ -170,7 +145,7 @@ function readPublicArtifact(artifactName) {
       artifact: data,
       status_code: 200,
     };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       error_code: 'artifact_corrupt',

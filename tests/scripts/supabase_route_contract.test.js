@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const SUPABASE_SERVICE_PATH = require.resolve('../../backend/api/services/supabase_client');
+const SUPABASE_SERVICE_PATH = require.resolve('../../backend/api/services/supabase_client.ts');
 const AUTH_ROUTE_PATH = require.resolve('../../backend/api/routes/account/auth.ts');
 const DATABASE_ROUTE_PATH = require.resolve('../../backend/api/routes/account/database.ts');
 

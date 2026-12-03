@@ -3,7 +3,7 @@ const {
   createSovereignSupabaseClient,
   getUserConfig,
   setUserConfig,
-} = require('../../services/supabase_client');
+} = require('../../services/supabase_client.ts');
 
 const CONFIG_DEFAULTS = {
   timezone: 'UTC',

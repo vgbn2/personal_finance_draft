@@ -11,7 +11,7 @@ const TEST_CLIENT_TOKEN = 'test-read-only-client-token';
 process.env.SOVEREIGN_API_TOKEN = TEST_ADMIN_TOKEN;
 process.env.SOVEREIGN_CLIENT_TOKEN = TEST_CLIENT_TOKEN;
 
-const supabaseClient = require('../services/supabase_client');
+const supabaseClient = require('../services/supabase_client.ts');
 supabaseClient.getAuthStatus = async (req) => ({
   authenticated: req.headers.authorization === 'Bearer supabase-session-shaped-token',
 });
