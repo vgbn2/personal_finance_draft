@@ -1,8 +1,8 @@
 'use strict';
 
 const { startLoop, stopLoop, getStatus, installShutdownHandlers } = require('../../../../shared/lib/runtime/run_loop.js');
-const { featureGate, loadRuntimeSettings } = require('../../../../shared/lib/settings/runtime.js');
-const { resolveBotInterval } = require('../../../../shared/lib/settings/interval_policy.js');
+const { featureGate, loadRuntimeSettings } = require('../../../../shared/lib/settings/runtime.ts');
+const { resolveBotInterval } = require('../../../../shared/lib/settings/interval_policy.ts');
 const utils = require('../../lib/utils.ts');
 const { hasFlag, numericOption, optionValue, printPayload } = utils;
 const { promptSelect, promptText, promptConfirm } = require('../../../tui/index.js');

@@ -592,7 +592,7 @@ async function commandBackfillDaemon(args) {
   // Keep unprofiled local development backward compatible, but never allow a
   // declared developer/client host to become a canonical writer by CLI accident.
   if (process.env.SOVEREIGN_DEPLOYMENT_PROFILE) {
-    const { validateDeploymentProfile } = require('../../../../shared/lib/settings/deployment_profile.js');
+    const { validateDeploymentProfile } = require('../../../../shared/lib/settings/deployment_profile.ts');
     const profile = validateDeploymentProfile(process.env.SOVEREIGN_DEPLOYMENT_PROFILE, { requireWriter: true });
     if (!profile.ok) {
       console.error(`[BACKFILL] Refusing writer start: ${profile.reason}`);

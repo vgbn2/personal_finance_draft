@@ -1,6 +1,28 @@
 'use strict';
 
-const PROFILES = Object.freeze({
+export interface DeploymentProfileDefinition {
+  readonly description: string;
+  readonly machine_roles: readonly string[];
+  readonly available_services: readonly string[];
+  readonly default_services: readonly string[];
+  readonly canonical_writer: boolean;
+  readonly persistent_work_requires_explicit_start: boolean;
+}
+
+export interface DeploymentProfileResolution {
+  ok: boolean;
+  requested_profile: string | null;
+  effective_profile: string | null;
+  reason: string | null;
+  machine_roles: string[];
+  available_services: string[];
+  default_services: string[];
+  canonical_writer: boolean;
+  persistent_work_requires_explicit_start: boolean;
+  description: string | null;
+}
+
+const PROFILES: Readonly<Record<string, DeploymentProfileDefinition>> = Object.freeze({
   'all-in-one': Object.freeze({
     description: 'Rehearsal host with every repository role available but persistent work opt-in.',
     machine_roles: Object.freeze(['developer', 'api', 'writer', 'research', 'monitoring', 'paper', 'client']),
@@ -54,20 +76,21 @@ const PROFILES = Object.freeze({
 
 const PROFILE_NAMES = Object.freeze(Object.keys(PROFILES));
 
-function normalizeDeploymentProfile(value, fallback = null) {
+function normalizeDeploymentProfile(value: unknown, fallback: string | null = null): string | null {
   const normalized = String(value || '').trim().toLowerCase();
   if (PROFILE_NAMES.includes(normalized)) return normalized;
   const normalizedFallback = String(fallback || '').trim().toLowerCase();
   return PROFILE_NAMES.includes(normalizedFallback) ? normalizedFallback : null;
 }
 
-function resolveDeploymentProfile(value = process.env.SOVEREIGN_DEPLOYMENT_PROFILE, {
-  fallback = 'developer',
-} = {}) {
+function resolveDeploymentProfile(
+  value: unknown = process.env.SOVEREIGN_DEPLOYMENT_PROFILE,
+  { fallback = 'developer' }: { fallback?: string | null } = {},
+): DeploymentProfileResolution {
   const requested = String(value || '').trim().toLowerCase() || null;
   const profile = normalizeDeploymentProfile(requested, fallback);
   const valid = requested === null || requested === profile;
-  const definition = profile ? PROFILES[profile] : null;
+  const definition = profile ? PROFILES[profile] ?? null : null;
   return {
     ok: Boolean(valid && definition),
     requested_profile: requested,
@@ -78,26 +101,27 @@ function resolveDeploymentProfile(value = process.env.SOVEREIGN_DEPLOYMENT_PROFI
     default_services: definition ? [...definition.default_services] : [],
     canonical_writer: Boolean(definition && definition.canonical_writer),
     persistent_work_requires_explicit_start: Boolean(
-      definition && definition.persistent_work_requires_explicit_start
+      definition && definition.persistent_work_requires_explicit_start,
     ),
     description: definition ? definition.description : null,
   };
 }
 
-function serviceAllowed(profile, service) {
+function serviceAllowed(profile: string | DeploymentProfileResolution | null | undefined, service: unknown): boolean {
   const resolved = typeof profile === 'string'
     ? resolveDeploymentProfile(profile, { fallback: null })
     : profile;
   return Boolean(
     resolved
     && resolved.ok
-    && resolved.available_services.includes(String(service || '').trim())
+    && resolved.available_services.includes(String(service || '').trim()),
   );
 }
 
-function validateDeploymentProfile(value, {
-  requireWriter = false,
-} = {}) {
+function validateDeploymentProfile(
+  value: unknown,
+  { requireWriter = false }: { requireWriter?: boolean } = {},
+): DeploymentProfileResolution {
   const resolved = resolveDeploymentProfile(value, { fallback: null });
   const writerOk = !requireWriter || resolved.canonical_writer;
   return {

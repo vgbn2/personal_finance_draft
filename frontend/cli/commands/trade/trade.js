@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const utils = require('../../lib/utils.ts');
 const { pickAssets } = require('../../../tui/asset_picker.ts');
 const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/brokers/capabilities.js');
-const { featureGate } = require('../../../../shared/lib/settings/runtime.js');
-const { loadSettings } = require('../../../../shared/lib/settings/user_settings.js');
+const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
+const { loadSettings } = require('../../../../shared/lib/settings/user_settings.ts');
 const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../shared/lib/runtime/backend_bridge.js');
 const {
   pageText,

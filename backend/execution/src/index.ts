@@ -113,7 +113,7 @@ const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers
 // @ts-ignore
 const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge');
 // @ts-ignore
-const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy');
+const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy.ts');
 // @ts-ignore
 const { verifyPin } = require('../../../frontend/cli/lib/auth.js');
 // @ts-ignore

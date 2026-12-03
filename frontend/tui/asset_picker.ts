@@ -8,7 +8,7 @@
  */
 
 const { get_Full_Universe_Symbols, isRichTerminal } = require('../cli/lib/utils.ts');
-const { normalizeFavoriteSymbols } = require('../../shared/lib/settings/user_settings');
+const { normalizeFavoriteSymbols } = require('../../shared/lib/settings/user_settings.ts');
 const { promptMultiSelect, promptSelect } = require('./engine/engine');
 const A = require('../../shared/lib/ui/ansi');
 

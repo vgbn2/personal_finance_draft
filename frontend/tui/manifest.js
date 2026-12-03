@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { VALID_FLAGS } = require('../../shared/lib/settings/user_settings');
+const { VALID_FLAGS } = require('../../shared/lib/settings/user_settings.ts');
 
 const CACHE_TTL_MS = 5000;
 let _walletCache = null;

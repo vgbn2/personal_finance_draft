@@ -1,7 +1,7 @@
 'use strict';
 const path = require('node:path');
 const { writeTsIndex, readTsIndex, mergeWriteBin, readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
-const { featureGate } = require('../../../../shared/lib/settings/runtime.js');
+const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
 const utils = require('../../lib/utils.ts');
 const { optionValue, numericOption, hasFlag, withLoadingAnimation, printPayload } = utils;
 const {

@@ -5,7 +5,7 @@ import * as path from 'node:path';
 // @ts-ignore
 import polymarketHistory from '../../../../shared/lib/market/polymarket_history.js';
 // @ts-ignore
-import runtimePolicy from '../../../../shared/lib/settings/runtime_policy.js';
+import runtimePolicy from '../../../../shared/lib/settings/runtime_policy.ts';
 // @ts-ignore
 import positionSizing from '../../../../shared/lib/trading/position_sizing.js';
 import { classifyPolymarketGatewayError } from './errors.ts';
