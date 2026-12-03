@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const {
+  computeSpecChecksum,
+  evaluateStrategy,
+  generateCandidateSpec,
+  resolveUniverse,
+} = require(path.join(REPO_ROOT, 'shared', 'lib', 'strategy', 'interval_discovery'));
+
+const DEFAULT_GATES = Object.freeze({
+  minTrades: 30,
+  minSharpe: 1.0,
+  maxDrawdown: 0.15,
+  minWinRate: 0.4,
+});
+
+function parseArgs(argv) {
+  const opts = {
+    cycles: 1,
+    archetype: null,
+    family: null,
+    allMarkets: false,
+    universe: null,
+    from: null,
+    to: null,
+    dryRun: false,
+    json: false,
+    ledgerPath: process.env.SOVEREIGN_RESEARCH_LEDGER_PATH || path.join(REPO_ROOT, 'workspace', 'RESEARCH_LEDGER.jsonl'),
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--once') opts.cycles = 1;
+    else if (arg === '--cycles' && argv[i + 1]) opts.cycles = Math.max(1, Number(argv[++i]) || 1);
+    else if (arg === '--archetype' && argv[i + 1]) opts.archetype = argv[++i];
+    else if (arg === '--family' && argv[i + 1]) opts.family = argv[++i];
+    else if (arg === '--all-markets') opts.allMarkets = true;
+    else if (arg === '--universe' && argv[i + 1]) opts.universe = argv[++i];
+    else if (arg === '--from' && argv[i + 1]) opts.from = argv[++i];
+    else if (arg === '--to' && argv[i + 1]) opts.to = argv[++i];
+    else if (arg === '--dry-run') opts.dryRun = true;
+    else if (arg === '--json') opts.json = true;
+    else if (arg === '--ledger' && argv[i + 1]) opts.ledgerPath = path.resolve(argv[++i]);
+  }
+  return opts;
+}
+
+function evaluateGates(evaluation, gates = DEFAULT_GATES) {
+  const trades = Number(evaluation.trades ?? evaluation.trade_count ?? 0);
+  const sharpe = Number(evaluation.sharpe_ratio ?? 0);
+  const maxDd = Number(evaluation.max_drawdown ?? 1);
+  const winRate = Number(evaluation.win_rate ?? 0);
+  const failed = [];
+  if (trades < gates.minTrades) failed.push(`trades (${trades}) < ${gates.minTrades}`);
+  if (sharpe < gates.minSharpe) failed.push(`sharpe (${sharpe.toFixed(2)}) < ${gates.minSharpe.toFixed(2)}`);
+  if (maxDd > gates.maxDrawdown) failed.push(`max_dd (${(maxDd * 100).toFixed(1)}%) > ${(gates.maxDrawdown * 100).toFixed(0)}%`);
+  if (winRate < gates.minWinRate) failed.push(`win_rate (${(winRate * 100).toFixed(1)}%) < ${(gates.minWinRate * 100).toFixed(0)}%`);
+  return { trades, sharpe, maxDd, winRate, failed, status: failed.length === 0 ? 'PASS' : 'REJECT' };
+}
+
+/*
+ * What: Append-only JSONL ledger writer with line-tail verification.
+ * Does: Appends one serialized evaluation record and verifies the last line matches without rewriting prior records.
+ * Why: Prevents silent truncation or multi-megabyte full-file rewrites on 27k+ record ledgers.
+ */
+function appendLedgerRecord(ledgerPath, record) {
+  fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
+  const line = JSON.stringify(record);
+  fs.appendFileSync(ledgerPath, `${line}\n`, 'utf8');
+  const fd = fs.openSync(ledgerPath, 'r');
+  try {
+    const stat = fs.fstatSync(fd);
+    const bytes = Buffer.byteLength(`${line}\n`, 'utf8');
+    const buf = Buffer.alloc(bytes);
+    fs.readSync(fd, buf, 0, bytes, Math.max(0, stat.size - bytes));
+    assert.equal(buf.toString('utf8').trimEnd(), line, 'Appended ledger tail mismatch');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+async function runHarness(argv = process.argv.slice(2)) {
+  const opts = parseArgs(argv);
+  const records = [];
+  for (let i = 0; i < opts.cycles; i++) {
+    const universe = resolveUniverse({
+      allMarkets: opts.allMarkets,
+      universe: opts.universe,
+      family: opts.family,
+    });
+    const spec = generateCandidateSpec({
+      archetype: opts.archetype || undefined,
+      family: opts.family || undefined,
+      universe,
+      from: opts.from || undefined,
+      to: opts.to || undefined,
+    });
+    const checksum = computeSpecChecksum(spec);
+    const evaluation = await evaluateStrategy(spec, {
+      from: opts.from || undefined,
+      to: opts.to || undefined,
+    });
+    const verdict = evaluateGates(evaluation);
+    const record = {
+      recorded_at: new Date().toISOString(),
+      checksum,
+      strategy_name: spec.name || spec.id || checksum,
+      archetype: spec.archetype || opts.archetype || 'dynamic',
+      timeframe: spec.timeframe || '1h',
+      trades: verdict.trades,
+      sharpe_ratio: verdict.sharpe,
+      max_drawdown: verdict.maxDd,
+      win_rate: verdict.winRate,
+      status: verdict.status,
+      failed_gates: verdict.failed,
+    };
+    if (!opts.dryRun) appendLedgerRecord(opts.ledgerPath, record);
+    records.push(record);
+  }
+  if (opts.json) {
+    console.log(JSON.stringify({ ok: true, dry_run: opts.dryRun, cycles: opts.cycles, records }));
+  } else {
+    for (const r of records) {
+      console.log(`[${r.status}] ${r.strategy_name} (${r.archetype}) | Sharpe: ${r.sharpe_ratio.toFixed(2)} | DD: ${(r.max_drawdown * 100).toFixed(1)}% | Trades: ${r.trades}`);
+    }
+  }
+  return records;
+}
+
+if (require.main === module) {
+  runHarness().catch((err) => {
+    console.error(err && err.stack ? err.stack : String(err));
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { DEFAULT_GATES, evaluateGates, appendLedgerRecord, runHarness };
