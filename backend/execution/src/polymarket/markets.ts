@@ -68,11 +68,11 @@ export function normalizePolymarketGammaMarket(market: any = {}): NormalizedGamm
     outcome: outcomes[index] || String(index),
   }));
   return {
-    id: market.id ? String(market.id) : undefined,
-    condition_id: market.conditionId || market.condition_id || undefined,
-    slug: market.slug ? String(market.slug) : undefined,
+    ...(market.id ? { id: String(market.id) } : {}),
+    ...((market.conditionId || market.condition_id) ? { condition_id: market.conditionId || market.condition_id } : {}),
+    ...(market.slug ? { slug: String(market.slug) } : {}),
     question: String(market.question || market.title || market.slug || market.id || ''),
-    groupItemTitle: market.groupItemTitle ? String(market.groupItemTitle) : undefined,
+    ...(market.groupItemTitle ? { groupItemTitle: String(market.groupItemTitle) } : {}),
     active: market.active !== false,
     closed: Boolean(market.closed),
     category: String(market.category || (categories[0] && (categories[0].label || categories[0].slug)) || 'crypto'),
@@ -182,9 +182,9 @@ export interface NormalizedGammaEvent {
 
 export function normalizePolymarketGammaEvent(event: any = {}): NormalizedGammaEvent {
   return {
-    id: event.id ? String(event.id) : undefined,
+    ...(event.id ? { id: String(event.id) } : {}),
     title: String(event.title || event.slug || ''),
-    slug: event.slug ? String(event.slug) : undefined,
+    ...(event.slug ? { slug: String(event.slug) } : {}),
     volume: toFiniteNumber(event.volume ?? event.volumeNum, 0),
     markets: (Array.isArray(event.markets) ? event.markets : [])
       .map(normalizePolymarketGammaMarket)

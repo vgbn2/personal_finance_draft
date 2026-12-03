@@ -39,9 +39,9 @@ export class DeribitAdapter implements BrokerAdapter {
   private readonly testnet: boolean;
   private readonly simulateIfMissingCredentials: boolean;
   private readonly currencies: string[];
-  private readonly timeoutMs?: number;
-  private readonly attempts?: number;
-  private readonly baseDelayMs?: number;
+  private readonly timeoutMs: number | undefined;
+  private readonly attempts: number | undefined;
+  private readonly baseDelayMs: number | undefined;
 
   private accessToken: string | null = null;
   private tokenExpiresAt: number = 0;

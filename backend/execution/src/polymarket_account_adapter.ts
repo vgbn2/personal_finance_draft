@@ -228,7 +228,7 @@ export async function fetchPolymarketPortfolio(): Promise<PolymarketSection> {
       adapter.getOpenOrders(),
       adapter.getPositions(),
     ]);
-    return { ok: true, configured: true, lastUpdated: new Date().toISOString(), balance, openOrders, positions: filledPositions, trade_pagination: adapter.getTradePagination() };
+    return { ok: true, configured: true, lastUpdated: new Date().toISOString(), balance, openOrders, positions: filledPositions, ...(adapter.getTradePagination() ? { trade_pagination: adapter.getTradePagination() } : {}) };
   } catch (e: any) {
     return { ok: false, configured: true, error: e.message };
   }
@@ -310,12 +310,12 @@ export async function fetchPolymarketDebug(): Promise<PolymarketDebugSection> {
     const identity = adapter.getAccountIdentity();
     return buildPolymarketDebugSnapshot({
       signerAddress,
-      funderAddress: identity.funderAddress,
+      ...(identity.funderAddress ? { funderAddress: identity.funderAddress } : {}),
       signatureType: identity.signatureType,
       collateral,
       openOrders,
       positions: filledPositions,
-      tradePagination: adapter.getTradePagination(),
+      ...(adapter.getTradePagination() ? { tradePagination: adapter.getTradePagination() } : {}),
     });
   } catch (e: any) {
     return { ok: false, configured: true, error: describeGatewayError(e) };
@@ -341,7 +341,7 @@ export async function fetchPolymarketCollateralProbe(options: { funderAddress?: 
     const identity = adapter.getAccountIdentity();
     return buildPolymarketCollateralProbeSnapshot({
       signerAddress,
-      funderAddress: identity.funderAddress,
+      ...(identity.funderAddress ? { funderAddress: identity.funderAddress } : {}),
       signatureType: identity.signatureType,
       collateral,
     });
@@ -381,7 +381,7 @@ export async function fetchPolymarketAuthHealth(): Promise<PolymarketAuthHealthS
     const collateral = await adapter.getCollateralStatus();
     const snapshot = buildPolymarketCollateralProbeSnapshot({
       signerAddress,
-      funderAddress: identity.funderAddress,
+      ...(identity.funderAddress ? { funderAddress: identity.funderAddress } : {}),
       signatureType: identity.signatureType,
       collateral,
     });
@@ -449,10 +449,10 @@ export async function fetchPolymarketModes(options: { collateralOnly?: boolean }
     const results: PolymarketModeProbeResult[] = [];
     for (const candidate of candidates) {
       const adapter = new PolymarketAdapter({
-        privateKey: process.env.POLYMARKET_PRIVATE_KEY,
-        apiKey: process.env.POLYMARKET_API_KEY,
-        apiSecret: process.env.POLYMARKET_API_SECRET,
-        apiPassphrase: process.env.POLYMARKET_API_PASSPHRASE,
+        ...(process.env.POLYMARKET_PRIVATE_KEY ? { privateKey: process.env.POLYMARKET_PRIVATE_KEY } : {}),
+        ...(process.env.POLYMARKET_API_KEY ? { apiKey: process.env.POLYMARKET_API_KEY } : {}),
+        ...(process.env.POLYMARKET_API_SECRET ? { apiSecret: process.env.POLYMARKET_API_SECRET } : {}),
+        ...(process.env.POLYMARKET_API_PASSPHRASE ? { apiPassphrase: process.env.POLYMARKET_API_PASSPHRASE } : {}),
       });
       (adapter as any).funderAddress = candidate.funderAddress;
       (adapter as any).signatureType = candidate.signatureType;
@@ -466,17 +466,17 @@ export async function fetchPolymarketModes(options: { collateralOnly?: boolean }
           ]);
         const snapshot = buildPolymarketDebugSnapshot({
           signerAddress,
-          funderAddress: candidate.funderAddress,
+          ...(candidate.funderAddress ? { funderAddress: candidate.funderAddress } : {}),
           signatureType: candidate.signatureType,
           collateral,
           openOrders,
           positions,
-          tradePagination: adapter.getTradePagination(),
+          ...(adapter.getTradePagination() ? { tradePagination: adapter.getTradePagination() } : {}),
         });
         results.push({
           case: candidate.name,
           signatureType: candidate.signatureType,
-          funderAddress: candidate.funderAddress,
+          ...(candidate.funderAddress ? { funderAddress: candidate.funderAddress } : {}),
           ok: true,
           signerAddress,
           walletMode: snapshot.walletMode,
@@ -489,7 +489,7 @@ export async function fetchPolymarketModes(options: { collateralOnly?: boolean }
         results.push({
           case: candidate.name,
           signatureType: candidate.signatureType,
-          funderAddress: candidate.funderAddress,
+          ...(candidate.funderAddress ? { funderAddress: candidate.funderAddress } : {}),
           ok: false,
           signerAddress,
           error: describeGatewayError(e),
@@ -514,10 +514,10 @@ export async function fetchPolymarketProbe(address: string): Promise<{ ok: boole
     const results: PolymarketModeProbeResult[] = [];
     for (const candidate of polymarketProbeCandidates(address)) {
       const adapter = new PolymarketAdapter({
-        privateKey: process.env.POLYMARKET_PRIVATE_KEY,
-        apiKey: process.env.POLYMARKET_API_KEY,
-        apiSecret: process.env.POLYMARKET_API_SECRET,
-        apiPassphrase: process.env.POLYMARKET_API_PASSPHRASE,
+        ...(process.env.POLYMARKET_PRIVATE_KEY ? { privateKey: process.env.POLYMARKET_PRIVATE_KEY } : {}),
+        ...(process.env.POLYMARKET_API_KEY ? { apiKey: process.env.POLYMARKET_API_KEY } : {}),
+        ...(process.env.POLYMARKET_API_SECRET ? { apiSecret: process.env.POLYMARKET_API_SECRET } : {}),
+        ...(process.env.POLYMARKET_API_PASSPHRASE ? { apiPassphrase: process.env.POLYMARKET_API_PASSPHRASE } : {}),
       });
       (adapter as any).funderAddress = candidate.funderAddress;
       (adapter as any).signatureType = candidate.signatureType;
@@ -529,17 +529,17 @@ export async function fetchPolymarketProbe(address: string): Promise<{ ok: boole
         ]);
         const snapshot = buildPolymarketDebugSnapshot({
           signerAddress,
-          funderAddress: candidate.funderAddress,
+          ...(candidate.funderAddress ? { funderAddress: candidate.funderAddress } : {}),
           signatureType: candidate.signatureType,
           collateral,
           openOrders,
           positions,
-          tradePagination: adapter.getTradePagination(),
+          ...(adapter.getTradePagination() ? { tradePagination: adapter.getTradePagination() } : {}),
         });
         results.push({
           case: candidate.name,
           signatureType: candidate.signatureType,
-          funderAddress: candidate.funderAddress,
+          ...(candidate.funderAddress ? { funderAddress: candidate.funderAddress } : {}),
           ok: true,
           signerAddress,
           walletMode: snapshot.walletMode,
@@ -552,7 +552,7 @@ export async function fetchPolymarketProbe(address: string): Promise<{ ok: boole
         results.push({
           case: candidate.name,
           signatureType: candidate.signatureType,
-          funderAddress: candidate.funderAddress,
+          ...(candidate.funderAddress ? { funderAddress: candidate.funderAddress } : {}),
           ok: false,
           signerAddress,
           error: describeGatewayError(e),
@@ -574,7 +574,7 @@ export async function probeCandidateSet(addresses: string[]): Promise<{ ok: bool
   for (const address of unique.slice(1)) {
     probes.push(await fetchPolymarketProbe(address));
   }
-  return { ok: true, signerAddress, probes };
+  return { ok: true, ...(signerAddress !== undefined ? { signerAddress } : {}), probes };
 }
 
 export async function fetchPolymarketTopology(): Promise<any> {

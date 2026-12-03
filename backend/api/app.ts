@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath, URL } from 'node:url';
+import { URL } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { requestLogger } from './middleware/logger.ts';
 import ROUTES from './routes/index.ts';
@@ -14,9 +14,11 @@ import {
   redactDeep,
 } from '../mcp/gate.ts';
 
-const require = createRequire(import.meta.url);
-const __filename = fileURLToPath(import.meta.url);
+import { REPO_ROOT as SHARED_REPO_ROOT } from '../services/runtime/paths.ts';
+
+const __filename = path.join(SHARED_REPO_ROOT, 'backend', 'api', 'app.ts');
 const __dirname = path.dirname(__filename);
+const require = createRequire(__filename);
 
 type AuthDecision = {
   allowed: boolean;

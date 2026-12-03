@@ -1,10 +1,4 @@
-import { createRequire } from 'node:module';
 import type { IncomingMessage } from 'node:http';
-
-const require = createRequire(import.meta.url);
-const { getAuthStatus } = require('../../services/supabase_client.ts') as {
-  getAuthStatus: (req?: IncomingMessage) => Promise<unknown> | unknown;
-};
 
 type StatusPayload = { ok?: boolean; configured?: boolean } | null | undefined;
 
@@ -19,8 +13,12 @@ const authRoute = {
     }
     return 503;
   },
-  handle: (_query: Record<string, unknown>, context: { req?: IncomingMessage }) =>
-    getAuthStatus(context.req),
+  handle: async (_query: Record<string, unknown>, context: { req?: IncomingMessage }) => {
+    const { getAuthStatus } = (await import('../../services/supabase_client.ts')) as unknown as {
+      getAuthStatus: (req?: IncomingMessage) => Promise<unknown> | unknown;
+    };
+    return getAuthStatus(context.req);
+  },
 };
 
 export default authRoute;
