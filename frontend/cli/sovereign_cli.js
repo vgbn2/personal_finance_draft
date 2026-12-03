@@ -16,6 +16,7 @@ const { commandPortfolioMonitor } = require('./commands/operational/portfolio_mo
 const { commandMarket } = require('./commands/operational/market_monitor.js');
 const { commandRemote } = require('./commands/operational/remote.js');
 const { commandSetup, commandDoctor } = require('./commands/operational/setup.js');
+const { commandUpdate } = require('./commands/operational/update.ts');
 const { commandBackend } = require('./commands/tools/backend.js');
 const { commandQuotes } = require('./commands/quotes/quotes.js');
 const { commandStrategyMenu, commandPropFirmMenu } = require('./commands/strategies/strategy.js');
@@ -58,7 +59,7 @@ async function handleCommand(args) {
     cluster:          (a) => commandCluster(a),
     remote:           (a) => commandRemote(a),
     setup:            (a) => commandSetup(a),
-    update:           async () => { console.error('System update tooling is unavailable in this installation.'); return 1; },
+    update:           (a) => commandUpdate(a),
     doctor:           (a) => commandDoctor(a),
     cockpit:          (a) => commandCockpit(a),
     watch:            (a) => commandWatch(a),

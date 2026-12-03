@@ -1230,22 +1230,30 @@ async function commandStrategy(args) {
   }
   
   if (subcommand === 'explore' || subcommand === 'discovery' || subcommand === 'strategy-explore') {
-    let runExplorationCycle, startContinuousLoop;
-    try {
-      ({ runExplorationCycle, startContinuousLoop } = require('../../../../tools/strategies/auto_strategy_explorer.js'));
-    } catch {
-      console.error('Strategy exploration tooling is unavailable in this installation.');
-      return 1;
-    }
+    const { runHarness } = require('../../../../backend/scripts/ops/quant_research_harness.ts');
     const once = hasFlag(args, '--once') || hasFlag(args, '-1');
     const interval = numericOption(args, '--interval', 30);
+    const forwardArgs = args
+      .slice(1)
+      .filter((arg) => arg !== '--once' && arg !== '-1' && arg !== '--json');
     if (once) {
-      const entry = await runExplorationCycle();
+      const jsonMode = hasFlag(args, '--json');
+      const origLog = console.log;
+      let records;
+      try {
+        if (jsonMode) console.log = () => {};
+        records = await runHarness(['--once', ...forwardArgs]);
+      } finally {
+        console.log = origLog;
+      }
+      const entry = Array.isArray(records) && records.length > 0 ? records[0] : null;
       printPayload(entry, args);
       return entry ? 0 : 1;
     }
-    await startContinuousLoop(interval);
-    return 0;
+    while (true) {
+      await runHarness(['--once', ...forwardArgs]);
+      await new Promise((resolve) => setTimeout(resolve, Math.max(1, interval) * 60 * 1000));
+    }
   }
 
   if (subcommand === 'validate') {
