@@ -16,8 +16,8 @@ export type ApiRouteHandler = {
   status: (payload: unknown) => number;
 };
 
-const status = require('./status/status.js') as ApiRouteHandler;
-const clientStatus = require('./status/client_status.js') as ApiRouteHandler;
+const status = require('./status/status.ts') as ApiRouteHandler;
+const clientStatus = require('./status/client_status.ts') as ApiRouteHandler;
 const dataSummary = require('./data/data_summary.js') as ApiRouteHandler;
 const marketMonitor = require('./market/market_monitor.js') as ApiRouteHandler;
 const analytics = require('./market/analytics.js') as ApiRouteHandler;
@@ -43,7 +43,7 @@ const combinedAnalysis = require('./market/combined_analysis.js') as ApiRouteHan
 const combinedPromote = require('./market/combined_promote.js') as ApiRouteHandler;
 const combinedPaperCycle = require('./market/combined_paper_cycle.js') as ApiRouteHandler;
 const engineRuntimeState = require('./bot/engine_runtime_state.js') as ApiRouteHandler;
-const runStatus = require('./status/run_status.js') as ApiRouteHandler;
+const runStatus = require('./status/run_status.ts') as ApiRouteHandler;
 const orderExecutionCycle = require('./bot/order_execution_cycle.js') as ApiRouteHandler;
 const orderLiquidation = require('./bot/order_liquidation.js') as ApiRouteHandler;
 const infra = require('./system/infra.js') as ApiRouteHandler;
