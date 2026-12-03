@@ -1,9 +1,7 @@
-const fs = require('node:fs');
-const path = require('node:path');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
 
 const {
-  findBackendBinary,
-  findNodeCli,
   REPO_ROOT,
   BACKEND_CANDIDATES,
   CLI_CANDIDATES,
@@ -11,78 +9,78 @@ const {
   DEFAULT_QUALITY_REPORT,
   DEFAULT_MODEL_REPORT,
   DEFAULT_BACKTEST,
-} = require('../../../shared/lib/runtime/paths');
-const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy');
+} = require('../../../shared/lib/runtime/paths.ts') as {
+  REPO_ROOT: string;
+  BACKEND_CANDIDATES: string[];
+  CLI_CANDIDATES: string[];
+  DEFAULT_SNAPSHOT: string;
+  DEFAULT_QUALITY_REPORT: string;
+  DEFAULT_MODEL_REPORT: string;
+  DEFAULT_BACKTEST: string;
+};
+const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy') as {
+  resolveRuntimePolicy: (options?: Record<string, unknown>) => unknown;
+};
 
 const {
-  MEMORY_CACHE,
-  MEMORY_CACHE_TTL_MS,
-  SCORECARD_CACHE,
-  SCORECARD_CACHE_TTL_MS,
-  SCORECARD_CACHE_MAX_ENTRIES,
   withCache,
-  withScorecardCache,
-  runScorecardWorker,
   locateBackendBinary,
   locateNodeCli,
   runBackend,
   runNodeCli,
-} = require('./cli_executor_cache');
+} = require('./cli_executor_cache.ts') as {
+  withCache: <T extends Record<string, unknown>>(rawKey: unknown, producer: () => T) => T;
+  locateBackendBinary: () => string | null;
+  locateNodeCli: () => string | null;
+  runBackend: (commandArgs: string[]) => Record<string, unknown>;
+  runNodeCli: (commandArgs: string[]) => Record<string, unknown>;
+};
 
 const {
   DEFAULT_HISTORY,
   stringOrFallback,
-  readJsonFile,
-  parseLimit,
-  parseSymbolList,
-  finiteNumber,
-  clamp,
-  parseEquityCsv,
-  maxDrawdownFromEquity,
   localStatsFromEquityCsv,
-  normalizeRecord,
-  loadHistoryRecords,
-  sortRecordsByTime,
-  resolveHistorySlice,
-  bucketKeyForTimeframe,
-  deriveCompressedHistory,
   hasUsefulCorrelationPayload,
-  buildMarketDataSummary,
-  pearsonCorrelation,
   buildCorrelationMatrix,
-  buildMarketUniverse,
-  buildPortfolioSnapshot,
   localBackendFallback,
-} = require('./cli_executor_market');
+} = require('./cli_executor_market.ts') as {
+  DEFAULT_HISTORY: string;
+  stringOrFallback: ((value: unknown, fallback: string) => string) & ((value: unknown, fallback: null) => string | null);
+  localStatsFromEquityCsv: (equityCsv: unknown) => Record<string, unknown>;
+  hasUsefulCorrelationPayload: (payload: Record<string, unknown> | null | undefined) => boolean;
+  buildCorrelationMatrix: (query?: Record<string, unknown>) => Record<string, unknown>;
+  localBackendFallback: (command: string, query?: Record<string, unknown>) => Record<string, unknown>;
+};
 
 const {
   isValidPositionId,
-  isValidSymbol,
   isValidTimeframe,
   sanitizeSymbol,
   isPathWithinAllowedRoots,
-} = require('./input_validator.ts');
+} = require('./input_validator.ts') as {
+  isValidPositionId: (id: string) => boolean;
+  isValidTimeframe: (tf: string) => boolean;
+  sanitizeSymbol: (symbol: string) => string | null;
+  isPathWithinAllowedRoots: (candidate: string) => boolean;
+};
 
 const {
   DEFAULT_BACKTEST_REPORT,
   SIGNAL_REPORT_MAX_AGE_MS,
-  directionFromReturn,
-  confidenceFromCandidate,
-  selectedCandidate,
   backtestSummary,
-  resolveSignalRequest,
-  regenerateSignalModelReport,
-  signalReportFreshness,
-  signalReason,
-  projectSignalCandidate,
-  projectSignalCandidates,
-  buildSignalStatusResponse,
   signalStatus,
   backendScorecard,
   backendCombinedResearch,
-} = require('./cli_executor_signals');
+} = require('./cli_executor_signals.ts') as {
+  DEFAULT_BACKTEST_REPORT: string;
+  SIGNAL_REPORT_MAX_AGE_MS: number;
+  backtestSummary: (backtest?: Record<string, unknown> | null) => Record<string, unknown>;
+  signalStatus: (query?: Record<string, unknown>, runtime?: { now?: number; reportMaxAgeMs?: number }) => Record<string, unknown>;
+  backendScorecard: (query?: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  backendCombinedResearch: (query?: Record<string, unknown>) => Promise<Record<string, unknown>>;
+};
 
-function backendStatus(query = {}) {
+function backendStatus(query: Record<string, unknown> = {}): Record<string, unknown> {
   if (query.input) {
     const candidate = path.resolve(REPO_ROOT, String(query.input));
     if (!isPathWithinAllowedRoots(candidate)) {
@@ -110,7 +108,7 @@ function backendStatus(query = {}) {
   });
 }
 
-function backendDataSummary(query = {}) {
+function backendDataSummary(query: Record<string, unknown> = {}): Record<string, unknown> {
   const rawSymbol = stringOrFallback(query.symbol, 'SPY');
   const symbol = sanitizeSymbol(rawSymbol) || 'SPY';
   const rawTimeframe = stringOrFallback(query.timeframe, '1d');
@@ -167,7 +165,7 @@ function backendDataSummary(query = {}) {
   });
 }
 
-function backendCorrelation(query = {}) {
+function backendCorrelation(query: Record<string, unknown> = {}): Record<string, unknown> {
   if (query.input) {
     const candidate = path.resolve(REPO_ROOT, String(query.input));
     if (!isPathWithinAllowedRoots(candidate)) {
@@ -204,10 +202,10 @@ function backendCorrelation(query = {}) {
   });
 }
 
-function backendStats(query = {}) {
-  return withCache(`stats:${query.equity || 'latest'}`, () => {
+function backendStats(query: Record<string, unknown> = {}): Record<string, unknown> {
+  return withCache(`stats:${String(query.equity || 'latest')}`, () => {
     let equityCsv = stringOrFallback(query.equity, null);
-    let equitySource = equityCsv ? 'query' : null;
+    let equitySource: string | null = equityCsv ? 'query' : null;
     if (!equityCsv) {
       let inputPath = DEFAULT_BACKTEST_REPORT;
       if (query.input) {
@@ -225,12 +223,14 @@ function backendStats(query = {}) {
         inputPath = candidate;
       }
       try {
-        const backtest = JSON.parse(fs.readFileSync(inputPath, 'utf8'));
+        const backtest = JSON.parse(fs.readFileSync(inputPath, 'utf8')) as {
+          equity_curve?: Array<{ equity: number }>;
+        } | null;
         if (backtest && backtest.equity_curve && Array.isArray(backtest.equity_curve)) {
           equityCsv = backtest.equity_curve.map((point) => (point.equity * 100).toFixed(2)).join(',');
           equitySource = inputPath;
         }
-      } catch (e) {
+      } catch {
         // Ignored
       }
     }
@@ -274,7 +274,7 @@ function backendStats(query = {}) {
   });
 }
 
-function backendUniverse(query = {}) {
+function backendUniverse(query: Record<string, unknown> = {}): Record<string, unknown> {
   if (query.input) {
     const candidate = path.resolve(REPO_ROOT, String(query.input));
     if (!isPathWithinAllowedRoots(candidate)) {
@@ -304,7 +304,7 @@ function backendUniverse(query = {}) {
   });
 }
 
-function backendPortfolio(query = {}) {
+function backendPortfolio(query: Record<string, unknown> = {}): Record<string, unknown> {
   return withCache('portfolio:aggregated', () => {
     const args = [
       'trade',
@@ -320,27 +320,27 @@ function backendPortfolio(query = {}) {
       };
     }
 
+    const liveBucket = ((payload && payload.live) || {}) as Record<string, unknown>;
+    const livePaperBucket = ((payload && payload.live_paper) || {}) as Record<string, unknown>;
+    const paperBucket = (payload && payload.paper ? payload.paper : null) as Record<string, unknown> | null;
     const hasNestedBuckets = Boolean(payload && (payload.live || payload.live_paper || payload.paper));
-    const liveBucket = (payload && payload.live) || {};
-    const livePaperBucket = (payload && payload.live_paper) || {};
-    const paperBucket = (payload && payload.paper) || null;
-    const rawPositions = Array.isArray(payload.positions)
+    const rawPositions = (Array.isArray(payload.positions)
       ? payload.positions
       : [
           ...(Array.isArray(liveBucket.positions) ? liveBucket.positions : []),
           ...(Array.isArray(livePaperBucket.positions) ? livePaperBucket.positions : []),
           ...(paperBucket && Array.isArray(paperBucket.positions) ? paperBucket.positions : []),
-        ];
+        ]) as Record<string, unknown>[];
     const cash = hasNestedBuckets
       ? Number(liveBucket.total_usd || 0)
         + Number(livePaperBucket.total_usd || 0)
         + (paperBucket ? Number(paperBucket.virtual_balance || 0) : 0)
-      : (payload.total_usd || 0);
+      : Number(payload.total_usd || 0);
     const totalEquity = hasNestedBuckets
       ? Number(liveBucket.total_equity || 0)
         + Number(livePaperBucket.total_equity || 0)
         + (paperBucket ? Number(paperBucket.equity_marked_at_cost || 0) : 0)
-      : (payload.total_equity || 0);
+      : Number(payload.total_equity || 0);
     const brokers = Array.isArray(payload.brokers)
       ? payload.brokers
       : [
@@ -374,7 +374,7 @@ function backendPortfolio(query = {}) {
   });
 }
 
-function backendIndicators(query = {}) {
+function backendIndicators(query: Record<string, unknown> = {}): Record<string, unknown> {
   const rawSymbol = stringOrFallback(query.symbol, '');
   const symbol = rawSymbol ? (sanitizeSymbol(rawSymbol) || '') : '';
   const rawTimeframe = stringOrFallback(query.timeframe, '1d');
@@ -404,7 +404,7 @@ function backendIndicators(query = {}) {
   });
 }
 
-function backendKillSwitch(subcommand = 'status') {
+function backendKillSwitch(subcommand = 'status'): Record<string, unknown> {
   const args = ['kill-switch', subcommand];
   const backend = runBackend(args);
   if (backend.available) {
@@ -413,7 +413,7 @@ function backendKillSwitch(subcommand = 'status') {
   return { ok: false, error: 'Kill switch only available via C++ backend' };
 }
 
-function backendCacheList() {
+function backendCacheList(): Record<string, unknown> {
   const cacheDir = path.join(REPO_ROOT, 'storage', 'data', 'cache');
   try {
     if (!fs.existsSync(cacheDir)) {
@@ -431,20 +431,20 @@ function backendCacheList() {
         };
       });
     return { ok: true, files };
-  } catch (error) {
-    return { ok: false, error: error.message };
+  } catch (error: unknown) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
-function quoteSources() {
+function quoteSources(): Record<string, unknown> {
   return withCache('quote_sources', () => runNodeCli(['quotes', 'status', '--json']));
 }
 
-function cliStatus() {
+function cliStatus(): Record<string, unknown> {
   return withCache('cli_status', () => runNodeCli(['status', '--json']));
 }
 
-function systemStatus() {
+function systemStatus(): Record<string, unknown> {
   return withCache('system_status', () => {
     const cli = cliStatus();
     const backend = backendStatus();
@@ -472,7 +472,7 @@ function systemStatus() {
         records: quotes.records || 0,
         stale_records: quotes.stale_records || 0,
         providers: Array.isArray(quotes.providers)
-          ? quotes.providers.map((provider) => ({
+          ? (quotes.providers as Record<string, unknown>[]).map((provider) => ({
               provider: provider.provider,
               status: provider.status,
               configured: Boolean(provider.configured),
@@ -498,17 +498,17 @@ function systemStatus() {
   });
 }
 
-function botStatus(query = {}) {
+function botStatus(_query: Record<string, unknown> = {}): Record<string, unknown> {
   return runNodeCli(['bot', 'status', '--json']);
 }
 
-function botCycle(query = {}) {
-  const extraArgs = [];
+function botCycle(query: Record<string, unknown> = {}): Record<string, unknown> {
+  const extraArgs: string[] = [];
   if (query.live === 'true') extraArgs.push('--live');
   return runNodeCli(['bot', 'cycle', '--json', ...extraArgs]);
 }
 
-function botSell(query = {}) {
+function botSell(query: Record<string, unknown> = {}): Record<string, unknown> {
   const positionId = String(query.position_id || '');
   if (!positionId) return { ok: false, error: 'position_id required' };
   if (!isValidPositionId(positionId)) return { ok: false, error: 'invalid_position_id' };

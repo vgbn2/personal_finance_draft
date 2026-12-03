@@ -26,7 +26,7 @@ const {
 const { writeJson } = require('../../../../shared/lib/market/validation.js');
 const { loadUsableSources } = require('./research_sources.js');
 const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
-const { runBackend } = require('../../../../backend/api/services/cli_executor_cache.js');
+const { runBackend } = require('../../../../backend/api/services/cli_executor_cache.ts');
 
 const researchConfig = loadResearchConfig();
 

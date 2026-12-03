@@ -1,22 +1,50 @@
-const path = require('node:path');
+const path = require('node:path') as typeof import('node:path');
 const {
   REPO_ROOT,
   DEFAULT_MODEL_REPORT,
   DEFAULT_BACKTEST,
-} = require('../../../shared/lib/runtime/paths');
-const { calculateRollingFeatureFrame } = require('../../../shared/lib/market/indicators');
-const { compareModels } = require('../../../shared/lib/ml/models');
-const { parseScorecardOptions } = require('../../../frontend/cli/commands/research/scorecard');
-const { buildCachedCombinedResearch } = require('../../../frontend/cli/commands/research/combined');
-const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../shared/lib/analysis/services/equity_3m_shadow');
-const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../shared/lib/analysis/services/shadow_catalog');
-const { isPathWithinAllowedRoots } = require('./input_validator.ts');
+} = require('../../../shared/lib/runtime/paths.ts') as {
+  REPO_ROOT: string;
+  DEFAULT_MODEL_REPORT: string;
+  DEFAULT_BACKTEST: string;
+};
+const { calculateRollingFeatureFrame } = require('../../../shared/lib/market/indicators') as {
+  calculateRollingFeatureFrame: (records: unknown[], window: number) => {
+    features?: Array<{ key: string } & Record<string, unknown>>;
+    [k: string]: unknown;
+  };
+};
+const { compareModels } = require('../../../shared/lib/ml/models') as {
+  compareModels: (featureFrame: Record<string, unknown>, options: { horizon: number; threshold: number }) => Record<string, unknown>;
+};
+const { parseScorecardOptions } = require('../../../frontend/cli/commands/research/scorecard') as {
+  parseScorecardOptions: (args: string[]) => { ok: boolean; tfConfigs: unknown[] };
+};
+const { buildCachedCombinedResearch } = require('../../../frontend/cli/commands/research/combined') as {
+  buildCachedCombinedResearch: (options: { assetId: string; decisionAt: string; timeframes: string }) => Promise<Record<string, unknown>>;
+};
+const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../shared/lib/analysis/services/equity_3m_shadow') as {
+  buildRecordedAppleShadow: () => Record<string, unknown>;
+  RECORDED_AAPL_FIXTURE_ID: string;
+};
+const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../shared/lib/analysis/services/shadow_catalog') as {
+  buildAllRecordedShadowCatalog: () => unknown;
+  ALL_RECORDED_FIXTURE_ID: string;
+  filterShadowCatalog: (catalog: unknown, filter: { family: string; symbol: string; state: string }) => Record<string, unknown>;
+};
+const { isPathWithinAllowedRoots } = require('./input_validator.ts') as {
+  isPathWithinAllowedRoots: (candidate: string) => boolean;
+};
 
 const {
   withCache,
   withScorecardCache,
   runScorecardWorker,
-} = require('./cli_executor_cache');
+} = require('./cli_executor_cache.ts') as {
+  withCache: <T extends Record<string, unknown>>(rawKey: unknown, producer: () => T) => T;
+  withScorecardCache: (rawKey: unknown, producer: () => Promise<Record<string, unknown>>) => Promise<Record<string, unknown>>;
+  runScorecardWorker: (args: string[]) => Promise<Record<string, unknown>>;
+};
 const {
   stringOrFallback,
   readJsonFile,
@@ -24,7 +52,14 @@ const {
   finiteNumber,
   clamp,
   loadHistoryRecords,
-} = require('./cli_executor_market');
+} = require('./cli_executor_market.ts') as {
+  stringOrFallback: ((value: unknown, fallback: string) => string) & ((value: unknown, fallback: null) => string | null);
+  readJsonFile: (filePath: string) => Record<string, unknown> | null;
+  parseLimit: (value: unknown) => number;
+  finiteNumber: ((value: unknown) => number | null) & ((value: unknown, fallback: number) => number) & ((value: unknown, fallback: null) => number | null);
+  clamp: (value: number, min: number, max: number) => number;
+  loadHistoryRecords: (inputPath: string) => unknown[];
+};
 
 const DEFAULT_BACKTEST_REPORT = DEFAULT_BACKTEST;
 
@@ -36,18 +71,63 @@ const SIGNAL_REPORT_MAX_AGE_MS = (() => {
   return 24 * 60 * 60 * 1000;
 })();
 
-function directionFromReturn(value) {
-  const number = finiteNumber(value, 0);
-  if (number > 0) {
+interface SignalRequest {
+  now: number;
+  reportMaxAgeMs: number;
+  modelPath: string;
+  backtestPath: string;
+  threshold: number;
+  cacheKey: string;
+}
+
+interface SignalFreshness {
+  fresh: boolean;
+  ageMs: number | null;
+  validUntil: string | null;
+}
+
+interface SignalReports {
+  model: Record<string, unknown> | null;
+  backtest: Record<string, unknown> | null;
+}
+
+interface ProjectedSignal {
+  signal_id: string;
+  symbol: string;
+  model: unknown;
+  family: unknown;
+  implementation_status: unknown;
+  trained: boolean;
+  decision_ready: boolean;
+  direction: string;
+  confidence: number;
+  threshold: number;
+  active: boolean;
+  expired: boolean;
+  promoted: boolean;
+  expected_value: number;
+  hit_rate: number;
+  trades: number;
+  total_return: number;
+  sharpe_like: number;
+  source: string;
+  as_of: unknown;
+  valid_until: string | null;
+  reason: string;
+}
+
+function directionFromReturn(value: unknown): 'long' | 'short' | 'neutral' {
+  const num = finiteNumber(value, 0);
+  if (num > 0) {
     return 'long';
   }
-  if (number < 0) {
+  if (num < 0) {
     return 'short';
   }
   return 'neutral';
 }
 
-function confidenceFromCandidate(candidate = {}) {
+function confidenceFromCandidate(candidate: Record<string, unknown> = {}): number {
   const hitRate = finiteNumber(candidate.hit_rate, 0.5);
   const expectancy = Math.abs(finiteNumber(candidate.expectancy, 0));
   const sharpeLike = Math.abs(finiteNumber(candidate.sharpe_like, 0));
@@ -56,22 +136,22 @@ function confidenceFromCandidate(candidate = {}) {
   return Number(clamp(raw, 0, 0.99).toFixed(4));
 }
 
-function selectedCandidate(entry = {}) {
-  const candidates = Array.isArray(entry.candidates) ? entry.candidates : [];
+function selectedCandidate(entry: Record<string, unknown> = {}): Record<string, unknown> | null {
+  const candidates = Array.isArray(entry.candidates) ? (entry.candidates as Record<string, unknown>[]) : [];
   if (!candidates.length) {
     return null;
   }
-  return candidates.find((candidate) => candidate.model === entry.winner) || candidates[0];
+  return candidates.find((candidate) => candidate.model === entry.winner) || candidates[0] || null;
 }
 
-function backtestSummary(backtest = null) {
+function backtestSummary(backtest: Record<string, unknown> | null = null): Record<string, unknown> {
   if (!backtest) {
     return {
       available: false,
       reason: 'latest_backtest_report_missing',
     };
   }
-  const metrics = backtest.metrics || backtest.out_of_sample || {};
+  const metrics = ((backtest.metrics || backtest.out_of_sample || {}) as Record<string, unknown>);
   return {
     available: true,
     source_mode: backtest.source_mode || null,
@@ -94,7 +174,10 @@ function backtestSummary(backtest = null) {
   };
 }
 
-function resolveSignalRequest(query, runtime) {
+function resolveSignalRequest(
+  query: Record<string, unknown>,
+  runtime: { now?: number; reportMaxAgeMs?: number },
+): SignalRequest {
   const now = runtime.now ?? Date.now();
   const reportMaxAgeMs = runtime.reportMaxAgeMs || SIGNAL_REPORT_MAX_AGE_MS;
   const modelPath = stringOrFallback(query.model_report, DEFAULT_MODEL_REPORT);
@@ -106,11 +189,15 @@ function resolveSignalRequest(query, runtime) {
   if (runtime.now !== undefined) {
     runtimeCacheSuffix = `:${now}:${reportMaxAgeMs}`;
   }
-  const cacheKey = `signal:${modelPath}:${backtestPath}:${threshold}:${query.input || 'latest'}${runtimeCacheSuffix}`;
+  const cacheKey = `signal:${modelPath}:${backtestPath}:${threshold}:${String(query.input || 'latest')}${runtimeCacheSuffix}`;
   return { now, reportMaxAgeMs, modelPath, backtestPath, threshold, cacheKey };
 }
 
-function regenerateSignalModelReport(query, request, modelReport) {
+function regenerateSignalModelReport(
+  query: Record<string, unknown>,
+  request: SignalRequest,
+  modelReport: Record<string, unknown> | null,
+): Record<string, unknown> | null {
   if (!query.input || !modelReport
       || (Array.isArray(modelReport.per_symbol_winners) && modelReport.per_symbol_winners.length > 0)) {
     return modelReport;
@@ -119,7 +206,7 @@ function regenerateSignalModelReport(query, request, modelReport) {
   const records = loadHistoryRecords(stringOrFallback(query.input, ''));
   if (records.length === 0) return modelReport;
   const featureFrame = calculateRollingFeatureFrame(records, 2);
-  const featureCounts = new Map();
+  const featureCounts = new Map<string, number>();
   for (const feature of featureFrame.features || []) {
     featureCounts.set(feature.key, (featureCounts.get(feature.key) || 0) + 1);
   }
@@ -141,14 +228,17 @@ function regenerateSignalModelReport(query, request, modelReport) {
   };
 }
 
-function signalReportFreshness(modelReport, request) {
-  const generatedMs = Date.parse(modelReport?.generated_at || '');
-  let ageMs = null;
+function signalReportFreshness(
+  modelReport: Record<string, unknown> | null,
+  request: SignalRequest,
+): SignalFreshness {
+  const generatedMs = Date.parse(String(modelReport?.generated_at || ''));
+  let ageMs: number | null = null;
   if (Number.isFinite(generatedMs)) {
     ageMs = Math.max(0, request.now - generatedMs);
   }
   return {
-    fresh: Number.isFinite(ageMs) && ageMs <= request.reportMaxAgeMs,
+    fresh: ageMs !== null && Number.isFinite(ageMs) && ageMs <= request.reportMaxAgeMs,
     ageMs,
     validUntil: Number.isFinite(generatedMs)
       ? new Date(generatedMs + request.reportMaxAgeMs).toISOString()
@@ -156,7 +246,12 @@ function signalReportFreshness(modelReport, request) {
   };
 }
 
-function signalReason(fresh, decisionReady, qualityApproved, active) {
+function signalReason(
+  fresh: boolean,
+  decisionReady: boolean,
+  qualityApproved: boolean,
+  active: boolean,
+): string {
   if (!fresh) return 'source_report_expired';
   if (!decisionReady) return 'model_not_decision_ready';
   if (!qualityApproved) return 'data_quality_not_approved';
@@ -166,7 +261,13 @@ function signalReason(fresh, decisionReady, qualityApproved, active) {
   return 'candidate_for_review_not_promoted';
 }
 
-function projectSignalCandidate(entry, index, reports, request, freshness) {
+function projectSignalCandidate(
+  entry: Record<string, unknown>,
+  index: number,
+  reports: SignalReports,
+  request: SignalRequest,
+  freshness: SignalFreshness,
+): ProjectedSignal | null {
   const candidate = selectedCandidate(entry);
   if (!candidate) return null;
   const expectedValue = finiteNumber(candidate.expectancy, 0);
@@ -204,16 +305,27 @@ function projectSignalCandidate(entry, index, reports, request, freshness) {
   };
 }
 
-function projectSignalCandidates(perSymbol, reports, request, freshness) {
+function projectSignalCandidates(
+  perSymbol: Record<string, unknown>[],
+  reports: SignalReports,
+  request: SignalRequest,
+  freshness: SignalFreshness,
+): ProjectedSignal[] {
   return perSymbol
     .map((entry, index) => projectSignalCandidate(entry, index, reports, request, freshness))
-    .filter(Boolean)
+    .filter((signal): signal is ProjectedSignal => signal !== null)
     .sort((left, right) => (
       right.confidence - left.confidence || left.symbol.localeCompare(right.symbol)
     ));
 }
 
-function buildSignalStatusResponse(reports, perSymbol, signals, request, freshness) {
+function buildSignalStatusResponse(
+  reports: SignalReports,
+  perSymbol: Record<string, unknown>[],
+  signals: ProjectedSignal[],
+  request: SignalRequest,
+  freshness: SignalFreshness,
+): Record<string, unknown> {
   return {
     ok: Boolean(reports.model && perSymbol.length),
     type: 'signal_status',
@@ -256,7 +368,10 @@ function buildSignalStatusResponse(reports, perSymbol, signals, request, freshne
   };
 }
 
-function signalStatus(query = {}, runtime = {}) {
+function signalStatus(
+  query: Record<string, unknown> = {},
+  runtime: { now?: number; reportMaxAgeMs?: number } = {},
+): Record<string, unknown> {
   // Path containment guard: validates report file arguments remain inside allowed roots to prevent traversal.
   for (const field of ['input', 'model_report', 'backtest_report']) {
     if (query[field]) {
@@ -268,24 +383,36 @@ function signalStatus(query = {}, runtime = {}) {
   }
   const request = resolveSignalRequest(query, runtime);
   return withCache(request.cacheKey, () => {
-    const reports = {
+    const reports: SignalReports = {
       model: regenerateSignalModelReport(query, request, readJsonFile(request.modelPath)),
       backtest: readJsonFile(request.backtestPath),
     };
     const freshness = signalReportFreshness(reports.model, request);
     const perSymbol = Array.isArray(reports.model?.per_symbol_winners)
-      ? reports.model.per_symbol_winners
+      ? (reports.model.per_symbol_winners as Record<string, unknown>[])
       : [];
     const signals = projectSignalCandidates(perSymbol, reports, request, freshness);
     return buildSignalStatusResponse(reports, perSymbol, signals, request, freshness);
   });
 }
 
-async function backendScorecard(query = {}) {
+async function backendScorecard(query: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
   if (String(query.schema || '') === '3') {
     if (String(query.fixture || '') === RECORDED_AAPL_FIXTURE_ID) return buildRecordedAppleShadow();
-    if (String(query.fixture || '') === ALL_RECORDED_FIXTURE_ID) return filterShadowCatalog(buildAllRecordedShadowCatalog(), { family: String(query.family || ''), symbol: String(query.symbol || ''), state: String(query.state || '') });
-    return { ok: false, type: 'analysis_shadow', schema_version: 3, error_code: 'invalid_fixture', error: `schema 3 shadow requires fixture=${RECORDED_AAPL_FIXTURE_ID} or ${ALL_RECORDED_FIXTURE_ID}` };
+    if (String(query.fixture || '') === ALL_RECORDED_FIXTURE_ID) {
+      return filterShadowCatalog(buildAllRecordedShadowCatalog(), {
+        family: String(query.family || ''),
+        symbol: String(query.symbol || ''),
+        state: String(query.state || ''),
+      });
+    }
+    return {
+      ok: false,
+      type: 'analysis_shadow',
+      schema_version: 3,
+      error_code: 'invalid_fixture',
+      error: `schema 3 shadow requires fixture=${RECORDED_AAPL_FIXTURE_ID} or ${ALL_RECORDED_FIXTURE_ID}`,
+    };
   }
   const family = stringOrFallback(query.family, '').toLowerCase();
   const direction = stringOrFallback(query.direction, '').toLowerCase();
@@ -314,7 +441,7 @@ async function backendScorecard(query = {}) {
   return withScorecardCache(cacheKey, () => runScorecardWorker(args));
 }
 
-async function backendCombinedResearch(query = {}) {
+async function backendCombinedResearch(query: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
   return buildCachedCombinedResearch({
     assetId: stringOrFallback(query.asset_id, ''),
     decisionAt: stringOrFallback(query.decision_at, new Date().toISOString()),

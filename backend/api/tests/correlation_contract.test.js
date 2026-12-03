@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-const { buildCorrelationMatrix } = require('../services/cli_executor');
+const { buildCorrelationMatrix } = require('../services/cli_executor.ts');
 
 const HISTORY_FIXTURE = path.join(__dirname, '../../..', 'tests', 'backend', 'data', 'feeds', 'backend_history_sample.json');
 
