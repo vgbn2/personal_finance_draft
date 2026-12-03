@@ -20,7 +20,7 @@ const {
 } = require('./dashboard_exec.ts');
 const { DAEMON_STATUS_PATH } = require('../cli/commands/data/backfill_daemon.js');
 const { parseChatInput, suggestCommands } = require('./chat_parser.ts');
-const { resolveWithLLM } = require('./chat_llm_fallback.js');
+const { resolveWithLLM } = require('./chat_llm_fallback.ts');
 const { dashboardLayout, windowedRange } = require('./dashboard_layout.ts');
 
 // Memory constraint: bounds terminal scrollback ring buffer to 500 lines to maintain O(1) space complexity during continuous redraw cycles

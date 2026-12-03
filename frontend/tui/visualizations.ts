@@ -1,64 +1,171 @@
-const A = require('../../shared/lib/ui/ansi.js');
-const { sampleSeries } = require('../cli/commands/research/research_render.js');
+'use strict';
 
-function paint(code, text) {
+interface AnsiGlyphs {
+  hline: string;
+  vline: string;
+  block: string;
+  marker: string;
+  pair: string;
+  corner: string;
+  indicator: string;
+  [key: string]: string;
+}
+
+interface AnsiModule {
+  BOLD: string;
+  GRAY: string;
+  GREEN: string;
+  YELLOW: string;
+  RED: string;
+  CYAN: string;
+  B_WHITE: string;
+  B_YELLOW: string;
+  B_RED: string;
+  B_GREEN: string;
+  RESET: string;
+  GLYPH: AnsiGlyphs;
+  c: (color: string, text: string) => string;
+  muted: (text: string) => string;
+}
+
+interface ResearchRenderModule {
+  sampleSeries: (series: number[], width: number) => number[];
+}
+
+export interface CorrelationMeta {
+  method?: string;
+  transform?: string;
+  note?: string;
+}
+
+export interface PriceBar {
+  open?: number;
+  high?: number;
+  low?: number;
+  close?: number;
+  volume?: number;
+}
+
+export interface CandlestickOptions {
+  smaPeriod?: number;
+  showVolume?: boolean;
+  totalWidth?: boolean;
+}
+
+export interface SmileRecord {
+  strike?: number;
+  mark_iv?: number;
+  option_type?: string;
+}
+
+export interface NetGreeksInput {
+  currency?: string;
+  net_delta_oi?: number;
+  net_gamma_oi?: number;
+  net_vega_oi?: number;
+  net_theta_oi?: number;
+  total_open_interest?: number;
+  total_volume_usd?: number;
+}
+
+interface BucketedCandle {
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}
+
+interface CorrelationPair {
+  a: string;
+  b: string;
+  val: number;
+}
+
+const A = require('../../shared/lib/ui/ansi.js') as AnsiModule;
+const { sampleSeries } = require('../cli/commands/research/research_render.js') as ResearchRenderModule;
+
+function paint(code: string, text: string): string {
   return A.c(code, text);
 }
 
-function visibleLength(value) {
+function visibleLength(value: string): number {
   return String(value).replace(/\x1b\[[0-9;]*m/g, '').length;
 }
 
-function fmtPrice(priceVal) {
+function fmtPrice(priceVal: number | null | undefined): string {
   if (priceVal == null || !Number.isFinite(priceVal)) return '';
   if (priceVal >= 1000) return '$' + (priceVal / 1000).toFixed(1) + 'k';
   if (priceVal >= 1) return '$' + priceVal.toFixed(2);
   return '$' + priceVal.toPrecision(3);
 }
 
-function centerCell(value, width) {
+function centerCell(value: string | number, width: number): string {
   const text = String(value || '').slice(0, width);
   const left = Math.floor((width - text.length) / 2);
   const right = width - text.length - left;
   return ' '.repeat(left) + text + ' '.repeat(right);
 }
 
-function toFiniteNumber(val, fallback) {
+function toFiniteNumber(val: unknown, fallback: number): number {
   if (typeof val === 'number' && Number.isFinite(val)) {
     return val;
   }
   return fallback;
 }
 
-function applySigmaMarker(grid, colors, priceCol, height, markerColor) {
-  if (priceCol < 0 || priceCol >= grid[0].length) return;
+function setGridCell(
+  grid: string[][],
+  colors: string[][],
+  rowIdx: number,
+  colIdx: number,
+  glyph: string,
+  color: string,
+): void {
+  const gridRow = grid[rowIdx];
+  const colorRow = colors[rowIdx];
+  if (gridRow && colorRow && colIdx >= 0 && colIdx < gridRow.length) {
+    gridRow[colIdx] = glyph;
+    colorRow[colIdx] = color;
+  }
+}
+
+function applySigmaMarker(
+  grid: string[][],
+  colors: string[][],
+  priceCol: number,
+  height: number,
+  markerColor: string,
+): void {
+  const firstRow = grid[0];
+  if (!firstRow || priceCol < 0 || priceCol >= firstRow.length) return;
   for (let r = 0; r < height; r++) {
-    if (grid[r][priceCol] === A.GLYPH.block) {
-      grid[r][priceCol] = A.GLYPH.vline;
-      colors[r][priceCol] = markerColor;
+    const gridRow = grid[r];
+    if (!gridRow) continue;
+    if (gridRow[priceCol] === A.GLYPH.block) {
+      setGridCell(grid, colors, r, priceCol, A.GLYPH.vline, markerColor);
     } else if (r === 0) {
-      grid[r][priceCol] = A.GLYPH.marker;
-      colors[r][priceCol] = markerColor;
+      setGridCell(grid, colors, r, priceCol, A.GLYPH.marker, markerColor);
     } else {
-      grid[r][priceCol] = A.GLYPH.vline;
-      colors[r][priceCol] = A.GRAY;
+      setGridCell(grid, colors, r, priceCol, A.GLYPH.vline, A.GRAY);
     }
   }
 }
 
-function writeLabel(labelRow, text, start, width) {
+function writeLabel(labelRow: string[], text: string, start: number, width: number): void {
   for (let idx = 0; idx < text.length; idx++) {
     const targetCol = start + idx;
-    if (targetCol >= 0 && targetCol < width) {
-      labelRow[targetCol] = text[idx];
+    const ch = text[idx];
+    if (ch !== undefined && targetCol >= 0 && targetCol < width) {
+      labelRow[targetCol] = ch;
     }
   }
 }
 
-function buildSigmaLabelRow(mean, stddev, sigRange, width) {
-  const labelRow = Array(width + 20).fill(' ');
+function buildSigmaLabelRow(mean: number, stddev: number, sigRange: number, width: number): string {
+  const labelRow: string[] = Array<string>(width + 20).fill(' ');
   const labels = [
-    { t: -3 }, { t: -2 }, { t: -1 }, { t: 0 }, { t: 1 }, { t: 2 }, { t: 3 }
+    { t: -3 }, { t: -2 }, { t: -1 }, { t: 0 }, { t: 1 }, { t: 2 }, { t: 3 },
   ];
 
   for (const item of labels) {
@@ -80,7 +187,7 @@ function buildSigmaLabelRow(mean, stddev, sigRange, width) {
   return labelRow.join('');
 }
 
-function renderSigmaSparkline(mean, stddev, currentPrice, width = 64) {
+function renderSigmaSparkline(mean: number, stddev: number, currentPrice: number, width: number = 64): string {
   if (stddev === 0 || !Number.isFinite(mean) || !Number.isFinite(stddev)) {
     return '  [-3s ' + A.GLYPH.hline.repeat(width) + ' +3s]';
   }
@@ -89,11 +196,10 @@ function renderSigmaSparkline(mean, stddev, currentPrice, width = 64) {
   const sigRange = 3.5;
   const currentSigmas = (currentPrice - mean) / stddev;
 
-  // Student's t-distribution (df=4) approximation: f(t) = (1 + t^2/4)^-2.5
-  const getPDF = (sigmaVal) => Math.pow(1 + (sigmaVal * sigmaVal) / 4, -2.5);
+  const getPDF = (sigmaVal: number): number => Math.pow(1 + (sigmaVal * sigmaVal) / 4, -2.5);
 
-  const grid = Array.from({ length: height }, () => Array(width).fill(' '));
-  const colors = Array.from({ length: height }, () => Array(width).fill(''));
+  const grid: string[][] = Array.from({ length: height }, () => Array<string>(width).fill(' '));
+  const colors: string[][] = Array.from({ length: height }, () => Array<string>(width).fill(''));
 
   for (let c = 0; c < width; c++) {
     const sigmaVal = ((c / (width - 1)) * 2 * sigRange) - sigRange;
@@ -106,8 +212,7 @@ function renderSigmaSparkline(mean, stddev, currentPrice, width = 64) {
 
     for (let r = 0; r <= colHeight; r++) {
       const rowIdx = height - 1 - r;
-      grid[rowIdx][c] = A.GLYPH.block;
-      colors[rowIdx][c] = color;
+      setGridCell(grid, colors, rowIdx, c, A.GLYPH.block, color);
     }
   }
 
@@ -125,8 +230,10 @@ function renderSigmaSparkline(mean, stddev, currentPrice, width = 64) {
     const yVal = (1 - (r / (height - 1))).toFixed(2);
     const tick = (r % 4 === 0) ? `${yVal} |` : '     |';
     buffer += ` ${A.muted(tick)} `;
+    const gridRow = grid[r] || [];
+    const colorRow = colors[r] || [];
     for (let c = 0; c < width; c++) {
-      buffer += colors[r][c] + grid[r][c] + A.RESET;
+      buffer += (colorRow[c] || '') + (gridRow[c] || ' ') + A.RESET;
     }
     buffer += '\n';
   }
@@ -143,17 +250,23 @@ function renderSigmaSparkline(mean, stddev, currentPrice, width = 64) {
   return buffer;
 }
 
-function collectCorrelationPairs(labels, values) {
-  const pairs = [];
+function collectCorrelationPairs(labels: string[], values: number[][]): CorrelationPair[] {
+  const pairs: CorrelationPair[] = [];
   for (let i = 0; i < labels.length; i++) {
+    const labelA = labels[i];
+    const row = values[i];
+    if (labelA === undefined || !row) continue;
     for (let j = i + 1; j < labels.length; j++) {
-      pairs.push({ a: labels[i], b: labels[j], val: values[i][j] });
+      const labelB = labels[j];
+      const val = row[j];
+      if (labelB === undefined || val === undefined) continue;
+      pairs.push({ a: labelA, b: labelB, val });
     }
   }
   return pairs;
 }
 
-function formatCorrelationHeader(meta, defaultTitle) {
+function formatCorrelationHeader(meta: CorrelationMeta, defaultTitle: string): { title: string; methodTag: string } {
   let title = defaultTitle;
   if (meta.method === 'fx-returns') {
     title = `FX ${defaultTitle}`;
@@ -166,7 +279,7 @@ function formatCorrelationHeader(meta, defaultTitle) {
   return { title, methodTag };
 }
 
-function getCorrelationAnsiColor(val) {
+function getCorrelationAnsiColor(val: number): string {
   if (val > 0.8) return A.B_GREEN;
   if (val > 0.1) return A.GREEN;
   if (val > -0.1) return A.GRAY;
@@ -174,7 +287,12 @@ function getCorrelationAnsiColor(val) {
   return A.B_RED;
 }
 
-function renderCorrelationHeatmap(labels, values, prices = {}, meta = {}) {
+function renderCorrelationHeatmap(
+  labels: string[],
+  values: number[][],
+  prices: Record<string, number> = {},
+  meta: CorrelationMeta = {},
+): string {
   if (!labels || !values || labels.length === 0) return '';
 
   if (labels.length > 12) {
@@ -227,10 +345,12 @@ function renderCorrelationHeatmap(labels, values, prices = {}, meta = {}) {
   buffer += border + '\n';
 
   for (let i = 0; i < labels.length; i++) {
-    const rowLabel = labels[i].slice(0, LABEL_W - 1).padEnd(LABEL_W);
+    const rawLabel = labels[i] || '';
+    const rowLabel = rawLabel.slice(0, LABEL_W - 1).padEnd(LABEL_W);
+    const rowValues = values[i] || [];
     let row = rowLabel + vline;
     for (let j = 0; j < labels.length; j++) {
-      const val = values[i][j];
+      const val = rowValues[j] ?? 0;
       row += getCorrelationAnsiColor(val) + centerCell(val.toFixed(2), COL) + A.RESET + vline;
     }
     buffer += row + '\n';
@@ -241,11 +361,13 @@ function renderCorrelationHeatmap(labels, values, prices = {}, meta = {}) {
   return buffer;
 }
 
-function renderPriceChart(bars, width = 64, height = 12) {
+function renderPriceChart(bars: PriceBar[], width: number = 64, height: number = 12): string {
   if (!Array.isArray(bars) || bars.length === 0) {
     return `\n  ${A.muted('No bars to chart.')}\n`;
   }
-  const closes = bars.map((b) => b && b.close).filter((c) => typeof c === 'number' && Number.isFinite(c));
+  const closes = bars
+    .map((b) => b && b.close)
+    .filter((c): c is number => typeof c === 'number' && Number.isFinite(c));
   if (closes.length === 0) {
     return `\n  ${A.muted('No usable close prices in the loaded bars.')}\n`;
   }
@@ -261,23 +383,25 @@ function renderPriceChart(bars, width = 64, height = 12) {
   const max = Math.max(...sampled);
   const range = max - min;
 
-  const grid = Array.from({ length: height }, () => Array(width).fill(' '));
-  const colors = Array.from({ length: height }, () => Array(width).fill(''));
+  const grid: string[][] = Array.from({ length: height }, () => Array<string>(width).fill(' '));
+  const colors: string[][] = Array.from({ length: height }, () => Array<string>(width).fill(''));
 
-  const rowForValue = (value) => {
+  const rowForValue = (value: number): number => {
     const pct = range > 0 ? (value - min) / range : 0.5;
     return height - 1 - Math.round(pct * (height - 1));
   };
 
-  let prevRow = null;
+  let prevRow: number | null = null;
   for (let c = 0; c < sampled.length; c += 1) {
-    const rowIdx = rowForValue(sampled[c]);
-    const color = c > 0 && sampled[c] < sampled[c - 1] ? A.RED : A.GREEN;
+    const currentVal = sampled[c];
+    if (currentVal === undefined) continue;
+    const prevVal = c > 0 ? sampled[c - 1] : undefined;
+    const rowIdx = rowForValue(currentVal);
+    const color = prevVal !== undefined && currentVal < prevVal ? A.RED : A.GREEN;
     const lo = prevRow === null ? rowIdx : Math.min(prevRow, rowIdx);
     const hi = prevRow === null ? rowIdx : Math.max(prevRow, rowIdx);
     for (let r = lo; r <= hi; r += 1) {
-      grid[r][c] = A.GLYPH.block;
-      colors[r][c] = color;
+      setGridCell(grid, colors, r, c, A.GLYPH.block, color);
     }
     prevRow = rowIdx;
   }
@@ -289,13 +413,15 @@ function renderPriceChart(bars, width = 64, height = 12) {
     const showTick = r === 0 || r === height - 1 || r === midRow;
     const tick = showTick ? fmtPrice(yVal).padStart(8) : ' '.repeat(8);
     buffer += ` ${A.muted(tick)} ${A.muted(A.GLYPH.vline)} `;
-    for (let c = 0; c < width; c += 1) buffer += colors[r][c] + grid[r][c] + A.RESET;
+    const gridRow = grid[r] || [];
+    const colorRow = colors[r] || [];
+    for (let c = 0; c < width; c += 1) buffer += (colorRow[c] || '') + (gridRow[c] || ' ') + A.RESET;
     buffer += '\n';
   }
   buffer += ` ${' '.repeat(8)} ${A.muted(`+${A.GLYPH.hline.repeat(width)}`)}\n`;
 
-  const first = closes[0];
-  const last = closes[closes.length - 1];
+  const first = closes[0] ?? 0;
+  const last = closes[closes.length - 1] ?? 0;
   const changePct = first !== 0 ? ((last - first) / first) * 100 : 0;
   const changeColor = changePct >= 0 ? A.GREEN : A.RED;
   buffer += `  ${A.muted('First:')} ${fmtPrice(first)}  ${A.muted('Last:')} ${fmtPrice(last)}  `;
@@ -304,16 +430,18 @@ function renderPriceChart(bars, width = 64, height = 12) {
   return buffer;
 }
 
-function bucketCandles(usable, count) {
+function bucketCandles(usable: PriceBar[], count: number): BucketedCandle[] {
   const totalBars = usable.length;
-  const candles = [];
+  const candles: BucketedCandle[] = [];
   for (let i = 0; i < count; i += 1) {
     const start = Math.floor((i * totalBars) / count);
     const end = Math.max(start + 1, Math.floor(((i + 1) * totalBars) / count));
     const slice = usable.slice(start, end);
-    if (slice.length === 0) continue;
-    const closePrice = toFiniteNumber(slice[slice.length - 1].close, 0);
-    const openPrice = toFiniteNumber(slice[0].open, toFiniteNumber(slice[0].close, closePrice));
+    const firstBar = slice[0];
+    const lastBar = slice[slice.length - 1];
+    if (!firstBar || !lastBar) continue;
+    const closePrice = toFiniteNumber(lastBar.close, 0);
+    const openPrice = toFiniteNumber(firstBar.open, toFiniteNumber(firstBar.close, closePrice));
     let highPrice = Math.max(openPrice, closePrice);
     let lowPrice = Math.min(openPrice, closePrice);
     let totalVol = 0;
@@ -327,33 +455,48 @@ function bucketCandles(usable, count) {
   return candles;
 }
 
-function applySmaOverlay(grid, colors, candles, smaPeriod, min, max, rowForValue) {
+function applySmaOverlay(
+  grid: string[][],
+  colors: string[][],
+  candles: BucketedCandle[],
+  smaPeriod: number,
+  min: number,
+  max: number,
+  rowForValue: (value: number) => number,
+): void {
   const cols = candles.length;
   const closesByCol = candles.map((item) => item.c);
   for (let c = smaPeriod - 1; c < cols; c += 1) {
     let sum = 0;
-    for (let j = c - smaPeriod + 1; j <= c; j += 1) sum += closesByCol[j];
+    for (let j = c - smaPeriod + 1; j <= c; j += 1) sum += closesByCol[j] ?? 0;
     const avg = sum / smaPeriod;
     if (avg < min || avg > max) continue;
-    grid[rowForValue(avg)][c] = A.GLYPH.indicator;
-    colors[rowForValue(avg)][c] = A.YELLOW;
+    setGridCell(grid, colors, rowForValue(avg), c, A.GLYPH.indicator, A.YELLOW);
   }
 }
 
-function renderVolumeRow(candles, vols, maxVol, threshold, cols) {
+function renderVolumeRow(
+  candles: BucketedCandle[],
+  vols: number[],
+  maxVol: number,
+  threshold: number,
+  cols: number,
+): string {
   let row = ` ${' '.repeat(8)} ${A.muted(A.GLYPH.vline)} `;
   for (let c = 0; c < cols; c += 1) {
-    if (vols[c] / maxVol < threshold) {
+    const vol = vols[c] ?? 0;
+    const candle = candles[c];
+    if (vol / maxVol < threshold || !candle) {
       row += ' ';
       continue;
     }
-    const color = candles[c].c >= candles[c].o ? A.GREEN : A.RED;
+    const color = candle.c >= candle.o ? A.GREEN : A.RED;
     row += color + A.GLYPH.block + A.RESET;
   }
   return row + '\n';
 }
 
-function renderVolumeSubplot(candles, cols) {
+function renderVolumeSubplot(candles: BucketedCandle[], cols: number): string {
   const vols = candles.map((item) => item.v);
   const maxVol = Math.max(...vols, 0);
   if (maxVol <= 0) return '';
@@ -367,13 +510,22 @@ function renderVolumeSubplot(candles, cols) {
   return buffer;
 }
 
-function renderCandlestickChart(bars, width = 64, height = 12, opts = {}) {
-  const smaPeriod = Number.isFinite(opts.smaPeriod) ? Math.floor(opts.smaPeriod) : 0;
+function renderCandlestickChart(
+  bars: PriceBar[],
+  width: number = 64,
+  height: number = 12,
+  opts: CandlestickOptions = {},
+): string {
+  const smaPeriod = opts.smaPeriod !== undefined && Number.isFinite(opts.smaPeriod)
+    ? Math.floor(opts.smaPeriod)
+    : 0;
   const showVolume = !!opts.showVolume;
   if (!Array.isArray(bars) || bars.length === 0) {
     return `\n  ${A.muted('No bars to chart.')}\n`;
   }
-  const usable = bars.filter((b) => b && typeof b.close === 'number' && Number.isFinite(b.close));
+  const usable = bars.filter((b): b is PriceBar & { close: number } => (
+    Boolean(b) && typeof b.close === 'number' && Number.isFinite(b.close)
+  ));
   if (usable.length === 0) {
     return `\n  ${A.muted('No usable close prices in the loaded bars.')}\n`;
   }
@@ -392,35 +544,34 @@ function renderCandlestickChart(bars, width = 64, height = 12, opts = {}) {
 
   const candles = bucketCandles(usable, plotWidth);
   if (candles.length === 0) {
-    return `\n  ${A.muted('No usable close prices in the loaded bars.')}\n`;
+    return `\n  ${A.muted('No usable candles to chart.')}\n`;
   }
 
   const max = Math.max(...candles.map((item) => item.h));
   const min = Math.min(...candles.map((item) => item.l));
   const range = max - min;
-  const rowForValue = (value) => {
+  const rowForValue = (value: number): number => {
     const pct = range > 0 ? (value - min) / range : 0.5;
     return height - 1 - Math.round(pct * (height - 1));
   };
 
   const cols = candles.length;
-  const grid = Array.from({ length: height }, () => Array(cols).fill(' '));
-  const colors = Array.from({ length: height }, () => Array(cols).fill(''));
+  const grid: string[][] = Array.from({ length: height }, () => Array<string>(cols).fill(' '));
+  const colors: string[][] = Array.from({ length: height }, () => Array<string>(cols).fill(''));
 
   for (let c = 0; c < cols; c += 1) {
     const candle = candles[c];
+    if (!candle) continue;
     const color = candle.c >= candle.o ? A.GREEN : A.RED;
     const wickTop = rowForValue(candle.h);
     const wickBot = rowForValue(candle.l);
     for (let r = wickTop; r <= wickBot; r += 1) {
-      grid[r][c] = A.GLYPH.vline;
-      colors[r][c] = color;
+      setGridCell(grid, colors, r, c, A.GLYPH.vline, color);
     }
     const bodyTop = rowForValue(Math.max(candle.o, candle.c));
     const bodyBot = rowForValue(Math.min(candle.o, candle.c));
     for (let r = bodyTop; r <= bodyBot; r += 1) {
-      grid[r][c] = A.GLYPH.block;
-      colors[r][c] = color;
+      setGridCell(grid, colors, r, c, A.GLYPH.block, color);
     }
   }
 
@@ -440,7 +591,9 @@ function renderCandlestickChart(bars, width = 64, height = 12, opts = {}) {
     const showTick = r === 0 || r === height - 1 || r === midRow;
     const tick = showTick ? fmtPrice(yVal).padStart(8) : ' '.repeat(8);
     buffer += ` ${A.muted(tick)} ${A.muted(A.GLYPH.vline)} `;
-    for (let c = 0; c < cols; c += 1) buffer += colors[r][c] + grid[r][c] + A.RESET;
+    const gridRow = grid[r] || [];
+    const colorRow = colors[r] || [];
+    for (let c = 0; c < cols; c += 1) buffer += (colorRow[c] || '') + (gridRow[c] || ' ') + A.RESET;
     buffer += '\n';
   }
   buffer += ` ${' '.repeat(8)} ${A.muted(`+${A.GLYPH.hline.repeat(cols)}`)}\n`;
@@ -449,8 +602,10 @@ function renderCandlestickChart(bars, width = 64, height = 12, opts = {}) {
     buffer += renderVolumeSubplot(candles, cols);
   }
 
-  const first = usable[0].close;
-  const last = usable[usable.length - 1].close;
+  const firstBar = usable[0];
+  const lastBar = usable[usable.length - 1];
+  const first = firstBar ? firstBar.close : 0;
+  const last = lastBar ? lastBar.close : 0;
   const changePct = first !== 0 ? ((last - first) / first) * 100 : 0;
   const changeColor = changePct >= 0 ? A.GREEN : A.RED;
   const changeText = `${changeColor}${changePct >= 0 ? '+' : ''}${changePct.toFixed(2)}%${A.RESET}`;
@@ -464,7 +619,7 @@ function renderCandlestickChart(bars, width = 64, height = 12, opts = {}) {
   return buffer;
 }
 
-function renderVolatilitySmile(smileRecords = [], width = 64, height = 12) {
+function renderVolatilitySmile(smileRecords: SmileRecord[] = [], width: number = 64, height: number = 12): string {
   if (!Array.isArray(smileRecords) || smileRecords.length === 0) {
     return `\n  ${paint(A.GRAY, '[No Options Volatility Smile Data Available]')}\n`;
   }
@@ -480,8 +635,8 @@ function renderVolatilitySmile(smileRecords = [], width = 64, height = 12) {
   const kRange = maxK - minK || 1;
   const ivRange = maxIv - minIv || 1;
 
-  const grid = Array.from({ length: height }, () => Array(width).fill(' '));
-  const colors = Array.from({ length: height }, () => Array(width).fill(''));
+  const grid: string[][] = Array.from({ length: height }, () => Array<string>(width).fill(' '));
+  const colors: string[][] = Array.from({ length: height }, () => Array<string>(width).fill(''));
 
   for (const rec of smileRecords) {
     if (!rec.strike || !rec.mark_iv) continue;
@@ -499,16 +654,19 @@ function renderVolatilitySmile(smileRecords = [], width = 64, height = 12) {
       symbolColor = A.RED;
     }
 
-    grid[rowIdx][col] = symbolGlyph;
-    colors[rowIdx][col] = symbolColor;
+    setGridCell(grid, colors, rowIdx, col, symbolGlyph, symbolColor);
   }
 
   let buffer = `\n   ${paint(A.BOLD, 'Implied Volatility Smile Surface')}\n`;
   for (let r = 0; r < height; r++) {
     const levelIv = (maxIv - (r / (height - 1)) * ivRange) * 100;
     let line = paint(A.GRAY, `${levelIv.toFixed(1).padStart(5)}% | `);
+    const gridRow = grid[r] || [];
+    const colorRow = colors[r] || [];
     for (let c = 0; c < width; c++) {
-      line += colors[r][c] ? paint(colors[r][c], grid[r][c]) : grid[r][c];
+      const cellColor = colorRow[c];
+      const cellGlyph = gridRow[c] || ' ';
+      line += cellColor ? paint(cellColor, cellGlyph) : cellGlyph;
     }
     buffer += line + '\n';
   }
@@ -517,7 +675,7 @@ function renderVolatilitySmile(smileRecords = [], width = 64, height = 12) {
   return buffer;
 }
 
-function renderNetGreeksTable(greeks = {}) {
+function renderNetGreeksTable(greeks: NetGreeksInput = {}): string {
   const curr = String(greeks.currency || 'BTC');
   const deltaVal = Number(greeks.net_delta_oi || 0);
   const gammaVal = Number(greeks.net_gamma_oi || 0);

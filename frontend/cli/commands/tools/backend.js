@@ -406,7 +406,7 @@ async function runBackendDataSummary(args = []) {
   let symbol = optionValue(args, '--symbol', null);
 
   if (!symbol && utils.isRichTerminal()) {
-    const { promptSelect } = require('../../../tui/engine/engine.js');
+    const { promptSelect } = require('../../../tui/engine/engine.ts');
     const rawUniverse = await get_Full_Universe_Symbols();
     const groups = groupUniverseHierarchically(rawUniverse);
 
@@ -848,13 +848,13 @@ async function commandBackend(args) {
     const payload = await handler(args.slice(1));
 
     if ((subcommand === 'smile' || subcommand === 'volatility-smile') && !hasFlag(args, '--json')) {
-      const { renderVolatilitySmile } = require('../../../tui/visualizations.js');
+      const { renderVolatilitySmile } = require('../../../tui/visualizations.ts');
       console.log(renderVolatilitySmile(payload.records));
       return 0;
     }
 
     if ((subcommand === 'greeks' || subcommand === 'net-greeks') && !hasFlag(args, '--json')) {
-      const { renderNetGreeksTable } = require('../../../tui/visualizations.js');
+      const { renderNetGreeksTable } = require('../../../tui/visualizations.ts');
       console.log(renderNetGreeksTable(payload.greeks));
       return 0;
     }
@@ -870,7 +870,7 @@ async function commandBackend(args) {
     }
 
     if (subcommand === 'correlation' && payload.ok && !hasFlag(args, '--json')) {
-        const { renderCorrelationHeatmap } = require('../../../tui/index.js');
+        const { renderCorrelationHeatmap } = require('../../../tui/index.ts');
         if (Array.isArray(payload._droppedSymbols) && payload._droppedSymbols.length > 0) {
           console.log(renderDroppedCorrelationSymbols(payload._droppedSymbols));
         }
@@ -905,7 +905,7 @@ async function commandBackend(args) {
 
     // Extend data summary into correlation analysis
     if (subcommand === 'data' && payload.ok && !hasFlag(args, '--json') && utils.isRichTerminal()) {
-      const { promptConfirm } = require('../../../tui/engine/engine.js');
+      const { promptConfirm } = require('../../../tui/engine/engine.ts');
       const extend = await promptConfirm('Extend to correlation analysis?');
       if (extend) {
         // Backend nests it: { type:'market_data_summary', summary:{ symbol, ... } }
@@ -924,7 +924,7 @@ async function commandBackend(args) {
         corrArgs.push('--max-bars', effectiveBars);
         const corrPayload = await runBackendCorrelation(corrArgs, primarySymbol);
         if (corrPayload.ok) {
-          const { renderCorrelationHeatmap } = require('../../../tui/index.js');
+          const { renderCorrelationHeatmap } = require('../../../tui/index.ts');
           console.log('\n' + renderCorrelationHeatmap(corrPayload.labels, corrPayload.values, corrPayload._lastPrices || {}, {
             method: corrPayload.method,
             transform: corrPayload.transform,

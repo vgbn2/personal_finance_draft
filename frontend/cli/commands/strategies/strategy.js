@@ -17,7 +17,7 @@ const { rollupFromBase } = require('../data/data_rollup.js');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.js');
 const { readCoverage } = require('../../../../shared/lib/market/coverage.js');
 const { FAMILY_BASE_TIMEFRAME } = require('../../../../shared/lib/market/configured_universe.ts');
-const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, promptMultiSelect, isRichTerminal } = require('../../../tui/index.js');
+const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, promptMultiSelect, isRichTerminal } = require('../../../tui/index.ts');
 const { inferStrategyTaxonomy, laneDisplayLabel, formatStrategyGradeTag, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.js');
 const {
   ACCOUNT_TYPE_DEFAULTS,
@@ -1170,7 +1170,7 @@ async function commandStrategy(args) {
     choices.push({ label: '  [SYNC] Sync Strategy Registry', value: '__SYNC_REGISTRY', category: 'OPS' });
 
     console.log(`\n\x1b[1;36mStrategy Management\x1b[0m`);
-    const { promptMultiSelect } = require('../../../tui/index.js');
+    const { promptMultiSelect } = require('../../../tui/index.ts');
     const selected = await promptMultiSelect('Select strategies for action (Space to select, Enter to confirm):', choices);
     
     if (!selected || selected.length === 0) return 0;

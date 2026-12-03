@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { _test, renderCorrelationHeatmap } = require('../../../frontend/tui/engine');
+const { _test, renderCorrelationHeatmap } = require('../../../frontend/tui/engine/index.ts');
 const { defaultCorrelationMethod, resolveCorrelationMethod } = require('../../../frontend/cli/commands/tools/backend');
 
 const ESC = String.fromCharCode(27);

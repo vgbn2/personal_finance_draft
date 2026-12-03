@@ -3,7 +3,7 @@ const utils = require('../../lib/utils.ts');
 const { optionValue, DEFAULT_HISTORY, hasFlag } = utils;
 const { readSnapshot, readTsIndex } = require('../../../../shared/lib/market/validation.js');
 const { DEFAULT_TS_DIR } = require('../data/data_rollup.js');
-const { renderPriceChart, renderCandlestickChart } = require('../../../tui/visualizations.js');
+const { renderPriceChart, renderCandlestickChart } = require('../../../tui/visualizations.ts');
 
 // Same deep-ts-index-first, shallow-cache-fallback pattern backend_visualize.js's
 // computeSigmaState() uses -- deep historical bars live in the ts-index, not the

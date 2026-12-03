@@ -13,7 +13,7 @@ const {
 const {
   isRichTerminal,
   promptSelect,
-} = require('../../../tui/index.js');
+} = require('../../../tui/index.ts');
 const { createProgress } = require('../../../tui/progress.ts');
 const {
   calculateRollingFeatureFrame,

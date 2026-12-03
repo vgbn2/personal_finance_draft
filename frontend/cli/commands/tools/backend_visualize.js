@@ -76,7 +76,7 @@ function renderSigmaFrame(symbol, timeframe, windowSize, state, pollIntervalSec,
   const B_RED = `${A_ESC}[1;31m`;
   const B_YELLOW = `${A_ESC}[1;33m`;
   const RESET = `${A_ESC}[0m`;
-  const { renderSigmaSparkline } = require('../../../tui/index.js');
+  const { renderSigmaSparkline } = require('../../../tui/index.ts');
   const { currentPrice, prevPrice, mean, stddev, sigmas, upper, lower, bandwidth, position, lastTimestamp, prediction } = state;
 
   const changePct = prevPrice !== 0 ? ((currentPrice - prevPrice) / prevPrice) * 100 : 0;
@@ -188,7 +188,7 @@ async function runBackendVisualize(args = []) {
 
   // One-shot mode (no TTY or --no-poll)
   if (noPoll || !utils.isRichTerminal()) {
-    const { renderSigmaSparkline } = require('../../../tui/index.js');
+    const { renderSigmaSparkline } = require('../../../tui/index.ts');
     const { currentPrice, mean, stddev, sigmas, prediction } = state;
     console.log(`\n\x1b[1;36mSigma Bands — ${symbol} (${timeframe}, BB${windowSize})\x1b[0m`);
     console.log(`  Price: \x1b[33m${currentPrice.toFixed(4)}\x1b[0m  Mean: ${mean.toFixed(4)}  σ: ${stddev.toFixed(4)}  Position: \x1b[${Math.abs(sigmas) > 2 ? '31' : '32'}m${sigmas >= 0 ? '+' : ''}${sigmas.toFixed(3)}σ\x1b[0m`);

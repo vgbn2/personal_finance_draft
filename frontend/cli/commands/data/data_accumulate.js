@@ -32,7 +32,7 @@ async function commandUniverse(args) {
       return 0;
   }
 
-  const { promptSelect } = require('../../../tui/engine/engine.js');
+  const { promptSelect } = require('../../../tui/engine/engine.ts');
 
   console.log(`\n\x1b[1;36mSovereign Asset Universe\x1b[0m`);
   const selected = await promptSelect('Select an asset to analyze:', [

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const manifest = require('../../../frontend/tui/manifest');
+const manifest = require('../../../frontend/tui/manifest.ts');
 const { createTuiSession, keys } = require('./lib/tui_automation');
 
 function repeat(key, count) {

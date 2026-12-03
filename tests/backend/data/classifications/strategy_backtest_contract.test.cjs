@@ -135,7 +135,7 @@ test('cache-clean quarantines rejected cache records and keeps usable history', 
 });
 
 test('TUI manifest exposes registered strategies as select options', () => {
-  const manifest = require('../../../../frontend/tui/manifest');
+  const manifest = require('../../../../frontend/tui/manifest.ts');
   const { getRegisteredStrategies } = manifest;
   const options = getRegisteredStrategies();
 
@@ -144,7 +144,7 @@ test('TUI manifest exposes registered strategies as select options', () => {
 });
 
 test('TUI backtest exposes a history window field for longer runs', () => {
-  const manifest = require('../../../../frontend/tui/manifest');
+  const manifest = require('../../../../frontend/tui/manifest.ts');
   const backtest = manifest.commands.research.find((command) => command.id === 'bt');
 
   assert.ok(backtest);
