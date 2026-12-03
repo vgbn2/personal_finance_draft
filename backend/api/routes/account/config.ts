@@ -1,11 +1,49 @@
+import type { IncomingMessage } from 'node:http';
+
 const {
   getAuthStatus,
   createSovereignSupabaseClient,
   getUserConfig,
   setUserConfig,
-} = require('../../services/supabase_client.ts');
+} = require('../../services/supabase_client.ts') as {
+  getAuthStatus: (req: IncomingMessage) => Promise<{ authenticated: boolean; user?: { id: string } }>;
+  createSovereignSupabaseClient: (req: IncomingMessage) => unknown;
+  getUserConfig: (supabase: unknown, userId: string) => Promise<Record<string, unknown>>;
+  setUserConfig: (supabase: unknown, userId: string, key: string, value: unknown) => Promise<void>;
+};
 
-const CONFIG_DEFAULTS = {
+export interface ConfigDefaults {
+  timezone: string;
+  risk_thresholds: { max_position_pct: number; max_drawdown_pct: number };
+  broker_preference: { default: string };
+  dashboard_layout: {
+    default_tab: string;
+    pinned_panels: string[];
+    sidebar_collapsed: boolean;
+    panel_order: string[];
+    density: string;
+    preset: string;
+  };
+  alert_preferences: { email: boolean; push: boolean };
+  default_params: {
+    position_size_usdc: number;
+    stop_loss_pct: number;
+    take_profit_pct: number;
+    min_edge_threshold: number;
+    max_positions: number;
+    order_timeout_seconds: number;
+    polling_interval_seconds: number;
+  };
+  feature_flags: {
+    bot_autopilot: boolean;
+    polymarket: boolean;
+    onchain_data: boolean;
+    multi_agent_research: boolean;
+    auto_rebalance: boolean;
+  };
+}
+
+const CONFIG_DEFAULTS: ConfigDefaults = {
   timezone: 'UTC',
   risk_thresholds: { max_position_pct: 0.15, max_drawdown_pct: 0.30 },
   broker_preference: { default: 'alpaca' },
@@ -36,15 +74,15 @@ const CONFIG_DEFAULTS = {
   },
 };
 
-const CONFIG_KEYS = new Set(Object.keys(CONFIG_DEFAULTS));
+const CONFIG_KEYS = new Set<string>(Object.keys(CONFIG_DEFAULTS));
 
-function isPlainObject(value) {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
 }
 
-function matchesConfigShape(value, template) {
+function matchesConfigShape(value: unknown, template: unknown): boolean {
   if (Array.isArray(template)) {
-    return Array.isArray(value) && value.every((entry) => typeof entry === 'string' && entry.length > 0);
+    return Array.isArray(value) && value.every((entry): entry is string => typeof entry === 'string' && entry.length > 0);
   }
   if (isPlainObject(template)) {
     if (!isPlainObject(value)) return false;
@@ -56,10 +94,12 @@ function matchesConfigShape(value, template) {
   return typeof value === typeof template;
 }
 
-function isValidConfigValue(key, value) {
-  if (!CONFIG_KEYS.has(key) || !matchesConfigShape(value, CONFIG_DEFAULTS[key])) return false;
+function isValidConfigValue(key: string, value: unknown): boolean {
+  if (!CONFIG_KEYS.has(key)) return false;
+  const template = (CONFIG_DEFAULTS as unknown as Record<string, unknown>)[key];
+  if (!matchesConfigShape(value, template)) return false;
   if (key === 'timezone') {
-    if (!value || value.length > 64) return false;
+    if (typeof value !== 'string' || !value || value.length > 64) return false;
     try {
       new Intl.DateTimeFormat('en-US', { timeZone: value });
     } catch {
@@ -69,17 +109,23 @@ function isValidConfigValue(key, value) {
   return true;
 }
 
+interface ConfigPayload {
+  ok?: boolean;
+  error?: string;
+  config?: Record<string, unknown>;
+}
+
 module.exports = {
   path: '/api/config',
-  status: (payload) => {
+  status: (payload: ConfigPayload): number => {
     if (payload.ok) return 200;
     if (payload.error === 'auth_required') return 401;
     if (payload.error === 'invalid_json' || payload.error === 'key_required' || payload.error === 'invalid_config') return 400;
     return 500;
   },
-  handle: async (query, { req }) => {
+  handle: async (query: Record<string, unknown>, { req }: { req: IncomingMessage }): Promise<ConfigPayload> => {
     const auth = await getAuthStatus(req);
-    if (!auth.authenticated) {
+    if (!auth.authenticated || !auth.user) {
       return { ok: false, error: 'auth_required' };
     }
 

@@ -1,17 +1,24 @@
-const { systemStatus } = require('../../services/cli_executor');
-const { cacheStats, isCacheEnabled } = require('../../services/ttl_cache.ts');
-const { isConfigured } = require('../../services/supabase_client.ts');
-const {
-  resolveDeploymentProfile,
-} = require('../../../../shared/lib/settings/deployment_profile.ts');
-const {
-  getQuarantineMetrics,
-} = require('../../../../shared/lib/data/quarantine');
+const { systemStatus } = require('../../services/cli_executor') as {
+  systemStatus: () => { degraded?: boolean; components: { cache: Record<string, unknown> } & Record<string, unknown> } & Record<string, unknown>;
+};
+const { cacheStats, isCacheEnabled } = require('../../services/ttl_cache.ts') as {
+  cacheStats: () => { ttl_ms: number };
+  isCacheEnabled: () => boolean;
+};
+const { isConfigured } = require('../../services/supabase_client.ts') as {
+  isConfigured: () => boolean;
+};
+const { resolveDeploymentProfile } = require('../../../../shared/lib/settings/deployment_profile.ts') as {
+  resolveDeploymentProfile: () => { ok?: boolean } & Record<string, unknown>;
+};
+const { getQuarantineMetrics } = require('../../../../shared/lib/data/quarantine') as {
+  getQuarantineMetrics: () => Record<string, unknown>;
+};
 
 module.exports = {
   path: '/api/system/status',
-  status: () => 200,
-  handle: () => {
+  status: (): number => 200,
+  handle: (): Record<string, unknown> => {
     const payload = systemStatus();
     const deploymentProfile = resolveDeploymentProfile();
     return {

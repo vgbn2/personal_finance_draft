@@ -10,7 +10,7 @@ const { CAPABILITIES, authorize, requiredCapabilities } = require('../../backend
 const { REPO_ROOT } = require('../../backend/services/runtime/paths.ts');
 const { redactUrlParams } = require('../../backend/data/providers/common.ts');
 const { EphemeralKeyVault } = require('../../backend/api/auth/ephemeral_key_vault.ts');
-const orderLiquidation = require('../../backend/api/routes/bot/order_liquidation.js');
+const orderLiquidation = require('../../backend/api/routes/bot/order_liquidation.ts');
 
 test('pen-test: path traversal confinement strictly blocks directory escapes', () => {
   const escapes = [
