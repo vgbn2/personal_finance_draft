@@ -1,13 +1,12 @@
 'use strict';
 
-let DeribitAdapter;
-try {
-  ({ DeribitAdapter } = require('../../../../backend/execution/dist/adapters/deribit_adapter.js'));
-} catch {
-  DeribitAdapter = class {
-    constructor() { throw new Error('Deribit adapter is unavailable; build backend/execution first.'); }
-  };
-}
+require('ts-node').register({
+  transpileOnly: true,
+  skipProject: true,
+  experimentalResolver: true,
+  compilerOptions: { module: 'CommonJS', moduleResolution: 'node', target: 'ES2020', esModuleInterop: true },
+});
+const { DeribitAdapter } = require('../../../../backend/execution/src/adapters/deribit_adapter.ts');
 const {
   calculateWhalleyWilmottBand,
   calculateInverseHedgeContracts,

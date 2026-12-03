@@ -761,12 +761,13 @@ async function runBackendOptionsBotRunner(args = []) {
 
 async function runBackendPolymarketBundle(args = []) {
   const { detectSumToOneArbitrage } = require('../../../../shared/lib/strategy/polymarket_clob_model.js');
-  let PolymarketAdapter;
-  try {
-    ({ PolymarketAdapter } = require('../../../../backend/execution/dist/adapters/polymarket_adapter.js'));
-  } catch {
-    throw new Error('Polymarket adapter is unavailable; build backend/execution first.');
-  }
+  require('ts-node').register({
+    transpileOnly: true,
+    skipProject: true,
+    experimentalResolver: true,
+    compilerOptions: { module: 'CommonJS', moduleResolution: 'node', target: 'ES2020', esModuleInterop: true },
+  });
+  const { PolymarketAdapter } = require('../../../../backend/execution/src/adapters/polymarket_adapter.ts');
 
   const shares = numericOption(args, '--shares', 10);
   const dryRun = !hasFlag(args, '--live') || hasFlag(args, '--dry-run');
