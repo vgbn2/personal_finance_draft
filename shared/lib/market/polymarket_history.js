@@ -14,7 +14,7 @@ const GAMMA_PAGE_MAX = 100;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const ARCHIVE_SCHEMA_VERSION = 'sovereign.polymarket.history/v1';
 const ARCHIVE_SCHEMA_VERSION_V2 = 'sovereign.polymarket.history/v2';
-const { buildPolymarketFeatureRows } = require('./polymarket_features.js');
+const { buildPolymarketFeatureRows } = require('./polymarket_features.ts');
 
 let fetchWithRetry = null;
 try {

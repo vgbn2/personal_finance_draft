@@ -9,7 +9,7 @@ const {
   PROVIDER_STATES,
   UPDATE_STATES,
   buildMarketMonitorSnapshot,
-} = require('./monitor_snapshot.js') as {
+} = require('./monitor_snapshot.ts') as {
   FRESHNESS_STATES: string[];
   PROVIDER_STATES: string[];
   UPDATE_STATES: string[];

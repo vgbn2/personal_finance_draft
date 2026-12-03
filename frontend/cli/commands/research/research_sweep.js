@@ -18,7 +18,7 @@ const {
 } = require('../../../../shared/lib/strategy/sweep_contracts.js');
 const {
   buildResearchDatasetCatalog,
-} = require('../../../../shared/lib/market/research_dataset_catalog.js');
+} = require('../../../../shared/lib/market/research_dataset_catalog.ts');
 
 function errorPayload(error, details = {}) {
   return {

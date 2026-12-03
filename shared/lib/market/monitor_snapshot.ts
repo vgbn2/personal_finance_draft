@@ -1,51 +1,85 @@
-'use strict';
-
 const {
   familyFreshnessThresholdMs,
   readLatestTsRecord,
-} = require('./validation.js');
-const { resolveConfiguredMarketUniverse } = require('./configured_universe.js');
+} = require('./validation.js') as {
+  familyFreshnessThresholdMs: (input: { family: string; timeframe: string }) => number;
+  readLatestTsRecord: (tsDir: string, symbol: string, timeframe: string) => LatestRecordResult | null;
+};
+const { resolveConfiguredMarketUniverse } = require('./configured_universe.js') as {
+  resolveConfiguredMarketUniverse: (config: unknown) => {
+    policy_version: string;
+    counts: Record<string, unknown>;
+    exclusions: unknown[];
+    instruments: SnapshotInstrument[];
+  };
+};
+
+interface SnapshotInstrument {
+  instrument_id: string;
+  symbol: string;
+  display_name: string;
+  family: string;
+  market: string;
+  base_timeframe: string;
+  value_kind: string;
+  currency_or_unit: string;
+  configured_provider: string;
+  schedule_basis: string;
+}
+
+interface LatestRecordResult {
+  record?: {
+    timestamp?: string;
+    symbol?: string;
+    family?: string;
+    timeframe?: string;
+    close?: unknown;
+    provider?: string;
+  };
+  sourceMode?: string;
+  recordCount?: number;
+}
 
 const FRESHNESS_STATES = Object.freeze(['fresh', 'delayed', 'stale', 'missing', 'invalid']);
 const PROVIDER_STATES = Object.freeze(['reachable', 'degraded', 'unreachable', 'unknown']);
 const UPDATE_STATES = Object.freeze(['idle', 'queued', 'running', 'succeeded', 'failed']);
 const FUTURE_SKEW_MS = 5 * 60 * 1000;
-const TIMEFRAME_MS = Object.freeze({
+const TIMEFRAME_MS: Readonly<Record<string, number>> = Object.freeze({
   '1m': 60 * 1000,
   '5m': 5 * 60 * 1000,
 });
 
-function contextValue(context, key) {
+function contextValue(context: unknown, key: string): unknown {
   if (context instanceof Map) return context.get(key);
-  if (context && typeof context === 'object') return context[key];
+  if (context && typeof context === 'object') return (context as Record<string, unknown>)[key];
   return undefined;
 }
 
-function validIso(value) {
+function validIso(value: unknown): string | null {
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
 }
 
-function safeErrorCode(value) {
+function safeErrorCode(value: unknown): string {
   const code = String(value == null ? '' : value).trim();
   return /^[a-z0-9][a-z0-9_.:-]{0,79}$/i.test(code) ? code : 'update_failed';
 }
 
-function safeProvider(value, fallback) {
+function safeProvider(value: unknown, fallback: string): string {
   const provider = String(value == null ? '' : value).trim().toLowerCase();
   return /^[a-z0-9][a-z0-9_.:-]{0,63}$/.test(provider) ? provider : fallback;
 }
 
-function providerStateFor(provider, context) {
+function providerStateFor(provider: string, context: unknown): string {
   const candidate = String(contextValue(context, provider) || 'unknown').toLowerCase();
   return PROVIDER_STATES.includes(candidate) ? candidate : 'unknown';
 }
 
-function updateStateFor(instrumentId, context) {
+function updateStateFor(instrumentId: string, context: unknown): { state: string; attemptedAt: string | null; error: string | null } {
   const raw = contextValue(context, instrumentId);
   if (raw === undefined || raw === null) {
     return { state: 'idle', attemptedAt: null, error: null };
   }
-  const detail = typeof raw === 'string' ? { state: raw } : raw;
+  const detail = (typeof raw === 'string' ? { state: raw } : raw) as Record<string, unknown>;
   const candidate = String(detail?.state || '').toLowerCase();
   if (!UPDATE_STATES.includes(candidate)) {
     return { state: 'failed', attemptedAt: null, error: 'invalid_update_state' };
@@ -53,8 +87,6 @@ function updateStateFor(instrumentId, context) {
   return {
     state: candidate,
     attemptedAt: validIso(detail.last_update_attempt_at),
-    // Only accept a caller-declared code. Raw provider errors belong to the
-    // separately planned sanitized heartbeat layer and are never echoed here.
     error: detail.last_update_error_code != null
       ? safeErrorCode(detail.last_update_error_code)
       : detail.last_update_error != null
@@ -63,11 +95,11 @@ function updateStateFor(instrumentId, context) {
   };
 }
 
-function newCounter(states) {
+function newCounter(states: readonly string[]): Record<string, number> {
   return Object.fromEntries(states.map((state) => [state, 0]));
 }
 
-function nyseApproximateState(nowMs) {
+function nyseApproximateState(nowMs: number): string {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/New_York',
     weekday: 'short',
@@ -81,7 +113,7 @@ function nyseApproximateState(nowMs) {
   return minute >= 9 * 60 + 30 && minute < 16 * 60 ? 'open' : 'closed';
 }
 
-function marketStateAt(instrument, nowMs) {
+function marketStateAt(instrument: SnapshotInstrument, nowMs: number): string {
   if (instrument.schedule_basis === 'continuous_24_7') return 'open';
   if (instrument.schedule_basis === 'nyse_regular_weekdays_no_holiday_calendar') {
     return nyseApproximateState(nowMs);
@@ -89,14 +121,14 @@ function marketStateAt(instrument, nowMs) {
   return 'unknown';
 }
 
-function expectedNextAt(instrument, observedMs, marketState) {
+function expectedNextAt(instrument: SnapshotInstrument, observedMs: number | null, marketState: string): string | null {
   const intervalMs = TIMEFRAME_MS[instrument.base_timeframe];
-  if (!Number.isFinite(observedMs) || !Number.isFinite(intervalMs)) return null;
+  if (observedMs === null || !Number.isFinite(observedMs) || intervalMs === undefined || !Number.isFinite(intervalMs)) return null;
   if (instrument.schedule_basis === 'calendar_unknown' || marketState === 'closed') return null;
   return new Date(observedMs + intervalMs).toISOString();
 }
 
-function classifyLatest(instrument, latest, generatedAtMs) {
+function classifyLatest(instrument: SnapshotInstrument, latest: LatestRecordResult | null, generatedAtMs: number) {
   const thresholdMs = familyFreshnessThresholdMs({
     family: instrument.family,
     timeframe: instrument.base_timeframe,
@@ -104,19 +136,19 @@ function classifyLatest(instrument, latest, generatedAtMs) {
   if (!latest) {
     return {
       state: 'missing',
-      value: null,
-      observedAt: null,
-      ageMs: null,
+      value: null as number | null,
+      observedAt: null as string | null,
+      ageMs: null as number | null,
       thresholdMs,
       provider: instrument.configured_provider,
-      sourceMode: null,
-      recordCount: null,
-      error: null,
+      sourceMode: null as string | null,
+      recordCount: null as number | null,
+      error: null as string | null,
     };
   }
 
   const record = latest.record || {};
-  const observedMs = Date.parse(record.timestamp);
+  const observedMs = typeof record.timestamp === 'string' ? Date.parse(record.timestamp) : Number.NaN;
   const identityMatches = record.symbol === instrument.symbol
     && record.family === instrument.family
     && record.timeframe === instrument.base_timeframe;
@@ -131,13 +163,13 @@ function classifyLatest(instrument, latest, generatedAtMs) {
   if (invalid) {
     return {
       state: 'invalid',
-      value: null,
-      observedAt: Number.isFinite(observedMs) ? record.timestamp : null,
-      ageMs: null,
+      value: null as number | null,
+      observedAt: Number.isFinite(observedMs) && typeof record.timestamp === 'string' ? record.timestamp : null,
+      ageMs: null as number | null,
       thresholdMs,
       provider: safeProvider(record.provider, instrument.configured_provider),
       sourceMode: latest.sourceMode || null,
-      recordCount: Number.isInteger(latest.recordCount) ? latest.recordCount : null,
+      recordCount: Number.isInteger(latest.recordCount) ? (latest.recordCount as number) : null,
       error: 'invalid_latest_record',
     };
   }
@@ -151,37 +183,48 @@ function classifyLatest(instrument, latest, generatedAtMs) {
   return {
     state,
     value,
-    observedAt: record.timestamp,
+    observedAt: record.timestamp ?? null,
     ageMs,
     thresholdMs,
     provider: safeProvider(record.provider, instrument.configured_provider),
     sourceMode: latest.sourceMode || null,
-    recordCount: Number.isInteger(latest.recordCount) ? latest.recordCount : null,
-    error: null,
+    recordCount: Number.isInteger(latest.recordCount) ? (latest.recordCount as number) : null,
+    error: null as string | null,
   };
 }
 
-function invalidLatest(instrument, error) {
+function invalidLatest(instrument: SnapshotInstrument, error: unknown) {
+  const e = error as { reason?: unknown } | null | undefined;
   return {
     state: 'invalid',
-    value: null,
-    observedAt: null,
-    ageMs: null,
+    value: null as number | null,
+    observedAt: null as string | null,
+    ageMs: null as number | null,
     thresholdMs: familyFreshnessThresholdMs({
       family: instrument.family,
       timeframe: instrument.base_timeframe,
     }),
     provider: instrument.configured_provider,
-    sourceMode: null,
-    recordCount: null,
-    error: error && error.reason ? safeErrorCode(error.reason) : 'latest_read_failed',
+    sourceMode: null as string | null,
+    recordCount: null as number | null,
+    error: e && e.reason ? safeErrorCode(e.reason) : 'latest_read_failed',
   };
 }
 
-function buildMarketMonitorSnapshot(config, options = {}) {
+interface SnapshotOptions {
+  clockMs?: () => number;
+  nowMs?: number;
+  latestReader?: (tsDir: string, symbol: string, timeframe: string) => LatestRecordResult | null;
+  tsDir?: string;
+  providerStates?: unknown;
+  updateStates?: unknown;
+  storageMode?: string;
+}
+
+function buildMarketMonitorSnapshot(config: unknown, options: SnapshotOptions = {}) {
   const clockMs = typeof options.clockMs === 'function' ? options.clockMs : Date.now;
   const startedAtMs = clockMs();
-  const generatedAtMs = Number.isFinite(options.nowMs) ? options.nowMs : startedAtMs;
+  const generatedAtMs = Number.isFinite(options.nowMs) ? (options.nowMs as number) : startedAtMs;
   if (!Number.isFinite(generatedAtMs)) throw new TypeError('market monitor snapshot requires a finite generation time');
   const universe = resolveConfiguredMarketUniverse(config);
   const latestReader = options.latestReader || readLatestTsRecord;
@@ -207,9 +250,9 @@ function buildMarketMonitorSnapshot(config, options = {}) {
     const providerState = providerStateFor(latest.provider, options.providerStates);
     const update = updateStateFor(instrument.instrument_id, options.updateStates);
     const marketState = marketStateAt(instrument, generatedAtMs);
-    freshness[latest.state] += 1;
-    providers[providerState] += 1;
-    updates[update.state] += 1;
+    freshness[latest.state] = (freshness[latest.state] ?? 0) + 1;
+    providers[providerState] = (providers[providerState] ?? 0) + 1;
+    updates[update.state] = (updates[update.state] ?? 0) + 1;
     return {
       instrument_id: instrument.instrument_id,
       symbol: instrument.symbol,
@@ -242,7 +285,7 @@ function buildMarketMonitorSnapshot(config, options = {}) {
   });
 
   const priceBearingTotal = rows.length;
-  const reconciled = FRESHNESS_STATES.reduce((sum, state) => sum + freshness[state], 0);
+  const reconciled = FRESHNESS_STATES.reduce((sum, state) => sum + (freshness[state] ?? 0), 0);
   if (reconciled !== priceBearingTotal) {
     throw new Error('market monitor freshness counters do not reconcile');
   }

@@ -1,15 +1,39 @@
-'use strict';
-
 const MS_PER_HOUR = 60 * 60 * 1000;
 const MS_PER_SECOND = 1000;
 
-const BARS_PER_DAY = Object.freeze({
+const BARS_PER_DAY: Readonly<Record<string, number>> = Object.freeze({
   '1d': 1,
   '1h': 24,
   '5m': 288,
 });
 
-function normalizeInterval(interval = '1d') {
+export interface RawPricePoint {
+  t?: number | string | Date | null;
+  iso?: string | null;
+  p?: number | string | null;
+}
+
+export interface NormalizedPricePoint {
+  t: number;
+  iso: string;
+  p: number;
+  _ms: number;
+}
+
+export interface FeatureBuildOptions {
+  interval?: string;
+  timeframe?: string;
+  market_end_time?: number | string | Date | null;
+  marketEndTime?: number | string | Date | null;
+  end_time?: number | string | Date | null;
+  endTime?: number | string | Date | null;
+  market_start_time?: number | string | Date | null;
+  marketStartTime?: number | string | Date | null;
+  start_time?: number | string | Date | null;
+  startTime?: number | string | Date | null;
+}
+
+function normalizeInterval(interval = '1d'): string {
   const key = String(interval || '1d').trim().toLowerCase();
   if (key === 'daily' || key === 'day') return '1d';
   if (key === 'hourly' || key === 'hour') return '1h';
@@ -17,7 +41,7 @@ function normalizeInterval(interval = '1d') {
   return key;
 }
 
-function rollingWindowBars(interval = '1d', days = 7) {
+function rollingWindowBars(interval = '1d', days = 7): number {
   const normalized = normalizeInterval(interval);
   const barsPerDay = BARS_PER_DAY[normalized];
   if (!barsPerDay) {
@@ -30,7 +54,7 @@ function rollingWindowBars(interval = '1d', days = 7) {
   return Math.max(1, Math.round(barsPerDay * parsedDays));
 }
 
-function timeToMs(value) {
+function timeToMs(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
   if (value instanceof Date) {
     const ms = value.getTime();
@@ -44,22 +68,22 @@ function timeToMs(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function pointTimeToMs(point) {
+function pointTimeToMs(point: RawPricePoint | null | undefined): number | null {
   const fromT = timeToMs(point && point.t);
   if (fromT !== null) return fromT;
   return timeToMs(point && point.iso);
 }
 
-function normalizePricePoints(points = []) {
+function normalizePricePoints(points: RawPricePoint[] = []): NormalizedPricePoint[] {
   if (!Array.isArray(points)) {
     throw new TypeError('normalizePricePoints expected an array of { t, iso, p } points');
   }
 
-  const deduped = new Map();
+  const deduped = new Map<number, NormalizedPricePoint>();
   for (const point of points) {
     const ms = pointTimeToMs(point);
     const p = Number(point && point.p);
-    if (!Number.isFinite(ms) || !Number.isFinite(p) || p < 0 || p > 1) continue;
+    if (ms === null || !Number.isFinite(ms) || !Number.isFinite(p) || p < 0 || p > 1) continue;
     deduped.set(ms, {
       t: Math.floor(ms / MS_PER_SECOND),
       iso: new Date(ms).toISOString(),
@@ -71,27 +95,27 @@ function normalizePricePoints(points = []) {
   return Array.from(deduped.values()).sort((a, b) => a._ms - b._ms);
 }
 
-function mean(values) {
+function mean(values: number[]): number | null {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 }
 
-function stddev(values) {
+function stddev(values: number[]): number | null {
   if (!values.length) return null;
-  const avg = mean(values);
+  const avg = mean(values) ?? 0;
   const variance = values.reduce((sum, value) => sum + (value - avg) ** 2, 0) / values.length;
   return Math.sqrt(variance);
 }
 
-function finiteOrNull(value) {
-  return Number.isFinite(value) ? value : null;
+function finiteOrNull(value: number | null): number | null {
+  return value !== null && Number.isFinite(value) ? value : null;
 }
 
-function clamp01(value) {
+function clamp01(value: number): number | null {
   if (!Number.isFinite(value)) return null;
   return Math.max(0, Math.min(1, value));
 }
 
-function resolveEndTime(options = {}) {
+function resolveEndTime(options: FeatureBuildOptions = {}): number | null {
   return timeToMs(
     options.market_end_time
       ?? options.marketEndTime
@@ -101,7 +125,7 @@ function resolveEndTime(options = {}) {
   );
 }
 
-function resolveStartTime(options = {}, fallbackMs = null) {
+function resolveStartTime(options: FeatureBuildOptions = {}, fallbackMs: number | null = null): number | null {
   return timeToMs(
     options.market_start_time
       ?? options.marketStartTime
@@ -111,7 +135,7 @@ function resolveStartTime(options = {}, fallbackMs = null) {
   ) ?? fallbackMs;
 }
 
-function buildPolymarketFeatureRows(points = [], options = {}) {
+function buildPolymarketFeatureRows(points: RawPricePoint[] = [], options: FeatureBuildOptions = {}) {
   const interval = normalizeInterval(options.interval || options.timeframe || '1d');
   const window7 = rollingWindowBars(interval, 7);
   const window14 = rollingWindowBars(interval, 14);
@@ -122,24 +146,25 @@ function buildPolymarketFeatureRows(points = [], options = {}) {
     ? endMs - startMs
     : null;
 
-  let peak = null;
-  const rows = [];
+  let peak: number | null = null;
+  const rows: Record<string, unknown>[] = [];
   const prices = series.map((point) => point.p);
 
   for (let i = 0; i < series.length; i += 1) {
-    const point = series[i];
+    const point = series[i]!;
     peak = peak === null ? point.p : Math.max(peak, point.p);
 
     const prices7 = prices.slice(Math.max(0, i - window7 + 1), i + 1);
     const prices14 = prices.slice(Math.max(0, i - window14 + 1), i + 1);
     const ma7 = mean(prices7);
     const vol7 = stddev(prices7);
-    const momentum7 = i >= window7 ? point.p - prices[i - window7] : null;
-    const zscore7 = vol7 && vol7 > 0 ? (point.p - ma7) / vol7 : 0;
+    const prev7 = i >= window7 ? prices[i - window7] : undefined;
+    const momentum7 = prev7 !== undefined ? point.p - prev7 : null;
+    const zscore7 = vol7 && vol7 > 0 && ma7 !== null ? (point.p - ma7) / vol7 : 0;
     const timeToResolutionHours = endMs !== null
       ? Math.max(0, (endMs - point._ms) / MS_PER_HOUR)
       : null;
-    const elapsedFraction = totalDurationMs !== null
+    const elapsedFraction = totalDurationMs !== null && startMs !== null
       ? clamp01((point._ms - startMs) / totalDurationMs)
       : null;
 
@@ -162,12 +187,12 @@ function buildPolymarketFeatureRows(points = [], options = {}) {
   return rows;
 }
 
-function nonNegativeFinite(value, fallback = 0) {
+function nonNegativeFinite(value: unknown, fallback = 0): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
-function estimatePolymarketExecutionCost(options = {}) {
+function estimatePolymarketExecutionCost(options: Record<string, unknown> = {}) {
   const fee = nonNegativeFinite(options.fee, 0);
   const halfSpreadEstimate = nonNegativeFinite(
     options.half_spread_estimate ?? options.halfSpreadEstimate,

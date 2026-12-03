@@ -15,7 +15,7 @@ const {
 const {
   estimatePolymarketExecutionCost,
   rollingWindowBars,
-} = require('../../../../shared/lib/market/polymarket_features.js');
+} = require('../../../../shared/lib/market/polymarket_features.ts');
 
 function resolveOutcome(market) {
   if (Number.isFinite(Number(market && market.resolution_price))) {
