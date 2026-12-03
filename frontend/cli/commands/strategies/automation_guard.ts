@@ -1,16 +1,47 @@
-'use strict';
+const { runAlpacaExitCheck, canOpenPosition } = require('../../../../shared/lib/runtime/alpaca_bot_cycle.js') as {
+  runAlpacaExitCheck: (args: string[]) => Promise<AutomationExitResult>;
+  canOpenPosition: (...args: unknown[]) => boolean;
+};
+const { loadState: loadAlpacaBotState } = require('../../../../shared/lib/runtime/alpaca_bot_state.js') as {
+  loadState: () => { positions: unknown[]; config: { maxPositions: number } };
+};
+const { optionValue } = require('../../lib/utils.ts') as {
+  optionValue: (args: string[], flag: string, fallback: string | null) => string | null;
+};
+const { runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.js') as {
+  runGatewayCommand: (args: string[]) => { ok?: boolean; error?: string; positions?: unknown[] } | null;
+};
 
-const { runAlpacaExitCheck, canOpenPosition } = require('../../../../shared/lib/runtime/alpaca_bot_cycle.js');
-const { loadState: loadAlpacaBotState } = require('../../../../shared/lib/runtime/alpaca_bot_state.js');
-const { optionValue } = require('../../lib/utils.ts');
-const { runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.js');
+interface AutomationExitResult {
+  sellsExecuted?: number;
+  errors?: string[];
+  blocked?: boolean;
+  [key: string]: unknown;
+}
+
+interface AutomationInventoryDependencies {
+  runExitCheck?: (args: string[]) => Promise<AutomationExitResult>;
+  loadState?: () => { positions: unknown[]; config: { maxPositions: number } };
+}
+
+interface AutomationInventoryResult {
+  ok: boolean;
+  blocked: boolean;
+  reason?: string;
+  exitResult: AutomationExitResult;
+  openPositionCount?: number;
+  maxOpenPositions?: number;
+}
 
 /**
  * Establish broker-backed position truth before an automation pass may inspect
  * entry signals. A blocked exit reconciliation must never fall through to the
  * local state read or entry scan.
  */
-async function reconcileAutomationInventory(args, dependencies = {}) {
+async function reconcileAutomationInventory(
+  args: string[],
+  dependencies: AutomationInventoryDependencies = {},
+): Promise<AutomationInventoryResult> {
   const broker = optionValue(args, '--broker', null);
   if (broker === 'mt5') {
     try {
@@ -34,12 +65,13 @@ async function reconcileAutomationInventory(args, dependencies = {}) {
         openPositionCount: positions.length,
         maxOpenPositions: 20,
       };
-    } catch (err) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err || 'MT5 gateway unreachable');
       return {
         ok: false,
         blocked: true,
         reason: 'mt5_inventory_unavailable',
-        exitResult: { sellsExecuted: 0, errors: [err?.message || 'MT5 gateway unreachable'] },
+        exitResult: { sellsExecuted: 0, errors: [message] },
         openPositionCount: 0,
         maxOpenPositions: 20,
       };
@@ -49,7 +81,7 @@ async function reconcileAutomationInventory(args, dependencies = {}) {
   const runExitCheck = dependencies.runExitCheck || runAlpacaExitCheck;
   const loadState = dependencies.loadState || loadAlpacaBotState;
 
-  const exitResult = await runExitCheck(args).catch((error) => ({
+  const exitResult = await runExitCheck(args).catch((error: unknown): AutomationExitResult => ({
     errors: [error instanceof Error ? error.message : String(error)],
     blocked: true,
   }));

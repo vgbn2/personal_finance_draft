@@ -1,26 +1,80 @@
-'use strict';
+interface PropFirmRules {
+  max_daily_loss?: number;
+  max_total_loss?: number;
+  min_trading_days?: number;
+  profit_target: number | null;
+  consistency_cap?: number;
+  max_news_window_minutes?: number;
+  allow_overnight?: boolean;
+  allow_weekend?: boolean;
+  allow_hedging?: boolean;
+  allow_ea?: boolean;
+}
+
+interface PropFirmPhase {
+  name: string;
+  profit_target: number | null;
+  notes?: string;
+}
+
+interface PropFirmProfile {
+  id: string;
+  name: string;
+  firm: string;
+  account_type: 'two_step' | 'one_step' | 'instant';
+  step_count: number;
+  description?: string;
+  rules: PropFirmRules;
+  custom_metrics?: Record<string, unknown>;
+  tags?: string[];
+  notes?: string[];
+  phases?: PropFirmPhase[];
+  updated_at?: string;
+}
 
 const {
   ACCOUNT_TYPE_DEFAULTS,
   deletePropFirmProfile,
-  getActivePropFirmProfile,
   getPropFirmProfileChoices,
   getPropFirmProfiles,
   formatPropFirmChoiceDescription,
   formatPropFirmChoiceLabel,
-  formatPropFirmProfileLabel,
   loadPropFirmStore,
   normalizeProfile,
   setActivePropFirmProfile,
   slugify,
   upsertPropFirmProfile,
   resolvePropFirmProfile,
-} = require('../../../../shared/lib/profiles/prop_firms.js');
-const { runInteractiveMenu, promptSelect, promptText, promptConfirm, promptMultiSelect, isRichTerminal } = require('../../../tui/index.js');
-const utils = require('../../lib/utils.ts');
+} = require('../../../../shared/lib/profiles/prop_firms.js') as {
+  ACCOUNT_TYPE_DEFAULTS: Record<'two_step' | 'one_step' | 'instant', PropFirmRules>;
+  deletePropFirmProfile: (id: string) => boolean;
+  getPropFirmProfileChoices: () => Array<{ label: string; value: string }>;
+  getPropFirmProfiles: () => PropFirmProfile[];
+  formatPropFirmChoiceDescription: (profile: PropFirmProfile) => string;
+  formatPropFirmChoiceLabel: (profile: PropFirmProfile, activeId: string | null) => string;
+  loadPropFirmStore: () => { active_profile_id: string | null };
+  normalizeProfile: (profile: Record<string, unknown>) => PropFirmProfile;
+  setActivePropFirmProfile: (ref: string) => PropFirmProfile;
+  slugify: (input: string) => string;
+  upsertPropFirmProfile: (profile: PropFirmProfile) => void;
+  resolvePropFirmProfile: (ref: string | null) => PropFirmProfile | null;
+};
+
+const { promptSelect, promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.js') as {
+  promptSelect: (msg: string, choices: Array<{ label: string; value: string | null; description?: string }>) => Promise<string | null>;
+  promptText: (msg: string, initial?: string) => Promise<string>;
+  promptConfirm: (msg: string, initial?: boolean) => Promise<boolean>;
+  isRichTerminal: () => boolean;
+};
+
+const utils = require('../../lib/utils.ts') as {
+  hasFlag: (args: string[], flag: string) => boolean;
+  printPayload: (payload: unknown, args: string[]) => void;
+  pageText: (text: string, args: string[]) => void;
+};
 const { hasFlag, printPayload, pageText } = utils;
 
-function formatPropFirmRuleValue(value) {
+function formatPropFirmRuleValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return 'n/a';
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
   if (typeof value === 'number') {
@@ -30,9 +84,9 @@ function formatPropFirmRuleValue(value) {
   return String(value);
 }
 
-function summarizePropFirmProfile(profile, activeId = null) {
+function summarizePropFirmProfile(profile: PropFirmProfile | null | undefined, activeId: string | null = null): Record<string, unknown> | null {
   if (!profile) return null;
-  const normalized = normalizeProfile(profile);
+  const normalized = normalizeProfile(profile as unknown as Record<string, unknown>);
   return {
     id: normalized.id,
     active: normalized.id === activeId,
@@ -49,17 +103,17 @@ function summarizePropFirmProfile(profile, activeId = null) {
   };
 }
 
-function displayPropFirmProfile(profile, activeId = null) {
-  const normalized = normalizeProfile(profile);
+function displayPropFirmProfile(profile: PropFirmProfile, _activeId: string | null = null): string {
+  const normalized = normalizeProfile(profile as unknown as Record<string, unknown>);
   const name = formatPropFirmChoiceLabel(normalized, null);
   const ruleSummary = formatPropFirmChoiceDescription(normalized);
   const suffix = normalized.description ? ` — ${normalized.description}` : '';
   return `${name} [${ruleSummary}]${suffix}`;
 }
 
-function renderPropFirmProfileDetails(profile, activeId = null) {
-  const normalized = normalizeProfile(profile);
-  const lines = [
+function renderPropFirmProfileDetails(profile: PropFirmProfile, activeId: string | null = null): string {
+  const normalized = normalizeProfile(profile as unknown as Record<string, unknown>);
+  const lines: string[] = [
     '\x1b[1;36mProp Firm Profile\x1b[0m',
     '\x1b[90m' + '='.repeat(72) + '\x1b[0m',
     `  ${formatPropFirmChoiceLabel(normalized, activeId)}`,
@@ -90,8 +144,8 @@ function renderPropFirmProfileDetails(profile, activeId = null) {
   return lines.join('\n');
 }
 
-function renderPropFirmProfileList(profiles, activeId = null) {
-  const lines = [
+function renderPropFirmProfileList(profiles: PropFirmProfile[], activeId: string | null = null): string {
+  const lines: string[] = [
     '\x1b[1;36mProp Firm Profiles\x1b[0m',
     '\x1b[90m' + '='.repeat(72) + '\x1b[0m',
   ];
@@ -104,19 +158,20 @@ function renderPropFirmProfileList(profiles, activeId = null) {
   return lines.join('\n');
 }
 
-async function promptPropFirmProfilePayload(existing = null) {
-  const current = existing ? normalizeProfile(existing) : null;
+async function promptPropFirmProfilePayload(existing: PropFirmProfile | null = null): Promise<PropFirmProfile> {
+  const current = existing ? normalizeProfile(existing as unknown as Record<string, unknown>) : null;
   const ruleDefaults = current?.rules || ACCOUNT_TYPE_DEFAULTS.two_step;
-  const accountTypeOptions = [
-    { label: `${current?.account_type === 'two_step' ? '[current] ' : ''}2-Step evaluation`, value: 'two_step' },
-    { label: `${current?.account_type === 'one_step' ? '[current] ' : ''}1-Step evaluation`, value: 'one_step' },
-    { label: `${current?.account_type === 'instant' ? '[current] ' : ''}Instant / funded`, value: 'instant' },
-  ].sort((left, right) => {
+  const accountTypeOptions: Array<{ label: string; value: 'two_step' | 'one_step' | 'instant' }> = ([
+    { label: `${current?.account_type === 'two_step' ? '[current] ' : ''}2-Step evaluation`, value: 'two_step' as const },
+    { label: `${current?.account_type === 'one_step' ? '[current] ' : ''}1-Step evaluation`, value: 'one_step' as const },
+    { label: `${current?.account_type === 'instant' ? '[current] ' : ''}Instant / funded`, value: 'instant' as const },
+  ]).sort((left, right) => {
     if (current?.account_type === left.value) return -1;
     if (current?.account_type === right.value) return 1;
     return 0;
   });
-  const account_type = current ? await promptSelect('Account type:', accountTypeOptions) : await promptSelect('Account type:', accountTypeOptions);
+  const selectedType = await promptSelect('Account type:', accountTypeOptions);
+  const account_type = (selectedType === 'one_step' || selectedType === 'instant' ? selectedType : 'two_step');
   const defaults = ACCOUNT_TYPE_DEFAULTS[account_type] || ACCOUNT_TYPE_DEFAULTS.two_step;
   const suggestedName = current?.name || (
     account_type === 'one_step' ? 'One-Step Evaluation'
@@ -154,7 +209,7 @@ async function promptPropFirmProfilePayload(existing = null) {
     .split(',')
     .map((value) => Number(value.trim()))
     .filter((value) => Number.isFinite(value));
-  const phases = step_count > 0
+  const phases: PropFirmPhase[] = step_count > 0
     ? Array.from({ length: step_count }, (_, index) => ({
         name: `step_${index + 1}`,
         profit_target: phaseValues[index] ?? (index === step_count - 1 ? (Number.isFinite(Number(profit_target)) ? Number(profit_target) : null) : null),
@@ -162,9 +217,9 @@ async function promptPropFirmProfilePayload(existing = null) {
       }))
     : [];
 
-  let custom_metrics = {};
+  let custom_metrics: Record<string, unknown> = {};
   try {
-    custom_metrics = customMetricsText ? JSON.parse(customMetricsText) : {};
+    custom_metrics = customMetricsText ? JSON.parse(customMetricsText) as Record<string, unknown> : {};
   } catch {
     custom_metrics = {};
   }
@@ -196,7 +251,7 @@ async function promptPropFirmProfilePayload(existing = null) {
   });
 }
 
-async function commandPropFirmProfiles(args) {
+async function commandPropFirmProfiles(args: string[]): Promise<number> {
   const subcommand = args[0];
   const store = loadPropFirmStore();
   const profiles = getPropFirmProfiles().sort((a, b) => `${a.firm} ${a.name}`.localeCompare(`${b.firm} ${b.name}`));
@@ -242,7 +297,7 @@ async function commandPropFirmProfiles(args) {
     const targetRef = args[1] || (isRichTerminal() && !hasFlag(args, '--json')
       ? await promptSelect('Select profile:', getPropFirmProfileChoices())
       : null);
-    const profile = resolvePropFirmProfile(targetRef) || (targetRef ? resolvePropFirmProfile(targetRef) : null);
+    const profile = resolvePropFirmProfile(targetRef);
     if (!profile) {
       printPayload({ error: 'Prop firm profile not found' }, args);
       return 1;

@@ -1,15 +1,104 @@
-'use strict';
+const path = require('node:path') as typeof import('node:path');
+const fs = require('node:fs') as typeof import('node:fs');
+const { inferStrategyTaxonomy, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.js') as {
+  inferStrategyTaxonomy: (input: Record<string, unknown>) => { family: string; lane: string; role: string };
+  decorateStrategyRecord: (input: Record<string, unknown>) => {
+    family: string;
+    lane: string;
+    role: string;
+    grade: unknown;
+    score: unknown;
+    verdict: unknown;
+    trust_state: unknown;
+    last_backtest_at: unknown;
+  };
+};
+const { DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.js') as {
+  DEFAULT_PERIODS: {
+    returnFast: number;
+    returnSlow: number;
+    volatility: number;
+    rsi: number;
+    atr: number;
+    bollinger: number;
+  };
+};
+const { parseYamlRecursive } = require('../../../../shared/lib/runtime/config_loader.js') as {
+  parseYamlRecursive: (lines: string[]) => [Record<string, unknown>, number];
+};
+const { normalizeSizingIntent } = require('../../../../shared/lib/trading/position_sizing.js') as {
+  normalizeSizingIntent: (input: Record<string, unknown>) => Record<string, unknown>;
+};
+const { optionValue, REPO_ROOT } = require('../../lib/utils.ts') as {
+  optionValue: (args: string[], flag: string, fallback: string | null) => string | null;
+  REPO_ROOT: string;
+};
 
-const path = require('node:path');
-const fs = require('node:fs');
-const { inferStrategyTaxonomy, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.js');
-const { DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.js');
-const { parseYamlRecursive } = require('../../../../shared/lib/runtime/config_loader.js');
-const { normalizeSizingIntent } = require('../../../../shared/lib/trading/position_sizing.js');
-const { optionValue } = require('../../lib/utils.ts');
-const { REPO_ROOT } = require('../../lib/utils.ts');
+interface StrategyPlanOptions {
+  kind?: string;
+  family?: string;
+  lane?: string | null;
+  role?: string | null;
+  model?: string;
+  timeframe?: string;
+  universe?: string[];
+  signalThreshold?: number;
+  threshold?: number;
+  maxHoldingDays?: number;
+  riskWeight?: number;
+  indicators?: Record<string, unknown>;
+  features?: {
+    technical?: string[];
+    relative?: string[];
+    orderflow?: string[];
+    custom?: string[];
+  };
+  indicatorPeriods?: {
+    return_fast: number;
+    return_slow: number;
+    volatility: number;
+    rsi: number;
+    atr: number;
+    bollinger: number;
+  };
+  hypothesis?: string;
+  entrySignal?: string;
+  exitSignal?: string;
+}
 
-function slugifyStrategyName(name) {
+interface StrategyRecord {
+  path?: string;
+  exists?: boolean;
+  ok?: boolean;
+  name?: string | null;
+  kind?: string | null;
+  family?: string | null;
+  lane?: string | null;
+  role?: string | null;
+  status?: string | null;
+  enabled?: boolean;
+  model?: string | null;
+  timeframe?: string | null;
+  universe?: unknown[];
+  risk?: Record<string, unknown>;
+  promotion?: Record<string, unknown>;
+  indicators?: Record<string, unknown>;
+  indicator_periods?: Record<string, unknown>;
+  features?: {
+    technical: unknown[];
+    relative: unknown[];
+    orderflow: unknown[];
+    custom: unknown[];
+  };
+  grade?: unknown;
+  score?: unknown;
+  verdict?: unknown;
+  trust_state?: unknown;
+  last_backtest_at?: unknown;
+  issues?: string[];
+}
+
+function slugifyStrategyName(name: unknown): string {
   return String(name || '')
     .trim()
     .toLowerCase()
@@ -17,12 +106,14 @@ function slugifyStrategyName(name) {
     .replace(/^_+|_+$/g, '');
 }
 
-function get_Current_Universe_Symbols() {
-  const { get_Current_Universe_Symbols: getSymbols } = require('../../lib/utils.ts');
+function get_Current_Universe_Symbols(): string[] {
+  const { get_Current_Universe_Symbols: getSymbols } = require('../../lib/utils.ts') as {
+    get_Current_Universe_Symbols: () => string[];
+  };
   return getSymbols();
 }
 
-function buildStrategyPlan(name, options = {}) {
+function buildStrategyPlan(name: unknown, options: StrategyPlanOptions = {}): string {
   const strategyName = slugifyStrategyName(name);
   if (!strategyName) {
     throw new Error('strategy name is required');
@@ -61,9 +152,9 @@ function buildStrategyPlan(name, options = {}) {
     ? options.features
     : {
         technical: Object.keys(indicators).filter((key) => Boolean(indicators[key])),
-        relative: [],
-        orderflow: [],
-        custom: [],
+        relative: [] as string[],
+        orderflow: [] as string[],
+        custom: [] as string[],
       };
   const indicatorPeriods = options.indicatorPeriods && typeof options.indicatorPeriods === 'object'
     ? options.indicatorPeriods
@@ -139,26 +230,30 @@ function buildStrategyPlan(name, options = {}) {
   ].join('\n');
 }
 
-function parseStrategyYaml(text) {
+function asArray(v: unknown): unknown[] {
+  return Array.isArray(v) ? v : [];
+}
+
+function asObj(v: unknown): Record<string, unknown> {
+  return (v && typeof v === 'object' && !Array.isArray(v)) ? (v as Record<string, unknown>) : {};
+}
+
+function parseStrategyYaml(text: string): StrategyRecord {
   const lines = text.split(/\r?\n/);
   const [yaml] = parseYamlRecursive(lines);
-  const sec = (yaml.sections && typeof yaml.sections === 'object') ? yaml.sections : yaml;
-
-  function asArray(v) { return Array.isArray(v) ? v : []; }
-  function asObj(v)   { return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; }
-
+  const sec = (yaml.sections && typeof yaml.sections === 'object') ? (yaml.sections as Record<string, unknown>) : yaml;
   const rawFeatures = asObj(sec.features);
 
   return {
-    name:              yaml.name   || null,
-    kind:              yaml.kind   || null,
-    family:            yaml.family || null,
-    lane:              yaml.lane   || null,
-    role:              yaml.role   || null,
-    status:            yaml.status || null,
+    name:              (yaml.name as string) || null,
+    kind:              (yaml.kind as string) || null,
+    family:            (yaml.family as string) || null,
+    lane:              (yaml.lane as string) || null,
+    role:              (yaml.role as string) || null,
+    status:            (yaml.status as string) || null,
     enabled:           yaml.enabled === true || yaml.enabled === 'true',
-    model:             yaml.model  || null,
-    timeframe:         yaml.timeframe || null,
+    model:             (yaml.model as string) || null,
+    timeframe:         (yaml.timeframe as string) || null,
     universe:          asArray(sec.universe),
     risk:              asObj(sec.risk),
     promotion:         asObj(sec.promotion),
@@ -173,12 +268,12 @@ function parseStrategyYaml(text) {
   };
 }
 
-function strategySectionPresent(text, section) {
+function strategySectionPresent(text: string, section: string): boolean {
   if (section === 'notes') return /^(?:notes|  notes):/m.test(text);
   return new RegExp(`^  ${section}:`, 'm').test(text);
 }
 
-function inspectStrategyFile(filePath, options = {}) {
+function inspectStrategyFile(filePath: string, options: { repoRoot?: string } = {}): StrategyRecord {
   const repoRoot = options.repoRoot || REPO_ROOT;
   let absolutePath = path.isAbsolute(filePath) ? filePath : path.join(repoRoot, filePath);
   let resolvedFilePath = filePath;
@@ -217,7 +312,7 @@ function inspectStrategyFile(filePath, options = {}) {
   const yaml = parseStrategyYaml(text);
   const requiredTop = ['name', 'kind', 'status', 'enabled', 'model'];
   const requiredSections = ['hypothesis', 'universe', 'signals', 'data', 'risk', 'promotion', 'notes'];
-  const issues = [];
+  const issues: string[] = [];
   for (const key of requiredTop) {
     if (!new RegExp(`^${key}:`, 'm').test(text)) issues.push(`missing_${key}`);
   }
@@ -240,21 +335,21 @@ function inspectStrategyFile(filePath, options = {}) {
     path: resolvedFilePath,
     exists: true,
     ok: issues.length === 0,
-    name: yaml.name,
-    kind: yaml.kind,
+    name: yaml.name ?? null,
+    kind: yaml.kind ?? null,
     family: gradeRecord.family,
     lane: gradeRecord.lane,
     role: gradeRecord.role,
-    status: yaml.status,
-    enabled: yaml.enabled,
-    model: yaml.model,
-    timeframe: yaml.timeframe,
-    universe: yaml.universe,
-    risk: yaml.risk,
-    promotion: yaml.promotion,
-    features: yaml.features,
-    indicators: yaml.indicators,
-    indicator_periods: yaml.indicator_periods,
+    status: yaml.status ?? null,
+    enabled: yaml.enabled === true,
+    model: yaml.model ?? null,
+    timeframe: yaml.timeframe ?? null,
+    universe: yaml.universe ?? [],
+    risk: yaml.risk ?? {},
+    promotion: yaml.promotion ?? {},
+    features: yaml.features ?? { technical: [], relative: [], orderflow: [], custom: [] },
+    indicators: yaml.indicators ?? {},
+    indicator_periods: yaml.indicator_periods ?? {},
     grade: gradeRecord.grade,
     score: gradeRecord.score,
     verdict: gradeRecord.verdict,
@@ -267,7 +362,7 @@ function inspectStrategyFile(filePath, options = {}) {
 // What: Live-eligibility gate for automated strategy selection.
 // How: Rejects disabled strategies, fixture paths/roles, non-promoted statuses (e.g. draft), and promotion flags that disable backtest/walk-forward.
 // Why: Prevents unpromoted drafts or test fixtures (such as paper_dca_test.yaml) from ever entering live execution even if trust reports pass.
-function isLiveEligibleStrategy(strategy) {
+function isLiveEligibleStrategy(strategy: StrategyRecord | null | undefined): { eligible: boolean; reason: string | null } {
   if (!strategy || strategy.enabled !== true) {
     return { eligible: false, reason: 'disabled' };
   }
@@ -296,12 +391,18 @@ function isLiveEligibleStrategy(strategy) {
 // What: Automation strategy selector for paper and live execution passes.
 // How: Retains all enabled strategies in paper/dry-run mode, and filters through isLiveEligibleStrategy when isLive is true.
 // Why: Keeps paper fixture discovery intact while enforcing fail-closed promotion and fixture exclusion on live runs.
-function selectAutomationStrategies(strategies, { isLive = false, onSkip = null } = {}) {
+function selectAutomationStrategies(
+  strategies: StrategyRecord[],
+  { isLive = false, onSkip = null }: {
+    isLive?: boolean;
+    onSkip?: ((strategy: StrategyRecord, reason: string | null) => void) | null;
+  } = {},
+): StrategyRecord[] {
   const enabled = (Array.isArray(strategies) ? strategies : []).filter((s) => s && s.enabled === true);
   if (!isLive) {
     return enabled;
   }
-  const selected = [];
+  const selected: StrategyRecord[] = [];
   for (const strategy of enabled) {
     const check = isLiveEligibleStrategy(strategy);
     if (check.eligible) {
@@ -313,16 +414,34 @@ function selectAutomationStrategies(strategies, { isLive = false, onSkip = null 
   return selected;
 }
 
-function buildAutomationTrustDecision(report, minTrustScore, isLive) {
-  const trust = report?.trust_assessment || {};
+function buildAutomationTrustDecision(
+  report: {
+    data_quality_ok?: boolean;
+    data_quality_summary?: { ok?: boolean };
+    trust_assessment?: {
+      score?: number;
+      verdict?: string;
+      oos_alpha_vs_buy_hold?: number;
+    };
+  } | null | undefined,
+  minTrustScore: number,
+  isLive: boolean,
+): { allowed: boolean; reason: string | null; trust: Record<string, unknown> } {
+  const trust = (report?.trust_assessment || {}) as {
+    score?: number;
+    verdict?: string;
+    oos_alpha_vs_buy_hold?: number;
+  };
   if (!isLive) {
     return { allowed: true, reason: null, trust };
   }
 
-  const score = Number.isFinite(trust.score) ? trust.score : 0;
+  const score = typeof trust.score === 'number' && Number.isFinite(trust.score) ? trust.score : 0;
   const verdict = String(trust.verdict || 'unknown');
-  const alpha = Number.isFinite(trust.oos_alpha_vs_buy_hold) ? trust.oos_alpha_vs_buy_hold : null;
-  const reasons = [];
+  const alpha = typeof trust.oos_alpha_vs_buy_hold === 'number' && Number.isFinite(trust.oos_alpha_vs_buy_hold)
+    ? trust.oos_alpha_vs_buy_hold
+    : null;
+  const reasons: string[] = [];
 
   if (report?.data_quality_ok !== true || report?.data_quality_summary?.ok === false) {
     reasons.push('data quality is not verified');
@@ -339,14 +458,18 @@ function buildAutomationTrustDecision(report, minTrustScore, isLive) {
   };
 }
 
-function resolveInstrumentQuantityStep(symbol, allowFractional = false) {
+function resolveInstrumentQuantityStep(symbol: unknown, allowFractional = false): number {
   if (!allowFractional) return 1;
   const sym = String(symbol || '').toUpperCase();
   const isCrypto = /^(BTC|ETH|SOL|DOGE|XRP|ADA|AVAX|LINK|LTC|BCH|UNI|AAVE|SHIB|PEPE|SUI|DOT|TRX|NEAR|POL|MATIC)(USDT|USDC|USD)$/.test(sym) || sym.includes('/');
   return isCrypto ? 0.0001 : 0.001;
 }
 
-function classifyInstrument(symbol, allowFractional = false) {
+function classifyInstrument(symbol: unknown, allowFractional = false): {
+  assetClass: string;
+  unitsPerLot: number;
+  quantityStep: number;
+} {
   const sym = String(symbol || '').trim().toUpperCase();
   const isCrypto = /^(BTC|ETH|SOL|DOGE|XRP|ADA|AVAX|LINK|LTC|BCH|UNI|AAVE|SHIB|PEPE|SUI|DOT|TRX|NEAR|POL|MATIC)(USDT|USDC|USD)$/.test(sym) || sym.includes('/');
   if (isCrypto) {
@@ -384,7 +507,19 @@ function classifyInstrument(symbol, allowFractional = false) {
   };
 }
 
-function buildStrategySizingDecision({ symbol, allocationUsd, referencePrice, allowFractional = false, quantityStep = null }) {
+function buildStrategySizingDecision({
+  symbol,
+  allocationUsd,
+  referencePrice,
+  allowFractional = false,
+  quantityStep = null,
+}: {
+  symbol: string;
+  allocationUsd: number;
+  referencePrice: number;
+  allowFractional?: boolean;
+  quantityStep?: number | null;
+}): Record<string, unknown> {
   const profile = classifyInstrument(symbol, allowFractional);
   const step = quantityStep !== null && quantityStep > 0
     ? quantityStep
@@ -405,7 +540,7 @@ function buildStrategySizingDecision({ symbol, allocationUsd, referencePrice, al
   });
 }
 
-function resolveStrategyTimeframe(strategy, args) {
+function resolveStrategyTimeframe(strategy: { timeframe?: unknown } | null | undefined, args: string[]): string {
   const fromStrategy = String(strategy?.timeframe || '').trim();
   if (fromStrategy) return fromStrategy;
   const fromArgs = String(optionValue(args, '--timeframe', '1d') || '').trim();
