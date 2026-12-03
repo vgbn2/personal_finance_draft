@@ -1,17 +1,43 @@
+import type { IncomingMessage } from 'node:http';
+
+interface SovereignPrincipal {
+  id: string;
+  identity_type: string;
+  acting_user_id: string | null;
+}
+
+interface WorkflowEvent {
+  event_id: string;
+  event_type: string;
+  payload: { asset_id?: string; direction?: string };
+}
+
 const {
   appendWorkflowEvent,
   readWorkflow,
   workflowScope,
-} = require('../../../../shared/lib/analysis/promotion_store');
+} = require('../../../../shared/lib/analysis/promotion_store') as {
+  appendWorkflowEvent: (input: Record<string, unknown>) => { ok: boolean; duplicate?: boolean; event: WorkflowEvent; error?: string };
+  readWorkflow: (filePath: unknown, scopeId: string) => { ok: boolean; events: WorkflowEvent[]; error?: string };
+  workflowScope: (principal: SovereignPrincipal | undefined) => string | null;
+};
+
+interface PaperCyclePayload {
+  ok?: boolean;
+  error?: string;
+}
 
 module.exports = {
   path: '/api/combined-analysis/paper-cycle',
-  status: (payload) => (payload.ok ? 200 : payload.error === 'auth_required' ? 401 : 400),
-  handle: async (query, { req }) => {
+  status: (payload: PaperCyclePayload): number => (payload.ok ? 200 : payload.error === 'auth_required' ? 401 : 400),
+  handle: async (
+    query: Record<string, unknown>,
+    { req }: { req: IncomingMessage & { sovereignPrincipal?: SovereignPrincipal } },
+  ): Promise<Record<string, unknown>> => {
     if (req.method !== 'POST') return { ok: false, error: 'method_not_allowed' };
     const principal = req.sovereignPrincipal;
     const scopeId = workflowScope(principal);
-    if (!scopeId) return { ok: false, error: 'auth_required' };
+    if (!scopeId || !principal) return { ok: false, error: 'auth_required' };
     const promotionId = String(query.promotion_id || '');
     const workflow = readWorkflow(undefined, scopeId);
     if (!workflow.ok) return workflow;
@@ -42,7 +68,7 @@ module.exports = {
         },
       });
     } catch (error) {
-      return { ok: false, error: error.message };
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
     if (!stored.ok) return stored;
     return {

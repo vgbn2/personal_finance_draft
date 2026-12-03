@@ -18,7 +18,7 @@ const {
   checkDataSeriesSufficiency,
 } = require('../services/data_readiness.ts');
 
-const sigmaBandRoute = require('../routes/market/sigma_band');
+const sigmaBandRoute = require('../routes/market/sigma_band.ts');
 
 test('input_validator - symbol validation & sanitization', () => {
   assert.equal(isValidSymbol('AAPL'), true);

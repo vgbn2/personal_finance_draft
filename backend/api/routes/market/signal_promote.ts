@@ -1,29 +1,67 @@
-const { signalStatus } = require('../../services/cli_executor');
+import type { IncomingMessage } from 'node:http';
+
+interface SovereignPrincipal {
+  id: string;
+  identity_type: string;
+  acting_user_id: string | null;
+}
+
+interface SignalEntry {
+  signal_id: string;
+  active?: boolean;
+  expired?: boolean;
+}
+
+interface SupabaseClientLike {
+  from: (table: string) => {
+    insert: (row: Record<string, unknown>) => Promise<{ error: Error | null }>;
+  };
+}
+
+const { signalStatus } = require('../../services/cli_executor') as {
+  signalStatus: () => { signals?: SignalEntry[] };
+};
 const {
   createSovereignSupabaseClient,
   getAuthStatus,
-} = require('../../services/supabase_client.ts');
+} = require('../../services/supabase_client.ts') as {
+  createSovereignSupabaseClient: (req: IncomingMessage) => SupabaseClientLike | null;
+  getAuthStatus: (req: IncomingMessage) => Promise<{ authenticated: boolean; user?: { id: string } }>;
+};
 const {
   appendWorkflowEvent,
   digest,
   workflowScope,
-} = require('../../../../shared/lib/analysis/promotion_store');
-const { isValidSignalId } = require('../../services/input_validator.ts');
+} = require('../../../../shared/lib/analysis/promotion_store') as {
+  appendWorkflowEvent: (input: Record<string, unknown>) => { event?: { event_id?: string; checksum?: string }; duplicate?: boolean };
+  digest: (value: unknown) => string;
+  workflowScope: (principal: SovereignPrincipal | undefined) => string | null;
+};
+const { isValidSignalId } = require('../../services/input_validator.ts') as {
+  isValidSignalId: (id: unknown) => id is string;
+};
+
+interface PromotePayload {
+  ok?: boolean;
+  error?: string;
+}
 
 module.exports = {
   path: '/api/signal/promote',
-  status: (payload) => {
+  status: (payload: PromotePayload | null | undefined): number => {
     if (payload && payload.ok) return 200;
     if (payload && payload.error === 'auth_required') return 401;
     if (payload && payload.error === 'Supabase not configured') return 503;
     return 400;
   },
-  handle: async (query, { req }) => {
+  handle: async (
+    query: Record<string, unknown>,
+    { req }: { req: IncomingMessage & { sovereignPrincipal?: SovereignPrincipal } },
+  ): Promise<Record<string, unknown>> => {
     if (req.method !== 'POST') {
       return { ok: false, error: 'Method Not Allowed' };
     }
 
-    // app.js has already parsed and merged the JSON request body into query.
     const { signalIds } = query;
     if (!Array.isArray(signalIds) || signalIds.length === 0) {
       return { ok: false, error: 'Missing or invalid signalIds' };
@@ -33,7 +71,7 @@ module.exports = {
     if (invalidIds.length > 0) {
       return { ok: false, error: 'invalid_signal_ids', rejected_signal_ids: invalidIds };
     }
-    const requestedIds = [...signalIds];
+    const requestedIds = [...signalIds] as string[];
 
     const current = signalStatus();
     const activeIds = new Set((current.signals || [])
@@ -49,18 +87,17 @@ module.exports = {
     }
 
     const auth = await getAuthStatus(req);
-    if (!auth.authenticated) {
+    if (!auth.authenticated || !auth.user) {
       return { ok: false, error: 'auth_required' };
     }
 
     const principal = req.sovereignPrincipal;
     const scopeId = workflowScope(principal) || auth.user.id;
 
-    // Cryptographic hash-chained workflow event logging
     const sortedIds = [...requestedIds].sort();
     const idsHash = digest(sortedIds);
     const idempotencyKey = String(query.idempotency_key || `promote:signal:${idsHash}`);
-    let stored;
+    let stored: { event?: { event_id?: string; checksum?: string }; duplicate?: boolean } | undefined;
     try {
       stored = appendWorkflowEvent({
         scopeId,
@@ -80,7 +117,7 @@ module.exports = {
         },
       });
     } catch (err) {
-      console.warn('[BACKEND] Workflow promotion event failed:', err.message);
+      console.warn('[BACKEND] Workflow promotion event failed:', err instanceof Error ? err.message : String(err));
     }
 
     const supabase = createSovereignSupabaseClient(req);
@@ -89,7 +126,6 @@ module.exports = {
     }
 
     try {
-      // Log the promotion as an audit event in Supabase
       const { error } = await supabase
         .from('audit_events')
         .insert({
@@ -101,17 +137,17 @@ module.exports = {
             source: 'dashboard',
             promoted_at: new Date().toISOString(),
             checksum: stored?.event?.checksum || null,
-          }
+          },
         });
 
       if (error) throw error;
 
-      // --- TELEMETRY EMISSION ---
-      if (global.sovereignIo) {
-        global.sovereignIo.emit('telemetry', {
+      const sovereignIo = (globalThis as { sovereignIo?: { emit: (event: string, data: unknown) => void } }).sovereignIo;
+      if (sovereignIo) {
+        sovereignIo.emit('telemetry', {
           timestamp: new Date().toISOString(),
           msg: `Dashboard promoted ${requestedIds.length} signals: ${requestedIds.slice(0, 3).join(', ')}${requestedIds.length > 3 ? '...' : ''}`,
-          level: 'info'
+          level: 'info',
         });
       }
 
@@ -124,8 +160,9 @@ module.exports = {
         duplicate: stored?.duplicate || false,
       };
     } catch (err) {
-      console.error('[BACKEND] Promotion persistence failed:', err.message);
-      return { ok: false, error: err.message };
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('[BACKEND] Promotion persistence failed:', msg);
+      return { ok: false, error: msg };
     }
   },
 };

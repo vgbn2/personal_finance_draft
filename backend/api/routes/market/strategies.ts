@@ -1,10 +1,34 @@
-const path = require('node:path');
+const path = require('node:path') as typeof import('node:path');
 
-let _strategyModule = null;
-function getStrategyModule() {
+interface StrategyInfo {
+  name?: string;
+  kind?: string;
+  family?: string;
+  lane?: string;
+  role?: string;
+  grade?: string;
+  score?: unknown;
+  verdict?: string;
+  last_backtest_at?: string;
+  status?: string;
+  enabled?: boolean;
+  model?: string;
+  universe?: unknown[];
+  timeframe?: string;
+  risk?: { signal_threshold?: unknown };
+  ok?: boolean;
+}
+
+interface StrategyModule {
+  readStrategyRegistry: () => string[];
+  inspectStrategyFile: (filePath: string) => StrategyInfo;
+}
+
+let _strategyModule: StrategyModule | null = null;
+function getStrategyModule(): StrategyModule | null {
   if (!_strategyModule) {
     try {
-      _strategyModule = require('../../../../frontend/cli/commands/strategies');
+      _strategyModule = require('../../../../frontend/cli/commands/strategies') as StrategyModule;
     } catch {
       _strategyModule = null;
     }
@@ -14,15 +38,15 @@ function getStrategyModule() {
 
 module.exports = {
   path: '/api/strategies',
-  status: (payload) => (payload && payload.ok !== false ? 200 : 503),
-  handle: () => {
+  status: (payload: { ok?: boolean } | null | undefined): number => (payload && payload.ok !== false ? 200 : 503),
+  handle: (): Record<string, unknown> => {
     const mod = getStrategyModule();
     if (!mod) {
       return { ok: false, type: 'strategy_catalog', error: 'strategy module unavailable', strategies: [] };
     }
     try {
       const files = mod.readStrategyRegistry();
-      const strategies = files.map((filePath) => {
+      const strategies: Record<string, unknown>[] = files.map((filePath) => {
         const info = mod.inspectStrategyFile(filePath);
         return {
           name: info.name || path.basename(filePath, '.yaml'),
@@ -75,7 +99,7 @@ module.exports = {
         strategies,
       };
     } catch (err) {
-      return { ok: false, type: 'strategy_catalog', error: err.message, strategies: [] };
+      return { ok: false, type: 'strategy_catalog', error: err instanceof Error ? err.message : String(err), strategies: [] };
     }
   },
 };

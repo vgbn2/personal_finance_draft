@@ -1,18 +1,39 @@
-const path = require('node:path');
-const { REPO_ROOT } = require('../../../../shared/lib/runtime/paths');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
+
+const { REPO_ROOT } = require('../../../../shared/lib/runtime/paths') as {
+  REPO_ROOT: string;
+};
 
 const DEFAULT_SNAPSHOT = path.join(REPO_ROOT, 'storage', 'data', 'cache', 'backtest_history.json');
-const fs = require('node:fs');
 
-function readJsonSafe(filePath) {
-  try { return JSON.parse(fs.readFileSync(filePath, 'utf8')); } catch { return null; }
+interface BarRecord {
+  symbol?: string;
+  timeframe?: string;
+  timestamp?: string;
+  close?: number | string;
 }
 
-function extractBars(payload, symbol, timeframe) {
+interface SnapshotPayload {
+  sources?: BarRecord[];
+  records?: BarRecord[];
+  bars?: BarRecord[];
+  data?: BarRecord[];
+}
+
+function readJsonSafe(filePath: string): SnapshotPayload | null {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8')) as SnapshotPayload;
+  } catch {
+    return null;
+  }
+}
+
+function extractBars(payload: SnapshotPayload, symbol: string, timeframe: string): BarRecord[] {
   const candidates = [payload?.sources, payload?.records, payload?.bars, payload?.data];
   const records = candidates.find(Array.isArray) ?? [];
   return records
-    .filter(r => {
+    .filter((r) => {
       const sym = String(r.symbol || '').toUpperCase();
       const tf = String(r.timeframe || '');
       return (!symbol || sym === symbol) && (!timeframe || tf === timeframe);
@@ -20,12 +41,12 @@ function extractBars(payload, symbol, timeframe) {
     .sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')));
 }
 
-function sigmaPredict(close, upper, middle, lower) {
+function sigmaPredict(close: number, upper: number, middle: number, lower: number) {
   if (!upper || !lower || upper === lower) return { direction: 'neutral', confidence: 0, reason: 'flat_band' };
 
   const bandwidth = upper - lower;
-  const position = (close - lower) / bandwidth; // 0 = at lower, 1 = at upper
-  const sigmas = (close - middle) / (bandwidth / 4); // approx sigma position
+  const position = (close - lower) / bandwidth;
+  const sigmas = (close - middle) / (bandwidth / 4);
 
   if (position > 0.95) {
     return { direction: 'short', confidence: Math.min(0.85, 0.5 + (position - 0.9) * 3), reason: 'overbought_reversion', sigma: sigmas };
@@ -39,7 +60,7 @@ function sigmaPredict(close, upper, middle, lower) {
   return { direction: 'short', confidence: 0.3 + (0.5 - position) * 0.4, reason: 'below_midline_trend', sigma: sigmas };
 }
 
-function computeSigmaBand(query = {}, { snapshotPath = DEFAULT_SNAPSHOT } = {}) {
+function computeSigmaBand(query: Record<string, unknown> = {}, { snapshotPath = DEFAULT_SNAPSHOT }: { snapshotPath?: string } = {}) {
   const symbol = String(query.symbol || 'AAPL').toUpperCase();
   const timeframe = String(query.timeframe || '1d');
   const period = Math.max(5, Math.min(200, Number(query.period) || 20));
@@ -60,7 +81,7 @@ function computeSigmaBand(query = {}, { snapshotPath = DEFAULT_SNAPSHOT } = {}) 
     };
   }
 
-  const closes = bars.map(b => Number(b.close)).filter(Number.isFinite);
+  const closes = bars.map((b) => Number(b.close)).filter(Number.isFinite);
   const window = closes.slice(-period);
   const m = window.reduce((s, v) => s + v, 0) / window.length;
   const variance = window.reduce((s, v) => s + (v - m) ** 2, 0) / window.length;
@@ -68,10 +89,9 @@ function computeSigmaBand(query = {}, { snapshotPath = DEFAULT_SNAPSHOT } = {}) 
 
   const upper = m + 2 * dev;
   const lower = m - 2 * dev;
-  const current = closes[closes.length - 1];
+  const current = closes[closes.length - 1] ?? 0;
   const prev = closes[closes.length - 2] ?? current;
 
-  // Build chart series: last min(100, bars) closes with band values
   const chartLen = Math.min(100, bars.length);
   const chartBars = bars.slice(-chartLen);
   const series = chartBars.map((bar, i) => {
@@ -114,7 +134,7 @@ function computeSigmaBand(query = {}, { snapshotPath = DEFAULT_SNAPSHOT } = {}) 
 
 module.exports = {
   path: '/api/sigma-band',
-  status: (payload) => {
+  status: (payload: { ok?: boolean; error?: string } | null | undefined): number => {
     if (!payload || !payload.ok) {
       if (payload?.error === 'snapshot_not_found') return 503;
       if (payload?.error === 'insufficient_bars') return 422;
@@ -122,7 +142,6 @@ module.exports = {
     }
     return 200;
   },
-  handle: (query = {}) => computeSigmaBand(query),
+  handle: (query: Record<string, unknown> = {}) => computeSigmaBand(query),
   computeSigmaBand,
 };
-
