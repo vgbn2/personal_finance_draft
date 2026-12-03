@@ -1,7 +1,7 @@
 import { BrokerAdapter, Position, TradeOrder } from './types';
 
 const { resolveGateIoSettings } = require('../../../../shared/lib/brokers/gateio_env');
-const { fetchWithRetry } = require('../../../../shared/lib/runtime/fetch_retry');
+const { fetchWithRetry } = require('../../../../shared/lib/runtime/fetch_retry.ts');
 const { signGateIoRequest } = require('../../../../shared/lib/brokers/gateio_sign');
 
 export interface GateIoAdapterOptions {

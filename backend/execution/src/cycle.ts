@@ -16,7 +16,7 @@ const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers
 // @ts-ignore
 const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge');
 // @ts-ignore
-const { fetchWithRetry } = require('../../../shared/lib/runtime/fetch_retry');
+const { fetchWithRetry } = require('../../../shared/lib/runtime/fetch_retry.ts');
 // @ts-ignore
 const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy.ts');
 

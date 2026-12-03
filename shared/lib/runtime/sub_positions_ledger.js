@@ -10,7 +10,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { withFileLockSync } = require('./file_lock');
+const { withFileLockSync } = require('./file_lock.ts');
 const { STORAGE_DATA_DIR } = require('./paths.js');
 
 const DEFAULT_LEDGER_PATH = path.join(STORAGE_DATA_DIR, 'runtime', 'ledger', 'sub_positions.json');

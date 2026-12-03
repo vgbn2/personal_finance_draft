@@ -1,7 +1,7 @@
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 const crypto = require('node:crypto') as typeof import('node:crypto');
-const { withFileLockSync } = require('../runtime/file_lock.js') as {
+const { withFileLockSync } = require('../runtime/file_lock.ts') as {
   withFileLockSync: <T>(lockPath: string, fn: () => T, opts?: { timeoutMs?: number }) => T;
 };
 const PROVIDER_PRIORITY = require('./provider_priority.ts') as Readonly<Record<string, number>>;

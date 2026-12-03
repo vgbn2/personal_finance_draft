@@ -1,4 +1,4 @@
-const { fetchWithRetry } = require('../../../shared/lib/runtime/fetch_retry');
+const { fetchWithRetry } = require('../../../shared/lib/runtime/fetch_retry.ts');
 
 const GAMMA_API = 'https://gamma-api.polymarket.com';
 

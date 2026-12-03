@@ -18,7 +18,7 @@ const { buildPolymarketFeatureRows } = require('./polymarket_features.ts');
 
 let fetchWithRetry = null;
 try {
-  ({ fetchWithRetry } = require('../runtime/fetch_retry.js'));
+  ({ fetchWithRetry } = require('../runtime/fetch_retry.ts'));
 } catch {}
 
 function ensureCache() {

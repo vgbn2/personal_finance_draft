@@ -4,7 +4,7 @@ const { spawnSync } = require('node:child_process');
 const {
   refreshFileLockSync,
   withFileLockSync,
-} = require('../runtime/file_lock.js');
+} = require('../runtime/file_lock.ts');
 const { findBackendBinary } = require('../runtime/paths.js');
 const { isCppDisabled } = require('../runtime/backend_bridge.js');
 const { recordComputeEvent } = require('../runtime/compute_trace.ts');
