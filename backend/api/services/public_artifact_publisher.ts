@@ -1,7 +1,7 @@
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 const crypto = require('node:crypto') as typeof import('node:crypto');
-const { STORAGE_DATA_DIR } = require('../../../shared/lib/runtime/paths') as { STORAGE_DATA_DIR: string };
+const { STORAGE_DATA_DIR } = require('../../services/runtime/paths.ts') as { STORAGE_DATA_DIR: string };
 
 const ARTIFACTS_DIR = path.join(STORAGE_DATA_DIR, 'artifacts', 'public');
 const DELAY_MS = 24 * 60 * 60 * 1000; // 24 Hours
