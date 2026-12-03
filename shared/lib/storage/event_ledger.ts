@@ -1,12 +1,19 @@
-'use strict';
-
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
+const crypto = require('node:crypto') as typeof import('node:crypto');
 
 const GENESIS_PREV_HASH = '0'.repeat(64);
 
-function computeEventHash(index, timestamp, eventType, prevHash, payload) {
+export interface LedgerEvent<T = unknown> {
+  index: number;
+  timestamp: number;
+  event_type: string;
+  prev_hash: string;
+  hash: string;
+  payload: T;
+}
+
+function computeEventHash(index: number, timestamp: number, eventType: string, prevHash: string, payload: unknown): string {
   const serializedPayload = typeof payload === 'string' ? payload : JSON.stringify(payload ?? {});
   return crypto
     .createHash('sha256')
@@ -15,10 +22,16 @@ function computeEventHash(index, timestamp, eventType, prevHash, payload) {
 }
 
 class EventLedger {
-  constructor(filePath) {
+  filePath: string;
+  lastEvent: LedgerEvent | null;
+  count: number;
+  memoryEvents: LedgerEvent[];
+
+  constructor(filePath: string) {
     this.filePath = filePath;
     this.lastEvent = null;
     this.count = 0;
+    this.memoryEvents = [];
 
     if (filePath && filePath !== ':memory:') {
       const dir = path.dirname(filePath);
@@ -26,31 +39,29 @@ class EventLedger {
         fs.mkdirSync(dir, { recursive: true });
       }
       this._loadTail();
-    } else {
-      this.memoryEvents = [];
     }
   }
 
-  _loadTail() {
+  _loadTail(): void {
     if (!fs.existsSync(this.filePath)) return;
     const content = fs.readFileSync(this.filePath, 'utf8');
     const lines = content.trim().split('\n').filter(Boolean);
     this.count = lines.length;
     if (lines.length > 0) {
       try {
-        this.lastEvent = JSON.parse(lines[lines.length - 1]);
-      } catch (_) {
+        this.lastEvent = JSON.parse(lines[lines.length - 1]!) as LedgerEvent;
+      } catch {
         this.lastEvent = null;
       }
     }
   }
 
-  append(eventType, payload, timestamp = Date.now()) {
+  append<T = unknown>(eventType: string, payload: T, timestamp = Date.now()): LedgerEvent<T> {
     const prevHash = this.lastEvent ? this.lastEvent.hash : GENESIS_PREV_HASH;
     const index = this.count;
     const hash = computeEventHash(index, timestamp, eventType, prevHash, payload);
 
-    const event = {
+    const event: LedgerEvent<T> = {
       index,
       timestamp,
       event_type: String(eventType),
@@ -70,19 +81,19 @@ class EventLedger {
     return event;
   }
 
-  getLatestEvent() {
+  getLatestEvent(): LedgerEvent | null {
     return this.lastEvent ? { ...this.lastEvent } : null;
   }
 
-  getEvents(options = {}) {
-    let events = [];
+  getEvents(options: { eventType?: string; sinceTimestamp?: number; limit?: number } = {}): LedgerEvent[] {
+    let events: LedgerEvent[] = [];
     if (this.filePath && this.filePath !== ':memory:') {
       if (!fs.existsSync(this.filePath)) return [];
       const content = fs.readFileSync(this.filePath, 'utf8');
       const lines = content.trim().split('\n').filter(Boolean);
       events = lines.map((l) => {
-        try { return JSON.parse(l); } catch (_) { return null; }
-      }).filter(Boolean);
+        try { return JSON.parse(l) as LedgerEvent; } catch { return null; }
+      }).filter((e): e is LedgerEvent => e !== null);
     } else {
       events = [...this.memoryEvents];
     }
@@ -90,10 +101,11 @@ class EventLedger {
     if (options.eventType) {
       events = events.filter((e) => e.event_type === options.eventType);
     }
-    if (Number.isFinite(options.sinceTimestamp)) {
-      events = events.filter((e) => e.timestamp >= options.sinceTimestamp);
+    if (options.sinceTimestamp !== undefined && Number.isFinite(options.sinceTimestamp)) {
+      const since = options.sinceTimestamp;
+      events = events.filter((e) => e.timestamp >= since);
     }
-    if (Number.isFinite(options.limit) && options.limit > 0) {
+    if (options.limit !== undefined && Number.isFinite(options.limit) && options.limit > 0) {
       events = events.slice(-options.limit);
     }
     return events;
@@ -102,12 +114,12 @@ class EventLedger {
   verifyIntegrity() {
     const events = this.getEvents();
     if (events.length === 0) {
-      return { valid: true, count: 0, last_hash: null };
+      return { valid: true, count: 0, last_hash: null as string | null };
     }
 
     let expectedPrevHash = GENESIS_PREV_HASH;
     for (let i = 0; i < events.length; i++) {
-      const e = events[i];
+      const e = events[i]!;
       if (e.index !== i) {
         return {
           valid: false,
@@ -136,7 +148,7 @@ class EventLedger {
     return {
       valid: true,
       count: events.length,
-      last_hash: events[events.length - 1].hash,
+      last_hash: events[events.length - 1]!.hash,
     };
   }
 }

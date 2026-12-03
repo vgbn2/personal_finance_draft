@@ -12,7 +12,7 @@ const DASHBOARD_PATH = path.join(REPO_ROOT, 'frontend/tui/sovereign_dashboard.mj
 const CLI_PATH = path.join(REPO_ROOT, 'frontend/cli/sovereign_cli.js');
 const { dashboardLayout } = require('../../../frontend/tui/dashboard_layout.ts');
 const { evaluateCaseAttribution, summarizeEvents, parseJsonl } = require('../../../tools/loggers/compute_monitor.ts');
-const { validateOptionsGreeks } = require('../../../shared/lib/risk/options_greek_risk.js');
+const { validateOptionsGreeks } = require('../../../shared/lib/risk/options_greek_risk.ts');
 const { findBackendBinary } = require('../../../shared/lib/runtime/paths.js');
 
 /**

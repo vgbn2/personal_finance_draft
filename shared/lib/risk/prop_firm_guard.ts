@@ -1,30 +1,31 @@
-'use strict';
+const { getActivePropFirmProfile } = require('../profiles/prop_firms.js') as {
+  getActivePropFirmProfile: (opts?: Record<string, unknown>) => { id?: string; rules?: Record<string, unknown> } | null;
+};
 
-const { getActivePropFirmProfile } = require('../profiles/prop_firms.js');
-
-function finitePositive(val, fallback = null) {
+function finitePositive(val: unknown, fallback: number | null = null): number | null {
   const num = Number(val);
   return Number.isFinite(num) && num > 0 ? num : fallback;
 }
 
-function finiteNonNegative(val, fallback = 0) {
-  const num = Number(val);
-  return Number.isFinite(num) && num >= 0 ? num : fallback;
-}
-
-function evaluateDrawdownLimits(options = {}) {
+function evaluateDrawdownLimits(options: {
+  profile?: { id?: string; rules?: Record<string, unknown> } | null;
+  propFirmOptions?: Record<string, unknown>;
+  currentEquity?: unknown;
+  startingDailyEquity?: unknown;
+  highWaterMark?: unknown;
+} = {}) {
   const profile = options.profile || getActivePropFirmProfile(options.propFirmOptions || {});
   const rules = profile?.rules || {};
-  const maxDailyLossPct = finitePositive(rules.max_daily_loss, 0.04);
-  const maxTotalLossPct = finitePositive(rules.max_total_loss, 0.06);
+  const maxDailyLossPct = finitePositive(rules.max_daily_loss, 0.04) as number;
+  const maxTotalLossPct = finitePositive(rules.max_total_loss, 0.06) as number;
 
   const currentEquity = finitePositive(options.currentEquity);
   if (currentEquity === null) {
     return { ok: false, code: 'invalid_current_equity', reason: 'current equity must be a positive number' };
   }
 
-  const startingDailyEquity = finitePositive(options.startingDailyEquity, currentEquity);
-  const highWaterMark = finitePositive(options.highWaterMark, Math.max(startingDailyEquity, currentEquity));
+  const startingDailyEquity = finitePositive(options.startingDailyEquity, currentEquity) as number;
+  const highWaterMark = finitePositive(options.highWaterMark, Math.max(startingDailyEquity, currentEquity)) as number;
 
   const dailyLoss = Math.max(0, (startingDailyEquity - currentEquity) / startingDailyEquity);
   const totalDrawdown = Math.max(0, (highWaterMark - currentEquity) / highWaterMark);
@@ -68,19 +69,19 @@ function evaluateDrawdownLimits(options = {}) {
   };
 }
 
-function calculateNextUtcMidnight(now = new Date()) {
+function calculateNextUtcMidnight(now = new Date()): string {
   const next = new Date(now.getTime());
   next.setUTCHours(24, 0, 0, 0);
   return next.toISOString();
 }
 
-function isLockoutActive(lockoutUntilUtc, now = new Date()) {
+function isLockoutActive(lockoutUntilUtc: string | number | Date | null | undefined, now = new Date()): boolean {
   if (!lockoutUntilUtc) return false;
   const target = new Date(lockoutUntilUtc).getTime();
   return Number.isFinite(target) && now.getTime() < target;
 }
 
-function resolveSymbolDigitsAndPipSize(symbol, explicitDigits, explicitPipSize) {
+function resolveSymbolDigitsAndPipSize(symbol: unknown, explicitDigits?: unknown, explicitPipSize?: unknown): { digits: number; pipSize: number } {
   const sym = String(symbol || '').trim().toUpperCase();
   let defaultDigits = 5;
   let defaultPipSize = 0.0001;
@@ -113,7 +114,18 @@ function calculateBreakEvenSl({
   bufferPips = 1,
   pipSize: explicitPipSize,
   digits: explicitDigits,
-}) {
+}: {
+  symbol?: unknown;
+  side?: unknown;
+  openPrice?: unknown;
+  currentPrice?: unknown;
+  currentSl?: unknown;
+  riskDistance?: unknown;
+  thresholdRMultiple?: number;
+  bufferPips?: number;
+  pipSize?: unknown;
+  digits?: unknown;
+}): number | null {
   const { digits, pipSize } = resolveSymbolDigitsAndPipSize(symbol, explicitDigits, explicitPipSize);
   const isBuy = String(side).toLowerCase() === 'buy';
   const open = Number(openPrice);
@@ -154,7 +166,16 @@ function calculateTrailingSl({
   trailDistance,
   pipSize: explicitPipSize,
   digits: explicitDigits,
-}) {
+}: {
+  symbol?: unknown;
+  side?: unknown;
+  openPrice?: unknown;
+  currentPrice?: unknown;
+  currentSl?: unknown;
+  trailDistance?: unknown;
+  pipSize?: unknown;
+  digits?: unknown;
+}): number | null {
   const { digits } = resolveSymbolDigitsAndPipSize(symbol, explicitDigits, explicitPipSize);
   const isBuy = String(side).toLowerCase() === 'buy';
   const open = Number(openPrice);

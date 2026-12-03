@@ -13,7 +13,7 @@ const {
 } = require('../../../../shared/lib/strategy/options_smile_model.js');
 const {
   validateOptionsGreeks,
-} = require('../../../../shared/lib/risk/options_greek_risk.js');
+} = require('../../../../shared/lib/risk/options_greek_risk.ts');
 const utils = require('../../lib/utils.ts');
 const {
   printPayload,
