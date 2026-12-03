@@ -1,6 +1,6 @@
 'use strict';
 
-const { selectMacroObservationsAsOf } = require('../../data/macro_store');
+const { selectMacroObservationsAsOf } = require('../../data/macro_store.ts');
 
 function reject(code, message, details = {}) {
   return { ok: false, error: { code, message, ...details } };

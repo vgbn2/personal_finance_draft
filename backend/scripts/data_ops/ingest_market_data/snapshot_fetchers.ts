@@ -7,7 +7,7 @@ const {
   cachedFetch,
 } = require('../../../../shared/lib/providers/index.js');
 
-const { fetchPaginated } = require('../../../../shared/lib/data/backfill.js');
+const { fetchPaginated } = require('../../../../shared/lib/data/backfill.ts');
 
 const {
   SUPPORTED_INTERVALS,

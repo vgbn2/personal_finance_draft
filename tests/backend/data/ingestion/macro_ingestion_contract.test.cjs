@@ -5,7 +5,7 @@ const fsPromises = require('node:fs/promises');
 const providersPath = require.resolve('../../../../shared/lib/providers/common');
 const marketValidationPath = require.resolve('../../../../shared/lib/market/validation');
 const supabasePath = require.resolve('../../shared/lib/supabase_admin');
-const macroStorePath = require.resolve('../../../../shared/lib/data/macro_store');
+const macroStorePath = require.resolve('../../../../shared/lib/data/macro_store.ts');
 const ingestPath = require.resolve('../../../../backend/scripts/data_ops/ingest_market_data');
 
 function clearModule(modulePath) {

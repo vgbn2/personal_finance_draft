@@ -1,6 +1,10 @@
-function getCreateClient() {
+type CreateClientFn = (url: string, key: string, opts: Record<string, unknown>) => {
+  from: (table: string) => { upsert: (rows: unknown[], opts: Record<string, unknown>) => Promise<{ error: Error | null }> };
+};
+
+function getCreateClient(): CreateClientFn | null {
   try {
-    return require('@supabase/supabase-js').createClient;
+    return (require('@supabase/supabase-js') as { createClient?: CreateClientFn }).createClient ?? null;
   } catch {
     return null;
   }
@@ -20,7 +24,7 @@ const SUPABASE_SECRET_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
   '';
 
-const MACRO_SERIES_UNITS = {
+const MACRO_SERIES_UNITS: Readonly<Record<string, string>> = {
   CPI: 'index_points',
   PPI: 'index_points',
   US02YIELD: 'percent',
@@ -34,36 +38,61 @@ const MACRO_SERIES_UNITS = {
   CONSUMER_CONFIDENCE: 'index_points',
 };
 
-function isConfigured() {
+export interface MacroObservationRow {
+  family: string;
+  series: string;
+  source: string;
+  observed_at: string | null;
+  period_end: string | null;
+  released_at: string | null;
+  available_at: string | null;
+  ingested_at: string;
+  vintage: string | null;
+  revision_id: string;
+  point_in_time_eligible: boolean;
+  value: number | null;
+  normalized_value: number | null;
+  unit: string;
+  normalization_method: string;
+  metadata: Record<string, unknown>;
+}
+
+function isConfigured(): boolean {
   return Boolean(SUPABASE_URL && SUPABASE_SECRET_KEY && getCreateClient());
 }
 
-function signedLog1p(value) {
+function signedLog1p(value: number): number | null {
   if (!Number.isFinite(value)) return null;
   if (value === 0) return 0;
   return Math.sign(value) * Math.log1p(Math.abs(value));
 }
 
-function normalizeObservedAt(record) {
+function normalizeObservedAt(record: Record<string, unknown>): string | null {
   const raw = record.period_end || record.timestamp || record.observed_at || null;
   if (!raw) return null;
-  const date = new Date(raw);
+  const date = new Date(raw as string | number | Date);
   if (Number.isNaN(date.getTime())) return null;
   return date.toISOString();
 }
 
-function normalizeTimestamp(value) {
+function normalizeTimestamp(value: unknown): string | null {
   if (!value) return null;
-  const date = new Date(value);
+  const date = new Date(value as string | number | Date);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-function macroRevisionId({ source, series, periodEnd, availableAt, vintage }) {
+function macroRevisionId({ source, series, periodEnd, availableAt, vintage }: {
+  source?: string | null;
+  series?: string | null;
+  periodEnd?: string | null;
+  availableAt?: string | null;
+  vintage?: string | null;
+}): string | null {
   if (!source || !series || !periodEnd || !availableAt) return null;
   return [source, series, periodEnd, availableAt, vintage || 'initial'].join(':');
 }
 
-function normalizeMacroObservation(record) {
+function normalizeMacroObservation(record: Record<string, unknown>): MacroObservationRow {
   const series = String(record.series || record.symbol || '').trim();
   const observedAt = normalizeObservedAt(record);
   const rawValue = Number(record.value ?? record.close);
@@ -108,19 +137,33 @@ function normalizeMacroObservation(record) {
   };
 }
 
-function selectMacroObservationsAsOf(records, asOf) {
+function buildMacroObservationRows(records: unknown): MacroObservationRow[] {
+  const list = Array.isArray(records) ? records : [records];
+  return list
+    .filter((record): record is Record<string, unknown> => (
+      Boolean(record)
+      && typeof record === 'object'
+      && ((record as Record<string, unknown>).family === 'macro' || (record as Record<string, unknown>).family === 'pmi')
+      && Boolean((record as Record<string, unknown>).series || (record as Record<string, unknown>).symbol)
+    ))
+    .map(normalizeMacroObservation)
+    .filter((record) => Boolean(record.observed_at) && Number.isFinite(record.value));
+}
+
+function selectMacroObservationsAsOf(records: unknown, asOf: unknown): MacroObservationRow[] {
   const decisionAt = normalizeTimestamp(asOf);
   if (!decisionAt) throw new TypeError('asOf must be a valid timestamp');
   const decisionMs = Date.parse(decisionAt);
-  const selected = new Map();
+  const selected = new Map<string, MacroObservationRow>();
 
   for (const record of buildMacroObservationRows(records)) {
     if (!record.point_in_time_eligible
+      || !record.available_at
       || Date.parse(record.available_at) > decisionMs
       || Date.parse(record.ingested_at) > decisionMs) continue;
     const key = `${record.family}:${record.series}:${record.period_end}`;
     const current = selected.get(key);
-    const currentAvailableMs = current ? Date.parse(current.available_at) : -Infinity;
+    const currentAvailableMs = current && current.available_at ? Date.parse(current.available_at) : -Infinity;
     const recordAvailableMs = Date.parse(record.available_at);
     const newerAvailability = recordAvailableMs > currentAvailableMs;
     const sameAvailabilityNewerIngest = current
@@ -133,27 +176,19 @@ function selectMacroObservationsAsOf(records, asOf) {
 
   return [...selected.values()].sort((left, right) => {
     const seriesOrder = left.series.localeCompare(right.series);
-    return seriesOrder || Date.parse(left.period_end) - Date.parse(right.period_end);
+    return seriesOrder || Date.parse(left.period_end || '') - Date.parse(right.period_end || '');
   });
 }
 
-function buildMacroObservationRows(records) {
-  const list = Array.isArray(records) ? records : [records];
-  return list
-    .filter((record) => record && (record.family === 'macro' || record.family === 'pmi') && (record.series || record.symbol))
-    .map(normalizeMacroObservation)
-    .filter((record) => Boolean(record.observed_at) && Number.isFinite(record.value));
-}
-
-function chunkRows(rows, size) {
-  const output = [];
+function chunkRows<T>(rows: T[], size: number): T[][] {
+  const output: T[][] = [];
   for (let index = 0; index < rows.length; index += size) {
     output.push(rows.slice(index, index + size));
   }
   return output;
 }
 
-async function saveMacroObservations(records, options = {}) {
+async function saveMacroObservations(records: unknown, options: { batchSize?: number; table?: string } = {}) {
   const rows = buildMacroObservationRows(records);
   const batchSize = Math.max(1, Number(options.batchSize) || 250);
 
@@ -173,14 +208,14 @@ async function saveMacroObservations(records, options = {}) {
       skipped: true,
       written: 0,
       records: rows.length,
-      units: rows.reduce((acc, row) => {
+      units: rows.reduce<Record<string, number>>((acc, row) => {
         acc[row.unit] = (acc[row.unit] || 0) + 1;
         return acc;
       }, {}),
     };
   }
 
-  const createClient = getCreateClient();
+  const createClient = getCreateClient()!;
   const supabase = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
     auth: {
       persistSession: false,
@@ -207,7 +242,7 @@ async function saveMacroObservations(records, options = {}) {
     skipped: false,
     written,
     records: rows.length,
-    units: rows.reduce((acc, row) => {
+    units: rows.reduce<Record<string, number>>((acc, row) => {
       acc[row.unit] = (acc[row.unit] || 0) + 1;
       return acc;
     }, {}),

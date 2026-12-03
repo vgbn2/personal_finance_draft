@@ -1,23 +1,29 @@
-'use strict';
-
-const DERIBIT_MONTHS = {
+const DERIBIT_MONTHS: Readonly<Record<string, number>> = {
   JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5,
   JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11,
 };
 
-function parseDeribitInstrument(instrumentName) {
+interface FetchOptions {
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  throwOnError?: boolean;
+  symbol?: string;
+  currency?: string;
+  fundingLimit?: number;
+}
+
+function parseDeribitInstrument(instrumentName: unknown): { expiration_ms?: number | null; strike?: number | null; option_type?: string | null } {
   if (typeof instrumentName !== 'string') return {};
   const parts = instrumentName.split('-');
   if (parts.length >= 4) {
-    const rawDate = parts[1].toUpperCase();
-    let expiration_ms = null;
+    const rawDate = (parts[1] || '').toUpperCase();
+    let expiration_ms: number | null = null;
     const match = rawDate.match(/^(\d{1,2})([A-Z]{3})(\d{2})$/);
-    if (match) {
+    if (match && match[1] && match[2] && match[3]) {
       const day = parseInt(match[1], 10);
       const month = DERIBIT_MONTHS[match[2]];
       const year = 2000 + parseInt(match[3], 10);
       if (month !== undefined) {
-        // Deribit options expire at 08:00:00 UTC
         expiration_ms = Date.UTC(year, month, day, 8, 0, 0);
       }
     }
@@ -33,7 +39,7 @@ function parseDeribitInstrument(instrumentName) {
   return {};
 }
 
-async function fetchBinanceFundingRates(symbol = 'BTCUSDT', limit = 100, options = {}) {
+async function fetchBinanceFundingRates(symbol = 'BTCUSDT', limit = 100, options: FetchOptions = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const timeoutMs = options.timeoutMs || 5000;
   const target = `https://fapi.binance.com/fapi/v1/fundingRate?symbol=${encodeURIComponent(symbol)}&limit=${Math.min(1000, Math.max(1, limit))}`;
@@ -51,7 +57,7 @@ async function fetchBinanceFundingRates(symbol = 'BTCUSDT', limit = 100, options
     if (!Array.isArray(data)) return [];
 
     const nowIso = new Date().toISOString();
-    return data.map((item) => ({
+    return (data as Array<Record<string, unknown>>).map((item) => ({
       symbol: String(item.symbol || symbol).toUpperCase(),
       funding_rate: Number(item.fundingRate || 0),
       funding_time_ms: Number(item.fundingTime || 0),
@@ -65,7 +71,7 @@ async function fetchBinanceFundingRates(symbol = 'BTCUSDT', limit = 100, options
   }
 }
 
-async function fetchDeribitOptionsSummary(currency = 'BTC', options = {}) {
+async function fetchDeribitOptionsSummary(currency = 'BTC', options: FetchOptions = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const timeoutMs = options.timeoutMs || 5000;
   const target = `https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=${encodeURIComponent(currency)}&kind=option`;
@@ -79,18 +85,18 @@ async function fetchDeribitOptionsSummary(currency = 'BTC', options = {}) {
     if (!res.ok) {
       throw new Error(`Deribit HTTP ${res.status}`);
     }
-    const json = await res.json();
+    const json = await res.json() as { result?: Array<Record<string, unknown>> };
     const data = json && Array.isArray(json.result) ? json.result : [];
     const nowIso = new Date().toISOString();
 
     return data.map((item) => {
       const parsed = parseDeribitInstrument(item.instrument_name);
-      const greeks = item.greeks || {};
+      const greeks = (item.greeks || {}) as Record<string, unknown>;
       return {
         currency: String(currency).toUpperCase(),
         instrument_name: String(item.instrument_name || ''),
-        strike: parsed.strike,
-        option_type: parsed.option_type,
+        strike: parsed.strike ?? null,
+        option_type: parsed.option_type ?? null,
         expiration_ms: Number.isFinite(item.expiration_timestamp)
           ? Number(item.expiration_timestamp)
           : (parsed.expiration_ms || (Number.isFinite(item.creation_timestamp) ? Number(item.creation_timestamp) : null)),
@@ -112,7 +118,7 @@ async function fetchDeribitOptionsSummary(currency = 'BTC', options = {}) {
   }
 }
 
-async function fetchBinancePremiumIndex(symbol = 'BTCUSDT', options = {}) {
+async function fetchBinancePremiumIndex(symbol = 'BTCUSDT', options: FetchOptions = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const timeoutMs = options.timeoutMs || 5000;
   const target = `https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${encodeURIComponent(symbol)}`;
@@ -126,7 +132,7 @@ async function fetchBinancePremiumIndex(symbol = 'BTCUSDT', options = {}) {
     if (!res.ok) {
       throw new Error(`Binance Premium Index HTTP ${res.status}`);
     }
-    const item = await res.json();
+    const item = await res.json() as Record<string, unknown> | null;
     if (!item || typeof item !== 'object') return null;
 
     return {
@@ -146,7 +152,7 @@ async function fetchBinancePremiumIndex(symbol = 'BTCUSDT', options = {}) {
   }
 }
 
-async function fetchBybitFundingRates(symbol = 'BTCUSDT', limit = 100, options = {}) {
+async function fetchBybitFundingRates(symbol = 'BTCUSDT', limit = 100, options: FetchOptions = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const timeoutMs = options.timeoutMs || 5000;
   const target = `https://api.bybit.com/v5/market/funding/history?category=linear&symbol=${encodeURIComponent(symbol)}&limit=${Math.min(200, Math.max(1, limit))}`;
@@ -160,7 +166,7 @@ async function fetchBybitFundingRates(symbol = 'BTCUSDT', limit = 100, options =
     if (!res.ok) {
       throw new Error(`Bybit HTTP ${res.status}`);
     }
-    const json = await res.json();
+    const json = await res.json() as { result?: { list?: Array<Record<string, unknown>> } };
     const list = json && json.result && Array.isArray(json.result.list) ? json.result.list : [];
     const nowIso = new Date().toISOString();
 
@@ -168,7 +174,7 @@ async function fetchBybitFundingRates(symbol = 'BTCUSDT', limit = 100, options =
       symbol: String(item.symbol || symbol).toUpperCase(),
       funding_rate: Number(item.fundingRate || 0),
       funding_time_ms: Number(item.fundingRateTimestamp || 0),
-      mark_price: null,
+      mark_price: null as number | null,
       ingested_at: nowIso,
     })).filter((r) => Number.isFinite(r.funding_time_ms) && r.funding_time_ms > 0);
   } catch (err) {
@@ -178,7 +184,7 @@ async function fetchBybitFundingRates(symbol = 'BTCUSDT', limit = 100, options =
   }
 }
 
-async function fetchDeribitFundingRates(currency = 'BTC', options = {}) {
+async function fetchDeribitFundingRates(currency = 'BTC', options: FetchOptions = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const timeoutMs = options.timeoutMs || 5000;
   const instrument = `${String(currency).toUpperCase()}-PERPETUAL`;
@@ -193,8 +199,8 @@ async function fetchDeribitFundingRates(currency = 'BTC', options = {}) {
     if (!res.ok) {
       throw new Error(`Deribit Funding HTTP ${res.status}`);
     }
-    const json = await res.json();
-    const rate = json && json.result !== undefined ? Number(json.result) : null;
+    const json = await res.json() as { result?: unknown };
+    const rate = json && json.result !== undefined ? Number(json.result) : Number.NaN;
     if (!Number.isFinite(rate)) return [];
 
     const nowIso = new Date().toISOString();
@@ -202,7 +208,7 @@ async function fetchDeribitFundingRates(currency = 'BTC', options = {}) {
       symbol: `${String(currency).toUpperCase()}-PERP`,
       funding_rate: rate,
       funding_time_ms: Date.now(),
-      mark_price: null,
+      mark_price: null as number | null,
       ingested_at: nowIso,
     }];
   } catch (err) {
@@ -212,7 +218,10 @@ async function fetchDeribitFundingRates(currency = 'BTC', options = {}) {
   }
 }
 
-async function syncDerivativesToDb(db, options = {}) {
+async function syncDerivativesToDb(
+  db: { insertFundingRates: (rows: unknown[]) => number; insertOptionsSummary: (rows: unknown[]) => number },
+  options: FetchOptions = {},
+) {
   const symbol = options.symbol || 'BTCUSDT';
   const currency = options.currency || 'BTC';
 

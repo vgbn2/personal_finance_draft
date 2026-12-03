@@ -54,7 +54,7 @@ function deriveHighTfFromLocalDaily(family, symbol, targetTf) {
 
 const {
   saveMacroObservations,
-} = require('../../../../shared/lib/data/macro_store.js');
+} = require('../../../../shared/lib/data/macro_store.ts');
 
 const {
   fetchBinanceBaseCandles,
@@ -79,7 +79,7 @@ const {
   API_CACHE_DIR
 } = require('../../../../shared/lib/providers/index.js');
 
-const { fetchPaginated, fetchParallelBackfill, BARS_PER_DAY } = require('../../../../shared/lib/data/backfill.js');
+const { fetchPaginated, fetchParallelBackfill, BARS_PER_DAY } = require('../../../../shared/lib/data/backfill.ts');
 const { withFileLockSync } = require('../../../../shared/lib/runtime/file_lock.js');
 
 const CONFIG_PATH = require('node:fs').existsSync(path.join(REPO_ROOT, 'configs', 'data_sources.yaml'))
