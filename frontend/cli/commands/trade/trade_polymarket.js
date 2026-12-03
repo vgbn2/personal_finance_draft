@@ -9,7 +9,7 @@ const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/broke
 const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
 const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../shared/lib/runtime/backend_bridge.js');
 const { requireAuth, verifyPin } = require('../../lib/auth.js');
-const A = require('#shared/ui/ansi');
+const A = require('../../../../shared/lib/ui/ansi.ts');
 const {
   pageText,
   promptSelect,

@@ -9,7 +9,7 @@ const { REPO_ROOT, STORAGE_DATA_DIR, STORAGE_TS_DIR } = require('../runtime/path
 const { calculateRollingFeatureFrame, generateSampleBars } = require('../market/indicators');
 const { readTsIndex } = require('../market/validation');
 const { runBacktest } = require('./backtest');
-const { synthesizeStrategyWithAi } = require('../ai/ai_client');
+const { synthesizeStrategyWithAi } = require('../ai/ai_client.ts');
 
 const DEFAULT_CANDIDATES_DIR = path.join(STORAGE_DATA_DIR, 'strategies', 'candidates');
 const DEFAULT_AUTOMATED_STRATEGIES_DIR = path.join(REPO_ROOT, 'configs', 'strategies', 'automated');

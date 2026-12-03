@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const utils = require('../../lib/utils.ts');
 const { requireAuth } = require('../../lib/auth.js');
-const A = require('#shared/ui/ansi');
+const A = require('../../../../shared/lib/ui/ansi.ts');
 const {
   pageText,
   promptSelect,
@@ -166,7 +166,7 @@ async function commandMt5(args) {
  */
 async function commandAddPlatform(args) {
   const { promptPassword } = require('../../lib/auth.js');
-  const A = require('#shared/ui/ansi');
+  const A = require('../../../../shared/lib/ui/ansi.ts');
 
   console.log(`\n${A.c(A.B_CYAN, 'SOVEREIGN')} ${A.muted('— Add Broker / Platform')}\n`);
 
@@ -224,7 +224,7 @@ async function commandAddPlatform(args) {
     global.suppressLogs = false;
 
     // Ask AI for setup guidance
-    const { ask: aiAsk, isAvailable: aiAvailable } = require('#shared/ai/ai_client');
+    const { ask: aiAsk, isAvailable: aiAvailable } = require('../../../../shared/lib/ai/ai_client.ts');
     const aiReady = await aiAvailable();
     if (aiReady) {
       process.stdout.write(A.muted('\n  Asking AI for setup guidance...\n'));

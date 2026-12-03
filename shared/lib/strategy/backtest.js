@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const A = require('../ui/ansi');
+const A = require('../ui/ansi.ts');
 const { modelCandidates, resolveModel } = require('../ml/models');
 const { STORAGE_DATA_DIR, STORAGE_TS_DIR } = require('../runtime/paths');
 const {
