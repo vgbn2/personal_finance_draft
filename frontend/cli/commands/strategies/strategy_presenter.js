@@ -283,7 +283,12 @@ function isLiveEligibleStrategy(strategy) {
   if (status !== 'promoted' && status !== 'live') {
     return { eligible: false, reason: `status=${status || 'unknown'}` };
   }
-  if (strategy.promotion?.require_backtest === false || strategy.promotion?.require_walk_forward === false) {
+  const promo = strategy.promotion;
+  if (!promo || typeof promo !== 'object' || Array.isArray(promo)) {
+    return { eligible: false, reason: 'promotion_metadata_invalid' };
+  }
+  const isExplicitFalse = (v) => v === false || String(v).trim().toLowerCase() === 'false';
+  if (isExplicitFalse(promo.require_backtest) || isExplicitFalse(promo.require_walk_forward)) {
     return { eligible: false, reason: 'promotion_requirements_disabled' };
   }
   return { eligible: true, reason: null };

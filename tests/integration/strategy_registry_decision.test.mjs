@@ -168,6 +168,20 @@ test('actual live selection requires explicit promoted/live status, excludes fix
   ]);
   assert.equal(isLiveEligibleStrategy(promotedEligible).eligible, true);
 
+  // Negative: absent or malformed promotion metadata fails closed in live selection
+  assert.deepEqual(
+    isLiveEligibleStrategy({ ...promotedEligible, promotion: undefined }),
+    { eligible: false, reason: 'promotion_metadata_invalid' },
+  );
+  assert.deepEqual(
+    isLiveEligibleStrategy({ ...promotedEligible, promotion: 'none' }),
+    { eligible: false, reason: 'promotion_metadata_invalid' },
+  );
+  assert.deepEqual(
+    isLiveEligibleStrategy({ ...promotedEligible, promotion: { require_backtest: 'false', require_walk_forward: true } }),
+    { eligible: false, reason: 'promotion_requirements_disabled' },
+  );
+
   console.log(JSON.stringify({
     paper_selected: paperSelected.map((s) => s.name),
     live_from_registry: liveFromRegistry.length,
