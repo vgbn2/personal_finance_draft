@@ -11,12 +11,12 @@ const {
   isValidPromotionId,
   isPathWithinAllowedRoots,
   sanitizeSymbol,
-} = require('../services/input_validator');
+} = require('../services/input_validator.ts');
 
 const {
   checkSnapshotReadiness,
   checkDataSeriesSufficiency,
-} = require('../services/data_readiness');
+} = require('../services/data_readiness.ts');
 
 const sigmaBandRoute = require('../routes/market/sigma_band');
 

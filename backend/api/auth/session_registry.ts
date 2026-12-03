@@ -1,16 +1,61 @@
-'use strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import net from 'node:net';
+import path from 'node:path';
 
-const fs = require('node:fs');
-const net = require('node:net');
-const path = require('node:path');
-const { REPO_ROOT } = require('../../../shared/lib/runtime/paths');
+const require = createRequire(import.meta.url);
+const { REPO_ROOT } = require('../../../shared/lib/runtime/paths') as { REPO_ROOT: string };
 
-const VALID_IP_CHANGE_POLICIES = Object.freeze(['audit', 'reauth']);
-const DEFAULT_MAX_ENTRIES = 1000;
-const DEFAULT_TTL_DAYS = 30;
+export const VALID_IP_CHANGE_POLICIES = Object.freeze(['audit', 'reauth'] as const);
+export const DEFAULT_MAX_ENTRIES = 1000;
+export const DEFAULT_TTL_DAYS = 30;
 const WRITE_INTERVAL_MS = 5 * 60 * 1000;
 
-function parseBoolean(value, fallback = false) {
+export interface SessionEntry {
+  principal_id: string;
+  identity_type: string;
+  role: string;
+  first_ip: string | null;
+  last_ip: string | null;
+  pending_ip: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+  ip_change_count: number;
+  last_risk_reason: string;
+}
+
+export interface NetworkContext {
+  source_ip: string | null;
+  socket_ip: string | null;
+  source: string;
+  trust_proxy: boolean;
+  tunnel_opaque: boolean;
+}
+
+export interface IpRiskAssessment {
+  level: string;
+  reason: string;
+  changed: boolean;
+}
+
+export interface PrincipalLike {
+  id: string;
+  identity_type: string;
+  role: string;
+  authenticated: boolean;
+  session_id?: string | null;
+}
+
+export interface SessionDecision {
+  tracked: boolean;
+  allowed: boolean;
+  action: string;
+  policy?: string;
+  error?: string;
+  risk: IpRiskAssessment;
+}
+
+export function parseBoolean(value: unknown, fallback = false): boolean {
   if (value === undefined || value === null || value === '') return fallback;
   const normalized = String(value).trim().toLowerCase();
   if (normalized === 'true') return true;
@@ -18,7 +63,7 @@ function parseBoolean(value, fallback = false) {
   return fallback;
 }
 
-function normalizeIp(value) {
+export function normalizeIp(value: unknown): string | null {
   let normalized = String(value || '').trim();
   if (!normalized) return null;
   if (normalized.startsWith('::ffff:')) normalized = normalized.slice(7);
@@ -27,7 +72,7 @@ function normalizeIp(value) {
   return net.isIP(normalized) ? normalized.toLowerCase() : null;
 }
 
-function isLoopbackIp(value) {
+export function isLoopbackIp(value: unknown): boolean {
   const ip = normalizeIp(value);
   return Boolean(ip && (
     ip === '::1'
@@ -35,9 +80,12 @@ function isLoopbackIp(value) {
   ));
 }
 
-function requestNetworkContext(req, {
-  trustProxy = parseBoolean(process.env.SOVEREIGN_TRUST_PROXY, false),
-} = {}) {
+export function requestNetworkContext(
+  req: { socket?: { remoteAddress?: string | null } | null; headers?: Record<string, unknown> } | null | undefined,
+  {
+    trustProxy = parseBoolean(process.env.SOVEREIGN_TRUST_PROXY, false),
+  }: { trustProxy?: boolean } = {},
+): NetworkContext {
   const socketIp = normalizeIp(req && req.socket ? req.socket.remoteAddress : null);
   let sourceIp = socketIp;
   let source = 'socket';
@@ -57,7 +105,11 @@ function requestNetworkContext(req, {
   };
 }
 
-function evaluateIpRisk(previousIp, currentIp, { tunnelOpaque = false } = {}) {
+export function evaluateIpRisk(
+  previousIp: unknown,
+  currentIp: unknown,
+  { tunnelOpaque = false }: { tunnelOpaque?: boolean } = {},
+): IpRiskAssessment {
   const previous = normalizeIp(previousIp);
   const current = normalizeIp(currentIp);
   if (!current) return { level: 'unknown', reason: 'source_ip_unavailable', changed: false };
@@ -69,14 +121,33 @@ function evaluateIpRisk(previousIp, currentIp, { tunnelOpaque = false } = {}) {
   return { level: 'elevated', reason: 'source_ip_changed', changed: true };
 }
 
-function finiteInteger(value, fallback, minimum, maximum) {
+function finiteInteger(value: unknown, fallback: number, minimum: number, maximum: number): number {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed >= minimum && parsed <= maximum
     ? parsed
     : fallback;
 }
 
-class AuthSessionRegistry {
+export interface AuthSessionRegistryOptions {
+  enabled?: boolean;
+  registryPath?: string;
+  policy?: string;
+  maxEntries?: unknown;
+  ttlDays?: unknown;
+  now?: () => number;
+}
+
+export class AuthSessionRegistry {
+  enabled: boolean;
+  registryPath: string;
+  policy: string;
+  maxEntries: number;
+  ttlMs: number;
+  now: () => number;
+  loaded: boolean;
+  sessions: Record<string, SessionEntry>;
+  loadError: string | null;
+
   constructor({
     enabled = parseBoolean(process.env.SOVEREIGN_AUTH_SESSION_TRACKING, false),
     registryPath = process.env.SOVEREIGN_AUTH_SESSION_REGISTRY
@@ -85,11 +156,12 @@ class AuthSessionRegistry {
     maxEntries = process.env.SOVEREIGN_AUTH_SESSION_MAX_ENTRIES,
     ttlDays = process.env.SOVEREIGN_AUTH_SESSION_TTL_DAYS,
     now = () => Date.now(),
-  } = {}) {
+  }: AuthSessionRegistryOptions = {}) {
     this.enabled = enabled === true;
     this.registryPath = path.resolve(registryPath);
-    this.policy = VALID_IP_CHANGE_POLICIES.includes(String(policy).trim().toLowerCase())
-      ? String(policy).trim().toLowerCase()
+    const normalizedPolicy = String(policy).trim().toLowerCase();
+    this.policy = (VALID_IP_CHANGE_POLICIES as readonly string[]).includes(normalizedPolicy)
+      ? normalizedPolicy
       : 'audit';
     this.maxEntries = finiteInteger(maxEntries, DEFAULT_MAX_ENTRIES, 10, 10000);
     this.ttlMs = finiteInteger(ttlDays, DEFAULT_TTL_DAYS, 1, 365) * 24 * 60 * 60 * 1000;
@@ -99,23 +171,26 @@ class AuthSessionRegistry {
     this.loadError = null;
   }
 
-  load() {
+  load(): void {
     if (this.loaded || !this.enabled) return;
     this.loaded = true;
     if (!fs.existsSync(this.registryPath)) return;
     try {
-      const parsed = JSON.parse(fs.readFileSync(this.registryPath, 'utf8'));
-      if (!parsed || parsed.schema_version !== 1 || typeof parsed.sessions !== 'object') {
+      const parsed = JSON.parse(fs.readFileSync(this.registryPath, 'utf8')) as {
+        schema_version?: number;
+        sessions?: Record<string, SessionEntry>;
+      };
+      if (!parsed || parsed.schema_version !== 1 || typeof parsed.sessions !== 'object' || !parsed.sessions) {
         throw new Error('unsupported_auth_session_registry');
       }
       this.sessions = parsed.sessions;
-    } catch (error) {
-      this.loadError = error.message;
+    } catch (error: unknown) {
+      this.loadError = error instanceof Error ? error.message : String(error);
       this.sessions = {};
     }
   }
 
-  prune(nowMs) {
+  prune(nowMs: number): void {
     const entries = Object.entries(this.sessions)
       .filter(([, entry]) => (
         entry
@@ -127,7 +202,7 @@ class AuthSessionRegistry {
     this.sessions = Object.fromEntries(entries);
   }
 
-  persist(nowMs) {
+  persist(nowMs: number): void {
     this.prune(nowMs);
     fs.mkdirSync(path.dirname(this.registryPath), { recursive: true, mode: 0o700 });
     const temporaryPath = `${this.registryPath}.tmp.${process.pid}`;
@@ -148,7 +223,7 @@ class AuthSessionRegistry {
     }
   }
 
-  record(principal, network) {
+  record(principal: PrincipalLike | null | undefined, network: NetworkContext | null | undefined): SessionDecision {
     if (!this.enabled || !principal || !principal.authenticated || !principal.session_id) {
       return {
         tracked: false,
@@ -182,7 +257,7 @@ class AuthSessionRegistry {
       && risk.level === 'elevated';
     const newIpChange = risk.changed
       && (!existing || existing.pending_ip !== currentIp);
-    const entry = {
+    const entry: SessionEntry = {
       principal_id: principal.id,
       identity_type: principal.identity_type,
       role: principal.role,
@@ -203,7 +278,7 @@ class AuthSessionRegistry {
     if (!existing || newIpChange || nowMs - lastWrittenMs >= WRITE_INTERVAL_MS) {
       try {
         this.persist(nowMs);
-      } catch (error) {
+      } catch {
         if (existing) this.sessions[principal.session_id] = existing;
         else delete this.sessions[principal.session_id];
         return {
@@ -229,13 +304,13 @@ class AuthSessionRegistry {
     };
   }
 
-  approvePending(principal, network) {
+  approvePending(principal: PrincipalLike | null | undefined, network: NetworkContext | null | undefined): SessionDecision {
     if (!this.enabled || !principal || !principal.authenticated || !principal.session_id) {
       return {
         tracked: false,
-        allowed: true,
-        action: 'none',
-        risk: { level: 'none', reason: 'tracking_disabled', changed: false },
+        allowed: false,
+        action: 'reauth',
+        risk: { level: 'elevated', reason: 'tracking_disabled', changed: false },
       };
     }
     this.load();
@@ -268,12 +343,13 @@ class AuthSessionRegistry {
     };
     try {
       this.persist(nowMs);
-    } catch (_) {
+    } catch {
       this.sessions[principal.session_id] = existing;
       return {
         tracked: false,
         allowed: false,
         action: 'reauth',
+        policy: this.policy,
         error: 'auth_session_registry_write_failed',
         risk: { level: 'elevated', reason: 'registry_write_failed', changed: false },
       };
@@ -287,7 +363,7 @@ class AuthSessionRegistry {
     };
   }
 
-  getActiveSessions(principalId) {
+  getActiveSessions(principalId: unknown): Array<SessionEntry & { session_id: string }> {
     this.load();
     if (!principalId) return [];
     return Object.entries(this.sessions)
@@ -295,7 +371,7 @@ class AuthSessionRegistry {
       .map(([sessionId, entry]) => ({ session_id: sessionId, ...entry }));
   }
 
-  revokeSession(sessionId) {
+  revokeSession(sessionId: string): boolean {
     this.load();
     if (!sessionId || !this.sessions[sessionId]) return false;
     delete this.sessions[sessionId];
@@ -303,7 +379,7 @@ class AuthSessionRegistry {
     return true;
   }
 
-  revokeAllSessionsForPrincipal(principalId) {
+  revokeAllSessionsForPrincipal(principalId: unknown): number {
     this.load();
     if (!principalId) return 0;
     let count = 0;
@@ -318,17 +394,4 @@ class AuthSessionRegistry {
   }
 }
 
-const authSessionRegistry = new AuthSessionRegistry();
-
-module.exports = {
-  AuthSessionRegistry,
-  DEFAULT_MAX_ENTRIES,
-  DEFAULT_TTL_DAYS,
-  VALID_IP_CHANGE_POLICIES,
-  authSessionRegistry,
-  evaluateIpRisk,
-  isLoopbackIp,
-  normalizeIp,
-  parseBoolean,
-  requestNetworkContext,
-};
+export const authSessionRegistry = new AuthSessionRegistry();

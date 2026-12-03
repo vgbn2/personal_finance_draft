@@ -1,5 +1,5 @@
 const { systemStatus } = require('../../services/cli_executor');
-const { cacheStats, isCacheEnabled } = require('../../services/ttl_cache');
+const { cacheStats, isCacheEnabled } = require('../../services/ttl_cache.ts');
 const { isConfigured } = require('../../services/supabase_client');
 const {
   resolveDeploymentProfile,

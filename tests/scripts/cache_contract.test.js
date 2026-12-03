@@ -1,10 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-function loadCacheModule() {
-  const modulePath = require.resolve('../../backend/api/services/ttl_cache');
-  delete require.cache[modulePath];
-  return require(modulePath);
+async function loadCacheModule() {
+  return import(`../../backend/api/services/ttl_cache.ts?fresh=${Date.now()}-${Math.random()}`);
 }
 
 test('cached values are reused when cache is enabled', async () => {
@@ -12,7 +10,7 @@ test('cached values are reused when cache is enabled', async () => {
   process.env.SOVEREIGN_CACHE_TTL_MS = '30000';
   process.env.SOVEREIGN_CACHE_MAX_ENTRIES = '2';
 
-  const { cached, cacheStats } = loadCacheModule();
+  const { cached, cacheStats } = await loadCacheModule();
 
   let calls = 0;
   const first = await cached('alpha', 30000, async () => {
@@ -39,7 +37,7 @@ test('cached values are reused when cache is enabled', async () => {
 
 test('cache can be disabled for strict freshness checks', async () => {
   process.env.SOVEREIGN_DISABLE_CACHE = '1';
-  const { cached, cacheStats } = loadCacheModule();
+  const { cached, cacheStats } = await loadCacheModule();
 
   let calls = 0;
   const first = await cached('beta', 30000, async () => {

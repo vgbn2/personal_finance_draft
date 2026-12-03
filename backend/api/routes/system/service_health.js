@@ -1,6 +1,6 @@
 'use strict';
 
-const { buildServiceHealth } = require('../../services/service_health.js');
+const { buildServiceHealth } = require('../../services/service_health.ts');
 
 module.exports = {
   path: '/api/system/service-health',

@@ -1,6 +1,7 @@
-'use strict';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
 
-const crypto = require('node:crypto');
+const require = createRequire(import.meta.url);
 const {
   CAPABILITIES,
   buildPrincipal,
@@ -10,21 +11,36 @@ const {
 const { authenticateServiceToken } = require('../../../shared/lib/auth/service_principals');
 const defaultAuthClient = require('../services/supabase_client');
 
-const CLIENT_CAPABILITIES = Object.freeze([
+export const CLIENT_CAPABILITIES = Object.freeze([
   CAPABILITIES.STATUS_READ,
   CAPABILITIES.DATA_READ,
   CAPABILITIES.RESEARCH_READ,
 ]);
 
-function constantTimeEqual(left, right) {
+export interface RequestToken {
+  value: string;
+  source: 'sovereign_header' | 'bearer';
+}
+
+export interface RequestLike {
+  headers?: Record<string, string | string[] | undefined>;
+  socket?: { remoteAddress?: string | undefined } | null;
+}
+
+export interface SocketLike {
+  handshake?: { auth?: { token?: unknown } };
+  request?: { socket?: { remoteAddress?: string | undefined } | null };
+}
+
+export function constantTimeEqual(left: unknown, right: unknown): boolean {
   const leftBuffer = Buffer.from(String(left || ''));
   const rightBuffer = Buffer.from(String(right || ''));
   if (leftBuffer.length !== rightBuffer.length || leftBuffer.length === 0) return false;
   return crypto.timingSafeEqual(leftBuffer, rightBuffer);
 }
 
-function requestTokens(req) {
-  const tokens = [];
+export function requestTokens(req: RequestLike | null | undefined): RequestToken[] {
+  const tokens: RequestToken[] = [];
   const sovereignToken = req && req.headers
     ? req.headers['x-sovereign-token']
     : null;
@@ -44,17 +60,17 @@ function requestTokens(req) {
   return tokens;
 }
 
-function tokenSessionId(opaqueAuthBearer) {
+export function tokenSessionId(opaqueAuthBearer: unknown): string | null {
   if (!opaqueAuthBearer) return null;
   return crypto.scryptSync(String(opaqueAuthBearer), 'sovereign_session_salt', 32).toString('hex').slice(0, 24);
 }
 
-function isLoopbackAddress(addr) {
+function isLoopbackAddress(addr: unknown): boolean {
   const s = String(addr || '').trim();
   return s === '127.0.0.1' || s === '::1' || s === '::ffff:127.0.0.1';
 }
 
-function isLoopbackRequest(req) {
+export function isLoopbackRequest(req: RequestLike | null | undefined): boolean {
   const address = req && req.socket ? String(req.socket.remoteAddress || '') : '';
   if (!address || !isLoopbackAddress(address)) return false;
 
@@ -62,7 +78,7 @@ function isLoopbackRequest(req) {
   if (req && req.headers) {
     const forwardedFor = req.headers['x-forwarded-for'];
     if (forwardedFor) {
-      const clientIp = String(forwardedFor).split(',')[0].trim();
+      const clientIp = String(forwardedFor).split(',')[0]?.trim() ?? '';
       if (!isLoopbackAddress(clientIp)) return false;
     }
     const realIp = req.headers['x-real-ip'];
@@ -72,30 +88,33 @@ function isLoopbackRequest(req) {
   return true;
 }
 
-function humanSessionId(userId) {
+export function humanSessionId(userId: unknown): string | null {
   if (!userId) return null;
   return crypto.createHmac('sha256', 'sovereign_human_session_id').update(`human:${String(userId)}`).digest('hex').slice(0, 24);
 }
 
-function parseUserRoleMap(raw) {
-  if (!raw) return {};
+export function parseUserRoleMap(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'string') return {};
   try {
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const roles = {};
-    for (const [userId, role] of Object.entries(parsed)) {
+    const roles: Record<string, string> = {};
+    for (const [userId, role] of Object.entries(parsed as Record<string, unknown>)) {
       const normalized = normalizeRole(role);
       if (userId && normalized && normalized !== 'service') roles[String(userId)] = normalized;
     }
     return roles;
-  } catch (_) {
+  } catch {
     return {};
   }
 }
 
-function resolveHumanRole(user, env = process.env) {
+export function resolveHumanRole(
+  user: { id?: string; app_metadata?: { sovereign_role?: unknown } } | null | undefined,
+  env: Record<string, string | undefined> = process.env,
+): string {
   const roleMap = parseUserRoleMap(env.SOVEREIGN_USER_ROLE_MAP);
-  if (user && user.id && roleMap[user.id]) return roleMap[user.id];
+  if (user && user.id && roleMap[user.id]) return roleMap[user.id]!;
   const trustedClaim = user && (
     user.app_metadata && user.app_metadata.sovereign_role
   );
@@ -105,16 +124,22 @@ function resolveHumanRole(user, env = process.env) {
   return fallback === 'service' ? 'viewer' : fallback;
 }
 
-function isLocalGuestAllowed(env = process.env) {
+export function isLocalGuestAllowed(env: Record<string, string | undefined> = process.env): boolean {
   if (env.SOVEREIGN_ALLOW_LOCAL_GUEST === 'true') return true;
   if (env.SOVEREIGN_ALLOW_LOCAL_GUEST === 'false') return false;
   return !env.SOVEREIGN_API_TOKEN && !env.SOVEREIGN_CLIENT_TOKEN;
 }
 
-async function resolvePrincipal(req, {
-  env = process.env,
-  getAuthStatusFn = defaultAuthClient.getAuthStatus,
-} = {}) {
+export async function resolvePrincipal(
+  req: RequestLike | null | undefined,
+  {
+    env = process.env,
+    getAuthStatusFn = defaultAuthClient.getAuthStatus,
+  }: {
+    env?: Record<string, string | undefined>;
+    getAuthStatusFn?: (req: RequestLike) => Promise<{ authenticated?: boolean; user?: { id?: string; app_metadata?: { sovereign_role?: unknown } } }>;
+  } = {},
+): Promise<Record<string, unknown>> {
   const apiToken = String(env.SOVEREIGN_API_TOKEN || '');
   const clientToken = String(env.SOVEREIGN_CLIENT_TOKEN || '');
   const tokens = requestTokens(req);
@@ -152,7 +177,7 @@ async function resolvePrincipal(req, {
   }
 
   const bearer = tokens.find((token) => token.source === 'bearer');
-  if (bearer && bearer.value !== 'local-operator-token' && typeof getAuthStatusFn === 'function') {
+  if (bearer && bearer.value !== 'local-operator-token' && typeof getAuthStatusFn === 'function' && req) {
     const auth = await getAuthStatusFn(req);
     if (auth && auth.authenticated === true) {
       const user = auth.user || {};
@@ -171,7 +196,7 @@ async function resolvePrincipal(req, {
 
   // Auto-grant operator role on loopback interface for local development when guest access is permitted
   const isLocalGuestCandidate = tokens.length === 0
-    || (tokens.length === 1 && tokens[0].value === 'local-operator-token');
+    || (tokens.length === 1 && tokens[0]!.value === 'local-operator-token');
 
   if (isLoopbackRequest(req) && isLocalGuestAllowed(env) && isLocalGuestCandidate) {
     return buildPrincipal({
@@ -190,7 +215,10 @@ async function resolvePrincipal(req, {
   });
 }
 
-async function resolveSocketPrincipal(socket, options = {}) {
+export async function resolveSocketPrincipal(
+  socket: SocketLike | null | undefined,
+  options: Parameters<typeof resolvePrincipal>[1] = {},
+): Promise<Record<string, unknown>> {
   if (!socket) {
     console.warn('[SECURITY] resolveSocketPrincipal called with null/undefined socket');
     return buildPrincipal({ source: 'none' });
@@ -200,23 +228,9 @@ async function resolveSocketPrincipal(socket, options = {}) {
     && typeof socket.handshake.auth.token === 'string'
     ? socket.handshake.auth.token
     : '';
-  const request = {
+  const request: RequestLike = {
     headers: token ? { authorization: `Bearer ${token}` } : {},
-    socket: socket.request ? socket.request.socket : null,
+    socket: socket.request ? socket.request.socket ?? null : null,
   };
   return resolvePrincipal(request, options);
 }
-
-module.exports = {
-  CLIENT_CAPABILITIES,
-  constantTimeEqual,
-  parseUserRoleMap,
-  requestTokens,
-  resolveHumanRole,
-  resolvePrincipal,
-  resolveSocketPrincipal,
-  humanSessionId,
-  isLocalGuestAllowed,
-  isLoopbackRequest,
-  tokenSessionId,
-};

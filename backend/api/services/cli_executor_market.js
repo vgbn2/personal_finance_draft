@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const {
   DEFAULT_SNAPSHOT,
 } = require('../../../shared/lib/runtime/paths');
-const { isPathWithinAllowedRoots } = require('./input_validator');
+const { isPathWithinAllowedRoots } = require('./input_validator.ts');
 
 const DEFAULT_HISTORY = DEFAULT_SNAPSHOT;
 

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { runHarness } = require('../../backend/scripts/ops/quant_research_harness.js');
+const { runHarness } = require('../../backend/scripts/ops/quant_research_harness.ts');
 
 test('quant_research_harness evaluates one cycle and appends one verified JSONL record', async (t) => {
   const dir = mkdtempSync('/dev/shm/sovereign-quant-harness-');

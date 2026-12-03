@@ -1,11 +1,21 @@
-'use strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 
-const fs = require('node:fs');
-const path = require('node:path');
+const require = createRequire(import.meta.url);
 
-const DEFAULT_SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const DEFAULT_SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 
-function checkSnapshotReadiness(snapshotPath, options = {}) {
+export interface SnapshotReadinessOptions {
+  maxAgeMs?: number;
+  checkFreshness?: boolean;
+}
+
+export type ReadinessResult =
+  | { ok: true; [key: string]: unknown }
+  | { ok: false; error_code: string; status: number; message: string; [key: string]: unknown };
+
+export function checkSnapshotReadiness(snapshotPath: unknown, options: SnapshotReadinessOptions = {}): ReadinessResult {
   const maxAgeMs = options.maxAgeMs || DEFAULT_SNAPSHOT_MAX_AGE_MS;
   if (!snapshotPath || typeof snapshotPath !== 'string') {
     return { ok: false, error_code: 'invalid_snapshot_path', status: 400, message: 'Invalid snapshot path' };
@@ -16,11 +26,12 @@ function checkSnapshotReadiness(snapshotPath, options = {}) {
     return { ok: false, error_code: 'snapshot_not_found', status: 503, message: 'Snapshot file not found' };
   }
 
-  let stat;
+  let stat: fs.Stats;
   try {
     stat = fs.statSync(resolved);
-  } catch (err) {
-    return { ok: false, error_code: 'snapshot_stat_error', status: 503, message: `Failed to stat snapshot file: ${err.message}` };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, error_code: 'snapshot_stat_error', status: 503, message: `Failed to stat snapshot file: ${msg}` };
   }
 
   const age = Date.now() - stat.mtimeMs;
@@ -28,18 +39,19 @@ function checkSnapshotReadiness(snapshotPath, options = {}) {
     return { ok: false, error_code: 'snapshot_stale', status: 503, age_ms: age, message: 'Snapshot file is stale' };
   }
 
-  let data;
+  let data: unknown;
   try {
     const raw = fs.readFileSync(resolved, 'utf8');
     data = JSON.parse(raw);
-  } catch (err) {
-    return { ok: false, error_code: 'snapshot_corrupt', status: 503, message: `Corrupt JSON snapshot file: ${err.message}` };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, error_code: 'snapshot_corrupt', status: 503, message: `Corrupt JSON snapshot file: ${msg}` };
   }
 
   return { ok: true, path: resolved, mtime_ms: stat.mtimeMs, age_ms: age, data };
 }
 
-function checkDataSeriesSufficiency(records, minBars = 1) {
+export function checkDataSeriesSufficiency(records: unknown, minBars = 1): ReadinessResult {
   if (!Array.isArray(records)) {
     return { ok: false, error_code: 'invalid_series_format', status: 400, message: 'Records must be an array' };
   }
@@ -60,8 +72,8 @@ function checkDataSeriesSufficiency(records, minBars = 1) {
  * Checks whether a given timeframe for a symbol has usable data series in local cache or storage.
  * Fails closed with 503 if data is missing or stale.
  */
-function checkTimeframeReadiness(symbol, timeframe, options = {}) {
-  const { STORAGE_DATA_DIR } = require('../../../shared/lib/runtime/paths');
+export function checkTimeframeReadiness(symbol: unknown, timeframe?: string, _options: Record<string, unknown> = {}): ReadinessResult {
+  const { STORAGE_DATA_DIR } = require('../../../shared/lib/runtime/paths') as { STORAGE_DATA_DIR: string };
   if (!symbol || typeof symbol !== 'string') {
     return { ok: false, error_code: 'invalid_symbol', status: 400, message: 'Invalid symbol specified' };
   }
@@ -83,27 +95,34 @@ function checkTimeframeReadiness(symbol, timeframe, options = {}) {
   return { ok: true, symbol, timeframe: tf, path: binPath };
 }
 
+export interface StrategySpecLike {
+  symbols?: unknown[];
+  symbol?: string;
+  timeframe?: string;
+}
+
 /**
  * Evaluates strategy specification data readiness across symbols and required timeframes.
  */
-function checkStrategyDataReadiness(strategySpec, options = {}) {
+export function checkStrategyDataReadiness(strategySpec: unknown, options: Record<string, unknown> = {}): ReadinessResult {
   if (!strategySpec || typeof strategySpec !== 'object') {
     return { ok: false, error_code: 'invalid_strategy_spec', status: 400, message: 'Invalid strategy specification' };
   }
 
-  let symbols = [];
-  if (Array.isArray(strategySpec.symbols)) {
-    symbols = strategySpec.symbols;
-  } else if (strategySpec.symbol) {
-    symbols = [strategySpec.symbol];
+  const spec = strategySpec as StrategySpecLike;
+  let symbols: unknown[] = [];
+  if (Array.isArray(spec.symbols)) {
+    symbols = spec.symbols;
+  } else if (spec.symbol) {
+    symbols = [spec.symbol];
   }
-  const timeframe = strategySpec.timeframe || '1d';
+  const timeframe = spec.timeframe || '1d';
 
   if (symbols.length === 0) {
     return { ok: false, error_code: 'missing_symbols', status: 400, message: 'Strategy must declare at least one target symbol' };
   }
 
-  const missing = [];
+  const missing: ReadinessResult[] = [];
   for (const sym of symbols) {
     const readiness = checkTimeframeReadiness(sym, timeframe, options);
     if (!readiness.ok) {
@@ -124,11 +143,3 @@ function checkStrategyDataReadiness(strategySpec, options = {}) {
 
   return { ok: true, symbol_count: symbols.length, timeframe };
 }
-
-module.exports = {
-  DEFAULT_SNAPSHOT_MAX_AGE_MS,
-  checkSnapshotReadiness,
-  checkDataSeriesSufficiency,
-  checkTimeframeReadiness,
-  checkStrategyDataReadiness,
-};

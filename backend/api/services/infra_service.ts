@@ -1,8 +1,11 @@
-'use strict';
+import { spawnSync } from 'node:child_process';
 
-const { spawnSync } = require('node:child_process');
+export type DockerErrorResult = {
+  error: string;
+  containerized?: boolean;
+};
 
-function dockerImages() {
+export function dockerImages(): Array<Record<string, unknown>> | DockerErrorResult {
   try {
     const res = spawnSync('docker', ['images', '--format', '{{json .}}'], {
       timeout: 8000,
@@ -10,19 +13,20 @@ function dockerImages() {
       shell: false,
     });
     if (res.error) {
+      const code = (res.error as NodeJS.ErrnoException).code;
       return {
-        error: res.error.code === 'ENOENT' ? 'docker_unavailable' : res.error.message,
-        containerized: res.error.code === 'ENOENT',
+        error: code === 'ENOENT' ? 'docker_unavailable' : res.error.message,
+        containerized: code === 'ENOENT',
       };
     }
     const raw = res.stdout || '';
-    return raw.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
-  } catch (e) {
-    return { error: e.message };
+    return raw.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
+  } catch (e: unknown) {
+    return { error: e instanceof Error ? e.message : String(e) };
   }
 }
 
-function dockerPs() {
+export function dockerPs(): Array<Record<string, unknown>> {
   try {
     const res = spawnSync('docker', ['ps', '--format', '{{json .}}'], {
       timeout: 8000,
@@ -31,13 +35,13 @@ function dockerPs() {
     });
     if (res.error) return [];
     const raw = res.stdout || '';
-    return raw.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
-  } catch (e) {
+    return raw.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
+  } catch {
     return [];
   }
 }
 
-function dockerLogs(container, lines = 100) {
+export function dockerLogs(container: unknown, lines: unknown = 100): string[] | DockerErrorResult {
   if (!container || typeof container !== 'string' || !/^[\w._-]+$/.test(container)) {
     return { error: 'invalid container name' };
   }
@@ -53,19 +57,14 @@ function dockerLogs(container, lines = 100) {
       shell: false,
     });
     if (res.error) {
+      const code = (res.error as NodeJS.ErrnoException).code;
       return {
-        error: res.error.code === 'ENOENT' ? 'docker_unavailable' : res.error.message,
+        error: code === 'ENOENT' ? 'docker_unavailable' : res.error.message,
       };
     }
     const out = (res.stdout || '') + (res.stderr || '');
     return out.split('\n').filter(Boolean);
-  } catch (e) {
-    return { error: e.message };
+  } catch (e: unknown) {
+    return { error: e instanceof Error ? e.message : String(e) };
   }
 }
-
-module.exports = {
-  dockerImages,
-  dockerPs,
-  dockerLogs,
-};

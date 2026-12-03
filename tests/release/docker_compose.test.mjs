@@ -19,9 +19,9 @@ test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-clos
     'backend/go/go.mod',
     'backend/api/app.ts',
     'frontend/cli/sovereign_cli.js',
-    'backend/scripts/ops/host_health.js',
-    'backend/scripts/ops/host_backup.js',
-    'backend/scripts/ops/quant_research_harness.js',
+    'backend/scripts/ops/host_health.ts',
+    'backend/scripts/ops/host_backup.ts',
+    'backend/scripts/ops/quant_research_harness.ts',
   ]) {
     assert.equal(existsSync(resolve(root, rel)), true, `Missing referenced path: ${rel}`);
   }

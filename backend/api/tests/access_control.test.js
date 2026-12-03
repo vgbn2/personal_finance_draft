@@ -12,7 +12,7 @@ const {
   resolvePrincipal,
   resolveSocketPrincipal,
   isLoopbackRequest,
-} = require('../auth/access_control.js');
+} = require('../auth/access_control.ts');
 
 function request(headers = {}, remoteAddress = '127.0.0.1') {
   return { headers, socket: { remoteAddress } };

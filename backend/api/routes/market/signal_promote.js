@@ -8,7 +8,7 @@ const {
   digest,
   workflowScope,
 } = require('../../../../shared/lib/analysis/promotion_store');
-const { isValidSignalId } = require('../../services/input_validator');
+const { isValidSignalId } = require('../../services/input_validator.ts');
 
 module.exports = {
   path: '/api/signal/promote',

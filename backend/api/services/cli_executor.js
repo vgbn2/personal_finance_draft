@@ -61,7 +61,7 @@ const {
   isValidTimeframe,
   sanitizeSymbol,
   isPathWithinAllowedRoots,
-} = require('./input_validator');
+} = require('./input_validator.ts');
 
 const {
   DEFAULT_BACKTEST_REPORT,

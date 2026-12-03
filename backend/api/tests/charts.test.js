@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { formatTableRow, summarizeStatus } = require('../services/data_formatter');
-const jobQueue = require('../services/job_queue');
+const { formatTableRow, summarizeStatus } = require('../services/data_formatter.ts');
+const jobQueue = require('../services/job_queue.ts');
 
 test('web helpers format rows and queue jobs', () => {
   const row = formatTableRow('Symbol', 'BTCUSDT');

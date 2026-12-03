@@ -1,10 +1,56 @@
 #!/usr/bin/env node
-'use strict';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const { probeHost } = require('../../../shared/lib/runtime/host_maintenance');
-const { errorCode, writeServiceHeartbeat } = require('../../../shared/lib/runtime/service_heartbeat');
+const require = createRequire(import.meta.url);
+const __filename = fileURLToPath(import.meta.url);
 
-function numericArg(args, name, fallback) {
+const { probeHost } = require('../../../shared/lib/runtime/host_maintenance') as {
+  probeHost: (opts?: Record<string, unknown>) => HostProbeResult;
+};
+const { errorCode, writeServiceHeartbeat } = require('../../../shared/lib/runtime/service_heartbeat') as {
+  errorCode: (msg?: unknown) => string | null;
+  writeServiceHeartbeat: (service: string, payload: Record<string, unknown>) => void;
+};
+
+export interface HostProbeResult {
+  ok?: boolean;
+  state?: string;
+  error_code?: string | null;
+  checks?: {
+    runner?: { reason?: string };
+    disk?: { reason?: string };
+    canonical_data?: { reason?: string };
+    resource_pressure?: { ok?: boolean; reason?: string };
+  };
+  [key: string]: unknown;
+}
+
+export interface HostHealthOptions {
+  watch: boolean;
+  intervalSecs: number;
+  probeOptions: {
+    tsMaxAgeMs: number;
+    runnerMaxAgeMs: number;
+    minFreeBytes: number;
+    minFreePercent: number;
+    checkRunner: boolean;
+  };
+}
+
+export interface HostHealthLoopOptions extends Partial<HostHealthOptions> {
+  nowMs?: () => number;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<boolean>;
+  probeHost?: (opts?: Record<string, unknown>) => HostProbeResult;
+  writeHeartbeat?: (service: string, payload: Record<string, unknown>) => void;
+  output?: (payload: HostProbeResult) => void;
+  maxCycles?: number;
+  signal?: AbortSignal;
+  env?: Record<string, string | undefined>;
+}
+
+function numericArg(args: string[], name: string, fallback: number): number {
   const index = args.indexOf(name);
   if (index === -1) return fallback;
   const value = Number(args[index + 1]);
@@ -12,7 +58,7 @@ function numericArg(args, name, fallback) {
   return value;
 }
 
-function parseHostHealthOptions(args = [], env = process.env) {
+export function parseHostHealthOptions(args: string[] = [], env: Record<string, string | undefined> = process.env): HostHealthOptions {
   const intervalSecs = numericArg(
     args,
     '--interval-secs',
@@ -32,14 +78,14 @@ function parseHostHealthOptions(args = [], env = process.env) {
   };
 }
 
-function waitForInterval(milliseconds, signal) {
+export function waitForInterval(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
   if (signal?.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', stopWaiting);
       resolve(true);
     }, milliseconds);
-    function stopWaiting() {
+    function stopWaiting(): void {
       clearTimeout(timer);
       resolve(false);
     }
@@ -47,27 +93,30 @@ function waitForInterval(milliseconds, signal) {
   });
 }
 
-async function runHostHealthLoop(options = {}) {
+export async function runHostHealthLoop(options: HostHealthLoopOptions = {}): Promise<{
+  cycles: number;
+  result: HostProbeResult;
+  exitCode: number;
+}> {
   const watch = options.watch === true;
-  const intervalSecs = options.intervalSecs;
+  const intervalSecs = options.intervalSecs ?? 300;
   const nowMs = options.nowMs || (() => Date.now());
   const wait = options.sleep || waitForInterval;
   const inspectHost = options.probeHost || probeHost;
   const publishHeartbeat = options.writeHeartbeat || writeServiceHeartbeat;
   const output = options.output || (() => {});
-  const maxCycles = Number.isInteger(options.maxCycles) && options.maxCycles > 0
+  const maxCycles = typeof options.maxCycles === 'number' && Number.isInteger(options.maxCycles) && options.maxCycles > 0
     ? options.maxCycles
     : null;
   let cycles = 0;
-  let lastResult = null;
+  let lastResult: HostProbeResult = {};
 
-  /* eslint-disable no-await-in-loop */
   for (;;) {
     cycles += 1;
     try {
       lastResult = inspectHost(options.probeOptions);
-    } catch (error) {
-      lastResult = { ok: false, error_code: errorCode(error.message) };
+    } catch (error: unknown) {
+      lastResult = { ok: false, error_code: errorCode(error instanceof Error ? error.message : String(error)) };
     }
     const reason = lastResult.checks?.runner?.reason
       || lastResult.checks?.disk?.reason
@@ -98,16 +147,15 @@ async function runHostHealthLoop(options = {}) {
       break;
     }
   }
-  /* eslint-enable no-await-in-loop */
 
   const exitCode = watch || lastResult.state === 'unknown' || lastResult.ok ? 0 : 1;
   return { cycles, result: lastResult, exitCode };
 }
 
-async function main(args = process.argv.slice(2), dependencies = {}) {
+export async function main(args: string[] = process.argv.slice(2), dependencies: HostHealthLoopOptions = {}): Promise<number> {
   const options = parseHostHealthOptions(args, dependencies.env || process.env);
   const controller = dependencies.signal ? null : new AbortController();
-  const signal = dependencies.signal || controller.signal;
+  const signal = dependencies.signal || controller!.signal;
   const stop = () => controller?.abort();
   if (options.watch && controller) {
     process.once('SIGINT', stop);
@@ -131,19 +179,13 @@ async function main(args = process.argv.slice(2), dependencies = {}) {
   }
 }
 
-if (require.main === module) {
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   main().then((exitCode) => {
     process.exitCode = exitCode;
-  }).catch((error) => {
-    try { writeServiceHeartbeat('host_health', { state: 'degraded', error: error.message }); } catch (_) {}
-    process.stderr.write(`${JSON.stringify({ ok: false, error_code: errorCode(error.message) })}\n`);
+  }).catch((error: unknown) => {
+    const msg = error instanceof Error ? error.message : String(error);
+    try { writeServiceHeartbeat('host_health', { state: 'degraded', error: msg }); } catch {}
+    process.stderr.write(`${JSON.stringify({ ok: false, error_code: errorCode(msg) })}\n`);
     process.exitCode = 2;
   });
 }
-
-module.exports = {
-  main,
-  parseHostHealthOptions,
-  runHostHealthLoop,
-  waitForInterval,
-};

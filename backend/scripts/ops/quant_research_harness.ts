@@ -1,27 +1,94 @@
 #!/usr/bin/env node
-'use strict';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-
+const require = createRequire(import.meta.url);
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+
+interface CandidateSpec {
+  id?: string;
+  name?: string;
+  archetype?: string;
+  timeframe?: string;
+  [key: string]: unknown;
+}
+
+interface StrategyEvaluation {
+  trades?: number;
+  trade_count?: number;
+  sharpe_ratio?: number;
+  max_drawdown?: number;
+  win_rate?: number;
+}
+
 const {
   computeSpecChecksum,
   evaluateStrategy,
   generateCandidateSpec,
   resolveUniverse,
-} = require(path.join(REPO_ROOT, 'shared', 'lib', 'strategy', 'interval_discovery'));
+} = require(path.join(REPO_ROOT, 'shared', 'lib', 'strategy', 'interval_discovery')) as {
+  computeSpecChecksum: (spec: CandidateSpec) => string;
+  evaluateStrategy: (spec: CandidateSpec, opts: { from?: string; to?: string }) => Promise<StrategyEvaluation>;
+  generateCandidateSpec: (opts: {
+    archetype?: string;
+    family?: string;
+    universe: unknown;
+    from?: string;
+    to?: string;
+  }) => CandidateSpec;
+  resolveUniverse: (opts: { allMarkets: boolean; universe: string | null; family: string | null }) => unknown;
+};
 
-const DEFAULT_GATES = Object.freeze({
+export const DEFAULT_GATES = Object.freeze({
   minTrades: 30,
   minSharpe: 1.0,
   maxDrawdown: 0.15,
   minWinRate: 0.4,
 });
 
-function parseArgs(argv) {
-  const opts = {
+export interface HarnessOptions {
+  cycles: number;
+  archetype: string | null;
+  family: string | null;
+  allMarkets: boolean;
+  universe: string | null;
+  from: string | null;
+  to: string | null;
+  dryRun: boolean;
+  json: boolean;
+  ledgerPath: string;
+}
+
+export interface GateVerdict {
+  trades: number;
+  sharpe: number;
+  maxDd: number;
+  winRate: number;
+  failed: string[];
+  status: 'PASS' | 'REJECT';
+}
+
+export interface HarnessRecord {
+  recorded_at: string;
+  checksum: string;
+  strategy_name: string;
+  archetype: string;
+  timeframe: string;
+  trades: number;
+  sharpe_ratio: number;
+  max_drawdown: number;
+  win_rate: number;
+  status: 'PASS' | 'REJECT';
+  failed_gates: string[];
+}
+
+function parseArgs(argv: string[]): HarnessOptions {
+  const opts: HarnessOptions = {
     cycles: 1,
     archetype: null,
     family: null,
@@ -37,25 +104,25 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--once') opts.cycles = 1;
     else if (arg === '--cycles' && argv[i + 1]) opts.cycles = Math.max(1, Number(argv[++i]) || 1);
-    else if (arg === '--archetype' && argv[i + 1]) opts.archetype = argv[++i];
-    else if (arg === '--family' && argv[i + 1]) opts.family = argv[++i];
+    else if (arg === '--archetype' && argv[i + 1]) opts.archetype = argv[++i] ?? null;
+    else if (arg === '--family' && argv[i + 1]) opts.family = argv[++i] ?? null;
     else if (arg === '--all-markets') opts.allMarkets = true;
-    else if (arg === '--universe' && argv[i + 1]) opts.universe = argv[++i];
-    else if (arg === '--from' && argv[i + 1]) opts.from = argv[++i];
-    else if (arg === '--to' && argv[i + 1]) opts.to = argv[++i];
+    else if (arg === '--universe' && argv[i + 1]) opts.universe = argv[++i] ?? null;
+    else if (arg === '--from' && argv[i + 1]) opts.from = argv[++i] ?? null;
+    else if (arg === '--to' && argv[i + 1]) opts.to = argv[++i] ?? null;
     else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--json') opts.json = true;
-    else if (arg === '--ledger' && argv[i + 1]) opts.ledgerPath = path.resolve(argv[++i]);
+    else if (arg === '--ledger' && argv[i + 1]) opts.ledgerPath = path.resolve(argv[++i]!);
   }
   return opts;
 }
 
-function evaluateGates(evaluation, gates = DEFAULT_GATES) {
+export function evaluateGates(evaluation: StrategyEvaluation, gates = DEFAULT_GATES): GateVerdict {
   const trades = Number(evaluation.trades ?? evaluation.trade_count ?? 0);
   const sharpe = Number(evaluation.sharpe_ratio ?? 0);
   const maxDd = Number(evaluation.max_drawdown ?? 1);
   const winRate = Number(evaluation.win_rate ?? 0);
-  const failed = [];
+  const failed: string[] = [];
   if (trades < gates.minTrades) failed.push(`trades (${trades}) < ${gates.minTrades}`);
   if (sharpe < gates.minSharpe) failed.push(`sharpe (${sharpe.toFixed(2)}) < ${gates.minSharpe.toFixed(2)}`);
   if (maxDd > gates.maxDrawdown) failed.push(`max_dd (${(maxDd * 100).toFixed(1)}%) > ${(gates.maxDrawdown * 100).toFixed(0)}%`);
@@ -68,7 +135,7 @@ function evaluateGates(evaluation, gates = DEFAULT_GATES) {
  * Does: Appends one serialized evaluation record and verifies the last line matches without rewriting prior records.
  * Why: Prevents silent truncation or multi-megabyte full-file rewrites on 27k+ record ledgers.
  */
-function appendLedgerRecord(ledgerPath, record) {
+export function appendLedgerRecord(ledgerPath: string, record: HarnessRecord): void {
   fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
   const line = JSON.stringify(record);
   fs.appendFileSync(ledgerPath, `${line}\n`, 'utf8');
@@ -84,9 +151,9 @@ function appendLedgerRecord(ledgerPath, record) {
   }
 }
 
-async function runHarness(argv = process.argv.slice(2)) {
+export async function runHarness(argv: string[] = process.argv.slice(2)): Promise<HarnessRecord[]> {
   const opts = parseArgs(argv);
-  const records = [];
+  const records: HarnessRecord[] = [];
   for (let i = 0; i < opts.cycles; i++) {
     const universe = resolveUniverse({
       allMarkets: opts.allMarkets,
@@ -94,19 +161,19 @@ async function runHarness(argv = process.argv.slice(2)) {
       family: opts.family,
     });
     const spec = generateCandidateSpec({
-      archetype: opts.archetype || undefined,
-      family: opts.family || undefined,
+      ...(opts.archetype ? { archetype: opts.archetype } : {}),
+      ...(opts.family ? { family: opts.family } : {}),
       universe,
-      from: opts.from || undefined,
-      to: opts.to || undefined,
+      ...(opts.from ? { from: opts.from } : {}),
+      ...(opts.to ? { to: opts.to } : {}),
     });
     const checksum = computeSpecChecksum(spec);
     const evaluation = await evaluateStrategy(spec, {
-      from: opts.from || undefined,
-      to: opts.to || undefined,
+      ...(opts.from ? { from: opts.from } : {}),
+      ...(opts.to ? { to: opts.to } : {}),
     });
     const verdict = evaluateGates(evaluation);
-    const record = {
+    const record: HarnessRecord = {
       recorded_at: new Date().toISOString(),
       checksum,
       strategy_name: spec.name || spec.id || checksum,
@@ -132,11 +199,9 @@ async function runHarness(argv = process.argv.slice(2)) {
   return records;
 }
 
-if (require.main === module) {
-  runHarness().catch((err) => {
-    console.error(err && err.stack ? err.stack : String(err));
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  runHarness().catch((err: unknown) => {
+    console.error(err instanceof Error && err.stack ? err.stack : String(err));
     process.exitCode = 1;
   });
 }
-
-module.exports = { DEFAULT_GATES, evaluateGates, appendLedgerRecord, runHarness };

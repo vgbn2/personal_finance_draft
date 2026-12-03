@@ -119,7 +119,7 @@ const {
 const {
   resolvePrincipal,
   resolveSocketPrincipal,
-} = require('./auth/access_control.js') as {
+} = require('./auth/access_control.ts') as {
   resolvePrincipal: (req: AppRequest) => Promise<Principal>;
   resolveSocketPrincipal: (socket: RealtimeSocket) => Promise<Principal>;
 };
@@ -127,7 +127,7 @@ const {
 const {
   authSessionRegistry,
   requestNetworkContext,
-} = require('./auth/session_registry.js') as {
+} = require('./auth/session_registry.ts') as {
   authSessionRegistry: {
     record: (principal: Principal, network: NetworkContext) => SessionRiskDecision;
     approvePending: (principal: Principal, network: NetworkContext) => SessionRiskDecision;

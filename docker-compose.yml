@@ -171,7 +171,7 @@ services:
       - ./workspace:/app/workspace
     networks:
       - internal-net
-    command: ["node", "backend/scripts/ops/host_health.js", "--watch", "--no-runner", "--interval-secs", "300", "--ts-max-age-min", "120", "--min-free-gb", "10", "--min-free-percent", "10"]
+    command: ["node", "backend/scripts/ops/host_health.ts", "--watch", "--no-runner", "--interval-secs", "300", "--ts-max-age-min", "120", "--min-free-gb", "10", "--min-free-percent", "10"]
 
   host-backup:
     container_name: sv-host-backup
@@ -190,7 +190,7 @@ services:
       - ${SOVEREIGN_BACKUP_DIR:-./storage/backups}:/data/backups
     networks:
       - internal-net
-    command: ["node", "backend/scripts/ops/host_backup.js", "--watch", "--interval-secs", "86400", "--destination", "/data/backups", "--retention-days", "30", "--max-count", "14"]
+    command: ["node", "backend/scripts/ops/host_backup.ts", "--watch", "--interval-secs", "86400", "--destination", "/data/backups", "--retention-days", "30", "--max-count", "14"]
 
   quant:
     container_name: sv-quant
@@ -209,7 +209,7 @@ services:
       - ./workspace:/app/workspace
     networks:
       - internal-net
-    command: ["sh", "-c", "while true; do node backend/scripts/ops/quant_research_harness.js --once || true; sleep $${QUANT_INTERVAL_SECS:-60}; done"]
+    command: ["sh", "-c", "while true; do node backend/scripts/ops/quant_research_harness.ts --once || true; sleep $${QUANT_INTERVAL_SECS:-60}; done"]
 
 networks:
   internal-net:

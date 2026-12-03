@@ -1,6 +1,6 @@
 'use strict';
 
-const { dockerImages, dockerPs, dockerLogs } = require('../../services/infra_service');
+const { dockerImages, dockerPs, dockerLogs } = require('../../services/infra_service.ts');
 
 module.exports = {
   path: '/api/system/infra',

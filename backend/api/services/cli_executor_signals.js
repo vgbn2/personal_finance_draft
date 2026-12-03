@@ -10,7 +10,7 @@ const { parseScorecardOptions } = require('../../../frontend/cli/commands/resear
 const { buildCachedCombinedResearch } = require('../../../frontend/cli/commands/research/combined');
 const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../shared/lib/analysis/services/equity_3m_shadow');
 const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../shared/lib/analysis/services/shadow_catalog');
-const { isPathWithinAllowedRoots } = require('./input_validator');
+const { isPathWithinAllowedRoots } = require('./input_validator.ts');
 
 const {
   withCache,

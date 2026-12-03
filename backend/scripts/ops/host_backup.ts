@@ -1,26 +1,84 @@
 #!/usr/bin/env node
-'use strict';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const path = require('node:path');
+const require = createRequire(import.meta.url);
+const __filename = fileURLToPath(import.meta.url);
+
 const {
   DEFAULT_BACKUP_ROOT,
   checkRootDiskSpace,
   completedBackups,
   createHostBackup,
-} = require('../../../shared/lib/runtime/host_maintenance');
+} = require('../../../shared/lib/runtime/host_maintenance') as {
+  DEFAULT_BACKUP_ROOT: string;
+  checkRootDiskSpace: (rootPath: string, opts?: Record<string, unknown>) => void;
+  completedBackups: (backupRoot: string, sourceRoot: string) => Array<{ createdAt: number }>;
+  createHostBackup: (opts?: Record<string, unknown>) => Promise<BackupResult>;
+};
 const {
   errorCode,
   readServiceHeartbeat,
   writeServiceHeartbeat,
-} = require('../../../shared/lib/runtime/service_heartbeat');
-const { REPO_ROOT } = require('../../../shared/lib/runtime/paths');
+} = require('../../../shared/lib/runtime/service_heartbeat') as {
+  errorCode: (msg?: unknown) => string | null;
+  readServiceHeartbeat: (service: string, opts?: Record<string, unknown>) => { reason?: string; next_run_at?: string };
+  writeServiceHeartbeat: (service: string, payload: Record<string, unknown>) => void;
+};
+const { REPO_ROOT } = require('../../../shared/lib/runtime/paths') as { REPO_ROOT: string };
 
-function valueArg(args, name) {
+export interface BackupResult {
+  ok?: boolean;
+  backup_ok?: boolean;
+  error_code?: string | null;
+  staging_path?: string | null;
+  staging_retained?: boolean;
+  [key: string]: unknown;
+}
+
+export interface HostBackupOptions {
+  watch: boolean;
+  intervalSecs: number;
+  backupRoot: string;
+  backupOptions: {
+    backupRoot?: string;
+    retentionMaxAgeMs?: number;
+    retentionMaxCount?: number;
+  };
+}
+
+export interface HostBackupLoopOptions extends Partial<HostBackupOptions> {
+  nowMs?: () => number;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<boolean>;
+  createBackup?: (opts?: Record<string, unknown>) => Promise<BackupResult>;
+  writeHeartbeat?: (service: string, payload: Record<string, unknown>) => void;
+  readHeartbeat?: (service: string, opts?: Record<string, unknown>) => { reason?: string; next_run_at?: string };
+  heartbeatOptions?: Record<string, unknown>;
+  output?: (payload: BackupResult) => void;
+  checkRootDisk?: (rootPath: string, opts?: Record<string, unknown>) => void;
+  checkStartupDisk?: boolean;
+  rootPath?: string;
+  rootDiskOptions?: Record<string, unknown>;
+  sourceRoot?: string;
+  listBackups?: (backupRoot: string, sourceRoot: string) => Array<{ createdAt: number }>;
+  maxCycles?: number;
+  signal?: AbortSignal;
+  env?: Record<string, string | undefined>;
+}
+
+function valueArg(args: string[], name: string): string | null | undefined {
   const index = args.indexOf(name);
   return index === -1 ? null : args[index + 1];
 }
 
-function optionalNumber(args, env, cliName, envName, { integer = false, positive = false } = {}) {
+function optionalNumber(
+  args: string[],
+  env: Record<string, string | undefined>,
+  cliName: string,
+  envName: string,
+  { integer = false, positive = false }: { integer?: boolean; positive?: boolean } = {},
+): number | undefined {
   const raw = valueArg(args, cliName) ?? env[envName];
   if (raw === undefined || raw === null || raw === '') return undefined;
   const value = Number(raw);
@@ -35,7 +93,7 @@ function optionalNumber(args, env, cliName, envName, { integer = false, positive
   return value;
 }
 
-function parseHostBackupOptions(args = [], env = process.env) {
+export function parseHostBackupOptions(args: string[] = [], env: Record<string, string | undefined> = process.env): HostBackupOptions {
   const destination = valueArg(args, '--destination') ?? env.HOST_BACKUP_ROOT;
   const intervalSecs = optionalNumber(
     args,
@@ -64,35 +122,44 @@ function parseHostBackupOptions(args = [], env = process.env) {
   };
 }
 
-function newestCompletedBackupAt(backupRoot, sourceRoot = REPO_ROOT, listBackups = completedBackups) {
+export function newestCompletedBackupAt(
+  backupRoot: string,
+  sourceRoot = REPO_ROOT,
+  listBackups = completedBackups,
+): number | null {
   const backups = listBackups(backupRoot, sourceRoot);
   if (backups.length === 0) return null;
   return Math.max(...backups.map((backup) => backup.createdAt));
 }
 
-function resolveInitialBackupDueAt(options = {}) {
+export function resolveInitialBackupDueAt(options: {
+  nowMs: number;
+  intervalSecs: number;
+  heartbeat?: { reason?: string; next_run_at?: string };
+  completedBackupAt?: number | null;
+}): number {
   const now = options.nowMs;
   const intervalMs = options.intervalSecs * 1000;
   const heartbeat = options.heartbeat;
   const heartbeatUsable = heartbeat
-    && !['heartbeat_missing', 'heartbeat_invalid', 'heartbeat_missing_timestamp'].includes(heartbeat.reason);
+    && !['heartbeat_missing', 'heartbeat_invalid', 'heartbeat_missing_timestamp'].includes(heartbeat.reason || '');
   const heartbeatDueAt = heartbeatUsable ? Date.parse(heartbeat.next_run_at || '') : NaN;
   if (Number.isFinite(heartbeatDueAt) && heartbeatDueAt > now) return heartbeatDueAt;
   const completedAt = options.completedBackupAt;
-  if (Number.isFinite(completedAt) && completedAt + intervalMs > now) {
+  if (typeof completedAt === 'number' && Number.isFinite(completedAt) && completedAt + intervalMs > now) {
     return completedAt + intervalMs;
   }
   return now;
 }
 
-function waitForInterval(milliseconds, signal) {
+export function waitForInterval(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
   if (signal?.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', stopWaiting);
       resolve(true);
     }, milliseconds);
-    function stopWaiting() {
+    function stopWaiting(): void {
       clearTimeout(timer);
       resolve(false);
     }
@@ -104,42 +171,69 @@ const ALLOWED_SYSTEM_ERROR_CODES = new Set([
   'ENOENT', 'EACCES', 'EPERM', 'ENOSPC', 'EIO', 'EMFILE', 'ENFILE', 'EEXIST', 'ENOTDIR', 'EROFS',
 ]);
 
-function backupFailure(error, operation) {
+function backupFailure(error: unknown, operation: string): {
+  error_code: string;
+  operation: string;
+  system_error_code: string | null;
+  failing_path?: string;
+} {
   // 1. Bounded, secret-free failure payload formatter for host backup operations.
   // 2. Maps arbitrary thrown values to allowlisted POSIX codes and repo-relative failing paths.
   // 3. Prevents raw host paths or token-bearing error strings from leaking into logs/heartbeats (#106/#108).
-  const code = error?.code;
-  const payload = {
-    error_code: errorCode(error?.message) || 'backup_failed',
+  const errObj = (error && typeof error === 'object' ? error : {}) as {
+    code?: unknown;
+    message?: unknown;
+    relativePath?: unknown;
+  };
+  const code = typeof errObj.code === 'string' ? errObj.code : '';
+  const message = errObj.message ?? (error instanceof Error ? error.message : String(error));
+  const payload: {
+    error_code: string;
+    operation: string;
+    system_error_code: string | null;
+    failing_path?: string;
+  } = {
+    error_code: errorCode(message) || 'backup_failed',
     operation,
     system_error_code: ALLOWED_SYSTEM_ERROR_CODES.has(code) ? code : null,
   };
-  if (typeof error?.relativePath === 'string' && error.relativePath) {
-    payload.failing_path = error.relativePath;
+  if (typeof errObj.relativePath === 'string' && errObj.relativePath) {
+    payload.failing_path = errObj.relativePath;
   }
   return payload;
 }
 
-async function runBackupAttempt(options) {
+async function runBackupAttempt(options: {
+  createBackup: (opts?: Record<string, unknown>) => Promise<BackupResult>;
+  backupOptions?: Record<string, unknown>;
+}): Promise<BackupResult> {
   try {
     return await options.createBackup(options.backupOptions);
-  } catch (error) {
+  } catch (error: unknown) {
+    const errObj = (error && typeof error === 'object' ? error : {}) as { stagingPath?: unknown };
     return {
       ok: false,
       backup_ok: false,
       ...backupFailure(error, 'create_host_backup'),
       staging_path: null,
-      staging_retained: Boolean(error?.stagingPath),
+      staging_retained: Boolean(errObj.stagingPath),
     };
   }
 }
 
-async function waitRetryOrAbort(error, scheduleNow, intervalSecs, options, wait, publishHeartbeat) {
+async function waitRetryOrAbort(
+  error: unknown,
+  scheduleNow: number,
+  intervalSecs: number,
+  options: HostBackupLoopOptions,
+  wait: (ms: number, signal?: AbortSignal) => Promise<boolean>,
+  publishHeartbeat: (service: string, payload: Record<string, unknown>) => void,
+): Promise<boolean> {
   const retryAt = scheduleNow + intervalSecs * 1000;
   publishHeartbeat('host_backup', {
     state: 'degraded',
     attempted: false,
-    error_code: errorCode(error.message),
+    error_code: errorCode(error instanceof Error ? error.message : String(error)),
     next_run_at: new Date(retryAt).toISOString(),
   });
   const completedInterval = await wait(intervalSecs * 1000, options.signal);
@@ -150,10 +244,15 @@ async function waitRetryOrAbort(error, scheduleNow, intervalSecs, options, wait,
   return false;
 }
 
-function tryResolveInitialDueAt(options, intervalSecs, scheduleNow, heartbeat) {
+function tryResolveInitialDueAt(
+  options: HostBackupLoopOptions,
+  intervalSecs: number,
+  scheduleNow: number,
+  heartbeat: { reason?: string; next_run_at?: string },
+): { ok: true; dueAt: number } | { ok: false; error: unknown } {
   try {
     const completedBackupAt = newestCompletedBackupAt(
-      options.backupRoot,
+      options.backupRoot || DEFAULT_BACKUP_ROOT,
       options.sourceRoot || REPO_ROOT,
       options.listBackups || completedBackups,
     );
@@ -161,12 +260,18 @@ function tryResolveInitialDueAt(options, intervalSecs, scheduleNow, heartbeat) {
       ok: true,
       dueAt: resolveInitialBackupDueAt({ nowMs: scheduleNow, intervalSecs, heartbeat, completedBackupAt }),
     };
-  } catch (error) {
+  } catch (error: unknown) {
     return { ok: false, error };
   }
 }
 
-async function resolveInitialDueAtWithRetry(options, intervalSecs, nowMs, wait, publishHeartbeat) {
+async function resolveInitialDueAtWithRetry(
+  options: HostBackupLoopOptions,
+  intervalSecs: number,
+  nowMs: () => number,
+  wait: (ms: number, signal?: AbortSignal) => Promise<boolean>,
+  publishHeartbeat: (service: string, payload: Record<string, unknown>) => void,
+): Promise<{ aborted: true; dueAt: null } | { aborted: false; dueAt: number }> {
   for (;;) {
     const scheduleNow = nowMs();
     const heartbeat = (options.readHeartbeat || readServiceHeartbeat)('host_backup', options.heartbeatOptions);
@@ -184,7 +289,13 @@ async function resolveInitialDueAtWithRetry(options, intervalSecs, nowMs, wait, 
   }
 }
 
-async function waitForWatchSchedule(options, intervalSecs, nowMs, wait, publishHeartbeat) {
+async function waitForWatchSchedule(
+  options: HostBackupLoopOptions,
+  intervalSecs: number,
+  nowMs: () => number,
+  wait: (ms: number, signal?: AbortSignal) => Promise<boolean>,
+  publishHeartbeat: (service: string, payload: Record<string, unknown>) => void,
+): Promise<boolean> {
   const resolved = await resolveInitialDueAtWithRetry(options, intervalSecs, nowMs, wait, publishHeartbeat);
   if (resolved.aborted) return false;
   const delayMs = Math.max(0, resolved.dueAt - nowMs());
@@ -202,7 +313,11 @@ async function waitForWatchSchedule(options, intervalSecs, nowMs, wait, publishH
   return true;
 }
 
-async function runHostBackupLoop(options = {}) {
+export async function runHostBackupLoop(options: HostBackupLoopOptions = {}): Promise<{
+  cycles: number;
+  result: BackupResult | null;
+  exitCode: number;
+}> {
   const intervalSecs = options.intervalSecs ?? 86400;
   const nowMs = options.nowMs || (() => Date.now());
   const wait = options.sleep || waitForInterval;
@@ -210,7 +325,7 @@ async function runHostBackupLoop(options = {}) {
   const publishHeartbeat = options.writeHeartbeat || writeServiceHeartbeat;
   const output = options.output || (() => {});
   const inspectRootDisk = options.checkRootDisk || checkRootDiskSpace;
-  const maxCycles = Number.isInteger(options.maxCycles) && options.maxCycles > 0
+  const maxCycles = typeof options.maxCycles === 'number' && Number.isInteger(options.maxCycles) && options.maxCycles > 0
     ? options.maxCycles
     : null;
   let cycles = 0;
@@ -219,8 +334,8 @@ async function runHostBackupLoop(options = {}) {
   if (options.checkStartupDisk !== false) {
     try {
       inspectRootDisk(options.rootPath || '/', options.rootDiskOptions);
-    } catch (error) {
-      const failure = {
+    } catch (error: unknown) {
+      const failure: BackupResult = {
         ok: false,
         backup_ok: false,
         ...backupFailure(error, 'check_root_disk'),
@@ -228,7 +343,7 @@ async function runHostBackupLoop(options = {}) {
       publishHeartbeat('host_backup', {
         state: 'degraded',
         attempted: false,
-        error_code: failure.error_code,
+        error_code: failure.error_code ?? null,
         next_run_at: null,
       });
       output(failure);
@@ -245,15 +360,14 @@ async function runHostBackupLoop(options = {}) {
     if (!ready) return { cycles, result: null, exitCode: 0 };
   }
 
-  let result = null;
-  /* eslint-disable no-await-in-loop */
+  let result: BackupResult | null = null;
   for (;;) {
     if (options.signal?.aborted) {
       publishHeartbeat('host_backup', { state: 'stopped', attempted: false, next_run_at: null });
       break;
     }
     cycles += 1;
-    result = await runBackupAttempt({ createBackup, backupOptions: options.backupOptions });
+    result = await runBackupAttempt({ createBackup, ...(options.backupOptions ? { backupOptions: options.backupOptions } : {}) });
     const nextRunAt = new Date(nowMs() + intervalSecs * 1000).toISOString();
     publishHeartbeat('host_backup', {
       state: result.ok ? 'healthy' : 'degraded',
@@ -269,19 +383,18 @@ async function runHostBackupLoop(options = {}) {
       break;
     }
   }
-  /* eslint-enable no-await-in-loop */
 
   return {
     cycles,
     result,
-    exitCode: options.watch ? 0 : exitCodeForResult(result),
+    exitCode: options.watch ? 0 : exitCodeForResult(result ?? {}),
   };
 }
 
-async function main(args = process.argv.slice(2), dependencies = {}) {
+export async function main(args: string[] = process.argv.slice(2), dependencies: HostBackupLoopOptions = {}): Promise<number> {
   const parsed = parseHostBackupOptions(args, dependencies.env || process.env);
   const controller = dependencies.signal ? null : new AbortController();
-  const signal = dependencies.signal || controller.signal;
+  const signal = dependencies.signal || controller!.signal;
   const stop = () => controller?.abort();
   if (parsed.watch && controller) {
     process.once('SIGINT', stop);
@@ -306,32 +419,22 @@ async function main(args = process.argv.slice(2), dependencies = {}) {
   }
 }
 
-function exitCodeForResult(result) {
+export function exitCodeForResult(result: BackupResult): number {
   if (result.ok) return 0;
   return result.backup_ok ? 3 : 1;
 }
 
-if (require.main === module) {
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   main().then((exitCode) => {
     process.exitCode = exitCode;
-  }).catch((error) => {
+  }).catch((error: unknown) => {
     const failure = { ok: false, ...backupFailure(error, 'host_backup_cli') };
     try {
       writeServiceHeartbeat('host_backup', { state: 'degraded', error_code: failure.error_code });
-    } catch (heartbeatError) {
+    } catch (heartbeatError: unknown) {
       process.stderr.write(`${JSON.stringify({ ok: false, ...backupFailure(heartbeatError, 'write_backup_heartbeat') })}\n`);
     }
     process.stderr.write(`${JSON.stringify(failure)}\n`);
     process.exitCode = 1;
   });
 }
-
-module.exports = {
-  exitCodeForResult,
-  main,
-  newestCompletedBackupAt,
-  parseHostBackupOptions,
-  resolveInitialBackupDueAt,
-  runHostBackupLoop,
-  waitForInterval,
-};
