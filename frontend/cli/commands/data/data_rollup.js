@@ -2,7 +2,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { writeTsIndex, readTsIndex, readTsIndexSince, mergeWriteBin, recordKey } = require('../../../../shared/lib/market/validation.js');
-const { readCoverage } = require('../../../../shared/lib/market/coverage.js');
+const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
 const {
   FAMILY_BASE_TIMEFRAME: FAMILY_BASE_TF,
 } = require('../../../../shared/lib/market/configured_universe.ts');

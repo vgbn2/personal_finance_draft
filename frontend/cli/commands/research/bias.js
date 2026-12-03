@@ -8,7 +8,7 @@ const {
 } = require('../../../../shared/lib/market/validation.js');
 const { fitHmm, permutationEntropy } = require('../../../../shared/lib/ml/hmm.js');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
-const { assessGrainIntegrity } = require('../../../../shared/lib/market/coverage.js');
+const { assessGrainIntegrity } = require('../../../../shared/lib/market/coverage.ts');
 
 const TF_CONFIG = [
   { tf: '1m',  label: 'scalp',       horizon: '1–5 min',    lookbackDays: 2,    expiresBars: 3  },

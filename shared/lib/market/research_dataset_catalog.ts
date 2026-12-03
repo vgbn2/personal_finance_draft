@@ -11,7 +11,7 @@ const { REPO_ROOT, STORAGE_TS_DIR } = require('../runtime/paths.js') as {
 const { resolveConfiguredMarketUniverse } = require('./configured_universe.ts') as {
   resolveConfiguredMarketUniverse: (config: MarketConfig) => { instruments: UniverseInstrument[] };
 };
-const { assessGrainIntegrity, isFresh, readCoverage } = require('./coverage.js') as {
+const { assessGrainIntegrity, isFresh, readCoverage } = require('./coverage.ts') as {
   assessGrainIntegrity: (tsDir: string, symbol: string, timeframe: string, family: string, coverage: CoverageRecord) => { blocking: boolean; status?: string; reason?: string };
   isFresh: (tsDir: string, symbol: string, timeframe: string, family: string, now: number) => { fresh: boolean; reason: string; ageMs: number; thresholdMs: number };
   readCoverage: (tsDir: string, symbol: string, timeframe: string, now: number) => CoverageRecord;

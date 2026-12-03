@@ -394,7 +394,7 @@ function buildJsonAvailability(policy, familyReport, grainSuspects, grainCadence
 }
 
 async function runBackendIntegrity(args = []) {
-  const { readCoverage, assessGrainIntegrity, grainCadencePolicy } = require('../../../../shared/lib/market/coverage.js');
+  const { readCoverage, assessGrainIntegrity, grainCadencePolicy } = require('../../../../shared/lib/market/coverage.ts');
   const { loadMarketConfig } = require('../../../../shared/lib/runtime/config_loader.js');
   const policy = await loadIntegrityPolicy(loadMarketConfig);
   policy.unreachableSymbols = loadUnreachableSymbols();

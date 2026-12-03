@@ -34,7 +34,7 @@ const {
 } = require('./data.js');
 const { runPolymarketArchiveIngest } = require('../trade/trade_polymarket.js');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
-const { isFresh, readCoverage } = require('../../../../shared/lib/market/coverage.js');
+const { isFresh, readCoverage } = require('../../../../shared/lib/market/coverage.ts');
 const {
   buildWriterJobUniverse,
   PRICE_BEARING_FAMILIES,

@@ -21,7 +21,7 @@ const {
   writeTsIndex,
 } = require('../../../../shared/lib/market/validation.js');
 
-const { isFresh, readCoverage } = require('../../../../shared/lib/market/coverage.js');
+const { isFresh, readCoverage } = require('../../../../shared/lib/market/coverage.ts');
 
 /**
  * Attempts to aggregate a higher timeframe (1w, 1mo) from the local 1d binary cache.
