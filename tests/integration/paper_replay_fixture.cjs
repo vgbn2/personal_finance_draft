@@ -7,8 +7,14 @@ const path = require('node:path');
 const [root, storageDir, mode] = process.argv.slice(2);
 const now = '2026-10-08T10:00:00.000Z';
 const restart = '2026-10-08T10:11:00.000Z';
-const load = (file) => require(path.join(root, file));
-const ledger = load('backend/execution/src/polymarket/paper_ledger.ts');
+const load = (...files) => {
+  for (const file of files) {
+    const candidate = path.join(root, file);
+    if (fs.existsSync(candidate)) return require(candidate);
+  }
+  return require(path.join(root, files[0]));
+};
+const ledger = load('backend/execution/src/paper_ledger.js', 'backend/execution/src/polymarket/paper_ledger.ts');
 const { appendLedgerEvents, initializeLedger, ledgerPaths, loadLedgerProjection, readLedger } = ledger;
 const money = { now, startingBalance: 100 };
 
@@ -25,7 +31,10 @@ function state(asOf = now) {
 }
 
 async function replay() {
-  const { runPolymarketPaperRun, checkAndCloseResolvedPositions } = load('backend/execution/src/polymarket/paper.ts');
+  const { runPolymarketPaperRun, checkAndCloseResolvedPositions } = load(
+    'backend/execution/src/polymarket_paper.js',
+    'backend/execution/src/polymarket/paper.ts',
+  );
   const settlementAt = '2026-10-09T10:00:00.000Z';
   const NativeDate = Date;
   global.Date = class extends NativeDate {
@@ -82,9 +91,9 @@ function crashReplay() {
 }
 
 function lookahead(futureChange) {
-  const { calculateRollingFeatureFrame } = load('shared/lib/market/indicators.js');
-  const { resolveModel } = load('shared/lib/ml/models.js');
-  const { runBacktest } = load('shared/lib/strategy/backtest.js');
+  const { calculateRollingFeatureFrame } = load('shared/lib/market/indicators.ts', 'shared/lib/market/indicators.js');
+  const { resolveModel } = load('shared/lib/ml/models.ts', 'shared/lib/ml/models.js');
+  const { runBacktest } = load('shared/lib/strategy/backtest.ts', 'shared/lib/strategy/backtest.js');
   const model = 'cnn_window_v0';
   const bars = Array.from({ length: 52 }, (_, i) => {
     const close = 100 + i * 2 + (futureChange && i > 38 ? (i - 38) * 10 : 0);
