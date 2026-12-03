@@ -1,5 +1,5 @@
 const path = require('node:path');
-const A = require('#shared/ui/ansi');
+const A = require('../../../../shared/lib/ui/ansi.ts');
 const { verifyPin, requireAuth } = require('../../lib/auth.js');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -473,9 +473,9 @@ async function commandAgent(args) {
     printPayload({ ok: false, type: 'feature_gate', feature_flag: gate.flag, reason: gate.reason, hint: gate.hint }, args);
     return 1;
   }
-  const { agentLoop } = require('#shared/mcp/agent');
+  const { agentLoop } = require('../../../../shared/lib/mcp/agent.ts');
   const available = await (async () => {
-    try { const { isAvailable: check } = require('#shared/ai/ai_client'); return check(); }
+    try { const { isAvailable: check } = require('../../../../shared/lib/ai/ai_client.ts'); return check(); }
     catch { return false; }
   })();
 
