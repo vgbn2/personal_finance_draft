@@ -1,7 +1,9 @@
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import type { IncomingMessage } from 'node:http';
+import { REPO_ROOT } from '../../../services/runtime/paths.ts';
 
-const require = createRequire(import.meta.url);
+const require = createRequire(path.join(REPO_ROOT, 'backend', 'api', 'routes', 'system', 'cluster_routes.ts'));
 
 type ClusterNode = { status?: string; [key: string]: unknown };
 type ClusterLeader = { leader_id?: string | null; [key: string]: unknown } | null;

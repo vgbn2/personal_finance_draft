@@ -196,11 +196,11 @@ export class Mt5Adapter implements BrokerAdapter {
       side: order.side,
       orderType: order.type,
       quantity: order.quantity,
-      price: order.price,
-      sl: sl !== undefined ? Number(sl) : undefined,
-      tp: tp !== undefined ? Number(tp) : undefined,
+      ...(order.price !== undefined ? { price: order.price } : {}),
+      ...(sl !== undefined ? { sl: Number(sl) } : {}),
+      ...(tp !== undefined ? { tp: Number(tp) } : {}),
       magic,
-      clientOrderId: order.clientOrderId,
+      ...(order.clientOrderId !== undefined ? { clientOrderId: order.clientOrderId } : {}),
       comment: `sov|${order.strategyId || order.strategy || 'cli'}`.slice(0, 31),
     };
 

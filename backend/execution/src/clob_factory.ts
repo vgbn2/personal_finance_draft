@@ -17,7 +17,7 @@ function resolveAccountIdentity(opts: ClobClientOptions): { signatureType?: numb
   const settings = resolvePolymarketClientSettings(process.env, opts);
   const funderAddress = opts.funderAddress ?? settings.funderAddress;
   const signatureType = opts.signatureType ?? settings.signatureType;
-  return { signatureType, funderAddress };
+  return { ...(signatureType !== undefined ? { signatureType } : {}), ...(funderAddress ? { funderAddress } : {}) };
 }
 
 export async function createClobClient(opts: ClobClientOptions = {}): Promise<any> {
@@ -40,7 +40,7 @@ export async function createClobClient(opts: ClobClientOptions = {}): Promise<an
     : undefined;
 
   const { signatureType, funderAddress } = resolveAccountIdentity(opts);
-  return new ClobClient({ host, chain: 137, signer: signer as any, creds: creds as any, signatureType: signatureType as any, funderAddress, retryOnError: true });
+  return new ClobClient({ host, chain: 137, signer: signer as any, creds: creds as any, signatureType: signatureType as any, ...(funderAddress ? { funderAddress } : {}), retryOnError: true });
 }
 
 /**

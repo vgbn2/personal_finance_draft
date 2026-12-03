@@ -86,6 +86,12 @@ export class AlpacaAdapter implements BrokerAdapter {
         ...credentials,
         basePath: settings.baseUrl.slice(0, basePathEnd),
       });
+      const dataBaseUrl = process.env.ALPACA_DATA_BASE_URL;
+      const dataConfig = {
+        keyId,
+        secret: secretKey,
+        ...(dataBaseUrl ? { basePath: dataBaseUrl } : {}),
+      };
       this.alpaca = {
         trading: {
           account: new trading.AccountsApi(config),
@@ -93,16 +99,8 @@ export class AlpacaAdapter implements BrokerAdapter {
           orders: new trading.OrdersApi(config),
         },
         marketData: {
-          stocks: new marketData.StockApi(new marketData.Configuration({
-            keyId,
-            secret: secretKey,
-            basePath: process.env.ALPACA_DATA_BASE_URL || undefined,
-          })),
-          crypto: new marketData.CryptoApi(new marketData.Configuration({
-            keyId,
-            secret: secretKey,
-            basePath: process.env.ALPACA_DATA_BASE_URL || undefined,
-          })),
+          stocks: new marketData.StockApi(new marketData.Configuration(dataConfig)),
+          crypto: new marketData.CryptoApi(new marketData.Configuration(dataConfig)),
         },
       };
     }
@@ -163,7 +161,7 @@ export class AlpacaAdapter implements BrokerAdapter {
 
       if (order.type === 'limit') {
         if (!Number.isFinite(order.price) || order.price! <= 0) throw new Error('Invalid Alpaca limit price');
-        payload.limitPrice = order.price;
+        payload.limitPrice = order.price!;
       }
 
       const alpacaOrder = await this.submitOrder(payload);

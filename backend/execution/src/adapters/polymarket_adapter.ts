@@ -89,23 +89,23 @@ export class PolymarketAdapter implements BrokerAdapter {
   }
 
   getAccountIdentity(): { funderAddress?: string; signatureType?: number } {
-    return { funderAddress: this.funderAddress, signatureType: this.signatureType };
+    return { ...(this.funderAddress ? { funderAddress: this.funderAddress } : {}), ...(this.signatureType !== undefined ? { signatureType: this.signatureType } : {}) };
   }
 
   async getCollateralStatus(): Promise<{ balance: number; allowance: number; asset_type: 'COLLATERAL' }> {
     if (!this.hasCredentials()) throw new Error('Polymarket credentials not configured');
     await polymarketGet('/balance-allowance/update', { asset_type: 'COLLATERAL' }, {
-      privateKey: this.privateKey,
-      creds: this.creds ?? undefined,
-      funderAddress: this.funderAddress,
-      signatureType: this.signatureType,
+      ...(this.privateKey ? { privateKey: this.privateKey } : {}),
+      ...(this.creds ? { creds: this.creds } : {}),
+      ...(this.funderAddress ? { funderAddress: this.funderAddress } : {}),
+      ...(this.signatureType !== undefined ? { signatureType: this.signatureType } : {}),
       host: this.host,
     });
     const data = await polymarketGet('/balance-allowance', { asset_type: 'COLLATERAL' }, {
-      privateKey: this.privateKey,
-      creds: this.creds ?? undefined,
-      funderAddress: this.funderAddress,
-      signatureType: this.signatureType,
+      ...(this.privateKey ? { privateKey: this.privateKey } : {}),
+      ...(this.creds ? { creds: this.creds } : {}),
+      ...(this.funderAddress ? { funderAddress: this.funderAddress } : {}),
+      ...(this.signatureType !== undefined ? { signatureType: this.signatureType } : {}),
       host: this.host,
     });
     return {
@@ -120,10 +120,10 @@ export class PolymarketAdapter implements BrokerAdapter {
     const client = this.client || await createClobClient({
       withCreds: true,
       host: this.host,
-      privateKey: this.privateKey,
-      creds: this.creds,
-      funderAddress: this.funderAddress,
-      signatureType: this.signatureType,
+      ...(this.privateKey ? { privateKey: this.privateKey } : {}),
+      ...(this.creds ? { creds: this.creds } : {}),
+      ...(this.funderAddress ? { funderAddress: this.funderAddress } : {}),
+      ...(this.signatureType !== undefined ? { signatureType: this.signatureType } : {}),
     });
 
     const price = order.price ?? 0.5;
@@ -281,7 +281,7 @@ export class PolymarketAdapter implements BrokerAdapter {
 
   async cancelOrder(orderId: string): Promise<boolean> {
     if (!this.hasCredentials()) throw new Error('Polymarket credentials not configured');
-    const client = await createClobClient({ withCreds: true, host: this.host, privateKey: this.privateKey, creds: this.creds, funderAddress: this.funderAddress });
+    const client = await createClobClient({ withCreds: true, host: this.host, ...(this.privateKey ? { privateKey: this.privateKey } : {}), ...(this.creds ? { creds: this.creds } : {}), funderAddress: this.funderAddress });
     await client.cancelOrder({ orderID: orderId });
     return true;
   }
@@ -295,8 +295,8 @@ export class PolymarketAdapter implements BrokerAdapter {
       if (proxyAddress && proxyAddress.toLowerCase() !== String(this.funderAddress ?? '').toLowerCase()) {
         try {
           const proxyData = await polymarketGet('/balance-allowance', { asset_type: 'COLLATERAL' }, {
-            privateKey: this.privateKey,
-            creds: this.creds ?? undefined,
+            ...(this.privateKey ? { privateKey: this.privateKey } : {}),
+            ...(this.creds ? { creds: this.creds } : {}),
             funderAddress: proxyAddress,
             signatureType: 1,
             host: this.host,
@@ -313,9 +313,9 @@ export class PolymarketAdapter implements BrokerAdapter {
     if (!this.hasCredentials()) throw new Error('Polymarket credentials not configured');
     const owner = await resolveOwnerAddress(this.privateKey as string, this.funderAddress);
     const raw = await polymarketGet('/data/orders', { owner }, {
-      privateKey: this.privateKey,
-      creds: this.creds ?? undefined,
-      funderAddress: this.funderAddress,
+      ...(this.privateKey ? { privateKey: this.privateKey } : {}),
+      ...(this.creds ? { creds: this.creds } : {}),
+      ...(this.funderAddress ? { funderAddress: this.funderAddress } : {}),
       host: this.host,
     }) ?? [];
     const orders: any[] = Array.isArray(raw) ? raw : raw?.data ?? [];
@@ -346,9 +346,9 @@ export class PolymarketAdapter implements BrokerAdapter {
     try {
       const owner = await resolveOwnerAddress(this.privateKey as string, this.funderAddress);
       const raw = await polymarketGet('/data/trades', { maker_address: owner }, {
-        privateKey: this.privateKey,
-        creds: this.creds ?? undefined,
-        funderAddress: this.funderAddress,
+        ...(this.privateKey ? { privateKey: this.privateKey } : {}),
+        ...(this.creds ? { creds: this.creds } : {}),
+        ...(this.funderAddress ? { funderAddress: this.funderAddress } : {}),
         host: this.host,
       }) ?? [];
       const trades: any[] = Array.isArray(raw) ? raw : raw?.data ?? [];

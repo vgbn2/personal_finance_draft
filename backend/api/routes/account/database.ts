@@ -1,10 +1,4 @@
-import { createRequire } from 'node:module';
 import type { IncomingMessage } from 'node:http';
-
-const require = createRequire(import.meta.url);
-const { getDatabaseStatus } = require('../../services/supabase_client.ts') as {
-  getDatabaseStatus: (req?: IncomingMessage) => Promise<unknown> | unknown;
-};
 
 type StatusPayload = { ok?: boolean; configured?: boolean } | null | undefined;
 
@@ -19,8 +13,12 @@ const databaseRoute = {
     }
     return 503;
   },
-  handle: (_query: Record<string, unknown>, context: { req?: IncomingMessage }) =>
-    getDatabaseStatus(context.req),
+  handle: async (_query: Record<string, unknown>, context: { req?: IncomingMessage }) => {
+    const { getDatabaseStatus } = (await import('../../services/supabase_client.ts')) as unknown as {
+      getDatabaseStatus: (req?: IncomingMessage) => Promise<unknown> | unknown;
+    };
+    return getDatabaseStatus(context.req);
+  },
 };
 
 export default databaseRoute;

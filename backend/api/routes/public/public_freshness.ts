@@ -1,10 +1,3 @@
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const { readPublicArtifact } = require('../../services/public_artifact_publisher.ts') as {
-  readPublicArtifact: (name: string) => unknown;
-};
-
 type PublicArtifactResponse = { status_code?: number; ok?: boolean } | null | undefined;
 
 const publicFreshnessRoute = {
@@ -15,6 +8,9 @@ const publicFreshnessRoute = {
     return 503;
   },
   async handle(): Promise<unknown> {
+    const { readPublicArtifact } = (await import('../../services/public_artifact_publisher.ts')) as unknown as {
+      readPublicArtifact: (name: string) => unknown;
+    };
     return readPublicArtifact('public_freshness_status');
   },
 };

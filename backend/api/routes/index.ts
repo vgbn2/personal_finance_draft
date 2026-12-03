@@ -6,9 +6,11 @@ import database from './account/database.ts';
 import clusterRoutes from './system/cluster_routes.ts';
 import publicMarketSummary from './public/public_market_summary.ts';
 import publicFreshness from './public/public_freshness.ts';
+import path from 'node:path';
 import publicResearchSummary from './public/public_research_summary.ts';
+import { REPO_ROOT } from '../../services/runtime/paths.ts';
 
-const require = createRequire(import.meta.url);
+const require = createRequire(path.join(REPO_ROOT, 'backend', 'api', 'routes', 'index.ts'));
 
 export type ApiRouteHandler = {
   path?: string;
