@@ -1,16 +1,58 @@
-'use strict';
-
-const path = require('node:path');
-const fs = require('node:fs');
-const { loadMarketConfig } = require('../runtime/config_loader.js');
-const { REPO_ROOT } = require('../runtime/paths.js');
+const path = require('node:path') as typeof import('node:path');
+const fs = require('node:fs') as typeof import('node:fs');
+const { loadMarketConfig } = require('../runtime/config_loader.js') as {
+  loadMarketConfig: (configPath: string) => unknown | Promise<unknown>;
+};
+const { REPO_ROOT } = require('../runtime/paths.js') as { REPO_ROOT: string };
 const {
   FRESHNESS_STATES,
   PROVIDER_STATES,
   UPDATE_STATES,
   buildMarketMonitorSnapshot,
-} = require('./monitor_snapshot.js');
-const { PRICE_BEARING_FAMILIES } = require('./configured_universe.js');
+} = require('./monitor_snapshot.js') as {
+  FRESHNESS_STATES: string[];
+  PROVIDER_STATES: string[];
+  UPDATE_STATES: string[];
+  buildMarketMonitorSnapshot: (config: unknown, opts: { tsDir: string; nowMs: number; clockMs: () => number }) => MarketMonitorSnapshot | Promise<MarketMonitorSnapshot>;
+};
+const { PRICE_BEARING_FAMILIES } = require('./configured_universe.js') as {
+  PRICE_BEARING_FAMILIES: string[];
+};
+
+export interface MonitorSnapshotRow {
+  family: string;
+  freshness_state: string;
+  provider_state: string;
+  update_state: string;
+  symbol: string;
+  [key: string]: unknown;
+}
+
+export interface MarketMonitorSnapshot {
+  schema_version: number;
+  policy_version: string;
+  universe_policy_version: string;
+  generated_at: string;
+  snapshot_duration_ms: number;
+  storage_mode: string;
+  counts: {
+    freshness?: Record<string, number>;
+    provider?: Record<string, number>;
+    update?: Record<string, number>;
+  };
+  rows: MonitorSnapshotRow[];
+  exclusions: unknown[];
+}
+
+export interface ParsedMonitorQuery {
+  family: string | null;
+  freshness_state: string | null;
+  provider_state: string | null;
+  update_state: string | null;
+  symbol: string | null;
+  limit: number;
+  offset: number;
+}
 
 const MARKET_MONITOR_CACHE_TTL_MS = 5000;
 const MARKET_MONITOR_DEFAULT_LIMIT = 50;
@@ -32,14 +74,16 @@ const ALLOWED_QUERY_FIELDS = new Set([
 ]);
 
 class MarketMonitorQueryError extends Error {
-  constructor(code, message) {
+  code: string;
+
+  constructor(code: string, message: string) {
     super(message);
     this.name = 'MarketMonitorQueryError';
     this.code = code;
   }
 }
 
-function optionalEnum(query, field, allowed) {
+function optionalEnum(query: Record<string, unknown>, field: string, allowed: string[]): string | null {
   const raw = query[field];
   if (raw === undefined || raw === null || String(raw).trim() === '') return null;
   const value = String(raw).trim().toLowerCase();
@@ -49,7 +93,7 @@ function optionalEnum(query, field, allowed) {
   return value;
 }
 
-function boundedInteger(query, field, fallback, min, max) {
+function boundedInteger(query: Record<string, unknown>, field: string, fallback: number, min: number, max: number): number {
   const raw = query[field];
   if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
   if (!/^\d+$/.test(String(raw).trim())) {
@@ -65,7 +109,7 @@ function boundedInteger(query, field, fallback, min, max) {
   return value;
 }
 
-function parseMarketMonitorQuery(query = {}) {
+function parseMarketMonitorQuery(query: Record<string, unknown> = {}): ParsedMonitorQuery {
   if (!query || typeof query !== 'object' || Array.isArray(query)) {
     throw new MarketMonitorQueryError('invalid_query', 'query must be an object');
   }
@@ -74,7 +118,7 @@ function parseMarketMonitorQuery(query = {}) {
     throw new MarketMonitorQueryError('invalid_query_field', `unsupported query field: ${unknown[0]}`);
   }
   const symbolRaw = query.symbol;
-  let symbol = null;
+  let symbol: string | null = null;
   if (symbolRaw !== undefined && symbolRaw !== null && String(symbolRaw).trim() !== '') {
     symbol = String(symbolRaw).trim().toUpperCase();
     if (!/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(symbol)) {
@@ -98,8 +142,8 @@ function parseMarketMonitorQuery(query = {}) {
   };
 }
 
-function degradationReasons(snapshot, refreshErrorCode = null) {
-  const reasons = [];
+function degradationReasons(snapshot: MarketMonitorSnapshot, refreshErrorCode: string | null = null): string[] {
+  const reasons: string[] = [];
   const freshness = snapshot?.counts?.freshness || {};
   const provider = snapshot?.counts?.provider || {};
   const update = snapshot?.counts?.update || {};
@@ -114,7 +158,7 @@ function degradationReasons(snapshot, refreshErrorCode = null) {
   return reasons;
 }
 
-function filterSnapshotRows(snapshot, filters) {
+function filterSnapshotRows(snapshot: MarketMonitorSnapshot, filters: ParsedMonitorQuery): MonitorSnapshotRow[] {
   return snapshot.rows.filter((row) => (
     (filters.family === null || row.family === filters.family)
     && (filters.freshness_state === null || row.freshness_state === filters.freshness_state)
@@ -124,9 +168,11 @@ function filterSnapshotRows(snapshot, filters) {
   ));
 }
 
-function marketMonitorPayload(snapshot, filters, {
-  refreshErrorCode = null,
-} = {}) {
+function marketMonitorPayload(
+  snapshot: MarketMonitorSnapshot,
+  filters: ParsedMonitorQuery,
+  { refreshErrorCode = null }: { refreshErrorCode?: string | null } = {},
+) {
   const filteredRows = filterSnapshotRows(snapshot, filters);
   const rows = filteredRows.slice(filters.offset, filters.offset + filters.limit);
   const reasons = degradationReasons(snapshot, refreshErrorCode);
@@ -162,7 +208,7 @@ function marketMonitorPayload(snapshot, filters, {
   };
 }
 
-function errorPayload(error) {
+function errorPayload(error: unknown) {
   const invalidQuery = error instanceof MarketMonitorQueryError;
   return {
     ok: false,
@@ -177,11 +223,22 @@ function errorPayload(error) {
   };
 }
 
+interface SnapshotCacheState {
+  snapshot: MarketMonitorSnapshot;
+  storedAt: number;
+  refreshErrorCode: string | null;
+}
+
 function createMarketMonitorService({
   loadConfig,
   buildSnapshot,
   clockMs = Date.now,
   ttlMs = MARKET_MONITOR_CACHE_TTL_MS,
+}: {
+  loadConfig?: () => unknown | Promise<unknown>;
+  buildSnapshot?: (config: unknown, opts: { nowMs: number }) => MarketMonitorSnapshot | Promise<MarketMonitorSnapshot>;
+  clockMs?: () => number;
+  ttlMs?: number;
 } = {}) {
   if (typeof loadConfig !== 'function') throw new TypeError('market monitor service requires loadConfig');
   if (typeof buildSnapshot !== 'function') throw new TypeError('market monitor service requires buildSnapshot');
@@ -189,14 +246,14 @@ function createMarketMonitorService({
     throw new TypeError(`market monitor cache ttl must be between 1 and ${MARKET_MONITOR_CACHE_TTL_MS} ms`);
   }
 
-  let cached = null;
-  let lastGood = null;
-  let inFlight = null;
+  let cached: SnapshotCacheState | null = null;
+  let lastGood: MarketMonitorSnapshot | null = null;
+  let inFlight: Promise<{ snapshot: MarketMonitorSnapshot; refreshErrorCode: string | null }> | null = null;
 
   async function refreshSnapshot() {
     const startedAt = clockMs();
-    const config = await loadConfig();
-    const snapshot = await buildSnapshot(config, { nowMs: startedAt });
+    const config = await loadConfig!();
+    const snapshot = await buildSnapshot!(config, { nowMs: startedAt });
     if (!snapshot || !Array.isArray(snapshot.rows) || !snapshot.counts) {
       throw new Error('invalid market monitor snapshot');
     }
@@ -208,7 +265,7 @@ function createMarketMonitorService({
   async function snapshotState() {
     const now = clockMs();
     const age = cached ? now - cached.storedAt : null;
-    if (cached && age >= 0 && age < ttlMs) {
+    if (cached && age !== null && age >= 0 && age < ttlMs) {
       return {
         snapshot: cached.snapshot,
         refreshErrorCode: cached.refreshErrorCode || null,
@@ -235,7 +292,7 @@ function createMarketMonitorService({
   }
 
   return Object.freeze({
-    async query(query = {}) {
+    async query(query: Record<string, unknown> = {}) {
       try {
         const filters = parseMarketMonitorQuery(query);
         const state = await snapshotState();
@@ -256,6 +313,10 @@ function createDefaultMarketMonitorService({
   configPath = DEFAULT_CONFIG_PATH,
   tsDir = DEFAULT_TS_DIR,
   clockMs = Date.now,
+}: {
+  configPath?: string;
+  tsDir?: string;
+  clockMs?: () => number;
 } = {}) {
   return createMarketMonitorService({
     clockMs,

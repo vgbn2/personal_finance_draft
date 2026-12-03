@@ -1,6 +1,24 @@
-'use strict';
+export interface LaneConfig {
+  maxConcurrency: number;
+  minDelayMs: number;
+  maxRetries: number;
+  baseBackoffMs: number;
+  maxBackoffMs: number;
+}
 
-const DEFAULT_LANES = {
+export interface LaneStats {
+  lane: string;
+  active: number;
+  queued: number;
+  max_concurrency: number;
+  circuit_open: boolean;
+  total_executed: number;
+  total_retries: number;
+  total_errors: number;
+  circuit_trips: number;
+}
+
+const DEFAULT_LANES: Readonly<Record<string, LaneConfig>> = {
   binance: { maxConcurrency: 10, minDelayMs: 50, maxRetries: 3, baseBackoffMs: 200, maxBackoffMs: 5000 },
   deribit: { maxConcurrency: 5, minDelayMs: 100, maxRetries: 3, baseBackoffMs: 300, maxBackoffMs: 6000 },
   polymarket: { maxConcurrency: 5, minDelayMs: 100, maxRetries: 3, baseBackoffMs: 300, maxBackoffMs: 6000 },
@@ -9,15 +27,33 @@ const DEFAULT_LANES = {
   default: { maxConcurrency: 4, minDelayMs: 150, maxRetries: 3, baseBackoffMs: 250, maxBackoffMs: 5000 },
 };
 
-function calculateJitteredBackoff(attempt, baseMs = 200, maxMs = 5000) {
+function calculateJitteredBackoff(attempt: number, baseMs = 200, maxMs = 5000): number {
   const cap = Math.min(maxMs, baseMs * (2 ** attempt));
   return Math.floor(Math.random() * cap);
 }
 
 class ProviderLane {
-  constructor(name, config = {}) {
+  name: string;
+  maxConcurrency: number;
+  minDelayMs: number;
+  maxRetries: number;
+  baseBackoffMs: number;
+  maxBackoffMs: number;
+  active: number;
+  queue: Array<() => void>;
+  lastCallTime: number;
+  consecutiveFailures: number;
+  circuitOpenUntil: number;
+  stats: {
+    total_executed: number;
+    total_retries: number;
+    total_errors: number;
+    circuit_trips: number;
+  };
+
+  constructor(name: string, config: Partial<LaneConfig> = {}) {
     this.name = String(name).toLowerCase();
-    const def = DEFAULT_LANES[this.name] || DEFAULT_LANES.default;
+    const def = DEFAULT_LANES[this.name] ?? DEFAULT_LANES.default!;
     this.maxConcurrency = config.maxConcurrency || def.maxConcurrency;
     this.minDelayMs = config.minDelayMs || def.minDelayMs;
     this.maxRetries = config.maxRetries !== undefined ? config.maxRetries : def.maxRetries;
@@ -37,47 +73,45 @@ class ProviderLane {
     };
   }
 
-  isCircuitOpen() {
+  isCircuitOpen(): boolean {
     if (this.circuitOpenUntil === 0) return false;
     if (Date.now() > this.circuitOpenUntil) {
-      // Half-open probe
       return false;
     }
     return true;
   }
 
-  recordSuccess() {
+  recordSuccess(): void {
     this.consecutiveFailures = 0;
     this.circuitOpenUntil = 0;
     this.stats.total_executed += 1;
   }
 
-  recordFailure(isRateLimit = false) {
+  recordFailure(isRateLimit = false): void {
     this.consecutiveFailures += 1;
     this.stats.total_errors += 1;
     if (isRateLimit || this.consecutiveFailures >= 5) {
-      // Trip circuit for 5 seconds on heavy rate limits or 5 consecutive crashes
       this.circuitOpenUntil = Date.now() + 5000;
       this.stats.circuit_trips += 1;
     }
   }
 
-  async acquireToken() {
+  async acquireToken(): Promise<void> {
     const now = Date.now();
     const wait = Math.max(0, this.lastCallTime + this.minDelayMs - now);
     if (wait > 0) {
-      await new Promise((r) => setTimeout(r, wait));
+      await new Promise<void>((r) => setTimeout(r, wait));
     }
     this.lastCallTime = Date.now();
   }
 
-  async execute(taskFn, options = {}) {
+  async execute<T>(taskFn: () => Promise<T>, options: { maxRetries?: number } = {}): Promise<T> {
     if (this.isCircuitOpen()) {
       throw new Error(`Provider lane '${this.name}' circuit breaker is OPEN`);
     }
 
     if (this.active >= this.maxConcurrency) {
-      await new Promise((resolve) => this.queue.push(resolve));
+      await new Promise<void>((resolve) => this.queue.push(resolve));
     }
 
     this.active += 1;
@@ -93,13 +127,16 @@ class ProviderLane {
           return result;
         } catch (err) {
           attempt += 1;
-          const isRateLimit = err && (err.status === 429 || String(err.message).includes('429') || String(err.message).includes('rate limit'));
+          const e = err as { status?: number; message?: string } | null | undefined;
+          const isRateLimit = Boolean(
+            e && (e.status === 429 || String(e.message).includes('429') || String(e.message).includes('rate limit')),
+          );
           this.recordFailure(isRateLimit);
 
           if (attempt <= maxRetries) {
             this.stats.total_retries += 1;
             const backoff = calculateJitteredBackoff(attempt, this.baseBackoffMs, this.maxBackoffMs);
-            await new Promise((r) => setTimeout(r, backoff));
+            await new Promise<void>((r) => setTimeout(r, backoff));
             continue;
           }
           throw err;
@@ -109,12 +146,12 @@ class ProviderLane {
       this.active -= 1;
       if (this.queue.length > 0) {
         const next = this.queue.shift();
-        next();
+        if (next) next();
       }
     }
   }
 
-  getStats() {
+  getStats(): LaneStats {
     return {
       lane: this.name,
       active: this.active,
@@ -130,12 +167,15 @@ class ProviderLane {
 }
 
 class ProviderMesh {
-  constructor(customConfigs = {}) {
+  lanes: Map<string, ProviderLane>;
+  customConfigs: Record<string, Partial<LaneConfig>>;
+
+  constructor(customConfigs: Record<string, Partial<LaneConfig>> = {}) {
     this.lanes = new Map();
     this.customConfigs = customConfigs;
   }
 
-  getLane(providerOrHost) {
+  getLane(providerOrHost?: string): ProviderLane {
     let key = String(providerOrHost || 'default').toLowerCase();
     if (key.includes('binance')) key = 'binance';
     else if (key.includes('deribit')) key = 'deribit';
@@ -146,32 +186,32 @@ class ProviderMesh {
     if (!this.lanes.has(key)) {
       this.lanes.set(key, new ProviderLane(key, this.customConfigs[key]));
     }
-    return this.lanes.get(key);
+    return this.lanes.get(key)!;
   }
 
-  execute(providerOrHost, taskFn, options = {}) {
+  execute<T>(providerOrHost: string, taskFn: () => Promise<T>, options: { maxRetries?: number } = {}): Promise<T> {
     return this.getLane(providerOrHost).execute(taskFn, options);
   }
 
-  getStats(providerOrHost) {
+  getStats(providerOrHost?: string): LaneStats | Record<string, LaneStats> {
     if (providerOrHost) {
       return this.getLane(providerOrHost).getStats();
     }
-    const all = {};
+    const all: Record<string, LaneStats> = {};
     for (const [k, lane] of this.lanes.entries()) {
       all[k] = lane.getStats();
     }
     return all;
   }
 
-  reset() {
+  reset(): void {
     this.lanes.clear();
   }
 }
 
-let _defaultMesh = null;
+let _defaultMesh: ProviderMesh | null = null;
 
-function getDefaultProviderMesh() {
+function getDefaultProviderMesh(): ProviderMesh {
   if (!_defaultMesh) {
     _defaultMesh = new ProviderMesh();
   }

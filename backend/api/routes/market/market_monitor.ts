@@ -4,7 +4,7 @@ interface MarketMonitorService {
 
 const {
   createDefaultMarketMonitorService,
-} = require('../../../../shared/lib/market/monitor_service.js') as {
+} = require('../../../../shared/lib/market/monitor_service.ts') as {
   createDefaultMarketMonitorService: () => MarketMonitorService;
 };
 

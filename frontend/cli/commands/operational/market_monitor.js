@@ -2,7 +2,7 @@
 
 const {
   createDefaultMarketMonitorService,
-} = require('../../../../shared/lib/market/monitor_service.js');
+} = require('../../../../shared/lib/market/monitor_service.ts');
 const {
   hasFlag,
   optionValue,
