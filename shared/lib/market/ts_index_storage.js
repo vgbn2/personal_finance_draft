@@ -446,7 +446,7 @@ function writeTsIndex(tsDir, snapshot) {
   }
 
   if (process.env.SOVEREIGN_TS_STORAGE === 'segments') {
-    const { appendSegment } = require('./append_only_segments.js');
+    const { appendSegment } = require('./append_only_segments.ts');
     for (const [, { records, meta }] of groups) {
       if (!meta || records.length === 0) continue;
       appendSegment(tsDir, meta, records);
@@ -501,13 +501,13 @@ function readCanonicalTsIndex(tsDir, symbol, timeframe) {
 function mergeCanonicalAndSegments(canonical, segments) {
   if (!canonical) return segments;
   if (!segments) return canonical;
-  const { mergeRecords } = require('./append_only_segments.js');
+  const { mergeRecords } = require('./append_only_segments.ts');
   return mergeRecords([canonical, segments]);
 }
 
 function readTsIndex(tsDir, symbol, timeframe) {
   const canonical = readCanonicalTsIndex(tsDir, symbol, timeframe);
-  const { readSegments } = require('./append_only_segments.js');
+  const { readSegments } = require('./append_only_segments.ts');
   const segments = readSegments(tsDir, symbol, timeframe);
   return mergeCanonicalAndSegments(canonical, segments);
 }
@@ -602,7 +602,7 @@ function readLatestCanonical(tsDir, symbol, timeframe) {
 function readLatestTsRecord(tsDir, symbol, timeframe) {
   assertLatestReadRequest(tsDir, symbol, timeframe);
   const canonical = readLatestCanonical(tsDir, symbol, timeframe);
-  const { readLatestSegmentsWithMetadata } = require('./append_only_segments.js');
+  const { readLatestSegmentsWithMetadata } = require('./append_only_segments.ts');
   const segments = readLatestSegmentsWithMetadata(tsDir, symbol, timeframe);
   if (!canonical && !segments) return null;
   if (!segments) return { ...canonical, sourceMode: 'canonical' };
@@ -671,7 +671,7 @@ function readCanonicalTsIndexSince(tsDir, symbol, timeframe, sinceMs) {
 function readTsIndexSince(tsDir, symbol, timeframe, sinceMs) {
   if (!Number.isFinite(sinceMs)) return readTsIndex(tsDir, symbol, timeframe);
   const canonical = readCanonicalTsIndexSince(tsDir, symbol, timeframe, sinceMs);
-  const { readSegments } = require('./append_only_segments.js');
+  const { readSegments } = require('./append_only_segments.ts');
   const segments = readSegments(tsDir, symbol, timeframe, sinceMs);
   return mergeCanonicalAndSegments(canonical, segments);
 }

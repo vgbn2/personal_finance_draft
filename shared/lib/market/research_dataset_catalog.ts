@@ -16,7 +16,7 @@ const { assessGrainIntegrity, isFresh, readCoverage } = require('./coverage.ts')
   isFresh: (tsDir: string, symbol: string, timeframe: string, family: string, now: number) => { fresh: boolean; reason: string; ageMs: number; thresholdMs: number };
   readCoverage: (tsDir: string, symbol: string, timeframe: string, now: number) => CoverageRecord;
 };
-const { readManifest } = require('./append_only_segments.js') as {
+const { readManifest } = require('./append_only_segments.ts') as {
   readManifest: (tsDir: string, symbol: string, timeframe: string) => { segments: unknown[] } | null;
 };
 const { tsIndexPath } = require('./ts_index_storage.js') as {

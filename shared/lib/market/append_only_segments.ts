@@ -1,19 +1,10 @@
-'use strict';
-
-/**
- * Append-only binary segments for high-write backfills.
- *
- * Segments are immutable publications. A manifest is the sole active generation
- * pointer, and any malformed, missing, or checksum-mismatched active segment is
- * an integrity error rather than an empty read. Compaction retains old files but
- * advances the active generation under one writer lock.
- */
-
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
-const { withFileLockSync } = require('../runtime/file_lock.js');
-const PROVIDER_PRIORITY = require('./provider_priority.ts');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
+const crypto = require('node:crypto') as typeof import('node:crypto');
+const { withFileLockSync } = require('../runtime/file_lock.js') as {
+  withFileLockSync: <T>(lockPath: string, fn: () => T, opts?: { timeoutMs?: number }) => T;
+};
+const PROVIDER_PRIORITY = require('./provider_priority.ts') as Readonly<Record<string, number>>;
 
 const TS_MAGIC = 'SOVT';
 const HEADER_BYTES = 8;
@@ -22,43 +13,96 @@ const SEGMENT_VERSION = 1;
 const CHECKSUM_CHUNK_BYTES = 64 * 1024;
 const MANIFEST_MAX_BYTES = 1024 * 1024;
 
+export interface SegmentMeta {
+  family?: string;
+  provider?: string;
+  symbol: string;
+  timeframe: string;
+  coordinate_id?: string;
+  config_market?: string;
+  config_sector?: string;
+  derived_from?: string;
+}
+
+export interface SegmentManifestEntry {
+  file: string;
+  count: number;
+  first_ms: number;
+  last_ms: number;
+  sha256: string;
+  meta: SegmentMeta;
+  created_at: string;
+}
+
+export interface SegmentManifest {
+  version: number;
+  symbol: string;
+  timeframe: string;
+  segments: SegmentManifestEntry[];
+  compacted_at?: string;
+}
+
+export interface SegmentRecord {
+  family: string | undefined;
+  provider: string | undefined;
+  symbol: string;
+  timeframe: string;
+  timestamp: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  coordinate_id: string | undefined;
+  config_market: string | undefined;
+  config_sector: string | undefined;
+  derived_from_timeframe: string | undefined;
+}
+
 class SegmentIntegrityError extends Error {
-  constructor(reason) {
+  reason: string;
+
+  constructor(reason: string) {
     super(`segment_integrity_error:${reason}`);
     this.name = 'SegmentIntegrityError';
     this.reason = reason;
   }
 }
 
-function safePart(value) { return String(value).replace(/[^a-zA-Z0-9_]/g, '_'); }
+function safePart(value: unknown): string {
+  return String(value).replace(/[^a-zA-Z0-9_]/g, '_');
+}
 
-function readOpenFlags() {
+function readOpenFlags(): number {
   return fs.constants.O_RDONLY
     | (fs.constants.O_NOFOLLOW || 0)
     | (fs.constants.O_NONBLOCK || 0);
 }
 
-function openRegularFile(filePath, missingReason, allowMissing = false) {
-  let fd;
+function openRegularFile(filePath: string, missingReason: string, allowMissing: true): number | null;
+function openRegularFile(filePath: string, missingReason: string, allowMissing?: false): number;
+function openRegularFile(filePath: string, missingReason: string, allowMissing = false): number | null {
+  let fd: number;
   try {
     fd = fs.openSync(filePath, readOpenFlags());
   } catch (error) {
-    if (error && error.code === 'ENOENT' && allowMissing) return null;
-    if (error && error.code === 'ENOENT') throw new SegmentIntegrityError(missingReason);
-    if (error && error.code === 'ELOOP') throw new SegmentIntegrityError('segment_symlink_rejected');
+    const code = (error as { code?: string } | null)?.code;
+    if (code === 'ENOENT' && allowMissing) return null;
+    if (code === 'ENOENT') throw new SegmentIntegrityError(missingReason);
+    if (code === 'ELOOP') throw new SegmentIntegrityError('segment_symlink_rejected');
     throw new SegmentIntegrityError('segment_open_failed');
   }
   try {
     if (!fs.fstatSync(fd).isFile()) throw new SegmentIntegrityError('segment_not_regular_file');
     return fd;
   } catch (error) {
-    try { fs.closeSync(fd); } catch (_) { /* best effort */ }
+    try { fs.closeSync(fd); } catch { /* best effort */ }
     if (error instanceof SegmentIntegrityError) throw error;
     throw new SegmentIntegrityError('segment_stat_failed');
   }
 }
 
-function readExact(fd, buffer, position, reason) {
+function readExact(fd: number, buffer: Buffer, position: number, reason: string): void {
   let offset = 0;
   while (offset < buffer.length) {
     const bytesRead = fs.readSync(fd, buffer, offset, buffer.length - offset, position + offset);
@@ -67,7 +111,7 @@ function readExact(fd, buffer, position, reason) {
   }
 }
 
-function hashFileDescriptor(fd, size) {
+function hashFileDescriptor(fd: number, size: number): string {
   const hash = crypto.createHash('sha256');
   const chunk = Buffer.allocUnsafe(Math.min(CHECKSUM_CHUNK_BYTES, Math.max(1, size)));
   let position = 0;
@@ -81,15 +125,15 @@ function hashFileDescriptor(fd, size) {
   return hash.digest('hex');
 }
 
-function decodeRecord(buffer, offset, meta) {
-  const values = [];
+function decodeRecord(buffer: Buffer, offset: number, meta: SegmentMeta): SegmentRecord {
+  const values: number[] = [];
   for (let index = 0; index < 6; index += 1) values.push(buffer.readDoubleLE(offset + index * 8));
   if (!values.every(Number.isFinite)) throw new SegmentIntegrityError('invalid_segment_values');
-  const [ms, open, high, low, close, volume] = values;
-  let timestamp;
+  const [ms, open, high, low, close, volume] = values as [number, number, number, number, number, number];
+  let timestamp: string;
   try {
     timestamp = new Date(ms).toISOString();
-  } catch (_) {
+  } catch {
     throw new SegmentIntegrityError('invalid_segment_timestamps');
   }
   return {
@@ -110,20 +154,22 @@ function decodeRecord(buffer, offset, meta) {
   };
 }
 
-function segmentPaths(tsDir, symbol, timeframe) {
+function segmentPaths(tsDir: string, symbol: string, timeframe: string) {
   const key = `${safePart(symbol)}_${safePart(timeframe)}`;
   const dir = path.join(tsDir, '.segments', key);
   return { dir, manifest: path.join(dir, 'manifest.json'), lock: path.join(dir, '.write.lock') };
 }
 
-function atomicPath(target) {
+function atomicPath(target: string): string {
   return `${target}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
 }
 
-function hashBuffer(buffer) { return crypto.createHash('sha256').update(buffer).digest('hex'); }
+function hashBuffer(buffer: Buffer): string {
+  return crypto.createHash('sha256').update(buffer).digest('hex');
+}
 
-function fsyncDirectory(directory) {
-  let fd;
+function fsyncDirectory(directory: string): void {
+  let fd: number | undefined;
   try {
     fd = fs.openSync(directory, 'r');
     fs.fsyncSync(fd);
@@ -132,26 +178,26 @@ function fsyncDirectory(directory) {
   }
 }
 
-function publishTempFile(temp, target) {
+function publishTempFile(temp: string, target: string): void {
   fs.renameSync(temp, target);
   fsyncDirectory(path.dirname(target));
 }
 
-function normalizedRecords(records) {
-  const sorted = [];
+function normalizedRecords(records: Array<{ timestamp: string; open?: unknown; high?: unknown; low?: unknown; close?: unknown; volume?: unknown }>) {
+  const sorted: Array<{ ms: number; record: (typeof records)[number] }> = [];
   for (const record of records || []) {
     const ms = Date.parse(record.timestamp);
     if (Number.isFinite(ms)) sorted.push({ ms, record });
   }
   sorted.sort((a, b) => a.ms - b.ms);
-  const unique = [];
+  const unique: Array<{ ms: number; record: (typeof records)[number] }> = [];
   for (const item of sorted) {
-    if (!unique.length || unique[unique.length - 1].ms !== item.ms) unique.push(item);
+    if (!unique.length || unique[unique.length - 1]!.ms !== item.ms) unique.push(item);
   }
   return unique;
 }
 
-function encodeRecords(items) {
+function encodeRecords(items: Array<{ ms: number; record: { open?: unknown; high?: unknown; low?: unknown; close?: unknown; volume?: unknown } }>): Buffer {
   const buffer = Buffer.allocUnsafe(HEADER_BYTES + items.length * RECORD_BYTES);
   buffer.write(TS_MAGIC, 0, 'ascii');
   buffer.writeUInt32LE(items.length, 4);
@@ -167,14 +213,15 @@ function encodeRecords(items) {
   return buffer;
 }
 
-function assertManifest(manifest, symbol, timeframe) {
-  if (!manifest || manifest.version !== SEGMENT_VERSION || !Array.isArray(manifest.segments)) {
+function assertManifest(manifest: unknown, symbol: string, timeframe: string): SegmentManifest {
+  const m = manifest as SegmentManifest | null | undefined;
+  if (!m || m.version !== SEGMENT_VERSION || !Array.isArray(m.segments)) {
     throw new SegmentIntegrityError('invalid_manifest');
   }
-  if (manifest.symbol !== symbol || manifest.timeframe !== timeframe) {
+  if (m.symbol !== symbol || m.timeframe !== timeframe) {
     throw new SegmentIntegrityError('manifest_identity_mismatch');
   }
-  for (const entry of manifest.segments) {
+  for (const entry of m.segments) {
     if (!entry || !/^[a-zA-Z0-9._-]+\.bin$/.test(String(entry.file || ''))
       || !Number.isInteger(entry.count) || entry.count <= 0
       || !Number.isFinite(entry.first_ms) || !Number.isFinite(entry.last_ms)
@@ -184,10 +231,10 @@ function assertManifest(manifest, symbol, timeframe) {
       throw new SegmentIntegrityError('invalid_manifest_entry');
     }
   }
-  return manifest;
+  return m;
 }
 
-function readManifest(tsDir, symbol, timeframe) {
+function readManifest(tsDir: string, symbol: string, timeframe: string): SegmentManifest | null {
   const { manifest } = segmentPaths(tsDir, symbol, timeframe);
   const fd = openRegularFile(manifest, 'missing_manifest', true);
   if (fd === null) return null;
@@ -207,11 +254,11 @@ function readManifest(tsDir, symbol, timeframe) {
     if (error instanceof SegmentIntegrityError) throw error;
     throw new SegmentIntegrityError('invalid_manifest');
   } finally {
-    try { fs.closeSync(fd); } catch (_) { /* best effort */ }
+    try { fs.closeSync(fd); } catch { /* best effort */ }
   }
 }
 
-function writeManifest(manifestPath, manifest) {
+function writeManifest(manifestPath: string, manifest: SegmentManifest): void {
   const temp = atomicPath(manifestPath);
   const fd = fs.openSync(temp, 'wx', 0o600);
   try {
@@ -223,7 +270,11 @@ function writeManifest(manifestPath, manifest) {
   publishTempFile(temp, manifestPath);
 }
 
-function publishSegment(paths, meta, items) {
+function publishSegment(
+  paths: { dir: string },
+  meta: SegmentMeta,
+  items: Array<{ ms: number; record: { open?: unknown; high?: unknown; low?: unknown; close?: unknown; volume?: unknown } }>,
+): SegmentManifestEntry {
   const buffer = encodeRecords(items);
   const digest = hashBuffer(buffer);
   const filename = `segment-${Date.now()}-${process.pid}-${digest.slice(0, 12)}.bin`;
@@ -240,22 +291,22 @@ function publishSegment(paths, meta, items) {
   return {
     file: filename,
     count: items.length,
-    first_ms: items[0].ms,
-    last_ms: items[items.length - 1].ms,
+    first_ms: items[0]!.ms,
+    last_ms: items[items.length - 1]!.ms,
     sha256: digest,
     meta: { ...meta },
     created_at: new Date().toISOString(),
   };
 }
 
-function appendSegment(tsDir, meta, records) {
+function appendSegment(tsDir: string, meta: SegmentMeta, records: Array<{ timestamp: string } & Record<string, unknown>>) {
   const items = normalizedRecords(records);
   if (!items.length) return { ok: true, appended: false, count: 0 };
   const paths = segmentPaths(tsDir, meta.symbol, meta.timeframe);
   fs.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
   fsyncDirectory(paths.dir);
   return withFileLockSync(paths.lock, () => {
-    const existing = readManifest(tsDir, meta.symbol, meta.timeframe) || {
+    const existing: SegmentManifest = readManifest(tsDir, meta.symbol, meta.timeframe) || {
       version: SEGMENT_VERSION,
       symbol: meta.symbol,
       timeframe: meta.timeframe,
@@ -267,9 +318,9 @@ function appendSegment(tsDir, meta, records) {
   }, { timeoutMs: 10000 });
 }
 
-function readSegment(filePath, entry) {
+function readSegment(filePath: string, entry: SegmentManifestEntry): SegmentRecord[] {
   const fd = openRegularFile(filePath, 'missing_segment_file');
-  let buffer;
+  let buffer: Buffer;
   try {
     const before = fs.fstatSync(fd);
     buffer = Buffer.allocUnsafe(before.size);
@@ -279,7 +330,7 @@ function readSegment(filePath, entry) {
       throw new SegmentIntegrityError('segment_changed_during_read');
     }
   } finally {
-    try { fs.closeSync(fd); } catch (_) { /* best effort */ }
+    try { fs.closeSync(fd); } catch { /* best effort */ }
   }
   if (hashBuffer(buffer) !== entry.sha256) throw new SegmentIntegrityError('segment_checksum_mismatch');
   if (buffer.length < HEADER_BYTES || buffer.toString('ascii', 0, 4) !== TS_MAGIC) {
@@ -290,8 +341,8 @@ function readSegment(filePath, entry) {
     throw new SegmentIntegrityError('segment_length_mismatch');
   }
   const meta = entry.meta || {};
-  const records = [];
-  let priorMs = null;
+  const records: SegmentRecord[] = [];
+  let priorMs: number | null = null;
   for (let index = 0; index < count; index += 1) {
     const offset = HEADER_BYTES + index * RECORD_BYTES;
     const record = decodeRecord(buffer, offset, meta);
@@ -302,14 +353,14 @@ function readSegment(filePath, entry) {
     priorMs = ms;
     records.push(record);
   }
-  if (!records.length || Date.parse(records[0].timestamp) !== entry.first_ms
-    || Date.parse(records[records.length - 1].timestamp) !== entry.last_ms) {
+  if (!records.length || Date.parse(records[0]!.timestamp) !== entry.first_ms
+    || Date.parse(records[records.length - 1]!.timestamp) !== entry.last_ms) {
     throw new SegmentIntegrityError('segment_range_mismatch');
   }
   return records;
 }
 
-function readLatestSegment(filePath, entry) {
+function readLatestSegment(filePath: string, entry: SegmentManifestEntry): SegmentRecord {
   const fd = openRegularFile(filePath, 'missing_segment_file');
   try {
     const before = fs.fstatSync(fd);
@@ -349,12 +400,12 @@ function readLatestSegment(filePath, entry) {
     }
     return record;
   } finally {
-    try { fs.closeSync(fd); } catch (_) { /* best effort */ }
+    try { fs.closeSync(fd); } catch { /* best effort */ }
   }
 }
 
-function mergeRecords(recordSets) {
-  const byTimestamp = new Map();
+function mergeRecords<T extends { timestamp: string; provider?: string }>(recordSets: Array<T[] | null | undefined>): T[] {
+  const byTimestamp = new Map<number, T>();
   for (const records of recordSets) {
     for (const record of records || []) {
       const ms = Date.parse(record.timestamp);
@@ -370,30 +421,30 @@ function mergeRecords(recordSets) {
   return [...byTimestamp.entries()].sort((a, b) => a[0] - b[0]).map(([, record]) => record);
 }
 
-function readSegmentsFromManifest(paths, manifest, sinceMs = null) {
-  const records = [];
+function readSegmentsFromManifest(paths: { dir: string }, manifest: SegmentManifest, sinceMs: number | null = null): SegmentRecord[] {
+  const records: SegmentRecord[] = [];
   for (const entry of manifest.segments) {
     const filePath = path.join(paths.dir, entry.file);
     for (const record of readSegment(filePath, entry)) {
       const ms = Date.parse(record.timestamp);
-      if (!Number.isFinite(sinceMs) || ms >= sinceMs) records.push(record);
+      if (sinceMs === null || !Number.isFinite(sinceMs) || ms >= sinceMs) records.push(record);
     }
   }
   return mergeRecords([records]);
 }
 
-function readSegments(tsDir, symbol, timeframe, sinceMs = null) {
+function readSegments(tsDir: string, symbol: string, timeframe: string, sinceMs: number | null = null): SegmentRecord[] | null {
   const manifest = readManifest(tsDir, symbol, timeframe);
   if (!manifest) return null;
   return readSegmentsFromManifest(segmentPaths(tsDir, symbol, timeframe), manifest, sinceMs);
 }
 
-function readLatestSegmentsWithMetadata(tsDir, symbol, timeframe) {
+function readLatestSegmentsWithMetadata(tsDir: string, symbol: string, timeframe: string): { record: SegmentRecord | null; recordCount: null } | null {
   const manifest = readManifest(tsDir, symbol, timeframe);
   if (!manifest) return null;
   if (manifest.segments.length === 0) throw new SegmentIntegrityError('empty_active_generation');
   const paths = segmentPaths(tsDir, symbol, timeframe);
-  let latest = null;
+  let latest: SegmentRecord | null = null;
   for (const entry of manifest.segments) {
     const record = readLatestSegment(path.join(paths.dir, entry.file), entry);
     if (!latest) {
@@ -406,17 +457,15 @@ function readLatestSegmentsWithMetadata(tsDir, symbol, timeframe) {
     const latestPriority = PROVIDER_PRIORITY[String(latest.provider || '').toLowerCase()] || 0;
     if (recordMs > latestMs || (recordMs === latestMs && recordPriority >= latestPriority)) latest = record;
   }
-  // Segment ranges may overlap, so summing manifest counts would overstate the
-  // unique merged row count. Keep it explicitly unknown on this bounded path.
   return { record: latest, recordCount: null };
 }
 
-function readLatestSegments(tsDir, symbol, timeframe) {
+function readLatestSegments(tsDir: string, symbol: string, timeframe: string): SegmentRecord | null {
   const latest = readLatestSegmentsWithMetadata(tsDir, symbol, timeframe);
   return latest ? latest.record : null;
 }
 
-function compactSegments(tsDir, symbol, timeframe) {
+function compactSegments(tsDir: string, symbol: string, timeframe: string) {
   const paths = segmentPaths(tsDir, symbol, timeframe);
   return withFileLockSync(paths.lock, () => {
     const manifest = readManifest(tsDir, symbol, timeframe);
@@ -425,7 +474,7 @@ function compactSegments(tsDir, symbol, timeframe) {
     }
     const records = readSegmentsFromManifest(paths, manifest);
     if (!records.length) return { ok: false, error: 'No verified records available for compaction.' };
-    const entry = publishSegment(paths, manifest.segments[0].meta || { symbol, timeframe }, normalizedRecords(records));
+    const entry = publishSegment(paths, manifest.segments[0]!.meta || { symbol, timeframe }, normalizedRecords(records));
     writeManifest(paths.manifest, {
       version: SEGMENT_VERSION,
       symbol,
@@ -443,13 +492,13 @@ function compactSegments(tsDir, symbol, timeframe) {
   }, { timeoutMs: 10000 });
 }
 
-function segmentCoverage(tsDir, symbol, timeframe) {
+function segmentCoverage(tsDir: string, symbol: string, timeframe: string) {
   const manifest = readManifest(tsDir, symbol, timeframe);
   if (!manifest) return null;
   const records = readSegmentsFromManifest(segmentPaths(tsDir, symbol, timeframe), manifest);
   if (!records.length) return { exists: true, count: 0, firstBarMs: null, lastBarMs: null };
-  const firstBarMs = Date.parse(records[0].timestamp);
-  const last = records[records.length - 1];
+  const firstBarMs = Date.parse(records[0]!.timestamp);
+  const last = records[records.length - 1]!;
   return {
     exists: true,
     count: records.length,

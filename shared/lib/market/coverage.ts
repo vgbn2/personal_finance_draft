@@ -142,7 +142,7 @@ function readCoverage(tsDir: string, symbol: string, timeframe: string, now = Da
   const empty: CoverageInfo = { exists: false, count: 0, lastBarMs: null, firstBarMs: null, ageMs: null, notFoundCheckedMs: null };
   const { bin, meta } = binPaths(tsDir, symbol, timeframe);
   try {
-    const { readManifest } = require('./append_only_segments.js') as {
+    const { readManifest } = require('./append_only_segments.ts') as {
       readManifest: (dir: string, sym: string, tf: string) => unknown;
     };
     if (readManifest(tsDir, symbol, timeframe)) {
@@ -170,7 +170,7 @@ function readCoverage(tsDir: string, symbol: string, timeframe: string, now = Da
   }
   if (!fs.existsSync(bin)) {
     try {
-      const { segmentCoverage } = require('./append_only_segments.js') as {
+      const { segmentCoverage } = require('./append_only_segments.ts') as {
         segmentCoverage: (dir: string, sym: string, tf: string) => CoverageInfo | null;
       };
       const segment = segmentCoverage(tsDir, symbol, timeframe);
@@ -235,7 +235,7 @@ function readCoverage(tsDir: string, symbol: string, timeframe: string, now = Da
 function readRecentTimestamps(tsDir: string, symbol: string, timeframe: string, limit = GRAIN_SAMPLE_SIZE): number[] {
   const { bin } = binPaths(tsDir, symbol, timeframe);
   try {
-    const { readManifest } = require('./append_only_segments.js') as {
+    const { readManifest } = require('./append_only_segments.ts') as {
       readManifest: (dir: string, sym: string, tf: string) => unknown;
     };
     if (readManifest(tsDir, symbol, timeframe)) {
