@@ -9,7 +9,9 @@ COPY backend/go/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /sovereign-feedd ./cmd/sovereign-feedd
 
 FROM alpine:3.21 AS feedd-runtime
+RUN mkdir -p /var/run/sovereign && chown 1000:1000 /var/run/sovereign
 COPY --from=go-builder /sovereign-feedd /usr/local/bin/sovereign-feedd
+USER 1000:1000
 ENTRYPOINT ["/usr/local/bin/sovereign-feedd"]
 
 FROM node:24.19.0-bookworm AS build

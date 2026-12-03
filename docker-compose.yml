@@ -218,7 +218,7 @@ services:
     container_name: sv-searxng
     logging: *default-logging
     profiles: [search]
-    image: ${SOVEREIGN_SEARXNG_IMAGE:-searxng/searxng@sha256:a36a9d52d6f9014eb032998e72cb8c82beb6a3f8a17dd05da4bc2e0fcd73bd7f}
+    image: ${SOVEREIGN_SEARXNG_IMAGE:-searxng/searxng:latest}
     restart: unless-stopped
     ports:
       - "${SOVEREIGN_SEARXNG_BIND:-127.0.0.1}:8888:8080"
