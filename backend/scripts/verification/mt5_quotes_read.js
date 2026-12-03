@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { normalizeExternalQuotePayload } = require('../../../shared/lib/market/quote_router');
+const { normalizeExternalQuotePayload } = require('../../../shared/lib/market/quote_router.ts');
 
 require('../../../shared/lib/runtime/env');
 

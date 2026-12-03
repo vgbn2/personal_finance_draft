@@ -1,4 +1,4 @@
-const DEFAULT_PROVIDER_PRIORITY = {
+const DEFAULT_PROVIDER_PRIORITY: Readonly<Record<string, number>> = {
   headway_mt5: 101,
   mt5: 100,
   webull: 92,
@@ -10,12 +10,12 @@ const DEFAULT_PROVIDER_PRIORITY = {
   yahoo: 58,
   fred: 55,
   default: 10,
-}
+};
 
 const CURRENCY_CODES = new Set(['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'NZD', 'CNH', 'VND']);
 const COMMODITY_SYMBOLS = new Set(['XAUUSD', 'XAGUSD', 'XCUUSD', 'USOIL', 'UKOIL', 'NG', 'WHEAT', 'CORN', 'SOYBN']);
 const VN_EQUITY_SYMBOLS = new Set(['VCB', 'BID', 'CTG', 'TCB', 'FPT', 'CMG', 'VIC', 'VHM', 'VRE', 'VNM', 'MSN', 'HPG', 'FMC', 'GAS']);
-const COMMODITY_ALIASES = {
+const COMMODITY_ALIASES: Readonly<Record<string, string>> = {
   'GC=F': 'XAUUSD',
   'SI=F': 'XAGUSD',
   'HG=F': 'XCUUSD',
@@ -26,7 +26,7 @@ const COMMODITY_ALIASES = {
   'ZC=F': 'CORN',
   'ZS=F': 'SOYBN',
 };
-const INDEX_ALIASES = {
+const INDEX_ALIASES: Readonly<Record<string, string>> = {
   US500: 'SPX',
   SP500: 'SPX',
   SPX500: 'SPX',
@@ -36,16 +36,44 @@ const INDEX_ALIASES = {
   US30: 'DJI',
 };
 
-function finiteNumber(value) {
+export interface QuoteRecord {
+  symbol?: string;
+  instrument?: string;
+  instrument_id?: string;
+  ticker?: string;
+  family?: string;
+  provider?: string;
+  timeframe?: string;
+  period?: string;
+  quote_type?: string;
+  timestamp?: string;
+  time?: string;
+  datetime?: string;
+  date?: string;
+  quality_score?: unknown;
+  volume?: unknown;
+  last_size?: unknown;
+  bid?: unknown;
+  ask?: unknown;
+  last?: unknown;
+  price?: unknown;
+  close?: unknown;
+  open?: unknown;
+  high?: unknown;
+  low?: unknown;
+  [key: string]: unknown;
+}
+
+function finiteNumber(value: unknown): number | null {
   const parsed = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
   return typeof parsed === 'number' && Number.isFinite(parsed) ? parsed : null;
 }
 
-function normalizeProvider(provider) {
+function normalizeProvider(provider: unknown): string {
   return String(provider || 'unknown').trim().toLowerCase();
 }
 
-function normalizeFamily(family) {
+function normalizeFamily(family: unknown): string | null {
   const value = String(family || '').trim().toLowerCase();
   if (['stock', 'stocks', 'equity', 'equities'].includes(value)) return 'equities';
   if (['index', 'indices'].includes(value)) return 'indices';
@@ -55,9 +83,9 @@ function normalizeFamily(family) {
   return value || null;
 }
 
-function normalizeSymbol(symbol, family = null) {
-  let raw = String(symbol || '').trim().toUpperCase();
-  if (COMMODITY_ALIASES[raw]) return COMMODITY_ALIASES[raw];
+function normalizeSymbol(symbol: unknown, family: string | null = null): string {
+  const raw = String(symbol || '').trim().toUpperCase();
+  if (COMMODITY_ALIASES[raw]) return COMMODITY_ALIASES[raw]!;
   if (raw.endsWith('.VN')) {
     const base = raw.slice(0, -3);
     if (VN_EQUITY_SYMBOLS.has(base)) return base;
@@ -80,7 +108,7 @@ function normalizeSymbol(symbol, family = null) {
   return value;
 }
 
-function inferFamily(symbol, explicitFamily = null) {
+function inferFamily(symbol: unknown, explicitFamily: unknown = null): string {
   const normalizedFamily = normalizeFamily(explicitFamily);
   if (normalizedFamily) return normalizedFamily;
 
@@ -92,12 +120,12 @@ function inferFamily(symbol, explicitFamily = null) {
   return 'equities';
 }
 
-function providerRank(provider, priority = DEFAULT_PROVIDER_PRIORITY) {
+function providerRank(provider: unknown, priority: Readonly<Record<string, number>> = DEFAULT_PROVIDER_PRIORITY): number {
   const normalized = normalizeProvider(provider);
   return priority[normalized] ?? priority.default ?? 0;
 }
 
-function quoteIdentity(record) {
+function quoteIdentity(record: QuoteRecord): string {
   const family = inferFamily(record.symbol || record.instrument_id, record.family);
   const symbol = normalizeSymbol(record.symbol || record.instrument_id, family);
   return [
@@ -108,37 +136,39 @@ function quoteIdentity(record) {
   ].join(':');
 }
 
-function selectPreferredQuoteRecords(records, options = {}) {
+function selectPreferredQuoteRecords(
+  records: QuoteRecord[],
+  options: { providerPriority?: Readonly<Record<string, number>> } = {},
+): QuoteRecord[] {
   const priority = options.providerPriority || DEFAULT_PROVIDER_PRIORITY;
-  const selected = new Map();
-  
-  // 1. Group records by series (family:symbol:timeframe) to count bars per provider
-  const seriesCounts = new Map(); // key -> Map(provider -> count)
+  const selected = new Map<string, QuoteRecord>();
+
+  const seriesCounts = new Map<string, Map<string, number>>();
   for (const record of records || []) {
     const family = inferFamily(record.symbol || record.instrument_id, record.family);
     const symbol = normalizeSymbol(record.symbol || record.instrument_id, family);
     const seriesKey = `${family}:${symbol}:${record.timeframe || 'point'}`;
     const provider = normalizeProvider(record.provider);
-    
-    if (!seriesCounts.has(seriesKey)) seriesCounts.set(seriesKey, new Map());
-    const counts = seriesCounts.get(seriesKey);
+
+    let counts = seriesCounts.get(seriesKey);
+    if (!counts) {
+      counts = new Map();
+      seriesCounts.set(seriesKey, counts);
+    }
     counts.set(provider, (counts.get(provider) || 0) + 1);
   }
 
-  // 2. Optimized score including bar-count depth for tie-breaking same-rank providers
-  const getEnrichedScore = (record) => {
+  const getEnrichedScore = (record: QuoteRecord): number => {
     const rank = providerRank(record.provider, priority);
     const family = inferFamily(record.symbol || record.instrument_id, record.family);
     const symbol = normalizeSymbol(record.symbol || record.instrument_id, family);
     const seriesKey = `${family}:${symbol}:${record.timeframe || 'point'}`;
     const provider = normalizeProvider(record.provider);
-    
+
     const count = seriesCounts.get(seriesKey)?.get(provider) || 0;
     const quality = finiteNumber(record.quality_score) ?? 0;
     const volume = finiteNumber(record.volume) ?? finiteNumber(record.last_size) ?? 0;
-    
-    // priority = (rank * 1B) + (clamp(count, 0, 999k) * 1K) + quality + volume_epsilon
-    // This ensures rank always wins, but for same-rank providers, the one with more history wins.
+
     return (rank * 1000000000) + (Math.min(count, 999999) * 1000) + (quality * 10) + Math.min(volume, 9);
   };
 
@@ -152,18 +182,19 @@ function selectPreferredQuoteRecords(records, options = {}) {
   return Array.from(selected.values());
 }
 
-function quoteRowsFromPayload(payload) {
-  if (Array.isArray(payload)) return payload;
+function quoteRowsFromPayload(payload: unknown): QuoteRecord[] {
+  if (Array.isArray(payload)) return payload as QuoteRecord[];
   if (!payload || typeof payload !== 'object') return [];
+  const p = payload as Record<string, unknown>;
   return [
-    ...(Array.isArray(payload.sources) ? payload.sources : []),
-    ...(Array.isArray(payload.quotes) ? payload.quotes : []),
-    ...(Array.isArray(payload.ticks) ? payload.ticks : []),
-    ...(Array.isArray(payload.bars) ? payload.bars : []),
+    ...(Array.isArray(p.sources) ? (p.sources as QuoteRecord[]) : []),
+    ...(Array.isArray(p.quotes) ? (p.quotes as QuoteRecord[]) : []),
+    ...(Array.isArray(p.ticks) ? (p.ticks as QuoteRecord[]) : []),
+    ...(Array.isArray(p.bars) ? (p.bars as QuoteRecord[]) : []),
   ];
 }
 
-function normalizeExternalQuoteRecord(row, provider, options = {}) {
+function normalizeExternalQuoteRecord(row: QuoteRecord, provider?: string, options: { family?: string } = {}) {
   const sourceProvider = normalizeProvider(row.provider || provider);
   const rawSymbol = row.symbol || row.instrument || row.instrument_id || row.ticker;
   const family = inferFamily(rawSymbol, row.family || options.family);
@@ -206,7 +237,7 @@ function normalizeExternalQuoteRecord(row, provider, options = {}) {
   };
 }
 
-function externalQuoteRejection(row, provider, options = {}) {
+function externalQuoteRejection(row: QuoteRecord, provider?: string, options: { family?: string } = {}): string {
   if (!row || typeof row !== 'object') {
     return 'invalid_row';
   }
@@ -235,17 +266,17 @@ function externalQuoteRejection(row, provider, options = {}) {
   return `unknown_${normalizeProvider(provider)}`;
 }
 
-function summarizeExternalQuoteRejections(rejected) {
-  return rejected.reduce((acc, item) => {
+function summarizeExternalQuoteRejections(rejected: Array<{ reason: string }>): Record<string, number> {
+  return rejected.reduce<Record<string, number>>((acc, item) => {
     acc[item.reason] = (acc[item.reason] || 0) + 1;
     return acc;
   }, {});
 }
 
-function normalizeExternalQuotePayloadWithReport(payload, provider, options = {}) {
+function normalizeExternalQuotePayloadWithReport(payload: unknown, provider?: string, options: { family?: string } = {}) {
   const rows = quoteRowsFromPayload(payload);
-  const records = [];
-  const rejected = [];
+  const records: NonNullable<ReturnType<typeof normalizeExternalQuoteRecord>>[] = [];
+  const rejected: Array<{ row_index: number; provider: string; symbol: string | null; reason: string }> = [];
 
   rows.forEach((row, index) => {
     const record = normalizeExternalQuoteRecord(row, provider, options);
@@ -257,7 +288,7 @@ function normalizeExternalQuotePayloadWithReport(payload, provider, options = {}
     rejected.push({
       row_index: index,
       provider: normalizeProvider(row?.provider || provider),
-      symbol: row?.symbol || row?.instrument || row?.instrument_id || row?.ticker || null,
+      symbol: (row?.symbol || row?.instrument || row?.instrument_id || row?.ticker || null) as string | null,
       reason: externalQuoteRejection(row, provider, options),
     });
   });
@@ -274,7 +305,7 @@ function normalizeExternalQuotePayloadWithReport(payload, provider, options = {}
   };
 }
 
-function normalizeExternalQuotePayload(payload, provider, options = {}) {
+function normalizeExternalQuotePayload(payload: unknown, provider?: string, options: { family?: string } = {}) {
   return normalizeExternalQuotePayloadWithReport(payload, provider, options).records;
 }
 

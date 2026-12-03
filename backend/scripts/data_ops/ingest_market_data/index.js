@@ -10,7 +10,7 @@ const {
   normalizeExternalQuotePayload,
   normalizeExternalQuotePayloadWithReport,
   selectPreferredQuoteRecords,
-} = require('../../../../shared/lib/market/quote_router');
+} = require('../../../../shared/lib/market/quote_router.ts');
 const {
   readSnapshot,
   readTsIndex,

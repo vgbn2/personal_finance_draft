@@ -1,10 +1,44 @@
-'use strict';
+const { calculateFeatureFrame } = require('./indicators.js') as {
+  calculateFeatureFrame: (bars: NormalizedBar[], opts: { rsi: number; atr: number; bollinger: number }) => { features?: unknown[] } | null;
+};
+const { MultiGrainRollupPipeline } = require('./multi_grain_rollup.js') as {
+  MultiGrainRollupPipeline: new (opts?: unknown) => RollupPipelineLike;
+};
 
-const { calculateFeatureFrame } = require('./indicators.js');
-const { MultiGrainRollupPipeline } = require('./multi_grain_rollup.js');
+export interface StreamBar {
+  symbol?: string;
+  timeframe?: string;
+  family?: string;
+  timestamp?: string;
+  close?: number | string;
+  high?: number | string;
+  low?: number | string;
+  [key: string]: unknown;
+}
 
-// Precondition: capacity falls back to SOVEREIGN_STREAMING_WINDOW_SIZE environment variable or 200 bars (O(N) ring buffer allocation)
-function resolveDefaultCapacity(override) {
+export interface NormalizedBar extends StreamBar {
+  symbol: string;
+  timeframe: string;
+  family: string;
+  timestamp: string;
+}
+
+export interface RollupPipelineLike {
+  onBarClosed: (cb: (event: unknown) => void) => void;
+  ingest: (bar: NormalizedBar) => unknown;
+  getOpenBuckets: (symbol?: string | null) => unknown[];
+  flush: (options?: Record<string, unknown>) => Record<string, unknown>;
+}
+
+export interface BackpressureSubscriber {
+  listener: (payload: unknown) => void;
+  checkBackpressure: (() => boolean) | null;
+  highWaterMark: number;
+  pendingCount: number;
+  coalescedPayload: unknown;
+}
+
+function resolveDefaultCapacity(override?: unknown): number {
   const num = Number(override);
   if (Number.isFinite(num) && num > 0) return Math.floor(num);
   const envNum = Number(process.env.SOVEREIGN_STREAMING_WINDOW_SIZE);
@@ -13,7 +47,32 @@ function resolveDefaultCapacity(override) {
 }
 
 class StreamingRingBuffer {
-  constructor(capacity) {
+  capacity: number;
+  buffer: Array<NormalizedBar | undefined>;
+  head: number;
+  size: number;
+  rsiPeriod: number;
+  prevClose: number | null;
+  sumGain: number;
+  sumLoss: number;
+  avgGain: number;
+  avgLoss: number;
+  rsi: number | null;
+  rsiCount: number;
+  atrPeriod: number;
+  prevAtrClose: number | null;
+  sumTr: number;
+  atr: number | null;
+  atrCount: number;
+  bbPeriod: number;
+  bbBuffer: Float64Array;
+  bbHead: number;
+  bbCount: number;
+  bbSum: number;
+  bbSumSq: number;
+  bollinger: { middle: number; upper: number; lower: number } | null;
+
+  constructor(capacity?: number) {
     this.capacity = resolveDefaultCapacity(capacity);
     this.buffer = new Array(this.capacity);
     this.head = 0;
@@ -43,7 +102,7 @@ class StreamingRingBuffer {
     this.bollinger = null;
   }
 
-  resize(newCapacity) {
+  resize(newCapacity: number): number {
     const target = resolveDefaultCapacity(newCapacity);
     if (target === this.capacity) return this.capacity;
 
@@ -59,7 +118,7 @@ class StreamingRingBuffer {
     return this.capacity;
   }
 
-  push(bar) {
+  push(bar: NormalizedBar): void {
     this.buffer[this.head] = bar;
     this.head = (this.head + 1) % this.capacity;
     if (this.size < this.capacity) this.size++;
@@ -67,7 +126,7 @@ class StreamingRingBuffer {
     this._updateIndicators(bar);
   }
 
-  _updateIndicators(bar) {
+  _updateIndicators(bar: NormalizedBar): void {
     const close = Number(bar.close);
     if (!Number.isFinite(close)) return;
 
@@ -95,8 +154,8 @@ class StreamingRingBuffer {
       this.prevClose = close;
     }
 
-    const high = Number.isFinite(bar.high) ? Number(bar.high) : close;
-    const low = Number.isFinite(bar.low) ? Number(bar.low) : close;
+    const high = Number.isFinite(Number(bar.high)) ? Number(bar.high) : close;
+    const low = Number.isFinite(Number(bar.low)) ? Number(bar.low) : close;
     let tr = high - low;
     if (this.prevAtrClose !== null) {
       tr = Math.max(tr, Math.abs(high - this.prevAtrClose), Math.abs(low - this.prevAtrClose));
@@ -120,7 +179,7 @@ class StreamingRingBuffer {
       this.bbSum += close;
       this.bbSumSq += close * close;
     } else {
-      const oldVal = this.bbBuffer[this.bbHead];
+      const oldVal = this.bbBuffer[this.bbHead] ?? 0;
       this.bbBuffer[this.bbHead] = close;
       this.bbHead = (this.bbHead + 1) % this.bbPeriod;
       this.bbSum += close - oldVal;
@@ -149,24 +208,41 @@ class StreamingRingBuffer {
     };
   }
 
-  toArray() {
+  toArray(): NormalizedBar[] {
     if (this.size < this.capacity) {
-      return this.buffer.slice(0, this.size);
+      return this.buffer.slice(0, this.size) as NormalizedBar[];
     }
-    const result = new Array(this.capacity);
+    const result = new Array<NormalizedBar>(this.capacity);
     for (let i = 0; i < this.capacity; i++) {
-      result[i] = this.buffer[(this.head + i) % this.capacity];
+      result[i] = this.buffer[(this.head + i) % this.capacity]!;
     }
     return result;
   }
 
-  get length() {
+  get length(): number {
     return this.size;
   }
 }
 
 class StreamingQuoteRouter {
-  constructor(options = {}) {
+  windowConfig: unknown;
+  buffers: Map<string, StreamingRingBuffer>;
+  listeners: Set<(payload: unknown) => void>;
+  bpSubscribers: Set<BackpressureSubscriber>;
+  bpStats: {
+    total_dispatched: number;
+    total_dropped: number;
+    total_coalesced: number;
+  };
+  rollupPipeline: RollupPipelineLike | null;
+
+  constructor(options: {
+    windowSize?: unknown;
+    capacity?: unknown;
+    rollupPipeline?: RollupPipelineLike;
+    enableRollup?: boolean;
+    rollupOptions?: unknown;
+  } = {}) {
     this.windowConfig = options.windowSize ?? options.capacity;
     this.buffers = new Map();
     this.listeners = new Set();
@@ -176,7 +252,6 @@ class StreamingQuoteRouter {
       total_dropped: 0,
       total_coalesced: 0,
     };
-    // Pipeline: in-memory multi-grain rollup engine for real-time 5m/15m/1h rollover event dispatch
     this.rollupPipeline = options.rollupPipeline || (options.enableRollup ? new MultiGrainRollupPipeline(options.rollupOptions) : null);
     if (this.rollupPipeline) {
       this.rollupPipeline.onBarClosed((event) => {
@@ -185,9 +260,9 @@ class StreamingQuoteRouter {
     }
   }
 
-  _dispatchToAll(payload, isCritical = false) {
+  _dispatchToAll(payload: unknown, isCritical = false): void {
     for (const listener of this.listeners) {
-      try { listener(payload); } catch (_) {}
+      try { listener(payload); } catch { /* ignore listener failure */ }
     }
 
     for (const sub of this.bpSubscribers) {
@@ -195,76 +270,78 @@ class StreamingQuoteRouter {
     }
   }
 
-  _dispatchToBackpressuredSub(sub, payload, isCritical = false) {
+  _dispatchToBackpressuredSub(sub: BackpressureSubscriber, payload: unknown, isCritical = false): void {
     const isBackpressured = typeof sub.checkBackpressure === 'function'
       ? Boolean(sub.checkBackpressure())
       : (sub.pendingCount >= sub.highWaterMark);
 
     if (isBackpressured && !isCritical) {
-      // Coalesce intermediate price updates, drop raw tick flood
       sub.coalescedPayload = payload;
       this.bpStats.total_dropped += 1;
       this.bpStats.total_coalesced += 1;
       return;
     }
 
-    // Flush any coalesced latest payload before critical or unblocked delivery
     if (sub.coalescedPayload && !isBackpressured) {
       const c = sub.coalescedPayload;
       sub.coalescedPayload = null;
       try {
         sub.listener(c);
         this.bpStats.total_dispatched += 1;
-      } catch (_) {}
+      } catch { /* ignore subscriber failure */ }
     }
 
     try {
       sub.listener(payload);
       this.bpStats.total_dispatched += 1;
-    } catch (_) {}
+    } catch { /* ignore subscriber failure */ }
   }
 
-  _getKey(symbol, timeframe = '1m') {
+  _getKey(symbol: string, timeframe = '1m'): string {
     return `${String(symbol).toUpperCase()}:${timeframe}`;
   }
 
-  resolveCapacity(symbol, timeframe = '1m', override) {
+  resolveCapacity(symbol: string, timeframe = '1m', override?: unknown): number {
     if (override !== undefined) return resolveDefaultCapacity(override);
     if (typeof this.windowConfig === 'function') {
-      return resolveDefaultCapacity(this.windowConfig(symbol, timeframe));
+      return resolveDefaultCapacity((this.windowConfig as (s: string, t: string) => unknown)(symbol, timeframe));
     }
     if (this.windowConfig && typeof this.windowConfig === 'object') {
       const key = this._getKey(symbol, timeframe);
-      const val = this.windowConfig instanceof Map ? this.windowConfig.get(key) : this.windowConfig[key];
+      const val = this.windowConfig instanceof Map
+        ? this.windowConfig.get(key)
+        : (this.windowConfig as Record<string, unknown>)[key];
       if (val !== undefined) return resolveDefaultCapacity(val);
     }
     return resolveDefaultCapacity(this.windowConfig);
   }
 
-  setCapacity(symbol, timeframe = '1m', capacity) {
+  setCapacity(symbol: string, timeframe = '1m', capacity?: number): number {
     const key = this._getKey(symbol, timeframe);
     const target = resolveDefaultCapacity(capacity);
-    if (this.buffers.has(key)) {
-      this.buffers.get(key).resize(target);
+    const existing = this.buffers.get(key);
+    if (existing) {
+      existing.resize(target);
     } else {
       this.buffers.set(key, new StreamingRingBuffer(target));
     }
     return target;
   }
 
-  ingestBar(symbol, bar, timeframe = '1m', options = {}) {
+  ingestBar(symbol: string, bar: StreamBar, timeframe = '1m', options: { capacity?: number; windowSize?: number } = {}) {
     const key = this._getKey(symbol, timeframe);
     const targetCapacity = this.resolveCapacity(symbol, timeframe, options.capacity ?? options.windowSize);
 
-    if (!this.buffers.has(key)) {
-      this.buffers.set(key, new StreamingRingBuffer(targetCapacity));
+    let ring = this.buffers.get(key);
+    if (!ring) {
+      ring = new StreamingRingBuffer(targetCapacity);
+      this.buffers.set(key, ring);
     }
-    const ring = this.buffers.get(key);
     if (options.capacity || options.windowSize) {
       ring.resize(targetCapacity);
     }
 
-    const normalizedBar = {
+    const normalizedBar: NormalizedBar = {
       ...bar,
       symbol: String(bar.symbol || symbol).toUpperCase(),
       timeframe: String(bar.timeframe || timeframe),
@@ -274,17 +351,17 @@ class StreamingQuoteRouter {
 
     ring.push(normalizedBar);
 
-    let rollupEmitted = null;
+    let rollupEmitted: unknown = null;
     if (this.rollupPipeline) {
       rollupEmitted = this.rollupPipeline.ingest(normalizedBar);
     }
 
-    let features = null;
+    let features: unknown = null;
     if (ring.length >= 14) {
       const bars = ring.toArray();
       const frame = calculateFeatureFrame(bars, { rsi: 14, atr: 14, bollinger: 20 });
       if (frame && Array.isArray(frame.features) && frame.features.length > 0) {
-        features = frame.features[frame.features.length - 1];
+        features = frame.features[frame.features.length - 1] ?? null;
       }
     }
 
@@ -303,15 +380,15 @@ class StreamingQuoteRouter {
     return payload;
   }
 
-  getOpenBuckets(symbol = null) {
+  getOpenBuckets(symbol: string | null = null): unknown[] {
     return this.rollupPipeline ? this.rollupPipeline.getOpenBuckets(symbol) : [];
   }
 
-  flushRollup(options = {}) {
+  flushRollup(options: Record<string, unknown> = {}): Record<string, unknown> {
     return this.rollupPipeline ? this.rollupPipeline.flush(options) : { sources: [], counts: {} };
   }
 
-  subscribe(listener) {
+  subscribe(listener: (payload: unknown) => void): () => void {
     if (typeof listener === 'function') {
       this.listeners.add(listener);
       return () => this.listeners.delete(listener);
@@ -319,9 +396,12 @@ class StreamingQuoteRouter {
     return () => {};
   }
 
-  subscribeWithBackpressure(listener, options = {}) {
+  subscribeWithBackpressure(
+    listener: (payload: unknown) => void,
+    options: { checkBackpressure?: () => boolean; highWaterMark?: number } = {},
+  ): () => void {
     if (typeof listener !== 'function') return () => {};
-    const sub = {
+    const sub: BackpressureSubscriber = {
       listener,
       checkBackpressure: options.checkBackpressure || null,
       highWaterMark: Math.max(1, Number(options.highWaterMark) || 50),

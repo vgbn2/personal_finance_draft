@@ -35,7 +35,7 @@ const {
   normalizeExternalQuotePayloadWithReport,
   normalizeSymbol,
   selectPreferredQuoteRecords,
-} = require('../../../shared/lib/market/quote_router');
+} = require('../../../shared/lib/market/quote_router.ts');
 
 /**
  * TEST UTILS
