@@ -1,8 +1,7 @@
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-
 // @ts-ignore
-const { resolveSignatureType: resolvePolymarketSignatureType, resolveWalletAddress: resolvePolymarketWalletAddress } = require('../../../../shared/lib/brokers/polymarket_env.js');
+import polymarketEnv from '../../../../shared/lib/brokers/polymarket_env.js';
+
+const { resolveSignatureType: resolvePolymarketSignatureType, resolveWalletAddress: resolvePolymarketWalletAddress } = polymarketEnv;
 
 export function getConfiguredWalletAddress(env: Record<string, any> = process.env): string | undefined {
   return resolvePolymarketWalletAddress(env);

@@ -1,18 +1,13 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
-import { createRequire } from 'node:module';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const require = createRequire(import.meta.url);
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // @ts-ignore
-const { GAMMA_BASE, inferWinner } = require('../../../../shared/lib/market/polymarket_history');
+import polymarketHistory from '../../../../shared/lib/market/polymarket_history.js';
 // @ts-ignore
-const { resolveRuntimePolicy } = require('../../../../shared/lib/settings/runtime_policy');
+import runtimePolicy from '../../../../shared/lib/settings/runtime_policy.js';
 // @ts-ignore
-const { SIZING_MODES, normalizeSizingIntent } = require('../../../../shared/lib/trading/position_sizing.js');
+import positionSizing from '../../../../shared/lib/trading/position_sizing.js';
 import { classifyPolymarketGatewayError } from './errors.ts';
 import {
   appendLedgerEvents,
@@ -21,7 +16,13 @@ import {
   loadLedgerProjection,
 } from './paper_ledger.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const { GAMMA_BASE, inferWinner } = polymarketHistory;
+const { resolveRuntimePolicy } = runtimePolicy;
+const { SIZING_MODES, normalizeSizingIntent } = positionSizing;
+
+const REPO_ROOT = typeof __dirname === 'string'
+  ? path.resolve(__dirname, '..', '..', '..')
+  : process.cwd();
 export const DEFAULT_STORAGE_DIR = path.join(REPO_ROOT, 'storage', 'data', 'paper_trading');
 export const DEFAULT_PORTFOLIO = {
   virtual_balance: 100,
@@ -40,7 +41,11 @@ function toNumber(value: any, fallback = 0): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-export function loadPortfolio(storageDir = DEFAULT_STORAGE_DIR, virtualBalance = 100, options: { asOf?: string | number } = {}): any {
+export function loadPortfolio(
+  storageDir = process.env.SOVEREIGN_POLYMARKET_PAPER_DIR || DEFAULT_STORAGE_DIR,
+  virtualBalance = 100,
+  options: { asOf?: string | number } = {},
+): any {
   ensureDir(storageDir);
   if (fs.existsSync(ledgerPaths(storageDir).ledger)) {
     const loaded = loadLedgerProjection(storageDir, virtualBalance, options);

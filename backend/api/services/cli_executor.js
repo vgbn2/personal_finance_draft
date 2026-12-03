@@ -320,6 +320,34 @@ function backendPortfolio(query = {}) {
       };
     }
 
+    const hasNestedBuckets = Boolean(payload && (payload.live || payload.live_paper || payload.paper));
+    const liveBucket = (payload && payload.live) || {};
+    const livePaperBucket = (payload && payload.live_paper) || {};
+    const paperBucket = (payload && payload.paper) || null;
+    const rawPositions = Array.isArray(payload.positions)
+      ? payload.positions
+      : [
+          ...(Array.isArray(liveBucket.positions) ? liveBucket.positions : []),
+          ...(Array.isArray(livePaperBucket.positions) ? livePaperBucket.positions : []),
+          ...(paperBucket && Array.isArray(paperBucket.positions) ? paperBucket.positions : []),
+        ];
+    const cash = hasNestedBuckets
+      ? Number(liveBucket.total_usd || 0)
+        + Number(livePaperBucket.total_usd || 0)
+        + (paperBucket ? Number(paperBucket.virtual_balance || 0) : 0)
+      : (payload.total_usd || 0);
+    const totalEquity = hasNestedBuckets
+      ? Number(liveBucket.total_equity || 0)
+        + Number(livePaperBucket.total_equity || 0)
+        + (paperBucket ? Number(paperBucket.equity_marked_at_cost || 0) : 0)
+      : (payload.total_equity || 0);
+    const brokers = Array.isArray(payload.brokers)
+      ? payload.brokers
+      : [
+          ...(Array.isArray(liveBucket.brokers) ? liveBucket.brokers : []),
+          ...(Array.isArray(livePaperBucket.brokers) ? livePaperBucket.brokers : []),
+        ];
+
     return {
       available: true,
       ok: true,
@@ -327,20 +355,21 @@ function backendPortfolio(query = {}) {
       engine: 'sovereign_gateway',
       schema_version: 1,
       source: 'multi_broker_aggregation',
-      cash: payload.total_usd || 0,
-      positions: (payload.positions || []).map((p) => ({
-        symbol: p.symbol,
-        quantity: p.quantity,
-        average_price: p.averagePrice,
-        market_value: p.marketValue,
-        unrealized_pl: p.unrealizedPl,
+      cash,
+      positions: rawPositions.map((p) => ({
+        symbol: p.symbol || p.token_id || p.market_id,
+        quantity: p.quantity !== undefined ? p.quantity : p.shares,
+        average_price: p.averagePrice !== undefined ? p.averagePrice : p.avg_price,
+        market_value: p.marketValue !== undefined ? p.marketValue : p.cost_basis,
+        unrealized_pl: p.unrealizedPl !== undefined ? p.unrealizedPl : 0,
       })),
       summary: {
-        market_value: (payload.total_equity || 0) - (payload.total_usd || 0),
-        equity: payload.total_equity || 0,
-        positions: (payload.positions || []).length,
+        market_value: totalEquity - cash,
+        equity: totalEquity,
+        positions: rawPositions.length,
       },
-      brokers: payload.brokers || [],
+      brokers,
+      ...(hasNestedBuckets ? { live: liveBucket, live_paper: livePaperBucket, paper: paperBucket } : {}),
     };
   });
 }

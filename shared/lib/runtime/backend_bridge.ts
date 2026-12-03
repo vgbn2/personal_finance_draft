@@ -312,7 +312,7 @@ function buildTradeGatewayLaunch(
   const env = buildChildEnvironment(gatewaySourceEnvironment, surface, buildOpts);
   const gatewayDistPath = path.join(REPO_ROOT, 'backend', 'execution', 'dist', 'index.js');
   const gatewayPath = path.join(REPO_ROOT, 'backend', 'execution', 'src', 'index.ts');
-  const gatewayBootstrapPath = path.join(REPO_ROOT, 'frontend', 'cli-tui', 'lib', 'run_trade_gateway.js');
+  const gatewayBootstrapPath = path.join(REPO_ROOT, 'frontend', 'cli', 'lib', 'run_trade_gateway.js');
 
   if (fs.existsSync(gatewayDistPath)) {
     return {
