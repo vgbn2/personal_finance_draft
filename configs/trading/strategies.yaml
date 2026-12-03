@@ -1,0 +1,24 @@
+strategies:
+  kronos_momentum:
+    enabled: false
+    asset_universe: ["SPY", "QQQ", "AAPL", "MSFT", "BTCUSDT"]
+    model: "kronos_base"
+    signal_threshold: 0.65
+    max_holding_days: 5
+    risk_weight: 0.4
+  macro_regime_filter:
+    enabled: false
+    model: "regime_classifier"
+    allowed_regimes: ["expansion", "risk_on"]
+    risk_weight: 0.6
+promotion:
+  require_backtest: true
+  require_walk_forward: true
+  require_paper_trade: true
+  min_sharpe_ratio: 1.5
+  max_drawdown_limit: 0.30
+
+registry:
+  files:
+    - "configs/strategies/curated/mean_reversion.yaml"
+    - "configs/strategies/fixtures/paper_dca_test.yaml"
