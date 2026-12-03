@@ -27,7 +27,7 @@ const { mergeSnapshots, readSnapshot,
         validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.js');
 
 const { runInteractiveMenu, handleIntersection, promptSelect,
-        promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.js');
+        promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
 const { createProgress } = require('../../../tui/progress.ts');
 const { resolvePropFirmProfile } = require('../../../../shared/lib/profiles/prop_firms.js');
 const { classifyStrategyAssetMode, formatStrategyAssetModeLabel } = require('../../../../shared/lib/strategy/registry.js');

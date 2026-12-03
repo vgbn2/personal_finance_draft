@@ -60,7 +60,7 @@ const {
   resolvePropFirmProfile: (ref: string | null) => PropFirmProfile | null;
 };
 
-const { promptSelect, promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.js') as {
+const { promptSelect, promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts') as {
   promptSelect: (msg: string, choices: Array<{ label: string; value: string | null; description?: string }>) => Promise<string | null>;
   promptText: (msg: string, initial?: string) => Promise<string>;
   promptConfirm: (msg: string, initial?: boolean) => Promise<boolean>;

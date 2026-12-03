@@ -5,7 +5,7 @@ const { featureGate, loadRuntimeSettings } = require('../../../../shared/lib/set
 const { resolveBotInterval } = require('../../../../shared/lib/settings/interval_policy.js');
 const utils = require('../../lib/utils.ts');
 const { hasFlag, numericOption, optionValue, printPayload } = utils;
-const { promptSelect, promptText, promptConfirm } = require('../../../tui/index.js');
+const { promptSelect, promptText, promptConfirm } = require('../../../tui/index.ts');
 
 async function runBackfillLoop(intervalMin, opts = {}) {
   const { commandMassBackfill } = require('../data/data.js');

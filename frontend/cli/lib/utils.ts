@@ -10,7 +10,7 @@ const {
   promptText,
   promptConfirm,
   isRichTerminal
-} = require('../../tui');
+} = require('../../tui/index.ts');
 const { resolveSymbols } = require('../../../shared/lib/market/symbol_resolver');
 const {
   REPO_ROOT,
@@ -523,5 +523,5 @@ module.exports = {
   runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, isRichTerminal,
   buildStatusLine,
   get_Current_Universe_Symbols, get_Full_Universe_Symbols, resolveSymbols, logger,
-  promptMultiSelect: require('../../tui/engine/engine').promptMultiSelect
+  promptMultiSelect: require('../../tui/engine/engine.ts').promptMultiSelect
 };

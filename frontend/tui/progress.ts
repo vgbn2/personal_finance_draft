@@ -19,7 +19,7 @@
 //   - Non-TTY check: !process.stdout.isTTY OR --json/--verbose in argv.
 
 const A = require('../../shared/lib/ui/ansi');
-const { isRichTerminal } = require('./engine/engine');
+const { isRichTerminal } = require('./engine/engine.ts');
 
 const THROTTLE_MS  = 100;
 const BAR_WIDTH    = 20; // visual characters for the fill bar

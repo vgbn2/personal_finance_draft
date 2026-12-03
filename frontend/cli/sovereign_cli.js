@@ -50,7 +50,7 @@ async function handleCommand(args) {
     pageText(helpText(topic), args.slice(command === 'help' ? 2 : 1));
     return 0;
   }
-  // Canonical names match the COMMAND_MANIFEST in tui/manifest.js.
+  // Canonical names match the COMMAND_MANIFEST in tui/manifest.ts.
   // Aliases below are CLI-only shorthands not shown in the TUI menu.
   const handlers = {
     // --- Operational (manifest: op) ---
@@ -167,7 +167,7 @@ function installStdinErrorGuard() {
 // both point to.
 async function runLegacyMenu() {
   const { runInteractiveMenu, buildStatusLine } = utils;
-  const { setAuthEmail, setStatusLine } = require('../tui/engine/engine.js');
+  const { setAuthEmail, setStatusLine } = require('../tui/engine/engine.ts');
   const authLib = require('./lib/auth.js');
   // TUI boot should stay local-only; expired auth refresh belongs to explicit auth flows.
   const user = await authLib.getAuthenticatedUser({ refreshExpired: false }).catch(() => null);
