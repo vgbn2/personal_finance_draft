@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-closed defaults', () => {
+  const dockerfile = readFileSync(resolve(root, 'Dockerfile'), 'utf8');
+  const compose = readFileSync(resolve(root, 'docker-compose.yml'), 'utf8');
+
+  assert.doesNotMatch(dockerfile + compose, /frontend\/cli-tui|backend\/mcp_server|tools\/agent\/|tools\/data_ops\//);
+  assert.match(dockerfile, /FROM golang:1\.24-alpine AS go-builder/);
+  assert.match(dockerfile, /FROM node:24\.19\.0-bookworm-slim AS runtime/);
+  assert.match(dockerfile, /CMD \["node", "backend\/api\/app\.ts"\]/);
+
+  for (const rel of [
+    'backend/go/go.mod',
+    'backend/api/app.ts',
+    'frontend/cli/sovereign_cli.js',
+    'backend/scripts/ops/host_health.js',
+    'backend/scripts/ops/host_backup.js',
+    'backend/scripts/ops/quant_research_harness.js',
+  ]) {
+    assert.equal(existsSync(resolve(root, rel)), true, `Missing referenced path: ${rel}`);
+  }
+
+  for (const service of ['web:', 'paper-bot:', 'alpaca-paper-bot:', 'feedd:', 'backfill:', 'portfolio-monitor:', 'host-health:', 'host-backup:', 'quant:']) {
+    assert.ok(compose.includes(service), `Missing compose service: ${service}`);
+  }
+  assert.match(compose, /\$\{SOVEREIGN_WEB_BIND:-127\.0\.0\.1\}:8787:8787/);
+  assert.match(compose, /LIVE_TRADING: "false"/);
+  assert.match(compose, /SOVEREIGN_EXECUTION_AUTHORIZED: "false"/);
+});

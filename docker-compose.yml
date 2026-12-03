@@ -1,0 +1,219 @@
+name: sovereign
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-runtime-build: &runtime-build
+  context: .
+  dockerfile: Dockerfile
+  target: runtime
+  args:
+    SOVEREIGN_SOURCE_REVISION: ${SOVEREIGN_SOURCE_REVISION:-unverified}
+    SOVEREIGN_SOURCE_TREE: ${SOVEREIGN_SOURCE_TREE:-unverified}
+
+x-runtime-env: &runtime-env
+  NODE_ENV: production
+  SOVEREIGN_DEPLOYMENT_PROFILE: ${SOVEREIGN_DEPLOYMENT_PROFILE:-local}
+  SOVEREIGN_RUNTIME_MODE: ${SOVEREIGN_RUNTIME_MODE:-local-compute}
+  LIVE_TRADING: "false"
+  SOVEREIGN_EXECUTION_AUTHORIZED: "false"
+
+services:
+  web:
+    container_name: sv-web
+    logging: *default-logging
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    ports:
+      - "${SOVEREIGN_WEB_BIND:-127.0.0.1}:8787:8787"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *runtime-env
+      SOVEREIGN_WEB_HOST: 0.0.0.0
+      SOVEREIGN_WEB_PORT: 8787
+      SOVEREIGN_ALLOW_LOCAL_GUEST: ${SOVEREIGN_ALLOW_LOCAL_GUEST:-false}
+      SOVEREIGN_CACHE_TTL_MS: 30000
+      SOVEREIGN_CACHE_MAX_ENTRIES: 100
+      NODE_OPTIONS: --max-old-space-size=1024
+    volumes:
+      - ./storage:/app/storage
+      - ./workspace:/app/workspace
+    networks:
+      - internal-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  paper-bot:
+    container_name: sv-paper-bot
+    logging: *default-logging
+    profiles: [paper]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *runtime-env
+      NODE_OPTIONS: --max-old-space-size=768
+    volumes:
+      - ./storage:/app/storage
+    networks:
+      - internal-net
+    command: ["node", "frontend/cli/sovereign_cli.js", "run", "bot", "paper"]
+
+  alpaca-paper-bot:
+    container_name: sv-bot-alpaca-paper
+    logging: *default-logging
+    profiles: [paper-alpaca]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *runtime-env
+      SOVEREIGN_FEEDD_SOCK: /var/run/sovereign/feedd.sock
+      NODE_OPTIONS: --max-old-space-size=768
+    volumes:
+      - ./storage:/app/storage
+      - feedd-sock:/var/run/sovereign
+    networks:
+      - internal-net
+    command: ["node", "frontend/cli/sovereign_cli.js", "run", "bot", "alpaca-paper", "--interval", "5", "--min-trust-score", "50", "--paper-max-notional", "5", "--paper-daily-max-notional", "50", "--allowed-timeframes", "5m,15m"]
+
+  feedd:
+    container_name: sv-feedd
+    logging: *default-logging
+    profiles: [paper-alpaca]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: feedd-runtime
+    image: ${SOVEREIGN_FEEDD_IMAGE_REF:-sovereign-trades:feedd-refactor}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - feedd-sock:/var/run/sovereign
+    networks:
+      - internal-net
+
+  backfill:
+    container_name: sv-backfill
+    logging: *default-logging
+    profiles: [writer]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *runtime-env
+      NODE_OPTIONS: --max-old-space-size=1024
+    volumes:
+      - ./storage:/app/storage
+    networks:
+      - internal-net
+    command: ["node", "frontend/cli/sovereign_cli.js", "backfill-daemon", "--interval-secs", "1800"]
+
+  portfolio-monitor:
+    container_name: sv-portfolio-monitor
+    logging: *default-logging
+    profiles: [monitoring]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *runtime-env
+    volumes:
+      - ./storage:/app/storage
+    networks:
+      - internal-net
+    command: ["node", "frontend/cli/sovereign_cli.js", "portfolio-monitor", "--json", "--scope", "both", "--alpaca-scope", "paper", "--interval-secs", "60", "--timeout-ms", "45000"]
+
+  host-health:
+    container_name: sv-host-health
+    logging: *default-logging
+    profiles: [monitoring]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *runtime-env
+    volumes:
+      - ./storage:/app/storage
+      - ./workspace:/app/workspace
+    networks:
+      - internal-net
+    command: ["node", "backend/scripts/ops/host_health.js", "--watch", "--no-runner", "--interval-secs", "300", "--ts-max-age-min", "120", "--min-free-gb", "10", "--min-free-percent", "10"]
+
+  host-backup:
+    container_name: sv-host-backup
+    logging: *default-logging
+    profiles: [monitoring]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *runtime-env
+    volumes:
+      - ./storage:/app/storage
+      - ${SOVEREIGN_BACKUP_DIR:-./storage/backups}:/data/backups
+    networks:
+      - internal-net
+    command: ["node", "backend/scripts/ops/host_backup.js", "--watch", "--interval-secs", "86400", "--destination", "/data/backups", "--retention-days", "30", "--max-count", "14"]
+
+  quant:
+    container_name: sv-quant
+    logging: *default-logging
+    profiles: [quant]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *runtime-env
+    volumes:
+      - ./storage:/app/storage
+      - ./workspace:/app/workspace
+    networks:
+      - internal-net
+    command: ["sh", "-c", "while true; do node backend/scripts/ops/quant_research_harness.js --once || true; sleep $${QUANT_INTERVAL_SECS:-60}; done"]
+
+networks:
+  internal-net:
+    driver: bridge
+
+volumes:
+  feedd-sock:
