@@ -7,7 +7,7 @@ const {
   REPO_ROOT,
 } = require('../../lib/utils.ts');
 const { readStrategyRegistry } = require('../strategies/strategy.js');
-const { inspectStrategyFile } = require('../strategies/strategy_presenter.js');
+const { inspectStrategyFile } = require('../strategies/strategy_presenter.ts');
 const { runBackend } = require('../../../../backend/api/services/cli_executor_cache.js');
 const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
 const { backendAvailable } = require('../../../../shared/lib/runtime/backend_bridge.js');

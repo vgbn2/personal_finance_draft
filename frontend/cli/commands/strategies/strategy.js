@@ -56,7 +56,7 @@ const {
   buildAutomationTrustDecision,
   buildStrategySizingDecision,
   resolveStrategyTimeframe,
-} = require('./strategy_presenter.js');
+} = require('./strategy_presenter.ts');
 
 const {
   generateOrderSignature,
@@ -565,7 +565,7 @@ const {
   renderPropFirmProfileDetails,
   renderPropFirmProfileList,
   promptPropFirmProfilePayload,
-} = require('./prop_firm_profiles.js');
+} = require('./prop_firm_profiles.ts');
 
 
 const EXECUTION_MEMORY = require('../../../../shared/lib/runtime/execution_memory.js');
@@ -575,7 +575,7 @@ const { parseAllowedTimeframes, decideEntryBudget, DEFAULT_ALLOWED_TIMEFRAMES } 
 const {
   canOpenPosition,
   reconcileAutomationInventory,
-} = require('./automation_guard.js');
+} = require('./automation_guard.ts');
 
 function reserveAlpacaPaperEntry({ signalId, requestedNotional, perOrderMaxNotional, dailyMaxNotional }) {
     if (!acquireLock(alpacaBotState.LOCK_PATH)) {
