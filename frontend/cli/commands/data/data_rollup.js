@@ -5,7 +5,7 @@ const { writeTsIndex, readTsIndex, readTsIndexSince, mergeWriteBin, recordKey } 
 const { readCoverage } = require('../../../../shared/lib/market/coverage.js');
 const {
   FAMILY_BASE_TIMEFRAME: FAMILY_BASE_TF,
-} = require('../../../../shared/lib/market/configured_universe.js');
+} = require('../../../../shared/lib/market/configured_universe.ts');
 const utils = require('../../lib/utils.ts');
 const { optionValue, numericOption, hasFlag, withLoadingAnimation, printPayload } = utils;
 

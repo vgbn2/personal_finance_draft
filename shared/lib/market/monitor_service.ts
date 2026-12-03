@@ -15,7 +15,7 @@ const {
   UPDATE_STATES: string[];
   buildMarketMonitorSnapshot: (config: unknown, opts: { tsDir: string; nowMs: number; clockMs: () => number }) => MarketMonitorSnapshot | Promise<MarketMonitorSnapshot>;
 };
-const { PRICE_BEARING_FAMILIES } = require('./configured_universe.js') as {
+const { PRICE_BEARING_FAMILIES } = require('./configured_universe.ts') as {
   PRICE_BEARING_FAMILIES: string[];
 };
 

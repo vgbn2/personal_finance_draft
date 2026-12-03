@@ -16,7 +16,7 @@ const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson, writeTsIndex,
 const { rollupFromBase } = require('../data/data_rollup.js');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.js');
 const { readCoverage } = require('../../../../shared/lib/market/coverage.js');
-const { FAMILY_BASE_TIMEFRAME } = require('../../../../shared/lib/market/configured_universe.js');
+const { FAMILY_BASE_TIMEFRAME } = require('../../../../shared/lib/market/configured_universe.ts');
 const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, promptMultiSelect, isRichTerminal } = require('../../../tui/index.js');
 const { inferStrategyTaxonomy, laneDisplayLabel, formatStrategyGradeTag, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.js');
 const {

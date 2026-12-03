@@ -8,7 +8,7 @@ const { REPO_ROOT, STORAGE_TS_DIR } = require('../runtime/paths.js') as {
   REPO_ROOT: string;
   STORAGE_TS_DIR: string;
 };
-const { resolveConfiguredMarketUniverse } = require('./configured_universe.js') as {
+const { resolveConfiguredMarketUniverse } = require('./configured_universe.ts') as {
   resolveConfiguredMarketUniverse: (config: MarketConfig) => { instruments: UniverseInstrument[] };
 };
 const { assessGrainIntegrity, isFresh, readCoverage } = require('./coverage.js') as {

@@ -3,7 +3,7 @@ const {
   calculateSmartMoneyConceptSignals,
   calculateDivergenceSignals,
   calculateSessionVolumeProfile,
-} = require('./price_action');
+} = require('./price_action.ts');
 
 function groupOhlcv(sources) {
   const records = Array.isArray(sources) ? sources : sources?.sources;

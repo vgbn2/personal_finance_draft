@@ -60,7 +60,7 @@ async function commandUniverse(args) {
 function buildFiveMinAccumulatePlan(config, options = {}) {
   const { YAHOO_INDEX_SYMBOLS, YAHOO_COMMODITY_SYMBOLS, YAHOO_FX_SYMBOLS } =
     require('../../../../backend/scripts/data_ops/ingest_market_data/constants.js');
-  const { CANONICAL_MARKET_FAMILIES } = require('../../../../shared/lib/market/configured_universe.js');
+  const { CANONICAL_MARKET_FAMILIES } = require('../../../../shared/lib/market/configured_universe.ts');
 
   const VALID_FAMILIES = ['indices', 'commodities', 'fx'];
   // 'all' (or blank) means no family filter -- lets the TUI use a clean select.
@@ -282,7 +282,7 @@ function buildIntradayAccumulatePlan(config, options = {}) {
     require('../../../../backend/scripts/data_ops/ingest_market_data/constants.js');
   const { SUPPORTED_INTRADAY_TFS, INTRADAY_MAX_DAYS } =
     require('../../../../backend/scripts/data_ops/ingest_market_data/intraday_yahoo.js');
-  const { CANONICAL_MARKET_FAMILIES } = require('../../../../shared/lib/market/configured_universe.js');
+  const { CANONICAL_MARKET_FAMILIES } = require('../../../../shared/lib/market/configured_universe.ts');
 
   const VALID_FAMILIES = ['indices', 'commodities', 'fx'];
   const rawTimeframe = options.timeframe ? String(options.timeframe).trim().toLowerCase() : '1h';

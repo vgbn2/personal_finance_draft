@@ -5,7 +5,7 @@ const {
   familyFreshnessThresholdMs: (input: { family: string; timeframe: string }) => number;
   readLatestTsRecord: (tsDir: string, symbol: string, timeframe: string) => LatestRecordResult | null;
 };
-const { resolveConfiguredMarketUniverse } = require('./configured_universe.js') as {
+const { resolveConfiguredMarketUniverse } = require('./configured_universe.ts') as {
   resolveConfiguredMarketUniverse: (config: unknown) => {
     policy_version: string;
     counts: Record<string, unknown>;

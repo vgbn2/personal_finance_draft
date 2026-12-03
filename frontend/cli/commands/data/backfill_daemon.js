@@ -39,7 +39,7 @@ const {
   buildWriterJobUniverse,
   PRICE_BEARING_FAMILIES,
   FAMILY_PROVIDER,
-} = require('../../../../shared/lib/market/configured_universe.js');
+} = require('../../../../shared/lib/market/configured_universe.ts');
 const { errorCode, writeServiceHeartbeat } = require('../../../../shared/lib/runtime/service_heartbeat.js');
 
 const ALL_FAMILIES = [...PRICE_BEARING_FAMILIES];

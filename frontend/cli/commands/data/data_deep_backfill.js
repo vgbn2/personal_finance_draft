@@ -8,7 +8,7 @@ const { rollupFromBase, rollupTargetsAboveBase, writeDeadSymbolMarker, FAMILY_BA
 const {
   equityUniverseEntries,
   alpacaEquity5mSkipReason,
-} = require('../../../../shared/lib/market/configured_universe.js');
+} = require('../../../../shared/lib/market/configured_universe.ts');
 
 const DEFAULT_TS_DIR = path.join(utils.REPO_ROOT, 'storage', 'data', 'ts');
 const DEFAULT_HISTORY = utils.DEFAULT_HISTORY;
