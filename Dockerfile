@@ -32,9 +32,11 @@ RUN npm ci --ignore-scripts
 COPY sv tsconfig.json ./
 COPY backend/api ./backend/api
 COPY backend/cpp_core ./backend/cpp_core
+COPY backend/data ./backend/data
 COPY backend/execution ./backend/execution
 COPY backend/mcp ./backend/mcp
 COPY backend/scripts ./backend/scripts
+COPY backend/services ./backend/services
 COPY frontend ./frontend
 COPY shared ./shared
 COPY configs ./configs
@@ -65,9 +67,11 @@ WORKDIR /app
 COPY --from=build --chown=node:node /app/package.json /app/package-lock.json /app/tsconfig.json /app/sv ./
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/backend/api ./backend/api
+COPY --from=build --chown=node:node /app/backend/data ./backend/data
 COPY --from=build --chown=node:node /app/backend/execution ./backend/execution
 COPY --from=build --chown=node:node /app/backend/mcp ./backend/mcp
 COPY --from=build --chown=node:node /app/backend/scripts ./backend/scripts
+COPY --from=build --chown=node:node /app/backend/services ./backend/services
 COPY --from=build --chown=node:node /app/frontend ./frontend
 COPY --from=build --chown=node:node /app/build/core/sovereign_wealth ./build/core/sovereign_wealth
 COPY --from=build --chown=node:node /app/build/dashboard ./build/dashboard

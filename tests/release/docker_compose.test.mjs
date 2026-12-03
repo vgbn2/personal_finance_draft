@@ -14,6 +14,10 @@ test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-clos
   assert.match(dockerfile, /FROM golang:1\.24-alpine AS go-builder/);
   assert.match(dockerfile, /FROM node:24\.19\.0-bookworm-slim AS runtime/);
   assert.match(dockerfile, /CMD \["node", "backend\/api\/app\.ts"\]/);
+  assert.match(dockerfile, /COPY backend\/data \.\/backend\/data/);
+  assert.match(dockerfile, /COPY backend\/services \.\/backend\/services/);
+  assert.match(dockerfile, /COPY --from=build --chown=node:node \/app\/backend\/data \.\/backend\/data/);
+  assert.match(dockerfile, /COPY --from=build --chown=node:node \/app\/backend\/services \.\/backend\/services/);
 
   for (const rel of [
     'backend/go/go.mod',
