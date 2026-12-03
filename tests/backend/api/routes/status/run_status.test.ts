@@ -14,7 +14,7 @@ test('run status route exposes persisted loop status and preserves the source HT
   assert.equal(route.path, '/api/run/status');
   assert.equal(route.status({ ok: true }), 200);
   assert.equal(route.status({ ok: false }), 503);
-  assert.equal(route.status(null), null);
+  assert.equal(route.status(null), 503);
   assert.deepEqual(route.handle(), { ok: true, loops: { example: { running: true } } });
   assert.deepEqual(JSON.parse(readFileSync(process.env.SOVEREIGN_RUN_STATUS_PATH!, 'utf8')), { example: { running: true } });
 });
