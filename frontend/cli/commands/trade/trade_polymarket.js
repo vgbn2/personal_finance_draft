@@ -3,7 +3,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
-const { ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+const { ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const utils = require('../../lib/utils.ts');
 const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/brokers/capabilities.js');
 const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
@@ -812,7 +812,7 @@ async function commandPolymarket(args, deps = {}) {
     return 1;
   }
   if (sub === 'history' && args[1] === 'schedule') {
-    const { runPolymarketResearchScheduler } = require('../../../../backend/scripts/data_ops/polymarket_research_scheduler.js');
+    const { runPolymarketResearchScheduler } = require('../../../../backend/scripts/data_ops/polymarket_research_scheduler.ts');
     const scopeFile = optionValue(args, '--scope-file', null);
     const tokenIds = String(optionValue(args, '--tokens', '') || '')
       .split(',')

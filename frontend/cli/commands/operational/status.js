@@ -7,7 +7,7 @@ const {
   fetchYahooBaseCandles, fetchPaginated, fetchParallelBackfill, ingestMarketData,
   dedupePreferredMarketQuotes, loadConfig, loadExternalQuoteInputs,
   resolveCommoditySymbol, resolveEquityOrIndexSymbol, resolveStooqSymbol
-} = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+} = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
 const { DEFAULT_PORTFOLIO } = require('../../../../shared/lib/runtime/paths.js');
 const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.js');

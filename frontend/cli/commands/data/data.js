@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const {
   ingestMarketData,
   getIngestFamilyAvailability,
-} = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+} = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const {
   loadHistoricalSources,
   loadPredictionMarketHistory,

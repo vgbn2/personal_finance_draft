@@ -1,7 +1,7 @@
 const path = require('node:path');
 const {
   loadConfig,
-} = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+} = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const {
   loadHistoricalSources,
 } = require('../research/research.js');

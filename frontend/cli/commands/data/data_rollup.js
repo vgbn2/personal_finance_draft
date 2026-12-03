@@ -126,8 +126,8 @@ const ROLLUP_DAY_MS = 24 * 60 * 60 * 1000;
  * 3d behaves like 1w (from the 1d bin) with no special-casing.
  */
 function rollupFromBase(tsDir, symbol, baseTf, timeframes, opts = {}) {
-  const { aggregateCandles } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
-  const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.js');
+  const { aggregateCandles } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
+  const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
   const sinceMs = Number.isFinite(opts.sinceMs) ? opts.sinceMs : null;
 
   // Route each target by its span: <= 1d from the base bin, > 1d from the daily bin.
@@ -221,7 +221,7 @@ const ROLLUP_TARGET_TFS = ['15m', '30m', '1h', '4h'];
  *   sovereign data intraday-rollup --family crypto --timeframes 2h,6h,1w
  */
 async function commandIntradayRollup(args) {
-  const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.js');
+  const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 
   const BASE_TF = '5m';
   const baseMs = parseTimeframeMs(BASE_TF);

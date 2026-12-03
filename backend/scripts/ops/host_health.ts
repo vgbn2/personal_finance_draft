@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-const { probeHost } = require('../../../shared/lib/runtime/host_maintenance') as {
+const { probeHost } = require('../../../shared/lib/runtime/host_maintenance.ts') as {
   probeHost: (opts?: Record<string, unknown>) => HostProbeResult;
 };
-const { errorCode, writeServiceHeartbeat } = require('../../../shared/lib/runtime/service_heartbeat') as {
+const { errorCode, writeServiceHeartbeat } = require('../../../shared/lib/runtime/service_heartbeat.ts') as {
   errorCode: (msg?: unknown) => string | null;
   writeServiceHeartbeat: (service: string, payload: Record<string, unknown>) => void;
 };

@@ -326,7 +326,7 @@ function buildEquityDryRun(plan, options) {
  * Example: sovereign data crypto-deep-backfill --days 1825 --delay-ms 200
  */
 async function commandCryptoDeepBackfill(args) {
-  const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+  const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const { printPayload } = require('../../lib/utils.ts');
   const days = numericOption(args, '--days', 1825); // 5 years default
   const delayMs = numericOption(args, '--delay-ms', 0); // inter-symbol delay; 0 = no sleep
@@ -417,7 +417,7 @@ async function commandCryptoDeepBackfill(args) {
  * to Yahoo/Stooq daily-derived synthetic 5m data.
  */
 async function commandEquityDeepBackfill(args) {
-  const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+  const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const { printPayload } = require('../../lib/utils.ts');
   const days = numericOption(args, '--days', 1825);
   const delayMs = numericOption(args, '--delay-ms', 0);
