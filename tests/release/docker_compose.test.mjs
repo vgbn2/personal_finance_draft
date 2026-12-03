@@ -37,6 +37,8 @@ test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-clos
   assert.match(compose, /SOVEREIGN_FEEDD_SOCKET: \/var\/run\/sovereign\/feedd\.sock/);
   assert.match(compose, /\$\{SOVEREIGN_SEARXNG_BIND:-127\.0\.0\.1\}:8888:8080/);
   assert.match(compose, /searxng\/searxng@sha256:6d4c6fa77ff704d35d4123613986a14ef1555e9e8a64b11c0a44d8c0b94988f7/);
+  assert.doesNotMatch(compose, /quant_research_harness\.ts[^\n]*\|\|\s*true/);
+  assert.match(compose, /"sh", "-ec", "while true; do node backend\/scripts\/ops\/quant_research_harness\.ts --once;/);
   assert.match(compose, /\$\{SOVEREIGN_WEB_BIND:-127\.0\.0\.1\}:8787:8787/);
   assert.match(compose, /LIVE_TRADING: "false"/);
   assert.match(compose, /SOVEREIGN_EXECUTION_AUTHORIZED: "false"/);

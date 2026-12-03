@@ -212,7 +212,7 @@ services:
       - ./workspace:/app/workspace
     networks:
       - internal-net
-    command: ["sh", "-c", "while true; do node backend/scripts/ops/quant_research_harness.ts --once || true; sleep $${QUANT_INTERVAL_SECS:-60}; done"]
+    command: ["sh", "-ec", "while true; do node backend/scripts/ops/quant_research_harness.ts --once; sleep $${QUANT_INTERVAL_SECS:-60}; done"]
 
   searxng:
     container_name: sv-searxng
