@@ -1,4 +1,4 @@
-const { backendIndicators } = require('../../services/cli_executor') as {
+const { backendIndicators } = require('../../services/cli_executor.ts') as {
   backendIndicators: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 

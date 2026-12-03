@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 
-const { botCycle } = require('../../services/cli_executor') as {
+const { botCycle } = require('../../services/cli_executor.ts') as {
   botCycle: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 const { CAPABILITIES, authorize } = require('../../../../shared/lib/auth/access_policy') as {

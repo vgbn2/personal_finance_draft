@@ -1,4 +1,4 @@
-const { backendCorrelation } = require('../../services/cli_executor') as {
+const { backendCorrelation } = require('../../services/cli_executor.ts') as {
   backendCorrelation: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 

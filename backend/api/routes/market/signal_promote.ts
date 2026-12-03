@@ -18,7 +18,7 @@ interface SupabaseClientLike {
   };
 }
 
-const { signalStatus } = require('../../services/cli_executor') as {
+const { signalStatus } = require('../../services/cli_executor.ts') as {
   signalStatus: () => { signals?: SignalEntry[] };
 };
 const {

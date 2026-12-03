@@ -1,4 +1,4 @@
-const { systemStatus } = require('../../services/cli_executor') as {
+const { systemStatus } = require('../../services/cli_executor.ts') as {
   systemStatus: () => { degraded?: boolean; components: { cache: Record<string, unknown> } & Record<string, unknown> } & Record<string, unknown>;
 };
 const { cacheStats, isCacheEnabled } = require('../../services/ttl_cache.ts') as {

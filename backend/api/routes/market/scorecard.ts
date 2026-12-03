@@ -1,4 +1,4 @@
-const { backendScorecard } = require('../../services/cli_executor') as {
+const { backendScorecard } = require('../../services/cli_executor.ts') as {
   backendScorecard: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 

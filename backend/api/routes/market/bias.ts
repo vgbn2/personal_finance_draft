@@ -1,4 +1,4 @@
-const { buildCachedBias } = require('../../services/client_snapshot') as {
+const { buildCachedBias } = require('../../services/client_snapshot.ts') as {
   buildCachedBias: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 

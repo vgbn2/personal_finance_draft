@@ -1,4 +1,4 @@
-const { backendCacheList } = require('../../services/cli_executor') as {
+const { backendCacheList } = require('../../services/cli_executor.ts') as {
   backendCacheList: () => { ok?: boolean } & Record<string, unknown>;
 };
 

@@ -1,4 +1,4 @@
-const { buildClientStatus } = require('../../services/client_snapshot') as {
+const { buildClientStatus } = require('../../services/client_snapshot.ts') as {
   buildClientStatus: (query?: Record<string, unknown>) => unknown;
 };
 

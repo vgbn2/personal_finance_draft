@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 
-const { botSell } = require('../../services/cli_executor') as {
+const { botSell } = require('../../services/cli_executor.ts') as {
   botSell: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 const { verifyPin } = require('../../../../frontend/cli/lib/auth.js') as {

@@ -1,4 +1,4 @@
-const { signalStatus } = require('../../services/cli_executor') as {
+const { signalStatus } = require('../../services/cli_executor.ts') as {
   signalStatus: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 

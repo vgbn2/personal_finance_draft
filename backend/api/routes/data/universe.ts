@@ -1,4 +1,4 @@
-const { backendUniverse } = require('../../services/cli_executor') as {
+const { backendUniverse } = require('../../services/cli_executor.ts') as {
   backendUniverse: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 

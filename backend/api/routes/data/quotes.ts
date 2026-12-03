@@ -1,4 +1,4 @@
-const { quoteSources } = require('../../services/cli_executor') as {
+const { quoteSources } = require('../../services/cli_executor.ts') as {
   quoteSources: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 

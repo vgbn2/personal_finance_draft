@@ -1,6 +1,6 @@
 const fs = require('node:fs') as typeof import('node:fs');
 
-const { backendStats, backtestSummary, DEFAULT_BACKTEST_REPORT } = require('../../services/cli_executor') as {
+const { backendStats, backtestSummary, DEFAULT_BACKTEST_REPORT } = require('../../services/cli_executor.ts') as {
   backendStats: (query: Record<string, unknown>) => Record<string, unknown>;
   backtestSummary: (report: unknown) => Record<string, unknown>;
   DEFAULT_BACKTEST_REPORT: string;

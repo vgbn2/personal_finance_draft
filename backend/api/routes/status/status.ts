@@ -1,4 +1,4 @@
-const { backendStatus } = require('../../services/cli_executor') as {
+const { backendStatus } = require('../../services/cli_executor.ts') as {
   backendStatus: (query?: Record<string, unknown>) => unknown;
 };
 

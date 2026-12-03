@@ -1,4 +1,4 @@
-const { backendDataSummary } = require('../../services/cli_executor') as {
+const { backendDataSummary } = require('../../services/cli_executor.ts') as {
   backendDataSummary: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 

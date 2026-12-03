@@ -1,4 +1,4 @@
-const { backendPortfolio } = require('../../services/cli_executor') as {
+const { backendPortfolio } = require('../../services/cli_executor.ts') as {
   backendPortfolio: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 

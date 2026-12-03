@@ -1,4 +1,4 @@
-const { backendCombinedResearch } = require('../../services/cli_executor') as {
+const { backendCombinedResearch } = require('../../services/cli_executor.ts') as {
   backendCombinedResearch: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 

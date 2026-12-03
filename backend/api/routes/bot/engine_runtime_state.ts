@@ -1,4 +1,4 @@
-const { botStatus } = require('../../services/cli_executor') as {
+const { botStatus } = require('../../services/cli_executor.ts') as {
   botStatus: (query: Record<string, unknown>) => Record<string, unknown>;
 };
 
