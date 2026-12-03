@@ -24,7 +24,9 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Configure
-        run: cmake -S backend/cpp_core -B build/ci-release -DCMAKE_BUILD_TYPE=Release -DSOVEREIGN_ENABLE_SANITIZERS=OFF -DSOVEREIGN_ENABLE_ONNX_RUNTIME=OFF
+        run: |
+          if [ -L build ]; then rm -f build && mkdir -p build; fi
+          cmake -S backend/cpp_core -B build/ci-release -DCMAKE_BUILD_TYPE=Release -DSOVEREIGN_ENABLE_SANITIZERS=OFF -DSOVEREIGN_ENABLE_ONNX_RUNTIME=OFF
 
       - name: Build
         run: cmake --build build/ci-release --parallel
