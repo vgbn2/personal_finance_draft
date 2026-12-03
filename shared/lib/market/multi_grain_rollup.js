@@ -7,7 +7,7 @@ const {
   bucketStartFor,
   parseTimeframeMs,
   SUPPORTED_INTERVALS,
-} = require('../../../backend/scripts/data_ops/ingest_market_data/constants.js');
+} = require('../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 const { writeTsIndex } = require('./ts_index_storage.js');
 
 const DEFAULT_ROLLUP_LADDER = ['5m', '15m', '30m', '1h', '4h', '1d'];

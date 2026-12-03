@@ -15,7 +15,7 @@ const DEFAULT_HISTORY = utils.DEFAULT_HISTORY;
  * Handles the 'universe' command.
  */
 async function commandUniverse(args) {
-  const { loadConfig } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+  const { loadConfig } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const config = await loadConfig();
   const families = ['equities', 'indices', 'commodities', 'fx', 'crypto'];
   const universe = [];
@@ -59,7 +59,7 @@ async function commandUniverse(args) {
  */
 function buildFiveMinAccumulatePlan(config, options = {}) {
   const { YAHOO_INDEX_SYMBOLS, YAHOO_COMMODITY_SYMBOLS, YAHOO_FX_SYMBOLS } =
-    require('../../../../backend/scripts/data_ops/ingest_market_data/constants.js');
+    require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
   const { CANONICAL_MARKET_FAMILIES } = require('../../../../shared/lib/market/configured_universe.js');
 
   const VALID_FAMILIES = ['indices', 'commodities', 'fx'];
@@ -120,7 +120,7 @@ function buildFiveMinAccumulatePlan(config, options = {}) {
  * Example: sovereign five-min-accumulate --dry-run --json
  */
 async function commandFiveMinAccumulate(args) {
-  const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+  const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const { printPayload } = require('../../lib/utils.ts');
 
   const days = numericOption(args, '--days', 59);
@@ -279,9 +279,9 @@ async function commandFiveMinAccumulate(args) {
  */
 function buildIntradayAccumulatePlan(config, options = {}) {
   const { YAHOO_INDEX_SYMBOLS, YAHOO_COMMODITY_SYMBOLS, YAHOO_FX_SYMBOLS } =
-    require('../../../../backend/scripts/data_ops/ingest_market_data/constants.js');
+    require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
   const { SUPPORTED_INTRADAY_TFS, INTRADAY_MAX_DAYS } =
-    require('../../../../backend/scripts/data_ops/ingest_market_data/intraday_yahoo.js');
+    require('../../../../backend/scripts/data_ops/ingest_market_data/intraday_yahoo.ts');
   const { CANONICAL_MARKET_FAMILIES } = require('../../../../shared/lib/market/configured_universe.js');
 
   const VALID_FAMILIES = ['indices', 'commodities', 'fx'];
@@ -358,10 +358,10 @@ function buildIntradayAccumulatePlan(config, options = {}) {
  * Example: sovereign data intraday-accumulate --timeframe 1h --dry-run
  */
 async function commandIntradayAccumulate(args) {
-  const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+  const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const { printPayload } = require('../../lib/utils.ts');
   const { INTRADAY_MAX_DAYS } =
-    require('../../../../backend/scripts/data_ops/ingest_market_data/intraday_yahoo.js');
+    require('../../../../backend/scripts/data_ops/ingest_market_data/intraday_yahoo.ts');
 
   const timeframe = optionValue(args, '--timeframe', '1h');
   const familyArg = optionValue(args, '--family', null);

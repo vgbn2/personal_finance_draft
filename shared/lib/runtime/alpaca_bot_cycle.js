@@ -6,7 +6,7 @@ const botState = require('./alpaca_bot_state');
 
 let parseTimeframeMs;
 try {
-  ({ parseTimeframeMs } = require('../../../backend/scripts/data_ops/ingest_market_data/constants.js'));
+  ({ parseTimeframeMs } = require('../../../backend/scripts/data_ops/ingest_market_data/constants.ts'));
 } catch {
   parseTimeframeMs = (tf) => {
     const match = /^(\d+)(m|h|d|w)$/.exec(String(tf || ''));

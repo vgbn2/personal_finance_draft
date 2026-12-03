@@ -7,7 +7,7 @@ const {
   readTsIndexSince,
 } = require('../../../../shared/lib/market/validation.js');
 const { fitHmm, permutationEntropy } = require('../../../../shared/lib/ml/hmm.js');
-const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.js');
+const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 const { assessGrainIntegrity } = require('../../../../shared/lib/market/coverage.js');
 
 const TF_CONFIG = [

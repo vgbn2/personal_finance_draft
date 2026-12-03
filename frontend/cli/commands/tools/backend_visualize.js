@@ -173,7 +173,7 @@ async function runBackendVisualize(args = []) {
   let state = computeSigmaState(symbol, timeframe, windowSize);
   if (!state) {
     try {
-      const { ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+      const { ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
       await ingestMarketData({ symbols: [symbol], timeframes: [timeframe] });
       state = computeSigmaState(symbol, timeframe, windowSize);
     } catch {

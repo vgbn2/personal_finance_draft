@@ -33,7 +33,7 @@ const {
   commandCryptoDeepBackfill, commandEquityDeepBackfill, commandFiveMinAccumulate, commandIngest,
 } = require('./data.js');
 const { runPolymarketArchiveIngest } = require('../trade/trade_polymarket.js');
-const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.js');
+const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 const { isFresh, readCoverage } = require('../../../../shared/lib/market/coverage.js');
 const {
   buildWriterJobUniverse,
@@ -628,7 +628,7 @@ async function commandBackfillDaemon(args) {
     return 1;
   }
 
-  const { loadConfig } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+  const { loadConfig } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const log = (line) => console.log(line);
   const execute = makeRealExecutor();
   const rollup = makeRealRollup(tsDir);

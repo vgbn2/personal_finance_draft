@@ -195,7 +195,7 @@ function recordBackfillSummary(summaries, candles, family, provider, symbol, tim
 }
 
 async function ingestSymbolTimeframe(family, symbol, tf, window, force, args) {
-  const { ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+  const { ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   if (hasFlag(args, '--debug')) console.log(`[DEBUG] Calling ingestMarketData for ${family}:${symbol}:${tf}`);
   const snapshot = await withProviderLogFilter(args, () => ingestMarketData({
     family,
@@ -235,7 +235,7 @@ async function backfillSymbol(family, symbol, chosenTimeframe, config, window, f
 }
 
 async function loadHistoricalSources(args) {
-  const { ingestMarketData, loadConfig } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+  const { ingestMarketData, loadConfig } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const timeframe = optionValue(args, '--timeframe', null);
   const targetSymbol = optionValue(args, '--symbol', null);
   const targetFamily = optionValue(args, '--family', null);
@@ -311,7 +311,7 @@ async function loadHistoricalSources(args) {
 }
 
 async function fetchPolymarketEventSources(eventName, options) {
-  const { fetchPolymarketHistoricalPrices } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+  const { fetchPolymarketHistoricalPrices } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   try {
     return await fetchPolymarketHistoricalPrices(eventName, options);
   } catch (error) {
@@ -323,7 +323,7 @@ async function loadPredictionMarketHistory(args) {
   const {
     fetchPredictionInterestSignal,
     loadConfig,
-  } = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+  } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const config = await loadConfig();
   const defaults = researchConfig.prediction_market || {};
   const provider = optionValue(args, '--prediction-provider', 'all');

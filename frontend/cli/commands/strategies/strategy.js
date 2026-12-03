@@ -7,14 +7,14 @@ const {
   fetchYahooBaseCandles, fetchPaginated, fetchParallelBackfill, ingestMarketData,
   dedupePreferredMarketQuotes, loadConfig, loadExternalQuoteInputs,
   resolveCommoditySymbol, resolveEquityOrIndexSymbol, resolveStooqSymbol
-} = require('../../../../backend/scripts/data_ops/ingest_market_data.js');
+} = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.js');
 const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.js');
 const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.js');
 const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.js');
 const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson, writeTsIndex, readTsIndex, readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
 const { rollupFromBase } = require('../data/data_rollup.js');
-const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.js');
+const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 const { readCoverage } = require('../../../../shared/lib/market/coverage.js');
 const { FAMILY_BASE_TIMEFRAME } = require('../../../../shared/lib/market/configured_universe.js');
 const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, promptMultiSelect, isRichTerminal } = require('../../../tui/index.js');
