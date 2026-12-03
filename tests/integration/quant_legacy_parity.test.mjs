@@ -132,11 +132,57 @@ test('quant harness positive contracts: configurable gates, non-finite/checksum 
     const parsedStaged = inspectStrategyFile(stagedYamlAbs, { repoRoot: REPO_ROOT });
     assert.equal(isLiveEligibleStrategy(parsedStaged).eligible, false);
 
-    // 4. Historical reader & append-only prefix invariant
     const ledgerText = fs.readFileSync(tmpLedger, 'utf8');
     assert.ok(ledgerText.startsWith(existingPrefix), 'Existing ledger prefix must remain byte-for-byte unchanged');
-    const ledgerLines = ledgerText.trim().split('\n').map((line) => JSON.parse(line));
-    assert.equal(ledgerLines.length, 3);
+
+    // 3c. PASS -> REJECT transition for the SAME checksum under stricter gates:
+    //     - unrelated candidate/YAML untouched
+    //     - stale YAML from PASS is purged
+    //     - candidate JSON marked rejected_candidate with yaml_path=null
+    //     - prior ledger bytes retained byte-for-byte
+    const unrelatedYaml = path.join(tmpYamlDir, 'auto_unrelated_keep.yaml');
+    const unrelatedCand = path.join(tmpCandidates, 'unrelated_checksum.json');
+    fs.writeFileSync(unrelatedYaml, 'name: auto_unrelated_keep\nstatus: active\n', 'utf8');
+    fs.writeFileSync(unrelatedCand, JSON.stringify({ checksum: 'unrelated_checksum', status: 'staged_candidate' }), 'utf8');
+
+    const ledgerBeforeStrictReject = ledgerText;
+    const strictRejectStdout = execFileSync(
+      process.execPath,
+      [
+        HARNESS_PATH, '--once', '--archetype', 'atr_volatility_breakout', '--universe', 'BTCUSDT',
+        '--min-sharpe', '1.0', '--engine', 'cpp_native', '--no-ai',
+        '--json', '--ledger', tmpLedger, '--candidates-dir', tmpCandidates, '--yaml-dir', tmpYamlDir,
+      ],
+      { cwd: REPO_ROOT, encoding: 'utf8', timeout: 30000 },
+    );
+    const strictRejectRec = JSON.parse(strictRejectStdout).records[0];
+    assert.equal(strictRejectRec.checksum, passRec.checksum, 'Strict reject must target the exact same candidate checksum');
+    assert.equal(strictRejectRec.status, 'REJECT');
+    assert.equal(strictRejectRec.yaml_path, null);
+    assert.ok('model' in strictRejectRec && 'tokens_used' in strictRejectRec);
+
+    // Stale YAML from PASS is gone; unrelated YAML & candidate remain untouched
+    assert.equal(fs.existsSync(stagedYamlAbs), false, 'Stale published YAML must be purged on PASS->REJECT');
+    assert.equal(fs.existsSync(unrelatedYaml), true, 'Unrelated YAML must remain untouched');
+    assert.equal(fs.existsSync(unrelatedCand), true, 'Unrelated candidate JSON must remain untouched');
+    const updatedCand = JSON.parse(fs.readFileSync(path.join(tmpCandidates, `${passRec.checksum}.json`), 'utf8'));
+    assert.equal(updatedCand.status, 'rejected_candidate');
+    assert.equal(updatedCand.yaml_path, null);
+
+    // Unsupported --engine mode must fail closed
+    assert.throws(
+      () => execFileSync(process.execPath, [HARNESS_PATH, '--once', '--engine', 'js_fallback', '--dry-run'], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      }),
+      /Unsupported engine mode/,
+    );
+
+    const finalLedgerText = fs.readFileSync(tmpLedger, 'utf8');
+    assert.ok(finalLedgerText.startsWith(ledgerBeforeStrictReject), 'Prior ledger bytes must remain byte-for-byte unchanged');
+    const ledgerLines = finalLedgerText.trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(ledgerLines.length, 4);
     for (const rec of ledgerLines.slice(1)) {
       const legacyView = readLegacyLedgerRecord(rec);
       assert.ok(typeof legacyView.timestamp === 'string' && legacyView.timestamp.length > 0);
@@ -151,6 +197,9 @@ test('quant harness positive contracts: configurable gates, non-finite/checksum 
       reject_yaml_path: rejectRec.yaml_path,
       pass_status: passRec.status,
       pass_yaml_path: passRec.yaml_path,
+      pass_to_reject_same_checksum: strictRejectRec.checksum === passRec.checksum,
+      stale_yaml_purged: !fs.existsSync(stagedYamlAbs),
+      unrelated_untouched: fs.existsSync(unrelatedYaml) && fs.existsSync(unrelatedCand),
       staged_yaml_status: parsedStaged.status,
       staged_yaml_live_eligible: isLiveEligibleStrategy(parsedStaged).eligible,
       ledger_lines: ledgerLines.length,

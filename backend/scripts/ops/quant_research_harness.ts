@@ -29,12 +29,14 @@ interface StrategyEvaluation {
 const {
   computeSpecChecksum,
   evaluateStrategy,
+  formatStrategyName,
   generateCandidateSpec,
   resolveUniverse,
   stageCandidate,
 } = require(path.join(REPO_ROOT, 'shared', 'lib', 'strategy', 'interval_discovery')) as {
   computeSpecChecksum: (spec: CandidateSpec) => string;
   evaluateStrategy: (spec: CandidateSpec, opts: { from?: string; to?: string }) => Promise<StrategyEvaluation>;
+  formatStrategyName: (opts: { prefix?: string; family?: string; signal_core?: string; timeframe?: string }) => string;
   generateCandidateSpec: (opts: {
     archetype?: string;
     family?: string;
@@ -84,6 +86,8 @@ interface HarnessOptions {
   candidatesDir: string;
   yamlDir: string;
   rationale: string | null;
+  engine: 'cpp_native' | 'cpp_frame';
+  noAi: boolean;
   gates: GateThresholds;
 }
 
@@ -116,6 +120,8 @@ interface HarnessRecord {
   status: 'PASS' | 'REJECT';
   failed_gates: string[];
   yaml_path: string | null;
+  tokens_used: number | null;
+  model: string | null;
   rationale: string;
 }
 
@@ -142,6 +148,8 @@ function parseArgs(argv: string[]): HarnessOptions {
     candidatesDir: path.join(REPO_ROOT, 'storage', 'data', 'strategies', 'candidates'),
     yamlDir: path.join(REPO_ROOT, 'configs', 'strategies', 'automated'),
     rationale: null,
+    engine: 'cpp_native',
+    noAi: false,
     gates: { ...DEFAULT_GATES },
   };
   for (let i = 0; i < argv.length; i++) {
@@ -149,13 +157,24 @@ function parseArgs(argv: string[]): HarnessOptions {
     if (arg === '--once') opts.cycles = 1;
     else if (arg === '--cycles' && argv[i + 1]) opts.cycles = Math.max(1, Number(argv[++i]) || 1);
     else if (arg === '--archetype' && argv[i + 1]) opts.archetype = argv[++i] ?? null;
-    else if (arg === '--family' && argv[i + 1]) opts.family = argv[++i] ?? null;
+    else if (arg === '--family' && argv[i + 1]) {
+      opts.family = argv[++i] ?? null;
+      if (!opts.archetype) opts.archetype = opts.family;
+    }
     else if (arg === '--all-markets') opts.allMarkets = true;
     else if (arg === '--universe' && argv[i + 1]) opts.universe = argv[++i] ?? null;
     else if (arg === '--from' && argv[i + 1]) opts.from = argv[++i] ?? null;
     else if (arg === '--to' && argv[i + 1]) opts.to = argv[++i] ?? null;
     else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--json') opts.json = true;
+    else if (arg === '--no-ai') opts.noAi = true;
+    else if (arg === '--engine') {
+      const mode = argv[++i];
+      if (mode !== 'cpp_native' && mode !== 'cpp_frame') {
+        throw new Error(`Unsupported engine mode '${String(mode)}' (supported: cpp_native, cpp_frame)`);
+      }
+      opts.engine = mode;
+    }
     else if (arg === '--ledger' && argv[i + 1]) opts.ledgerPath = path.resolve(argv[++i]!);
     else if (arg === '--candidates-dir' && argv[i + 1]) opts.candidatesDir = path.resolve(argv[++i]!);
     else if (arg === '--yaml-dir' && argv[i + 1]) opts.yamlDir = path.resolve(argv[++i]!);
@@ -200,6 +219,53 @@ function evaluateGates(
     failed,
     status: failed.length === 0 ? 'PASS' : 'REJECT',
   };
+}
+
+/*
+ * What: Targeted cleanup for rejected candidate artifacts.
+ * Does: Removes any stale YAML matching the rejected candidate's checksum/autoName and marks its candidate JSON rejected_candidate.
+ * Why: Ensures PASS->REJECT transitions under stricter gates leave no stale published YAML while keeping unrelated candidates untouched.
+ */
+function purgeRejectedCandidateArtifacts(
+  yamlDir: string,
+  candidatesDir: string,
+  checksum: string,
+  spec: CandidateSpec,
+  failedGates: string[],
+): void {
+  const signalCore = String(spec.signal_core || spec.archetype || 'signal');
+  const autoName = formatStrategyName({
+    prefix: 'auto',
+    family: typeof spec.family === 'string' ? spec.family : undefined,
+    signal_core: signalCore,
+    timeframe: typeof spec.timeframe === 'string' ? spec.timeframe : undefined,
+  });
+  const candidateJsonPath = path.join(candidatesDir, `${checksum}.json`);
+  const yamlTargets = new Set<string>([path.join(yamlDir, `${autoName}.yaml`)]);
+
+  if (fs.existsSync(candidateJsonPath)) {
+    try {
+      const candData = JSON.parse(fs.readFileSync(candidateJsonPath, 'utf8')) as Record<string, unknown>;
+      if (typeof candData.yaml_path === 'string' && candData.yaml_path.length > 0) {
+        const resolved = path.resolve(candData.yaml_path);
+        if (resolved.startsWith(path.resolve(yamlDir) + path.sep)) {
+          yamlTargets.add(resolved);
+        }
+      }
+      candData.status = 'rejected_candidate';
+      candData.failed_gates = failedGates;
+      candData.yaml_path = null;
+      fs.writeFileSync(candidateJsonPath, JSON.stringify(candData, null, 2), 'utf8');
+    } catch {
+      // Preserve fail-closed behavior even if candidate JSON is corrupt
+    }
+  }
+
+  for (const target of yamlTargets) {
+    if (fs.existsSync(target)) {
+      fs.unlinkSync(target);
+    }
+  }
 }
 
 /*
@@ -258,6 +324,8 @@ async function runHarness(argv: string[] = process.argv.slice(2)): Promise<Harne
       if (staged.staged && staged.yaml_path) {
         yamlPath = path.relative(REPO_ROOT, staged.yaml_path).replace(/\\/g, '/');
       }
+    } else if (verdict.status === 'REJECT' && !opts.dryRun) {
+      purgeRejectedCandidateArtifacts(opts.yamlDir, opts.candidatesDir, checksum, spec, verdict.failed);
     }
     const nowIso = new Date().toISOString();
     const strategyName = spec.name || spec.id || checksum;
@@ -283,6 +351,8 @@ async function runHarness(argv: string[] = process.argv.slice(2)): Promise<Harne
       status: verdict.status,
       failed_gates: verdict.failed,
       yaml_path: yamlPath,
+      tokens_used: null,
+      model: typeof spec.model === 'string' ? spec.model : null,
       rationale: opts.rationale || `Empirical verification for ${archetype} on ${timeframe}`,
     };
     if (!opts.dryRun) appendLedgerRecord(opts.ledgerPath, record);
