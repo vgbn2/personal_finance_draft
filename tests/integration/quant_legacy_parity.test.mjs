@@ -10,8 +10,9 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const HARNESS_PATH = path.join(REPO_ROOT, 'backend/scripts/ops/quant_research_harness.ts');
+const { computeSpecChecksum } = require(path.join(REPO_ROOT, 'shared/lib/strategy/interval_discovery.js'));
+const { inspectStrategyFile, isLiveEligibleStrategy } = require(path.join(REPO_ROOT, 'frontend/cli/commands/strategies/strategy.js'));
 
-// Legacy main:tools/agent/quant_research_harness.js gate & ledger contract
 const LEGACY_GATES = Object.freeze({
   min_trades: 30,
   min_sharpe: 1.0,
@@ -19,84 +20,141 @@ const LEGACY_GATES = Object.freeze({
   min_win_rate: 0.4,
 });
 
-function evaluateLegacyGates(evaluation, gates = LEGACY_GATES) {
-  const trades = Number(evaluation.trades ?? evaluation.trade_count ?? 0);
-  const sharpe = Number(evaluation.sharpe_ratio ?? 0);
-  const maxDd = Number(evaluation.max_drawdown ?? 1.0);
-  const winRate = Number(evaluation.win_rate ?? 0);
-  const failed = [];
-  if (trades < gates.min_trades) failed.push(`trades (${trades}) < ${gates.min_trades}`);
-  if (sharpe < gates.min_sharpe) failed.push(`sharpe (${sharpe.toFixed(2)}) < ${gates.min_sharpe.toFixed(2)}`);
-  if (maxDd > gates.max_drawdown) failed.push(`max_dd (${(maxDd * 100).toFixed(1)}%) > ${(gates.max_drawdown * 100).toFixed(1)}%`);
-  if (winRate < gates.min_win_rate) failed.push(`win_rate (${(winRate * 100).toFixed(1)}%) < ${(gates.min_win_rate * 100).toFixed(1)}%`);
-  return { status: failed.length === 0 ? 'PASS' : 'REJECT', failedGates: failed };
+function readLegacyLedgerRecord(record) {
+  return {
+    timestamp: record.timestamp,
+    cycle: record.cycle,
+    checksum: record.checksum,
+    name: record.name,
+    family: record.family,
+    archetype: record.archetype,
+    timeframe: record.timeframe,
+    universe: record.universe,
+    trades: record.trades,
+    sharpe: record.sharpe,
+    max_dd: record.max_dd,
+    win_rate: record.win_rate,
+    status: record.status,
+    failed_gates: record.failed_gates,
+    yaml_path: record.yaml_path,
+    rationale: record.rationale,
+  };
 }
 
-test('legacy quant gates, staged YAML, and ledger schema vs current quant_research_harness.ts on identical recorded inputs', async () => {
+test('quant harness positive contracts: configurable gates, non-finite/checksum fail-closed, staged YAML (non-live), and append-only legacy ledger', async () => {
   const harness = await import(HARNESS_PATH);
   const { DEFAULT_GATES, evaluateGates } = harness;
 
-  // 1. Threshold parity: default floors match legacy main
+  // 1. Default thresholds match legacy main
   assert.equal(DEFAULT_GATES.minTrades, LEGACY_GATES.min_trades);
   assert.equal(DEFAULT_GATES.minSharpe, LEGACY_GATES.min_sharpe);
   assert.equal(DEFAULT_GATES.maxDrawdown, LEGACY_GATES.max_drawdown);
   assert.equal(DEFAULT_GATES.minWinRate, LEGACY_GATES.min_win_rate);
 
-  // 2. Acceptance / rejection parity on identical evaluation metrics
-  const passingEval = { trades: 42, sharpe_ratio: 1.45, max_drawdown: 0.11, win_rate: 0.52 };
-  const failingEval = { trades: 18, sharpe_ratio: 0.65, max_drawdown: 0.22, win_rate: 0.35 };
-  assert.equal(evaluateGates(passingEval).status, evaluateLegacyGates(passingEval).status);
-  assert.equal(evaluateGates(failingEval).status, evaluateLegacyGates(failingEval).status);
-  assert.equal(evaluateGates(failingEval).failed.length, evaluateLegacyGates(failingEval).failedGates.length);
+  // 2. Positive PASS, REJECT, non-finite, and checksum mismatch gates
+  const validSpec = { name: 'parity_probe', archetype: 'orderflow_depth', timeframe: '15m', universe: ['BTCUSDT'] };
+  validSpec.checksum = computeSpecChecksum(validSpec);
+  const passEval = { trades: 42, sharpe_ratio: 1.45, max_drawdown: 0.11, win_rate: 0.52 };
+  assert.equal(evaluateGates(passEval, DEFAULT_GATES, validSpec).status, 'PASS');
 
-  // 3. Run current harness on recorded data into an isolated tmpfs ledger (no production ledger)
+  const rejectEval = { trades: 18, sharpe_ratio: 0.65, max_drawdown: 0.22, win_rate: 0.35 };
+  const rejectVerdict = evaluateGates(rejectEval, DEFAULT_GATES, validSpec);
+  assert.equal(rejectVerdict.status, 'REJECT');
+  assert.equal(rejectVerdict.failed.length, 4);
+
+  // Non-finite metrics must fail closed
+  for (const badEval of [
+    { trades: NaN, sharpe_ratio: 1.5, max_drawdown: 0.1, win_rate: 0.5 },
+    { trades: 40, sharpe_ratio: Infinity, max_drawdown: 0.1, win_rate: 0.5 },
+    { trades: 40, sharpe_ratio: 1.5, max_drawdown: NaN, win_rate: 0.5 },
+    { trades: 40, sharpe_ratio: 1.5, max_drawdown: 0.1, win_rate: -Infinity },
+  ]) {
+    assert.equal(evaluateGates(badEval, DEFAULT_GATES, validSpec).status, 'REJECT');
+  }
+
+  // Checksum mismatch must fail closed
+  const tamperedSpec = { ...validSpec, checksum: '0'.repeat(64) };
+  const checksumVerdict = evaluateGates(passEval, DEFAULT_GATES, tamperedSpec);
+  assert.equal(checksumVerdict.status, 'REJECT');
+  assert.ok(checksumVerdict.failed.some((f) => f.startsWith('checksum_mismatch:')));
+
+  // 3. End-to-end recorded runs with temp ledger (pre-seeded prefix), temp candidatesDir, and temp yamlDir
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quant-parity-'));
   const tmpLedger = path.join(tmpDir, 'RESEARCH_LEDGER.jsonl');
-  const automatedDir = path.join(REPO_ROOT, 'configs', 'strategies', 'automated');
-  const beforeYamls = fs.existsSync(automatedDir) ? fs.readdirSync(automatedDir) : [];
+  const tmpCandidates = path.join(tmpDir, 'candidates');
+  const tmpYamlDir = path.join(tmpDir, 'automated');
+  const existingPrefix = JSON.stringify({
+    timestamp: '2026-11-01T00:00:00.000Z',
+    cycle: 0,
+    checksum: 'seed',
+    name: 'legacy_seed_entry',
+    status: 'PASS',
+  }) + '\n';
+  fs.writeFileSync(tmpLedger, existingPrefix, 'utf8');
 
   try {
-    const stdout = execFileSync(
+    // 3a. REJECT run on recorded input: no YAML staged, yaml_path=null
+    const rejectStdout = execFileSync(
       process.execPath,
-      [HARNESS_PATH, '--once', '--archetype', 'atr_volatility_breakout', '--universe', 'BTCUSDT', '--json', '--ledger', tmpLedger],
+      [
+        HARNESS_PATH, '--once', '--archetype', 'atr_volatility_breakout', '--universe', 'BTCUSDT',
+        '--json', '--ledger', tmpLedger, '--candidates-dir', tmpCandidates, '--yaml-dir', tmpYamlDir,
+        '--rationale', 'parity-reject-probe',
+      ],
       { cwd: REPO_ROOT, encoding: 'utf8', timeout: 30000 },
     );
-    const payload = JSON.parse(stdout);
-    assert.equal(payload.ok, true);
-    const records = payload.records;
-    assert.equal(records.length, 1);
-    const currentRec = records[0];
+    const rejectRec = JSON.parse(rejectStdout).records[0];
+    assert.equal(rejectRec.status, 'REJECT');
+    assert.equal(rejectRec.yaml_path, null);
+    assert.equal(rejectRec.rationale, 'parity-reject-probe');
+    assert.equal(fs.existsSync(tmpYamlDir) ? fs.readdirSync(tmpYamlDir).length : 0, 0);
 
-    // Verify tmp ledger was appended with exact record
-    const lines = fs.readFileSync(tmpLedger, 'utf8').trim().split('\n');
-    assert.equal(lines.length, 1);
-    assert.deepEqual(JSON.parse(lines[0]), currentRec);
-
-    // 4. Concrete mismatches vs legacy main schema & YAML staging
-    const legacyRequiredKeys = [
-      'timestamp', 'cycle', 'checksum', 'name', 'archetype', 'family',
-      'timeframe', 'universe', 'trades', 'sharpe', 'max_dd', 'win_rate',
-      'status', 'failed_gates', 'yaml_path',
-    ];
-    const missingLegacyKeys = legacyRequiredKeys.filter((k) => !(k in currentRec));
-    assert.deepEqual(
-      missingLegacyKeys,
-      ['timestamp', 'cycle', 'name', 'family', 'universe', 'sharpe', 'max_dd', 'yaml_path'],
-      'Documented ledger schema drift vs main:tools/agent/quant_research_harness.js',
+    // 3b. PASS run on identical recorded input with configurable gates: YAML staged, non-live eligible
+    const passStdout = execFileSync(
+      process.execPath,
+      [
+        HARNESS_PATH, '--once', '--archetype', 'atr_volatility_breakout', '--universe', 'BTCUSDT',
+        '--min-sharpe', '-10', '--max-drawdown', '0.15', '--min-trades', '30', '--min-win-rate', '0.35',
+        '--json', '--ledger', tmpLedger, '--candidates-dir', tmpCandidates, '--yaml-dir', tmpYamlDir,
+        '--rationale', 'parity-pass-probe',
+      ],
+      { cwd: REPO_ROOT, encoding: 'utf8', timeout: 30000 },
     );
+    const passRec = JSON.parse(passStdout).records[0];
+    assert.equal(passRec.status, 'PASS');
+    assert.ok(passRec.yaml_path && passRec.yaml_path.endsWith('.yaml'), 'PASS must stage YAML and record yaml_path');
+    const stagedYamlFiles = fs.readdirSync(tmpYamlDir).filter((f) => f.endsWith('.yaml'));
+    assert.equal(stagedYamlFiles.length, 1);
+    assert.equal(fs.readdirSync(tmpCandidates).filter((f) => f.endsWith('.json')).length, 1);
 
-    const afterYamls = fs.existsSync(automatedDir) ? fs.readdirSync(automatedDir) : [];
-    assert.deepEqual(afterYamls, beforeYamls, 'Current harness does not stage or mutate configs/strategies/automated/');
+    // Research PASS staged YAML must NOT become live-eligible automatically
+    const stagedYamlAbs = path.join(tmpYamlDir, stagedYamlFiles[0]);
+    const parsedStaged = inspectStrategyFile(stagedYamlAbs, { repoRoot: REPO_ROOT });
+    assert.equal(isLiveEligibleStrategy(parsedStaged).eligible, false);
+
+    // 4. Historical reader & append-only prefix invariant
+    const ledgerText = fs.readFileSync(tmpLedger, 'utf8');
+    assert.ok(ledgerText.startsWith(existingPrefix), 'Existing ledger prefix must remain byte-for-byte unchanged');
+    const ledgerLines = ledgerText.trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(ledgerLines.length, 3);
+    for (const rec of ledgerLines.slice(1)) {
+      const legacyView = readLegacyLedgerRecord(rec);
+      assert.ok(typeof legacyView.timestamp === 'string' && legacyView.timestamp.length > 0);
+      assert.ok(typeof legacyView.name === 'string' && legacyView.name.length > 0);
+      assert.ok(typeof legacyView.sharpe === 'number' && Number.isFinite(legacyView.sharpe));
+      assert.ok(typeof legacyView.max_dd === 'number' && Number.isFinite(legacyView.max_dd));
+      assert.ok(Array.isArray(legacyView.universe));
+    }
 
     console.log(JSON.stringify({
-      thresholds_match: true,
-      passing_verdict: evaluateGates(passingEval).status,
-      failing_verdict: evaluateGates(failingEval).status,
-      recorded_run_status: currentRec.status,
-      recorded_run_trades: currentRec.trades,
-      missing_legacy_ledger_keys: missingLegacyKeys,
-      current_ledger_keys: Object.keys(currentRec),
-      staged_yaml_count_delta: afterYamls.length - beforeYamls.length,
+      reject_status: rejectRec.status,
+      reject_yaml_path: rejectRec.yaml_path,
+      pass_status: passRec.status,
+      pass_yaml_path: passRec.yaml_path,
+      staged_yaml_status: parsedStaged.status,
+      staged_yaml_live_eligible: isLiveEligibleStrategy(parsedStaged).eligible,
+      ledger_lines: ledgerLines.length,
+      prefix_preserved: true,
     }));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
