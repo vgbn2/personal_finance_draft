@@ -310,7 +310,9 @@ export class ExecutionGateway {
     this.adapter = options.adapter || new AlpacaAdapter();
     this.riskEngine = new RiskEngineBridge();
     this.persistence = new PersistenceBridge();
-    this.ledgerPath = options.ledgerPath;
+    if (options.ledgerPath !== undefined) {
+      this.ledgerPath = options.ledgerPath;
+    }
     this.paperMaxNotional = Number.isFinite(options.paperMaxNotional) && Number(options.paperMaxNotional) > 0
       ? Number(options.paperMaxNotional)
       : null;
@@ -380,7 +382,7 @@ export class ExecutionGateway {
     const riskResult = await this.riskEngine.checkRisk(order, riskContext);
     if (!riskResult.approved) {
       console.error(`[RISK] Rejection: ${riskResult.reason}`);
-      order.error = riskResult.reason;
+      order.error = riskResult.reason ?? 'Risk check rejected';
       return false;
     }
 
@@ -699,11 +701,12 @@ export async function main() {
       ? new AlpacaAdapter({ simulateIfMissingCredentials: false })
       : new SimulationAdapter();
   const paperMaxNotional = parseOptionValue(args, '--paper-max-notional');
+  const ledgerPathEnv = process.env.SOVEREIGN_ACCOUNT_LEDGER_PATH || undefined;
   const gateway = new ExecutionGateway({
     dryRun: providerPaper ? false : !isLive,
     adapter,
-    paperMaxNotional: providerPaper ? Number(paperMaxNotional || process.env.ALPACA_PAPER_MAX_NOTIONAL || '100') : undefined,
-    ledgerPath: process.env.SOVEREIGN_ACCOUNT_LEDGER_PATH || undefined,
+    ...(providerPaper ? { paperMaxNotional: Number(paperMaxNotional || process.env.ALPACA_PAPER_MAX_NOTIONAL || '100') } : {}),
+    ...(ledgerPathEnv !== undefined ? { ledgerPath: ledgerPathEnv } : {}),
   });
 
   try {
@@ -795,24 +798,21 @@ export async function main() {
       side: command as OrderSide,
       quantity: qty,
       type,
-      price,
+      ...(price !== undefined ? { price } : {}),
       status: OrderStatus.PROPOSED,
       timestamp: new Date(),
-      strategy: strategyName,
-      strategyId: strategyName,
-      clientOrderId,
-      timeframe,
-      confidence: confidenceVal ? Number(confidenceVal) : undefined,
+      ...(strategyName !== undefined ? { strategy: strategyName, strategyId: strategyName } : {}),
+      ...(clientOrderId !== undefined ? { clientOrderId } : {}),
+      ...(timeframe !== undefined ? { timeframe } : {}),
+      ...(confidenceVal ? { confidence: Number(confidenceVal) } : {}),
       source: sourceVal || (strategyName ? 'bot' : 'manual'),
       submittedAt: new Date().toISOString(),
       providerPaper,
       broker,
-      sl: slNum,
-      tp: tpNum,
-      stopLoss: slNum,
-      takeProfit: tpNum,
-      unitsPerLot: unitsPerLotNum,
-      allocations,
+      ...(slNum !== undefined ? { sl: slNum, stopLoss: slNum } : {}),
+      ...(tpNum !== undefined ? { tp: tpNum, takeProfit: tpNum } : {}),
+      ...(unitsPerLotNum !== undefined ? { unitsPerLot: unitsPerLotNum } : {}),
+      ...(allocations !== undefined ? { allocations } : {}),
     };
 
     await gateway.execute(order);
@@ -1007,8 +1007,8 @@ export async function main() {
       const rawSignatureType = parseOptionValue(subArgs, '--signature-type');
       const parsedSignatureType = rawSignatureType !== undefined ? Number(rawSignatureType) : undefined;
       const probe = await fetchPolymarketCollateralProbe({
-        funderAddress: address,
-        signatureType: Number.isInteger(parsedSignatureType) ? parsedSignatureType : undefined,
+        ...(address !== undefined ? { funderAddress: address } : {}),
+        ...(Number.isInteger(parsedSignatureType) ? { signatureType: parsedSignatureType as number } : {}),
       });
       if (useJson) {
         console.log(JSON.stringify(probe));

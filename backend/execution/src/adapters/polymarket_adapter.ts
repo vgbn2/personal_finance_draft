@@ -281,7 +281,13 @@ export class PolymarketAdapter implements BrokerAdapter {
 
   async cancelOrder(orderId: string): Promise<boolean> {
     if (!this.hasCredentials()) throw new Error('Polymarket credentials not configured');
-    const client = await createClobClient({ withCreds: true, host: this.host, ...(this.privateKey ? { privateKey: this.privateKey } : {}), ...(this.creds ? { creds: this.creds } : {}), funderAddress: this.funderAddress });
+    const client = await createClobClient({
+      withCreds: true,
+      host: this.host,
+      ...(this.privateKey ? { privateKey: this.privateKey } : {}),
+      ...(this.creds ? { creds: this.creds } : {}),
+      ...(this.funderAddress !== undefined ? { funderAddress: this.funderAddress } : {}),
+    });
     await client.cancelOrder({ orderID: orderId });
     return true;
   }

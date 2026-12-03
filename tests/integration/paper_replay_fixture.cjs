@@ -8,7 +8,7 @@ const [root, storageDir, mode] = process.argv.slice(2);
 const now = '2026-10-08T10:00:00.000Z';
 const restart = '2026-10-08T10:11:00.000Z';
 const load = (file) => require(path.join(root, file));
-const ledger = load('backend/execution/src/paper_ledger.js');
+const ledger = load('backend/execution/src/polymarket/paper_ledger.ts');
 const { appendLedgerEvents, initializeLedger, ledgerPaths, loadLedgerProjection, readLedger } = ledger;
 const money = { now, startingBalance: 100 };
 
@@ -25,7 +25,7 @@ function state(asOf = now) {
 }
 
 async function replay() {
-  const { runPolymarketPaperRun, checkAndCloseResolvedPositions } = load('backend/execution/src/polymarket_paper.js');
+  const { runPolymarketPaperRun, checkAndCloseResolvedPositions } = load('backend/execution/src/polymarket/paper.ts');
   const settlementAt = '2026-10-09T10:00:00.000Z';
   const NativeDate = Date;
   global.Date = class extends NativeDate {

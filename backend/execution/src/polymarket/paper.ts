@@ -79,7 +79,8 @@ export function loadPortfolio(
 export function migrateLegacyPaperState(storageDir = DEFAULT_STORAGE_DIR, options: { virtualBalance?: number; now?: string; asOf?: string | number } = {}): any {
   ensureDir(storageDir);
   if (fs.existsSync(ledgerPaths(storageDir).ledger)) {
-    const loaded = loadLedgerProjection(storageDir, options.virtualBalance || 100, { asOf: options.asOf ?? options.now });
+    const asOfVal = options.asOf ?? options.now;
+    const loaded = loadLedgerProjection(storageDir, options.virtualBalance || 100, asOfVal !== undefined ? { asOf: asOfVal } : {});
     return loaded.ok ? { ok: true, migrated: false, projection: loaded.projection } : loaded;
   }
   const portfolioPath = path.join(storageDir, 'portfolio.json');

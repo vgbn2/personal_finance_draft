@@ -18,7 +18,7 @@ const { runInteractiveMenu, handleIntersection, promptSelect, promptText, prompt
 const A = require('../../../../shared/lib/ui/ansi.js');
 const { buildTradeGatewayLaunch, runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.js');
 const { parseGatewayJsonOutput } = require('../trade/trade_polymarket.js');
-const { buildAggregatedPortfolioSnapshot } = require('../../../../backend/execution/src/polymarket.js');
+const { buildAggregatedPortfolioSnapshot } = require('../../../../backend/execution/src/polymarket/index.ts');
 const { resolveRuntimePolicy } = require('../../../../shared/lib/settings/runtime_policy.ts');
 
 const utils = require('../../lib/utils.ts');

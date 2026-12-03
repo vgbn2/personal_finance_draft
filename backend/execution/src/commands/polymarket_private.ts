@@ -131,9 +131,10 @@ async function fetchPortfolio(factory: PolymarketReadAdapterFactory): Promise<Po
     const [balance, openOrders, positions] = await Promise.all([
       adapter.getPortfolioBalance(), adapter.getOpenOrders(), adapter.getPositions(),
     ]);
+    const tradePagination = adapter.getTradePagination();
     return {
       ok: true, configured: true, lastUpdated: new Date().toISOString(), balance, openOrders, positions,
-      ...(adapter.getTradePagination() ? { trade_pagination: adapter.getTradePagination() } : {}),
+      ...(tradePagination !== undefined ? { trade_pagination: tradePagination } : {}),
     };
   } catch (error: any) {
     return { ok: false, configured: true, error: error.message };
@@ -241,9 +242,15 @@ async function probeOneCandidate(
     const [openOrders, positions] = collateralOnly
       ? [[], []]
       : await Promise.all([adapter.getOpenOrders(), adapter.getPositions()]);
+    const tradePagination = adapter.getTradePagination();
     const snapshot = buildPolymarketDebugSnapshot({
-      signerAddress, funderAddress: candidate.funderAddress, signatureType: candidate.signatureType,
-      collateral, openOrders, positions, ...(adapter.getTradePagination() ? { tradePagination: adapter.getTradePagination() } : {}),
+      signerAddress,
+      ...(candidate.funderAddress !== undefined ? { funderAddress: candidate.funderAddress } : {}),
+      signatureType: candidate.signatureType,
+      collateral,
+      openOrders,
+      positions,
+      ...(tradePagination !== undefined ? { tradePagination } : {}),
     });
     return {
       case: candidate.name, signatureType: candidate.signatureType,
@@ -436,9 +443,10 @@ export async function runPolymarketPrivateReadCommand(
   } else if (subcommand === 'collateral-probe') {
     const rawSignatureType = parseOptionValue(subArgs, '--signature-type');
     const parsedSignatureType = rawSignatureType === undefined ? undefined : Number(rawSignatureType);
+    const addressArg = parseOptionValue(subArgs, '--address');
     const payload = await fetchCollateralProbe(context.factory, context.env, {
-      ...(parseOptionValue(subArgs, '--address') ? { funderAddress: parseOptionValue(subArgs, '--address')! } : {}),
-      signatureType: Number.isInteger(parsedSignatureType) ? parsedSignatureType : undefined,
+      ...(addressArg ? { funderAddress: addressArg } : {}),
+      ...(Number.isInteger(parsedSignatureType) ? { signatureType: parsedSignatureType as number } : {}),
     });
     emit(payload, context);
   } else if (subcommand === 'modes') {

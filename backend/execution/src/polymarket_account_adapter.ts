@@ -228,7 +228,8 @@ export async function fetchPolymarketPortfolio(): Promise<PolymarketSection> {
       adapter.getOpenOrders(),
       adapter.getPositions(),
     ]);
-    return { ok: true, configured: true, lastUpdated: new Date().toISOString(), balance, openOrders, positions: filledPositions, ...(adapter.getTradePagination() ? { trade_pagination: adapter.getTradePagination() } : {}) };
+    const tradePagination = adapter.getTradePagination();
+    return { ok: true, configured: true, lastUpdated: new Date().toISOString(), balance, openOrders, positions: filledPositions, ...(tradePagination !== undefined ? { trade_pagination: tradePagination } : {}) };
   } catch (e: any) {
     return { ok: false, configured: true, error: e.message };
   }
@@ -308,14 +309,15 @@ export async function fetchPolymarketDebug(): Promise<PolymarketDebugSection> {
       adapter.getPositions(),
     ]);
     const identity = adapter.getAccountIdentity();
+    const tradePagination = adapter.getTradePagination();
     return buildPolymarketDebugSnapshot({
       signerAddress,
       ...(identity.funderAddress ? { funderAddress: identity.funderAddress } : {}),
-      signatureType: identity.signatureType,
+      ...(identity.signatureType !== undefined ? { signatureType: identity.signatureType } : {}),
       collateral,
       openOrders,
       positions: filledPositions,
-      ...(adapter.getTradePagination() ? { tradePagination: adapter.getTradePagination() } : {}),
+      ...(tradePagination !== undefined ? { tradePagination } : {}),
     });
   } catch (e: any) {
     return { ok: false, configured: true, error: describeGatewayError(e) };
@@ -342,7 +344,7 @@ export async function fetchPolymarketCollateralProbe(options: { funderAddress?: 
     return buildPolymarketCollateralProbeSnapshot({
       signerAddress,
       ...(identity.funderAddress ? { funderAddress: identity.funderAddress } : {}),
-      signatureType: identity.signatureType,
+      ...(identity.signatureType !== undefined ? { signatureType: identity.signatureType } : {}),
       collateral,
     });
   } catch (e: any) {
@@ -382,7 +384,7 @@ export async function fetchPolymarketAuthHealth(): Promise<PolymarketAuthHealthS
     const snapshot = buildPolymarketCollateralProbeSnapshot({
       signerAddress,
       ...(identity.funderAddress ? { funderAddress: identity.funderAddress } : {}),
-      signatureType: identity.signatureType,
+      ...(identity.signatureType !== undefined ? { signatureType: identity.signatureType } : {}),
       collateral,
     });
     stages.collateral = {
