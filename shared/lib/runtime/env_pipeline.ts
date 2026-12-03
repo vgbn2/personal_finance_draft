@@ -1,20 +1,30 @@
-'use strict';
-
 const {
   loadEnvironmentManifest,
   projectEnvironmentForSurface,
-} = require('./environment_manifest');
+} = require('./environment_manifest') as {
+  loadEnvironmentManifest: () => { surfaces?: Record<string, string[]>; variables?: Array<{ name: string; required?: boolean; sensitivity?: string; default_value?: unknown }> };
+  projectEnvironmentForSurface: (env: Record<string, string | undefined>, surface: string, options: Record<string, unknown>) => Record<string, string | undefined>;
+};
 
-function validateEnv(env = process.env, surface = 'default_cli', options = {}) {
+export interface EnvManifestLike {
+  surfaces?: Record<string, string[]>;
+  variables?: Array<{ name: string; required?: boolean; sensitivity?: string; default_value?: unknown }>;
+}
+
+function validateEnv(
+  env: Record<string, string | undefined> = process.env,
+  surface = 'default_cli',
+  options: { manifest?: EnvManifestLike } = {},
+) {
   const targetEnv = env || {};
   const manifest = options.manifest || loadEnvironmentManifest();
-  const errors = [];
-  const missing = [];
-  const forbidden = [];
-  const warnings = [];
+  const errors: string[] = [];
+  const missing: string[] = [];
+  const forbidden: string[] = [];
+  const warnings: string[] = [];
 
   const surfaceAllowed = new Set(
-    (manifest.surfaces && manifest.surfaces[surface]) || []
+    (manifest.surfaces && manifest.surfaces[surface]) || [],
   );
 
   for (const entry of manifest.variables || []) {
@@ -45,10 +55,14 @@ function validateEnv(env = process.env, surface = 'default_cli', options = {}) {
   };
 }
 
-function sanitizeEnv(env = process.env, surface = 'default_cli', options = {}) {
+function sanitizeEnv(
+  env: Record<string, string | undefined> = process.env,
+  surface = 'default_cli',
+  options: { manifest?: EnvManifestLike } = {},
+): Record<string, string | undefined> {
   const projected = projectEnvironmentForSurface(env || {}, surface, options);
   const manifest = options.manifest || loadEnvironmentManifest();
-  const sanitized = { ...projected };
+  const sanitized: Record<string, string | undefined> = { ...projected };
 
   for (const entry of manifest.variables || []) {
     if (sanitized[entry.name] === undefined && entry.default_value !== undefined && entry.default_value !== null) {
@@ -59,16 +73,19 @@ function sanitizeEnv(env = process.env, surface = 'default_cli', options = {}) {
   return sanitized;
 }
 
-function exportMaskedEnv(env = process.env, options = {}) {
+function exportMaskedEnv(
+  env: Record<string, string | undefined> = process.env,
+  options: { manifest?: EnvManifestLike } = {},
+): Record<string, string | undefined> {
   const targetEnv = env || {};
   const manifest = options.manifest || loadEnvironmentManifest();
   const secretKeys = new Set(
     (manifest.variables || [])
       .filter((entry) => entry.sensitivity === 'secret')
-      .map((entry) => entry.name)
+      .map((entry) => entry.name),
   );
 
-  const masked = {};
+  const masked: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(targetEnv)) {
     if (value === undefined || value === null) {
       masked[key] = value;
@@ -76,11 +93,7 @@ function exportMaskedEnv(env = process.env, options = {}) {
     }
     if (secretKeys.has(key) || /SECRET|KEY|TOKEN|PASSWORD|PRIVATE/i.test(key)) {
       const valStr = String(value);
-      if (valStr.length === 0) {
-        masked[key] = '';
-      } else {
-        masked[key] = '***MASKED***';
-      }
+      masked[key] = valStr.length === 0 ? '' : '***MASKED***';
     } else {
       masked[key] = value;
     }
@@ -88,7 +101,7 @@ function exportMaskedEnv(env = process.env, options = {}) {
   return masked;
 }
 
-function verifyCredential(key, value) {
+function verifyCredential(key: unknown, value: unknown): { valid: boolean; reason: string | null } {
   const name = String(key || '').trim();
   const raw = String(value || '').trim();
 

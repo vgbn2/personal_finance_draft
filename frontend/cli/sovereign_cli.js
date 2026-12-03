@@ -6,7 +6,7 @@ if (process.argv[2] === '--version' || process.argv[2] === '-v') {
 }
 
 require('../../shared/lib/runtime/ts_register.js');
-require('#shared/runtime/env');
+require('../../shared/lib/runtime/env.ts');
 global.suppressLogs = false;
 const utils = require('./lib/utils.ts');
 const { pageText, helpText, printPayload, logger } = utils;

@@ -1,4 +1,4 @@
-require('../../../shared/lib/runtime/env.js');
+require('../../../shared/lib/runtime/env.ts');
 import * as crypto from 'node:crypto';
 import {
   loadBotStateWithFallback,

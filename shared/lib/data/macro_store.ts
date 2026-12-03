@@ -10,7 +10,7 @@ function getCreateClient(): CreateClientFn | null {
   }
 }
 
-require('../runtime/env');
+require('../runtime/env.ts');
 
 const SUPABASE_URL =
   process.env.SOVEREIGN_SUPABASE_URL ||

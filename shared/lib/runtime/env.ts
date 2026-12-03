@@ -1,11 +1,11 @@
-const fs = require('node:fs');
-const path = require('node:path');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const ENV_PATH = path.join(REPO_ROOT, '.env');
 const ENV_LOCAL_PATH = path.join(REPO_ROOT, '.env.local');
 
-function parseEnvLine(line) {
+function parseEnvLine(line: string): { key: string; value: string } | null {
   const trimmed = line.trim();
   if (!trimmed || trimmed.startsWith('#')) return null;
   const equalsIndex = trimmed.indexOf('=');
@@ -18,7 +18,7 @@ function parseEnvLine(line) {
   if (value.startsWith('"') && value.endsWith('"')) {
     const inner = value.slice(1, -1);
     try {
-      value = JSON.parse(`"${inner.replace(/\\\$/g, '$').replace(/\\`/g, '`')}"`);
+      value = JSON.parse(`"${inner.replace(/\\\$/g, '$').replace(/\\`/g, '`')}"`) as string;
     } catch {
       value = inner
         .replace(/\\"/g, '"')
@@ -37,7 +37,10 @@ function parseEnvLine(line) {
   return { key, value };
 }
 
-function collectEnvPaths(envPath = ENV_PATH, options = {}) {
+function collectEnvPaths(
+  envPath: string | string[] = ENV_PATH,
+  options: { environment?: Record<string, string | undefined>; envLocalPath?: string; defaultEnvPath?: string } = {},
+): string[] {
   const environment = options.environment || process.env;
   const envLocalPath = options.envLocalPath || ENV_LOCAL_PATH;
   const defaultEnvPath = options.defaultEnvPath || ENV_PATH;
@@ -56,13 +59,21 @@ function collectEnvPaths(envPath = ENV_PATH, options = {}) {
   ].filter(Boolean);
 }
 
-function loadLocalEnv(envPath = ENV_PATH, options = {}) {
+function loadLocalEnv(
+  envPath: string | string[] = ENV_PATH,
+  options: {
+    environment?: Record<string, string | undefined>;
+    envLocalPath?: string;
+    defaultEnvPath?: string;
+    fs?: { existsSync: (p: string) => boolean; readFileSync: (p: string, enc: BufferEncoding) => string };
+  } = {},
+): Record<string, string> {
   const environment = options.environment || process.env;
   const fileSystem = options.fs || fs;
   if (environment.SOVEREIGN_SKIP_DOTENV === '1' || environment.SOVEREIGN_SKIP_LOCAL_ENV === '1') {
     return {};
   }
-  const loaded = {};
+  const loaded: Record<string, string> = {};
 
   for (const candidatePath of collectEnvPaths(envPath, { ...options, environment })) {
     if (!fileSystem.existsSync(candidatePath)) continue;
@@ -86,7 +97,12 @@ const {
   sanitizeEnv,
   validateEnv,
   verifyCredential,
-} = require('./env_pipeline');
+} = require('./env_pipeline.ts') as {
+  exportMaskedEnv: (...args: unknown[]) => unknown;
+  sanitizeEnv: (...args: unknown[]) => unknown;
+  validateEnv: (...args: unknown[]) => unknown;
+  verifyCredential: (...args: unknown[]) => unknown;
+};
 
 loadLocalEnv();
 

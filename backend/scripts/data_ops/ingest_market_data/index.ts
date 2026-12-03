@@ -3,7 +3,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
 
-require('../../../../shared/lib/runtime/env.js');
+require('../../../../shared/lib/runtime/env.ts');
 
 const {
   DEFAULT_PROVIDER_PRIORITY,
