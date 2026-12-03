@@ -110,7 +110,7 @@ interface CustomSelectionState {
 }
 
 const MANIFEST = require('../manifest.ts') as ManifestModule;
-const A = require('../../../shared/lib/ui/ansi.js') as AnsiModule;
+const A = require('../../../shared/lib/ui/ansi.ts') as AnsiModule;
 const { formatTimeForSettings, layoutConfig } = require('../../../shared/lib/settings/runtime.ts') as SettingsRuntimeModule;
 const { registerCtrlCPress } = require('../../cli/lib/exit_guard') as ExitGuardModule;
 const { renderSigmaSparkline, renderCorrelationHeatmap, centerCell } = require('../visualizations.ts') as VisualizationsModule;

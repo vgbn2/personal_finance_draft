@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const A = require('../../../../shared/lib/ui/ansi.js');
+const A = require('../../../../shared/lib/ui/ansi.ts');
 const utils = require('../../lib/utils.ts');
 const {
   optionValue,

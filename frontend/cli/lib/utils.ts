@@ -1,7 +1,7 @@
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
-const A = require('../../../shared/lib/ui/ansi');
+const A = require('../../../shared/lib/ui/ansi.ts');
 
 const {
   runInteractiveMenu,

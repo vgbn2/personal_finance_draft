@@ -1,6 +1,6 @@
 'use strict';
 
-const { stripAnsi } = require('../../shared/lib/ui/ansi');
+const { stripAnsi } = require('../../shared/lib/ui/ansi.ts');
 
 function splitWords(str) {
   return String(str || '').trim().split(/\s+/).filter(Boolean);

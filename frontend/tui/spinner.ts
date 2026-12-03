@@ -18,7 +18,7 @@
 //   Rich (Braille):   [ '⣾','⣽','⣻','⢿','⡿','⣟','⣯','⣷' ]
 //   Rich is selected only when isRichTerminal() returns true.
 
-const A = require('../../shared/lib/ui/ansi');
+const A = require('../../shared/lib/ui/ansi.ts');
 const { isRichTerminal } = require('./engine/engine.ts');
 
 const ASCII_FRAMES   = ['|', '/', '-', '\\'];

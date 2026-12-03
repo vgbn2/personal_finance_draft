@@ -15,7 +15,7 @@ const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, ge
 const { compareModels } = require('../../../../shared/lib/ml/models.js');
 const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.js');
 const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
-const A = require('../../../../shared/lib/ui/ansi.js');
+const A = require('../../../../shared/lib/ui/ansi.ts');
 const { buildTradeGatewayLaunch, runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.js');
 const { parseGatewayJsonOutput } = require('../trade/trade_polymarket.js');
 const { buildAggregatedPortfolioSnapshot } = require('../../../../backend/execution/src/polymarket/index.ts');

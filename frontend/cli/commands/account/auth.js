@@ -1,4 +1,4 @@
-const A = require('../../../../shared/lib/ui/ansi');
+const A = require('../../../../shared/lib/ui/ansi.ts');
 const auth = require('../../lib/auth');
 const {
   ALL_CAPABILITIES,

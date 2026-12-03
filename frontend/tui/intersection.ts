@@ -1,6 +1,6 @@
 const MANIFEST = require('./manifest.ts');
 const { promptSelect, promptText, promptConfirm, isRichTerminal } = require('./engine/engine.ts');
-const A = require('../../shared/lib/ui/ansi');
+const A = require('../../shared/lib/ui/ansi.ts');
 const { startSpinner } = require('./spinner.ts');
 
 /**

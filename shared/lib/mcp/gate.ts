@@ -1,4 +1,6 @@
-const crypto = require('node:crypto');
+import type { IncomingMessage } from 'node:http';
+
+const crypto = require('node:crypto') as typeof import('node:crypto');
 
 const BLOCKED_ROUTES = [
   '/api/auth',
@@ -8,7 +10,6 @@ const BLOCKED_ROUTES = [
   '/api/database/status',
 ];
 
-// MCP use is intentionally limited to bounded, non-mutating research/data reads.
 const ALLOWED_ROUTES = [
   '/api/system/status',
   '/api/data/summary',
@@ -24,11 +25,11 @@ const ALLOWED_ROUTES = [
 
 const REDACT_KEYS = /(password|token|secret|credential|api_key|auth|private|seed|vault)/i;
 
-function matchesRoute(pathname, route) {
+function matchesRoute(pathname: string, route: string): boolean {
   return pathname === route || pathname.startsWith(`${route}/`);
 }
 
-function constantTimeEqual(left, right) {
+function constantTimeEqual(left: unknown, right: unknown): boolean {
   const leftBuffer = Buffer.from(String(left || ''));
   const rightBuffer = Buffer.from(String(right || ''));
   return leftBuffer.length > 0
@@ -36,9 +37,15 @@ function constantTimeEqual(left, right) {
     && crypto.timingSafeEqual(leftBuffer, rightBuffer);
 }
 
-// Headers are only a compatibility hint that opts a request into stricter MCP policy.
-// They never create an authenticated principal or grant any capabilities.
-function isMcpRequest(req) {
+function hasValidMcpGateToken(
+  req: { headers?: Record<string, string | string[] | undefined> } | IncomingMessage | null | undefined,
+  token = process.env.MCP_GATE_TOKEN || '',
+): boolean {
+  if (!token || !req || !req.headers) return false;
+  return constantTimeEqual(req.headers['x-mcp-token'], token);
+}
+
+function isMcpRequest(req: { headers?: Record<string, string | string[] | undefined> } | IncomingMessage | null | undefined): boolean {
   if (!req || !req.headers) return false;
   return hasValidMcpGateToken(req)
     || req.headers['x-mcp-agent'] === '1'
@@ -46,17 +53,12 @@ function isMcpRequest(req) {
     || String(req.headers['user-agent'] || '').toLowerCase().includes('mcp-');
 }
 
-function hasValidMcpGateToken(req, token = process.env.MCP_GATE_TOKEN || '') {
-  if (!token || !req || !req.headers) return false;
-  return constantTimeEqual(req.headers['x-mcp-token'], token);
-}
-
-function isMcpAllowed(pathname = '') {
+function isMcpAllowed(pathname = ''): boolean {
   if (BLOCKED_ROUTES.some((route) => matchesRoute(pathname, route))) return false;
   return ALLOWED_ROUTES.some((route) => matchesRoute(pathname, route));
 }
 
-function redactDeep(value) {
+function redactDeep(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map((entry) => redactDeep(entry));
   }
@@ -64,7 +66,7 @@ function redactDeep(value) {
     return value;
   }
 
-  const output = {};
+  const output: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value)) {
     output[key] = REDACT_KEYS.test(key) ? '[REDACTED]' : redactDeep(entry);
   }

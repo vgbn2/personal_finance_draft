@@ -1,30 +1,39 @@
-const http = require('node:http');
+const http = require('node:http') as typeof import('node:http');
 
-// Router endpoints to try in order of proximity (LAN, Tailscale, or env override)
 const ROUTER_CANDIDATES = [
   process.env.SOVEREIGN_ROUTER_URL,
   'http://192.168.4.103:20128/v1',
   'http://100.120.66.1:20128/v1',
-].filter(Boolean);
+].filter((u): u is string => Boolean(u));
 
-// 1. Router credential and model configuration resolved exclusively from environment.
-// 2. Leaves ROUTER_KEY empty when unset instead of embedding a fallback literal.
-// 3. Prevents accidental use or exposure of hardcoded credentials (#111).
 const ROUTER_KEY = process.env.SOVEREIGN_ROUTER_KEY || '';
 const ROUTER_MODEL = process.env.SOVEREIGN_ROUTER_MODEL || 'ag/gemini-3.8-flash';
 const ROUTER_FALLBACK_MODELS = String(process.env.SOVEREIGN_ROUTER_FALLBACK_MODELS || '')
   .split(',')
   .map((model) => model.trim())
-  .filter((model) => model && model !== ROUTER_MODEL);
+  .filter((model) => Boolean(model) && model !== ROUTER_MODEL);
 
 const OLLAMA_BASE = process.env.OLLAMA_BASE_URL || 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen-sovereign';
 
-let cachedWorkingRouterUrl = null;
+let cachedWorkingRouterUrl: string | null = null;
 let lastRouterProbeAt = 0;
 const PROBE_TTL_MS = 60000;
 
-function postJson(urlStr, body) {
+interface ChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+interface AiUsage {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  total_tokens?: number;
+}
+
+function postJson(urlStr: string, body: unknown): Promise<{ status: number | undefined; body: unknown }> {
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify(body);
     const url = new URL(urlStr);
@@ -52,7 +61,7 @@ function postJson(urlStr, body) {
   });
 }
 
-async function findWorkingRouterUrl() {
+async function findWorkingRouterUrl(): Promise<string | null> {
   if (!ROUTER_KEY) return null;
   const now = Date.now();
   if (cachedWorkingRouterUrl && (now - lastRouterProbeAt) < PROBE_TTL_MS) {
@@ -78,10 +87,7 @@ async function findWorkingRouterUrl() {
   return cachedWorkingRouterUrl || null;
 }
 
-function reportAiFailure(stage, reason, started, status) {
-  // 1. Safe structured AI failure logger.
-  // 2. Emits stage, category, elapsed_ms, and optional HTTP status without payloads or keys.
-  // 3. Gives causal diagnostics for 401/429/503/timeout failures without leaking credentials.
+function reportAiFailure(stage: string, reason: string, started: number, status?: number): void {
   console.error('[AI-FAILURE] ' + JSON.stringify({
     stage,
     reason,
@@ -90,7 +96,12 @@ function reportAiFailure(stage, reason, started, status) {
   }));
 }
 
-async function requestRouterChat(routerUrl, model, messages, started) {
+async function requestRouterChat(
+  routerUrl: string,
+  model: string,
+  messages: ChatMessage[],
+  started: number,
+): Promise<{ text: string; source: string; usage: AiUsage | null } | null> {
   try {
     const res = await fetch(`${routerUrl}/chat/completions`, {
       method: 'POST',
@@ -113,7 +124,7 @@ async function requestRouterChat(routerUrl, model, messages, started) {
       return null;
     }
 
-    const data = await res.json();
+    const data = await res.json() as { choices?: Array<{ message?: { content?: unknown } }>; usage?: AiUsage };
     const text = data?.choices?.[0]?.message?.content;
     if (typeof text === 'string' && text.trim()) {
       return { text: text.trim(), source: `router:${model}`, usage: data.usage || null };
@@ -121,15 +132,16 @@ async function requestRouterChat(routerUrl, model, messages, started) {
     reportAiFailure('router', 'empty_response', started);
     return null;
   } catch (error) {
-    const reason = error.name === 'TimeoutError'
+    const e = error as { name?: string } | null | undefined;
+    const reason = e?.name === 'TimeoutError'
       ? 'timeout'
-      : (error.name === 'SyntaxError' ? 'response_json_invalid' : 'transport_error');
+      : (e?.name === 'SyntaxError' ? 'response_json_invalid' : 'transport_error');
     reportAiFailure('router', reason, started);
     return null;
   }
 }
 
-async function askRouter(prompt, systemPrompt, allowFallback, started) {
+async function askRouter(prompt: string, systemPrompt: string, allowFallback: boolean, started: number) {
   if (!ROUTER_KEY) {
     reportAiFailure('router', 'missing_key', started);
     return null;
@@ -139,7 +151,7 @@ async function askRouter(prompt, systemPrompt, allowFallback, started) {
     reportAiFailure('router', 'unavailable', started);
     return null;
   }
-  const messages = [];
+  const messages: ChatMessage[] = [];
   if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
   messages.push({ role: 'user', content: prompt });
   const models = allowFallback ? [ROUTER_MODEL, ...ROUTER_FALLBACK_MODELS] : [ROUTER_MODEL];
@@ -150,19 +162,14 @@ async function askRouter(prompt, systemPrompt, allowFallback, started) {
   return null;
 }
 
-/**
- * Ask the configured model; general callers retain fallback while strategy callers may disable it.
- * Returns { text, source, usage } or null if unavailable.
- */
-async function ask(prompt, systemPrompt = '', { allowFallback = true } = {}) {
+async function ask(prompt: string, systemPrompt = '', { allowFallback = true }: { allowFallback?: boolean } = {}) {
   const started = Date.now();
   const routerResult = await askRouter(prompt, systemPrompt, allowFallback, started);
   if (routerResult) return routerResult;
   if (!allowFallback) return null;
 
-  // 2. Fall back to local Ollama if configured
   try {
-    const messages = [];
+    const messages: ChatMessage[] = [];
     if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
     messages.push({ role: 'user', content: prompt });
 
@@ -174,11 +181,12 @@ async function ask(prompt, systemPrompt = '', { allowFallback = true } = {}) {
     });
 
     if (res.status === 200) {
-      const text = res.body?.message?.content;
-      const usage = (res.body?.prompt_eval_count || res.body?.eval_count) ? {
-        prompt_tokens: res.body.prompt_eval_count || 0,
-        completion_tokens: res.body.eval_count || 0,
-        total_tokens: (res.body.prompt_eval_count || 0) + (res.body.eval_count || 0),
+      const body = res.body as { message?: { content?: string }; prompt_eval_count?: number; eval_count?: number } | null;
+      const text = body?.message?.content;
+      const usage = (body?.prompt_eval_count || body?.eval_count) ? {
+        prompt_tokens: body.prompt_eval_count || 0,
+        completion_tokens: body.eval_count || 0,
+        total_tokens: (body.prompt_eval_count || 0) + (body.eval_count || 0),
       } : null;
       if (text) return { text, source: `ollama:${OLLAMA_MODEL}`, usage };
     }
@@ -189,7 +197,7 @@ async function ask(prompt, systemPrompt = '', { allowFallback = true } = {}) {
   return null;
 }
 
-async function isAvailable() {
+async function isAvailable(): Promise<boolean> {
   const routerUrl = await findWorkingRouterUrl();
   if (routerUrl) {
     try {
@@ -198,7 +206,7 @@ async function isAvailable() {
         signal: AbortSignal.timeout(3000),
       });
       if (res.ok) return true;
-    } catch {}
+    } catch { /* ignore */ }
   }
 
   try {
@@ -214,11 +222,7 @@ async function isAvailable() {
   }
 }
 
-/**
- * Synthesize a strategy hypothesis and declarative specification using the AI Agent.
- * Adheres to workspace/OVERNIGHT_GOAL.md Prompt Contract.
- */
-async function synthesizeStrategyWithAi(options = {}) {
+async function synthesizeStrategyWithAi(options: { family?: string } = {}) {
   const systemPrompt = 'You are Sovereign autonomous quantitative strategy synthesizer. You design production-ready, non-overfit quantitative trading strategies following the Sovereign Strategy Taxonomy. All strategies must be declarative YAML, multi-asset, strictly causal (zero lookahead), and satisfy risk bounds: Sharpe >= 1.50, DD <= 20%, trades > 200.';
 
   const familyRequirement = options.family
@@ -253,17 +257,18 @@ Output Format: Return strictly a single raw JSON object without markdown fences,
   if (!response?.text) return null;
 
   if (response.usage) {
-    const pTokens = response.usage.prompt_tokens ?? response.usage.input_tokens ?? 0;
-    const cTokens = response.usage.completion_tokens ?? response.usage.output_tokens ?? 0;
-    const tTokens = response.usage.total_tokens ?? (pTokens + cTokens);
+    const u = response.usage as AiUsage;
+    const pTokens = u.prompt_tokens ?? u.input_tokens ?? 0;
+    const cTokens = u.completion_tokens ?? u.output_tokens ?? 0;
+    const tTokens = u.total_tokens ?? (pTokens + cTokens);
     console.log(`[AI-TOKENS] model=${response.source} prompt=${pTokens} completion=${cTokens} total=${tTokens}`);
   }
 
   try {
     let clean = response.text.trim();
     const jsonMatch = clean.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
-    if (jsonMatch) clean = jsonMatch[1].trim();
-    const parsed = JSON.parse(clean);
+    if (jsonMatch && jsonMatch[1]) clean = jsonMatch[1].trim();
+    const parsed = JSON.parse(clean) as Record<string, unknown>;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       reportAiFailure('strategy', 'strategy_shape_invalid', started);
       return null;

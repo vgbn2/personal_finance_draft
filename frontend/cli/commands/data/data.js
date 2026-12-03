@@ -498,7 +498,7 @@ async function fetchLiveMarketQuotes() {
 
 async function commandWatchGrid(args = []) {
   const { readTsIndex } = require('../../../../shared/lib/market/ts_index_storage.js');
-  const A = require('../../../../shared/lib/ui/ansi.js');
+  const A = require('../../../../shared/lib/ui/ansi.ts');
   const intervalSecs = numericOption(args, '--interval-secs', Math.round(numericOption(args, '--interval', 0.5) * 60));
   const once = hasFlag(args, '--once');
 

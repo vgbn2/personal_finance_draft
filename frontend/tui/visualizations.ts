@@ -82,7 +82,7 @@ interface CorrelationPair {
   val: number;
 }
 
-const A = require('../../shared/lib/ui/ansi.js') as AnsiModule;
+const A = require('../../shared/lib/ui/ansi.ts') as AnsiModule;
 const { sampleSeries } = require('../cli/commands/research/research_render.js') as ResearchRenderModule;
 
 function paint(code: string, text: string): string {

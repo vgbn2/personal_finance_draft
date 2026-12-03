@@ -7,7 +7,7 @@
  * and `sovereign cluster doctor` diagnostics across local nodes and remote mesh peers.
  */
 
-const A = require('../../../../shared/lib/ui/ansi.js');
+const A = require('../../../../shared/lib/ui/ansi.ts');
 const utils = require('../../lib/utils.ts');
 const { printPayload, pageText } = utils;
 const { getDefaultClusterCoordinator } = require('../../../../shared/lib/runtime/cluster_coordinator.js');

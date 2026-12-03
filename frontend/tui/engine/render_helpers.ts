@@ -52,7 +52,7 @@ export interface SelectAllState {
   allChecked?: boolean;
 }
 
-const A = require('../../../shared/lib/ui/ansi.js') as AnsiModule;
+const A = require('../../../shared/lib/ui/ansi.ts') as AnsiModule;
 
 function sepWidth(): number {
   return Math.min(process.stdout.columns || 80, 80);

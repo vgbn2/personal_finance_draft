@@ -1,20 +1,36 @@
-const { spawnSync } = require('node:child_process');
-const path = require('node:path');
-const { ask } = require('../ai/ai_client');
-const { buildChildEnvironment } = require('../runtime/environment_manifest');
-const { classifyMcpCliCapability } = require('../runtime/backend_bridge');
+const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
+const path = require('node:path') as typeof import('node:path');
+const { ask } = require('../ai/ai_client.ts') as {
+  ask: (prompt: string, systemPrompt?: string) => Promise<{ text: string; source: string } | null>;
+};
+const { buildChildEnvironment } = require('../runtime/environment_manifest') as {
+  buildChildEnvironment: (env: NodeJS.ProcessEnv, surface: string, opts: Record<string, unknown>) => NodeJS.ProcessEnv;
+};
+const { classifyMcpCliCapability } = require('../runtime/backend_bridge') as {
+  classifyMcpCliCapability: (args: string[]) => string;
+};
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const CLI_PATH = path.join(ROOT, 'frontend', 'cli-tui', 'sovereign_cli.js');
+const CLI_PATH = path.join(ROOT, 'frontend', 'cli', 'sovereign_cli.js');
 
 const TOOLS = {
   status: { description: 'Get system status', args: {} },
   backtest: { description: 'Run a backtest command', args: { strategy: 'strategy name or path' } },
   trade: { description: 'Run a trade command', args: { action: 'trade subcommand' } },
   backfill: { description: 'Run a backfill command', args: { symbol: 'symbol or universe' } },
-};
+} as const;
 
-function runCli(args) {
+interface CliRunResult {
+  status: number;
+  stdout: string;
+  stderr: string;
+  error: string | null;
+  ok?: boolean;
+  summary?: string;
+  message?: string;
+}
+
+function runCli(args: string[]): CliRunResult {
   const capability = classifyMcpCliCapability(args);
   if (capability === 'account_read' || capability === 'execution') {
     return {
@@ -49,7 +65,7 @@ function runCli(args) {
   };
 }
 
-function slimResult(toolName, result) {
+function slimResult(toolName: string, result: CliRunResult | null | undefined) {
   if (!result || typeof result !== 'object') return result;
   if (toolName === 'status') {
     return {
@@ -65,7 +81,7 @@ function slimResult(toolName, result) {
   };
 }
 
-function executeTool(toolName, args = {}) {
+function executeTool(toolName: string, args: Record<string, unknown> = {}): CliRunResult {
   switch (toolName) {
     case 'status':
       return runCli(['status', '--json']);
@@ -80,19 +96,21 @@ function executeTool(toolName, args = {}) {
   }
 }
 
-function extractToolCall(text) {
+function extractToolCall(text: string): { toolName: string; args: Record<string, unknown> } | null {
   const match = String(text || '').match(/\[TOOL_CALL\]([\s\S]*?)\[\/TOOL_CALL\]/);
-  if (!match) return null;
+  if (!match || !match[1]) return null;
   try {
-    const payload = JSON.parse(match[1]);
-    const toolName = payload.tool || payload.name || payload.command;
-    return toolName ? { toolName, args: payload.args || payload.parameters || {} } : null;
+    const payload = JSON.parse(match[1]) as Record<string, unknown>;
+    const toolName = (payload.tool || payload.name || payload.command) as string | undefined;
+    return toolName
+      ? { toolName, args: (payload.args || payload.parameters || {}) as Record<string, unknown> }
+      : null;
   } catch {
     return null;
   }
 }
 
-async function agentLoop(query, options = {}) {
+async function agentLoop(query: string, options: { systemPrompt?: string } = {}) {
   const systemPrompt = options.systemPrompt || [
     'You are the local trading assistant for Sovereign.',
     'If you need to call a tool, emit one [TOOL_CALL]{"tool":"name","args":{...}}[/TOOL_CALL] block.',

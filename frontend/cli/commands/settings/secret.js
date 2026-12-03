@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const A = require('../../../../shared/lib/ui/ansi');
+const A = require('../../../../shared/lib/ui/ansi.ts');
 const utils = require('../../lib/utils');
 const { printPayload } = utils;
 const {

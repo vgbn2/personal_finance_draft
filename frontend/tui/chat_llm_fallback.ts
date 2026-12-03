@@ -48,7 +48,7 @@ type LlmResolutionResult =
   | { ok: false; reason: 'llm_unavailable' | 'llm_invalid_response' | 'llm_unknown_command' }
   | { ok: true; cmd: ManifestCommand; flagValues: Record<string, string | boolean | number | undefined>; source: 'llm' };
 
-const { ask } = require('../../shared/lib/ai/ai_client.js') as AiClientModule;
+const { ask } = require('../../shared/lib/ai/ai_client.ts') as AiClientModule;
 const { defaultFlagValues } = require('./dashboard_exec.ts') as DashboardExecModule;
 const { matchUniverse, matchSelOption } = require('./chat_parser.ts') as ChatParserModule;
 
