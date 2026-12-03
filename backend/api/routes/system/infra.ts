@@ -1,12 +1,20 @@
-'use strict';
+const { dockerImages, dockerPs, dockerLogs } = require('../../services/infra_service.ts') as {
+  dockerImages: () => { error?: string; containerized?: boolean } & Record<string, unknown>;
+  dockerPs: () => unknown;
+  dockerLogs: (container: unknown, lines: unknown) => { error?: string } & Record<string, unknown>;
+};
 
-const { dockerImages, dockerPs, dockerLogs } = require('../../services/infra_service.ts');
+interface InfraPayload {
+  error?: string;
+}
 
 module.exports = {
   path: '/api/system/infra',
-  status: (payload) => (payload?.error && payload?.error !== 'docker_unavailable' ? 500 : 200),
-  handle: (query = {}) => {
-    const resource = query.resource || 'images';
+  status: (payload: InfraPayload | null | undefined): number => (
+    payload?.error && payload?.error !== 'docker_unavailable' ? 500 : 200
+  ),
+  handle: (query: Record<string, unknown> = {}): Record<string, unknown> => {
+    const resource = typeof query.resource === 'string' && query.resource ? query.resource : 'images';
 
     if (resource === 'images') {
       const images = dockerImages();

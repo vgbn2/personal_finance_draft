@@ -1,13 +1,29 @@
-const { backendKillSwitch } = require('../../services/cli_executor');
-const { verifyPin } = require('../../../../frontend/cli/lib/auth.js');
+import type { IncomingMessage } from 'node:http';
+
+const { backendKillSwitch } = require('../../services/cli_executor') as {
+  backendKillSwitch: (command: string) => Record<string, unknown>;
+};
+const { verifyPin } = require('../../../../frontend/cli/lib/auth.js') as {
+  verifyPin: (pin: string, expected: string) => boolean;
+};
+
+interface KillSwitchPayload {
+  ok?: boolean;
+  error?: string;
+}
+
+interface RouteContext {
+  req?: IncomingMessage;
+  body?: Record<string, unknown>;
+}
 
 module.exports = {
   path: '/api/kill-switch',
-  status: (payload) => {
+  status: (payload: KillSwitchPayload | null | undefined): number => {
     if (payload && payload.error && payload.error.startsWith('Unauthorized:')) return 401;
     return payload && payload.ok !== false ? 200 : 503;
   },
-  handle: (query = {}, ctx = {}) => {
+  handle: (query: Record<string, unknown> = {}, ctx: RouteContext = {}): KillSwitchPayload | Record<string, unknown> => {
     const cmd = String(query.command || 'status').toLowerCase();
     if (cmd !== 'status') {
       if (ctx.req && ctx.req.method !== 'POST') {
@@ -21,6 +37,6 @@ module.exports = {
         }
       }
     }
-    return backendKillSwitch(query.command || 'status');
+    return backendKillSwitch(String(query.command || 'status'));
   },
 };

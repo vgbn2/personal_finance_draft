@@ -1,13 +1,29 @@
-const { botSell } = require('../../services/cli_executor');
-const { verifyPin } = require('../../../../frontend/cli/lib/auth.js');
+import type { IncomingMessage } from 'node:http';
+
+const { botSell } = require('../../services/cli_executor') as {
+  botSell: (query: Record<string, unknown>) => Record<string, unknown>;
+};
+const { verifyPin } = require('../../../../frontend/cli/lib/auth.js') as {
+  verifyPin: (pin: string, expected: string) => boolean;
+};
+
+interface BotSellPayload {
+  ok?: boolean;
+  error?: string;
+}
+
+interface RouteContext {
+  req?: IncomingMessage;
+  body?: Record<string, unknown>;
+}
 
 module.exports = {
   path: '/api/bot/sell',
-  status: (payload) => {
+  status: (payload: BotSellPayload | null | undefined): number => {
     if (payload && payload.error && payload.error.startsWith('Unauthorized:')) return 401;
     return payload && payload.ok !== false ? 200 : 503;
   },
-  handle: (query = {}, ctx = {}) => {
+  handle: (query: Record<string, unknown> = {}, ctx: RouteContext = {}): BotSellPayload | Record<string, unknown> => {
     if (ctx.req && ctx.req.method !== 'POST') return { ok: false, error: 'POST only' };
     const expectedPin = process.env.SOVEREIGN_TRADE_PIN;
     if (expectedPin) {

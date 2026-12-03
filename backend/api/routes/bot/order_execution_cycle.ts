@@ -1,15 +1,35 @@
-const { botCycle } = require('../../services/cli_executor');
-const { CAPABILITIES, authorize } = require('../../../../shared/lib/auth/access_policy');
-const { verifyPin } = require('../../../../frontend/cli/lib/auth.js');
+import type { IncomingMessage } from 'node:http';
+
+const { botCycle } = require('../../services/cli_executor') as {
+  botCycle: (query: Record<string, unknown>) => Record<string, unknown>;
+};
+const { CAPABILITIES, authorize } = require('../../../../shared/lib/auth/access_policy') as {
+  CAPABILITIES: { LIVE_EXECUTE: string };
+  authorize: (principal: unknown, required: string[]) => { allowed: boolean };
+};
+const { verifyPin } = require('../../../../frontend/cli/lib/auth.js') as {
+  verifyPin: (pin: string, expected: string) => boolean;
+};
+
+interface BotCyclePayload {
+  ok?: boolean;
+  error?: string;
+  required_capabilities?: string[];
+}
+
+interface RouteContext {
+  req?: IncomingMessage & { sovereignPrincipal?: unknown };
+  body?: Record<string, unknown>;
+}
 
 module.exports = {
   path: '/api/bot/cycle',
-  status: (payload) => {
+  status: (payload: BotCyclePayload | null | undefined): number => {
     if (payload && payload.error === 'insufficient_live_execution_capability') return 403;
     if (payload && payload.error && payload.error.startsWith('Unauthorized:')) return 401;
     return payload && payload.ok !== false ? 200 : 503;
   },
-  handle: (query = {}, ctx = {}) => {
+  handle: (query: Record<string, unknown> = {}, ctx: RouteContext = {}): BotCyclePayload | Record<string, unknown> => {
     if (ctx.req && ctx.req.method !== 'POST') return { ok: false, error: 'POST only' };
     if (String(query.live || '').toLowerCase() === 'true') {
       const decision = authorize(ctx.req && ctx.req.sovereignPrincipal, [CAPABILITIES.LIVE_EXECUTE]);
