@@ -287,9 +287,8 @@ function isLiveEligibleStrategy(strategy) {
   if (!promo || typeof promo !== 'object' || Array.isArray(promo)) {
     return { eligible: false, reason: 'promotion_metadata_invalid' };
   }
-  const isExplicitFalse = (v) => v === false || String(v).trim().toLowerCase() === 'false';
-  if (isExplicitFalse(promo.require_backtest) || isExplicitFalse(promo.require_walk_forward)) {
-    return { eligible: false, reason: 'promotion_requirements_disabled' };
+  if (promo.require_backtest !== true || promo.require_walk_forward !== true) {
+    return { eligible: false, reason: 'promotion_requirements_unmet' };
   }
   return { eligible: true, reason: null };
 }

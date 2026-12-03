@@ -168,7 +168,7 @@ test('actual live selection requires explicit promoted/live status, excludes fix
   ]);
   assert.equal(isLiveEligibleStrategy(promotedEligible).eligible, true);
 
-  // Negative: absent or malformed promotion metadata fails closed in live selection
+  // Negative: absent or malformed promotion metadata/fields fail closed against documented policy
   assert.deepEqual(
     isLiveEligibleStrategy({ ...promotedEligible, promotion: undefined }),
     { eligible: false, reason: 'promotion_metadata_invalid' },
@@ -178,8 +178,20 @@ test('actual live selection requires explicit promoted/live status, excludes fix
     { eligible: false, reason: 'promotion_metadata_invalid' },
   );
   assert.deepEqual(
+    isLiveEligibleStrategy({ ...promotedEligible, promotion: {} }),
+    { eligible: false, reason: 'promotion_requirements_unmet' },
+  );
+  assert.deepEqual(
+    isLiveEligibleStrategy({ ...promotedEligible, promotion: { require_backtest: true } }),
+    { eligible: false, reason: 'promotion_requirements_unmet' },
+  );
+  assert.deepEqual(
     isLiveEligibleStrategy({ ...promotedEligible, promotion: { require_backtest: 'false', require_walk_forward: true } }),
-    { eligible: false, reason: 'promotion_requirements_disabled' },
+    { eligible: false, reason: 'promotion_requirements_unmet' },
+  );
+  assert.deepEqual(
+    isLiveEligibleStrategy({ ...promotedEligible, promotion: { require_backtest: 'yes', require_walk_forward: 1 } }),
+    { eligible: false, reason: 'promotion_requirements_unmet' },
   );
 
   console.log(JSON.stringify({
