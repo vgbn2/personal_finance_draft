@@ -11,7 +11,7 @@ const { classifyMcpCliCapability } = require('../runtime/backend_bridge') as {
 };
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const CLI_PATH = path.join(ROOT, 'frontend', 'cli', 'sovereign_cli.js');
+const CLI_PATH = path.join(ROOT, 'frontend', 'cli', 'sovereign_cli.ts');
 
 const TOOLS = {
   status: { description: 'Get system status', args: {} },

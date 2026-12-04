@@ -7,23 +7,78 @@ const { optionValue, numericOption, hasFlag, withLoadingAnimation, printPayload 
 const {
   rollupFromBase, rollupFiveMinForSymbol, rollupTargetsAboveBase, writeDeadSymbolMarker,
   listDeepSymbols, readBinFamily, FAMILY_BASE_TF, INTRADAY_TF_ORDER, FULL_TF_ORDER,
-} = require('./data_rollup.js');
+} = require('./data_rollup.ts');
 
 const DEFAULT_HISTORY = utils.DEFAULT_HISTORY;
+
+type YahooAccumulateFamily = 'indices' | 'commodities' | 'fx';
+
+interface MarketFamilySection {
+  symbols?: unknown[];
+  [key: string]: unknown;
+}
+
+type MarketConfig = Record<string, MarketFamilySection | undefined>;
+
+interface AccumulateErrorRecord {
+  symbol?: string;
+  timeframe?: string;
+  family?: string;
+  provider?: string;
+  message?: string;
+}
+
+interface FiveMinJob {
+  family: YahooAccumulateFamily;
+  symbol: string;
+}
+
+interface IntradayJob {
+  family: YahooAccumulateFamily;
+  symbol: string;
+  yahoo_symbol: string;
+}
+
+interface SkippedAccumulateSymbol {
+  family: YahooAccumulateFamily;
+  symbol: string;
+  reason: string;
+}
+
+interface FiveMinSymbolResult {
+  symbol: string;
+  family: YahooAccumulateFamily;
+  ok: boolean;
+  bars_5m: number;
+  elapsed_s: number;
+  errors?: number;
+  error?: string;
+}
+
+interface IntradaySymbolResult {
+  symbol: string;
+  family: YahooAccumulateFamily;
+  ok: boolean;
+  bars: number;
+  elapsed_s: number;
+  errors?: number;
+  error?: string;
+}
 
 /**
  * Handles the 'universe' command.
  */
-async function commandUniverse(args) {
+async function commandUniverse(args: string[]): Promise<number> {
   const { loadConfig } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
-  const config = await loadConfig();
-  const families = ['equities', 'indices', 'commodities', 'fx', 'crypto'];
-  const universe = [];
+  const config: MarketConfig = await loadConfig();
+  const families = ['equities', 'indices', 'commodities', 'fx', 'crypto'] as const;
+  const universe: Array<{ label: string; value: string; category: string }> = [];
 
   for (const f of families) {
       const symbols = config[f]?.symbols || [];
       for (const s of symbols) {
-          universe.push({ label: `${s} (${f})`, value: s, category: f });
+          const sym = String(s);
+          universe.push({ label: `${sym} (${f})`, value: sym, category: f });
       }
   }
 
@@ -57,22 +112,25 @@ async function commandUniverse(args) {
  * @param {object} options - { family?: string, symbol?: string }
  * @returns {{ provider, timeframe, jobs, skipped_symbols, requested_symbol_found }}
  */
-function buildFiveMinAccumulatePlan(config, options = {}) {
+function buildFiveMinAccumulatePlan(
+  config: MarketConfig,
+  options: { family?: string | null; symbol?: string | null } = {},
+) {
   const { YAHOO_INDEX_SYMBOLS, YAHOO_COMMODITY_SYMBOLS, YAHOO_FX_SYMBOLS } =
     require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
   const { CANONICAL_MARKET_FAMILIES } = require('../../../../shared/lib/market/configured_universe.ts');
 
-  const VALID_FAMILIES = ['indices', 'commodities', 'fx'];
+  const VALID_FAMILIES: YahooAccumulateFamily[] = ['indices', 'commodities', 'fx'];
   // 'all' (or blank) means no family filter -- lets the TUI use a clean select.
   const rawFamily = options.family ? String(options.family).trim().toLowerCase() : null;
   const familyFilter = (rawFamily && rawFamily !== 'all') ? rawFamily : null;
   const symbolFilter = options.symbol ? String(options.symbol).trim().toUpperCase() : null;
 
-  if (familyFilter && !VALID_FAMILIES.includes(familyFilter)) {
+  if (familyFilter && !VALID_FAMILIES.includes(familyFilter as YahooAccumulateFamily)) {
     throw new Error(`Invalid --family "${familyFilter}". Must be one of: ${VALID_FAMILIES.join(', ')}`);
   }
 
-  const FAMILY_MAPS = {
+  const FAMILY_MAPS: Record<YahooAccumulateFamily, Record<string, string>> = {
     indices: YAHOO_INDEX_SYMBOLS,
     commodities: YAHOO_COMMODITY_SYMBOLS,
     fx: YAHOO_FX_SYMBOLS,
@@ -80,14 +138,14 @@ function buildFiveMinAccumulatePlan(config, options = {}) {
 
   const families = VALID_FAMILIES.filter(f => !familyFilter || f === familyFilter);
 
-  const jobs = [];
-  const skipped_symbols = [];
+  const jobs: FiveMinJob[] = [];
+  const skipped_symbols: SkippedAccumulateSymbol[] = [];
 
   for (const family of families) {
     const configSymbols = config[family]?.symbols || [];
     const yahooMap = FAMILY_MAPS[family];
     const symbolsToProcess = symbolFilter
-      ? configSymbols.filter(s => String(s).trim().toUpperCase() === symbolFilter)
+      ? configSymbols.filter((s: unknown) => String(s).trim().toUpperCase() === symbolFilter)
       : configSymbols;
 
     for (const sym of symbolsToProcess) {
@@ -119,7 +177,7 @@ function buildFiveMinAccumulatePlan(config, options = {}) {
  *
  * Example: sovereign five-min-accumulate --dry-run --json
  */
-async function commandFiveMinAccumulate(args) {
+async function commandFiveMinAccumulate(args: string[]): Promise<number> {
   const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const { printPayload } = require('../../lib/utils.ts');
 
@@ -140,11 +198,12 @@ async function commandFiveMinAccumulate(args) {
 
   const config = await loadConfig();
 
-  let plan;
+  let plan: ReturnType<typeof buildFiveMinAccumulatePlan>;
   try {
     plan = buildFiveMinAccumulatePlan(config, { family: familyArg, symbol: symbolArg });
   } catch (err) {
-    printPayload({ ok: false, error: err.message }, args);
+    const errMsg = err instanceof Error ? err.message : String(err);
+    printPayload({ ok: false, error: errMsg }, args);
     return 1;
   }
 
@@ -174,10 +233,10 @@ async function commandFiveMinAccumulate(args) {
   }
 
   const results = { ok: 0, errors: 0 };
-  const allErrors = [];
-  const symbolResults = [];
+  const allErrors: AccumulateErrorRecord[] = [];
+  const symbolResults: FiveMinSymbolResult[] = [];
   let total5mBars = 0;
-  const familyCounts = { indices: 0, commodities: 0, fx: 0 };
+  const familyCounts: Record<YahooAccumulateFamily, number> = { indices: 0, commodities: 0, fx: 0 };
 
   console.log(`[FIVE-MIN-ACCUMULATE] Starting Yahoo 5m harvest: ${jobs.length} symbols, ${days} days, delay=${delayMs}ms`);
   if (skipped_symbols.length > 0) {
@@ -186,6 +245,7 @@ async function commandFiveMinAccumulate(args) {
 
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i];
+    if (!job) continue;
     const progress = `[${i + 1}/${jobs.length}]`;
     if (process.stdout.isTTY) {
       process.stdout.write(`\r\x1b[K${progress} ${job.symbol} (${job.family}) Yahoo 5m ...`);
@@ -205,8 +265,8 @@ async function commandFiveMinAccumulate(args) {
         returnAttemptSnapshot: true,
       });
       const elapsed = ((Date.now() - start) / 1000).toFixed(1);
-      const fiveMBars = (snapshot.sources || []).filter(r => r.timeframe === '5m' && r.symbol === job.symbol);
-      const snapErrors = snapshot.errors || [];
+      const fiveMBars = (snapshot.sources || []).filter((r: { timeframe?: string; symbol?: string }) => r.timeframe === '5m' && r.symbol === job.symbol);
+      const snapErrors: AccumulateErrorRecord[] = snapshot.errors || [];
       for (const e of snapErrors) allErrors.push(e);
 
       const symbolOk = fiveMBars.length > 0 || snapErrors.length === 0;
@@ -214,9 +274,9 @@ async function commandFiveMinAccumulate(args) {
       total5mBars += fiveMBars.length;
       familyCounts[job.family] = (familyCounts[job.family] || 0) + 1;
 
-      const entry = { symbol: job.symbol, family: job.family, ok: symbolOk, bars_5m: fiveMBars.length, elapsed_s: Number(elapsed), errors: snapErrors.length };
+      const entry: FiveMinSymbolResult = { symbol: job.symbol, family: job.family, ok: symbolOk, bars_5m: fiveMBars.length, elapsed_s: Number(elapsed), errors: snapErrors.length };
       if (!symbolOk) {
-        entry.error = snapErrors.map(e => e.message).filter(Boolean).slice(0, 3).join(' | ') || 'no native Yahoo 5m bars ingested';
+        entry.error = snapErrors.map((e: AccumulateErrorRecord) => e.message).filter(Boolean).slice(0, 3).join(' | ') || 'no native Yahoo 5m bars ingested';
       }
       symbolResults.push(entry);
 
@@ -227,15 +287,16 @@ async function commandFiveMinAccumulate(args) {
         console.log(`${progress} ${job.symbol} (${job.family}) Yahoo 5m: ${fiveMBars.length} bars (${elapsed}s)${symbolOk ? '' : ` FAILED: ${entry.error}`}`);
       }
     } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
       const elapsed = ((Date.now() - start) / 1000).toFixed(1);
-      allErrors.push({ symbol: job.symbol, timeframe: '5m', family: job.family, provider: 'yahoo', message: err.message });
+      allErrors.push({ symbol: job.symbol, timeframe: '5m', family: job.family, provider: 'yahoo', message: errMsg });
       results.errors++;
       familyCounts[job.family] = (familyCounts[job.family] || 0) + 1;
-      symbolResults.push({ symbol: job.symbol, family: job.family, ok: false, bars_5m: 0, elapsed_s: Number(elapsed), error: err.message });
+      symbolResults.push({ symbol: job.symbol, family: job.family, ok: false, bars_5m: 0, elapsed_s: Number(elapsed), error: errMsg });
       if (process.stdout.isTTY) {
-        process.stdout.write(`\r\x1b[K${progress} \x1b[31m${job.symbol}\x1b[0m (${job.family}) Yahoo 5m: FAILED (${err.message})\n`);
+        process.stdout.write(`\r\x1b[K${progress} \x1b[31m${job.symbol}\x1b[0m (${job.family}) Yahoo 5m: FAILED (${errMsg})\n`);
       } else {
-        console.error(`${progress} ${job.symbol} (${job.family}) FAILED: ${err.message}`);
+        console.error(`${progress} ${job.symbol} (${job.family}) FAILED: ${errMsg}`);
       }
     }
 
@@ -277,14 +338,17 @@ async function commandFiveMinAccumulate(args) {
  * @param {object} options - { timeframe, family?, symbols?: string[] }
  * @returns {{ provider, timeframe, jobs, skipped_symbols, requested_symbol_found }}
  */
-function buildIntradayAccumulatePlan(config, options = {}) {
+function buildIntradayAccumulatePlan(
+  config: MarketConfig,
+  options: { timeframe?: string; family?: string | null; symbols?: string[] | null } = {},
+) {
   const { YAHOO_INDEX_SYMBOLS, YAHOO_COMMODITY_SYMBOLS, YAHOO_FX_SYMBOLS } =
     require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
   const { SUPPORTED_INTRADAY_TFS, INTRADAY_MAX_DAYS } =
     require('../../../../backend/scripts/data_ops/ingest_market_data/intraday_yahoo.ts');
   const { CANONICAL_MARKET_FAMILIES } = require('../../../../shared/lib/market/configured_universe.ts');
 
-  const VALID_FAMILIES = ['indices', 'commodities', 'fx'];
+  const VALID_FAMILIES: YahooAccumulateFamily[] = ['indices', 'commodities', 'fx'];
   const rawTimeframe = options.timeframe ? String(options.timeframe).trim().toLowerCase() : '1h';
   if (!SUPPORTED_INTRADAY_TFS.includes(rawTimeframe)) {
     throw new Error(`Invalid --timeframe "${rawTimeframe}". Must be one of: ${SUPPORTED_INTRADAY_TFS.join(', ')}`);
@@ -292,7 +356,7 @@ function buildIntradayAccumulatePlan(config, options = {}) {
 
   const rawFamily = options.family ? String(options.family).trim().toLowerCase() : null;
   const familyFilter = (rawFamily && rawFamily !== 'all') ? rawFamily : null;
-  if (familyFilter && !VALID_FAMILIES.includes(familyFilter)) {
+  if (familyFilter && !VALID_FAMILIES.includes(familyFilter as YahooAccumulateFamily)) {
     throw new Error(`Invalid --family "${familyFilter}". Must be one of: ${VALID_FAMILIES.join(', ')}`);
   }
 
@@ -301,7 +365,7 @@ function buildIntradayAccumulatePlan(config, options = {}) {
     ? options.symbols.map((s) => String(s).trim().toUpperCase()).filter(Boolean)
     : null;
 
-  const FAMILY_MAPS = {
+  const FAMILY_MAPS: Record<YahooAccumulateFamily, Record<string, string>> = {
     indices:    YAHOO_INDEX_SYMBOLS,
     commodities: YAHOO_COMMODITY_SYMBOLS,
     fx:         YAHOO_FX_SYMBOLS,
@@ -309,20 +373,21 @@ function buildIntradayAccumulatePlan(config, options = {}) {
 
   const families = VALID_FAMILIES.filter((f) => !familyFilter || f === familyFilter);
 
-  const jobs = [];
-  const skipped_symbols = [];
+  const jobs: IntradayJob[] = [];
+  const skipped_symbols: SkippedAccumulateSymbol[] = [];
 
   for (const family of families) {
     const configSymbols = config[family]?.symbols || [];
     const yahooMap = FAMILY_MAPS[family];
     const symbolsToProcess = symbolFilter
-      ? configSymbols.filter((s) => symbolFilter.includes(String(s).trim().toUpperCase()))
+      ? configSymbols.filter((s: unknown) => symbolFilter.includes(String(s).trim().toUpperCase()))
       : configSymbols;
 
     for (const sym of symbolsToProcess) {
       const normalized = String(sym).trim().toUpperCase();
-      if (yahooMap[normalized]) {
-        jobs.push({ family, symbol: normalized, yahoo_symbol: yahooMap[normalized] });
+      const yahooSym = yahooMap[normalized];
+      if (yahooSym) {
+        jobs.push({ family, symbol: normalized, yahoo_symbol: yahooSym });
       } else {
         skipped_symbols.push({ family, symbol: normalized, reason: 'no yahoo intraday symbol mapping' });
       }
@@ -357,20 +422,20 @@ function buildIntradayAccumulatePlan(config, options = {}) {
  *
  * Example: sovereign data intraday-accumulate --timeframe 1h --dry-run
  */
-async function commandIntradayAccumulate(args) {
+async function commandIntradayAccumulate(args: string[]): Promise<number> {
   const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const { printPayload } = require('../../lib/utils.ts');
   const { INTRADAY_MAX_DAYS } =
     require('../../../../backend/scripts/data_ops/ingest_market_data/intraday_yahoo.ts');
 
-  const timeframe = optionValue(args, '--timeframe', '1h');
+  const timeframe = optionValue(args, '--timeframe', '1h') || '1h';
   const familyArg = optionValue(args, '--family', null);
   const symbolsArg = optionValue(args, '--symbols', null);
   const dryRun = hasFlag(args, '--dry-run');
 
   // --symbols accepts comma-separated list
-  const symbolsList = symbolsArg
-    ? symbolsArg.split(',').map((s) => s.trim()).filter(Boolean)
+  const symbolsList: string[] | null = symbolsArg
+    ? String(symbolsArg).split(',').map((s: string) => s.trim()).filter(Boolean)
     : null;
 
   const VALID_TIMEFRAMES = ['15m', '30m', '1h'];
@@ -400,11 +465,12 @@ async function commandIntradayAccumulate(args) {
   const delayMs = numericOption(args, '--delay-ms', 250);
   const config = await loadConfig();
 
-  let plan;
+  let plan: ReturnType<typeof buildIntradayAccumulatePlan>;
   try {
     plan = buildIntradayAccumulatePlan(config, { timeframe, family: familyArg, symbols: symbolsList });
   } catch (err) {
-    printPayload({ ok: false, error: err.message }, args);
+    const errMsg = err instanceof Error ? err.message : String(err);
+    printPayload({ ok: false, error: errMsg }, args);
     return 1;
   }
 
@@ -438,10 +504,10 @@ async function commandIntradayAccumulate(args) {
   }
 
   const results = { ok: 0, errors: 0 };
-  const allErrors = [];
-  const symbolResults = [];
+  const allErrors: AccumulateErrorRecord[] = [];
+  const symbolResults: IntradaySymbolResult[] = [];
   let totalBars = 0;
-  const familyCounts = { indices: 0, commodities: 0, fx: 0 };
+  const familyCounts: Record<YahooAccumulateFamily, number> = { indices: 0, commodities: 0, fx: 0 };
 
   console.log(`[INTRADAY-ACCUMULATE] Starting Yahoo ${timeframe} harvest: ${jobs.length} symbols, ${days} days, delay=${delayMs}ms`);
   if (skipped_symbols.length > 0) {
@@ -450,6 +516,7 @@ async function commandIntradayAccumulate(args) {
 
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i];
+    if (!job) continue;
     const progress = `[${i + 1}/${jobs.length}]`;
     if (process.stdout.isTTY) {
       process.stdout.write(`\r\x1b[K${progress} ${job.symbol} (${job.family}) Yahoo ${timeframe} ...`);
@@ -470,9 +537,9 @@ async function commandIntradayAccumulate(args) {
       });
       const elapsed = ((Date.now() - start) / 1000).toFixed(1);
       const intradayBars = (snapshot.sources || []).filter(
-        (r) => r.timeframe === timeframe && r.symbol === job.symbol,
+        (r: { timeframe?: string; symbol?: string }) => r.timeframe === timeframe && r.symbol === job.symbol,
       );
-      const snapErrors = snapshot.errors || [];
+      const snapErrors: AccumulateErrorRecord[] = snapshot.errors || [];
       for (const e of snapErrors) allErrors.push(e);
 
       // force:true ⇒ every job is an explicit fetch; zero target-timeframe bars is a
@@ -482,7 +549,7 @@ async function commandIntradayAccumulate(args) {
       totalBars += intradayBars.length;
       familyCounts[job.family] = (familyCounts[job.family] || 0) + 1;
 
-      const entry = {
+      const entry: IntradaySymbolResult = {
         symbol: job.symbol,
         family: job.family,
         ok: symbolOk,
@@ -491,7 +558,7 @@ async function commandIntradayAccumulate(args) {
         errors: snapErrors.length,
       };
       if (!symbolOk) {
-        entry.error = snapErrors.map((e) => e.message).filter(Boolean).slice(0, 3).join(' | ') || `no native Yahoo ${timeframe} bars ingested`;
+        entry.error = snapErrors.map((e: AccumulateErrorRecord) => e.message).filter(Boolean).slice(0, 3).join(' | ') || `no native Yahoo ${timeframe} bars ingested`;
       }
       symbolResults.push(entry);
 
@@ -503,15 +570,16 @@ async function commandIntradayAccumulate(args) {
         console.log(`[VISIBILITY] ${progress} ${job.symbol} (${job.family}) Yahoo ${timeframe}: ${intradayBars.length} bars (${elapsed}s)${symbolOk ? '' : ` FAILED: ${entry.error}`}`);
       }
     } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
       const elapsed = ((Date.now() - start) / 1000).toFixed(1);
-      allErrors.push({ symbol: job.symbol, timeframe, family: job.family, provider: 'yahoo', message: err.message });
+      allErrors.push({ symbol: job.symbol, timeframe, family: job.family, provider: 'yahoo', message: errMsg });
       results.errors++;
       familyCounts[job.family] = (familyCounts[job.family] || 0) + 1;
-      symbolResults.push({ symbol: job.symbol, family: job.family, ok: false, bars: 0, elapsed_s: Number(elapsed), error: err.message });
+      symbolResults.push({ symbol: job.symbol, family: job.family, ok: false, bars: 0, elapsed_s: Number(elapsed), error: errMsg });
       if (process.stdout.isTTY) {
-        process.stdout.write(`\r\x1b[K${progress} \x1b[31m${job.symbol}\x1b[0m (${job.family}) Yahoo ${timeframe}: FAILED (${err.message})\n`);
+        process.stdout.write(`\r\x1b[K${progress} \x1b[31m${job.symbol}\x1b[0m (${job.family}) Yahoo ${timeframe}: FAILED (${errMsg})\n`);
       } else {
-        console.error(`[VISIBILITY] ${progress} ${job.symbol} (${job.family}) FAILED: ${err.message}`);
+        console.error(`[VISIBILITY] ${progress} ${job.symbol} (${job.family}) FAILED: ${errMsg}`);
       }
     }
 

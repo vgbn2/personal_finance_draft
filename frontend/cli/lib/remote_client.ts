@@ -8,22 +8,62 @@ const DEFAULT_REMOTE_URL = 'http://127.0.0.1:8788';
 const DEFAULT_TIMEOUT_MS = 5000;
 const CLIENT_TOKEN_PATTERN = /^[A-Za-z0-9._~-]{24,256}$/;
 
-function defaultConfigDir(env = process.env, platform = process.platform) {
+interface RemoteClientFileConfig {
+  token_file?: string;
+  base_url?: string;
+  refresh_seconds?: number | string;
+}
+
+interface RemoteConfigOptions {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  configDir?: string;
+  configPath?: string;
+  tokenFile?: string;
+  token?: string;
+  baseUrl?: string;
+  refreshSeconds?: number | string;
+}
+
+interface RemoteConfig {
+  baseUrl: string;
+  configPath: string;
+  tokenFile: string;
+  token: string;
+  refreshSeconds: number;
+}
+
+interface RemotePayload {
+  ok?: boolean;
+  stale?: boolean;
+  data?: { stale?: boolean };
+  health?: { degraded?: boolean };
+  error?: string;
+  [key: string]: unknown;
+}
+
+interface RequestRemoteOptions extends RemoteConfigOptions {
+  config?: RemoteConfig;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+}
+
+function defaultConfigDir(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'win32') {
     return path.join(env.APPDATA || env.LOCALAPPDATA || os.homedir(), 'Sovereign');
   }
   return path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'sovereign');
 }
 
-function readJson(filePath) {
+function readJson(filePath: string): RemoteClientFileConfig {
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return JSON.parse(fs.readFileSync(filePath, 'utf8')) as RemoteClientFileConfig;
   } catch {
     return {};
   }
 }
 
-function readSecret(filePath) {
+function readSecret(filePath: string): string {
   if (!filePath) return '';
   try {
     return fs.readFileSync(filePath, 'utf8').trim();
@@ -32,7 +72,7 @@ function readSecret(filePath) {
   }
 }
 
-function normalizeBaseUrl(value) {
+function normalizeBaseUrl(value: string): string {
   const parsed = new URL(String(value || DEFAULT_REMOTE_URL));
   if (!['http:', 'https:'].includes(parsed.protocol)) {
     throw new Error('remote URL must use http or https');
@@ -53,7 +93,7 @@ function normalizeBaseUrl(value) {
   return parsed.toString().replace(/\/$/, '');
 }
 
-function loadRemoteConfig(options = {}) {
+function loadRemoteConfig(options: RemoteConfigOptions = {}): RemoteConfig {
   const env = options.env || process.env;
   const configDir = options.configDir || defaultConfigDir(env, options.platform);
   const configPath = options.configPath || env.SOVEREIGN_CLIENT_CONFIG || path.join(configDir, 'client.json');
@@ -90,7 +130,7 @@ function loadRemoteConfig(options = {}) {
   };
 }
 
-function classifyRemoteState(status, payload) {
+function classifyRemoteState(status: number, payload: RemotePayload | null | undefined): string {
   if (status === 401 || status === 403) return 'unauthorized';
   if (!payload || payload.ok === false) return 'degraded';
   if (payload.stale === true || payload.data?.stale === true) return 'stale';
@@ -98,7 +138,7 @@ function classifyRemoteState(status, payload) {
   return 'connected';
 }
 
-async function requestRemote(endpoint, options = {}) {
+async function requestRemote(endpoint: string, options: RequestRemoteOptions = {}) {
   const config = options.config || loadRemoteConfig(options);
   if (!CLIENT_TOKEN_PATTERN.test(config.token || '')) {
     return {
@@ -120,9 +160,9 @@ async function requestRemote(endpoint, options = {}) {
       },
       signal: AbortSignal.timeout(timeoutMs),
     });
-    let payload;
+    let payload: RemotePayload;
     try {
-      payload = await response.json();
+      payload = await response.json() as RemotePayload;
     } catch {
       payload = { ok: false, error: 'host returned non-JSON response' };
     }
@@ -134,13 +174,15 @@ async function requestRemote(endpoint, options = {}) {
       error: response.ok ? null : (payload.error || `host returned HTTP ${response.status}`),
     };
   } catch (error) {
+    const errName = error && typeof error === 'object' && 'name' in error ? String((error as { name?: unknown }).name) : '';
+    const errMessage = error instanceof Error ? error.message : String(error);
     return {
       ok: false,
       state: 'host_unavailable',
       status: 0,
-      error: error && error.name === 'TimeoutError'
+      error: errName === 'TimeoutError'
         ? `host request timed out after ${timeoutMs}ms`
-        : `host unavailable: ${error.message}`,
+        : `host unavailable: ${errMessage}`,
     };
   }
 }

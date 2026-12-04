@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { registerCtrlCPress, resetCtrlC } = require('../../frontend/cli/lib/exit_guard');
+const { registerCtrlCPress, resetCtrlC } = require('../../frontend/cli/lib/exit_guard.ts');
 
 test('double ctrl+c requires two presses within the exit window', async () => {
   resetCtrlC();

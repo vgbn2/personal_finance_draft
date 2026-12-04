@@ -6,6 +6,7 @@ const {
   loadHistoricalSources,
 } = require('../research/research.js');
 const {
+  writeTsIndex,
   readTsIndex,
   readSnapshot,
   mergeSnapshots,
@@ -26,10 +27,10 @@ const {
   DEFAULT_QUALITY_REPORT,
 } = utils;
 
-const { equityUniverseEntries } = require('./data_deep_backfill.js');
+const { equityUniverseEntries } = require('./data_deep_backfill.ts');
 
 const DEFAULT_TS_DIR = STORAGE_TS_DIR;
-const MASS_BACKFILL_STALE_MS = {
+const MASS_BACKFILL_STALE_MS: Record<string, number> = {
   '5m': 6 * 60 * 60 * 1000,
   '15m': 12 * 60 * 60 * 1000,
   '30m': 12 * 60 * 60 * 1000,
@@ -41,7 +42,79 @@ const MASS_BACKFILL_STALE_MS = {
 };
 const WEEKEND_EXEMPT_FAMILIES = new Set(['equities', 'indices', 'commodities']);
 
-function weekendHoursElapsed(fromTs, toTs) {
+interface MassBackfillJob {
+  symbol: string;
+  timeframe: string;
+  family: string;
+}
+
+interface MassBackfillInspection {
+  skip: boolean;
+  reason: string;
+  last_timestamp: string | null;
+  records: number;
+  age_hours?: number;
+}
+
+interface InspectMassBackfillOptions {
+  tsDir?: string;
+  nowMs?: number;
+  thresholdMs?: number;
+}
+
+interface PlannedMassBackfillJob extends MassBackfillJob, MassBackfillInspection {}
+
+interface MassBackfillJobResult {
+  ok: boolean;
+  symbol: string;
+  timeframe: string;
+  family: string;
+  records: number;
+  provider_errors: number;
+  code?: string;
+  message?: string;
+}
+
+interface TimeframeSummary {
+  jobs: number;
+  ok: number;
+  failed: number;
+  records: number;
+  provider_errors: number;
+}
+
+interface FamilySummary {
+  jobs: number;
+  ok: number;
+  failed: number;
+  records: number;
+  provider_errors: number;
+  timeframes: Record<string, TimeframeSummary>;
+}
+
+interface MassBackfillReportPayload {
+  ok: boolean;
+  type?: string;
+  fetched_at?: string;
+  jobs: number;
+  successful: number;
+  errors: number;
+  failure_count?: number;
+  failure_codes?: string[];
+  failures?: Array<{ family?: string; symbol: string; timeframe: string; code?: string; message: string }>;
+  records: number;
+  skipped_jobs: number;
+  skipped_preview?: Array<{ family?: string; symbol: string; timeframe: string; reason: string; age_hours?: number | null }>;
+  families?: Record<string, FamilySummary>;
+  symbols?: number;
+  timeframes?: string[];
+  days?: string | number;
+  concurrency?: number;
+  binary_only?: boolean;
+  output?: string;
+}
+
+function weekendHoursElapsed(fromTs: number, toTs: number): number {
   let ms = 0;
   const cursor = new Date(fromTs);
   cursor.setUTCHours(0, 0, 0, 0);
@@ -51,17 +124,17 @@ function weekendHoursElapsed(fromTs, toTs) {
     if (day === 0 || day === 6) {
       const next = new Date(cursor);
       next.setUTCDate(next.getUTCDate() + 1);
-      ms += Math.min(next, end) - cursor;
+      ms += Math.min(next.getTime(), end.getTime()) - cursor.getTime();
     }
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
   return ms;
 }
 
-function inspectMassBackfillJob(job, options = {}) {
+function inspectMassBackfillJob(job: MassBackfillJob, options: InspectMassBackfillOptions = {}): MassBackfillInspection {
   const tsDir = options.tsDir || DEFAULT_TS_DIR;
   const nowMs = options.nowMs || Date.now();
-  const thresholdMs = options.thresholdMs || MASS_BACKFILL_STALE_MS[job.timeframe] || MASS_BACKFILL_STALE_MS['1d'];
+  const thresholdMs = options.thresholdMs || MASS_BACKFILL_STALE_MS[job.timeframe] || MASS_BACKFILL_STALE_MS['1d'] || (96 * 60 * 60 * 1000);
   const records = readTsIndex(tsDir, job.symbol, job.timeframe);
   if (!records || records.length === 0) {
     return { skip: false, reason: 'missing', last_timestamp: null, records: 0 };
@@ -96,12 +169,15 @@ function inspectMassBackfillJob(job, options = {}) {
  * Returns { symbols: string[] (deduped), familyBySymbol: Record<string,string> }.
  * First family to claim a symbol wins the familyBySymbol mapping.
  */
-function massBackfillUniverse(config, families) {
-  const symbols = [];
-  const familyBySymbol = {};
+function massBackfillUniverse(
+  config: Record<string, Record<string, unknown> | undefined>,
+  families: string[],
+): { symbols: string[]; familyBySymbol: Record<string, string> } {
+  const symbols: string[] = [];
+  const familyBySymbol: Record<string, string> = {};
   for (const f of families) {
     for (const entry of equityUniverseEntries(config[f] || {})) {
-      const s = entry.symbol;
+      const s: string = entry.symbol;
       if (!familyBySymbol[s]) familyBySymbol[s] = f;
       symbols.push(s);
     }
@@ -109,12 +185,24 @@ function massBackfillUniverse(config, families) {
   return { symbols: [...new Set(symbols)], familyBySymbol };
 }
 
-function buildMassBackfillExecutionPlan({ symbols, timeframes, familyBySymbol = {}, inspectJob = inspectMassBackfillJob, force = false }) {
-  const jobs = [];
-  const skipped = [];
+function buildMassBackfillExecutionPlan({
+  symbols,
+  timeframes,
+  familyBySymbol = {},
+  inspectJob = inspectMassBackfillJob,
+  force = false,
+}: {
+  symbols: string[];
+  timeframes: string[];
+  familyBySymbol?: Record<string, string>;
+  inspectJob?: (job: MassBackfillJob) => MassBackfillInspection;
+  force?: boolean;
+}): { total_jobs: number; jobs: PlannedMassBackfillJob[]; skipped: PlannedMassBackfillJob[] } {
+  const jobs: PlannedMassBackfillJob[] = [];
+  const skipped: PlannedMassBackfillJob[] = [];
   for (const symbol of symbols) {
     for (const timeframe of timeframes) {
-      const job = { symbol, timeframe, family: familyBySymbol[symbol] || 'unknown' };
+      const job: MassBackfillJob = { symbol, timeframe, family: familyBySymbol[symbol] || 'unknown' };
       const inspection = force ? { skip: false, reason: 'forced', last_timestamp: null, records: 0 } : inspectJob(job);
       if (!force && inspection.skip) {
         skipped.push({ ...job, ...inspection });
@@ -130,7 +218,7 @@ function buildMassBackfillExecutionPlan({ symbols, timeframes, familyBySymbol = 
   };
 }
 
-function classifyBackfillError(message = '') {
+function classifyBackfillError(message: unknown = ''): string {
   const text = String(message || '');
   if (/EPERM/i.test(text) && /rename/i.test(text)) return 'filesystem_rename_eperm';
   if (/ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|fetch failed/i.test(text)) return 'provider_transport';
@@ -138,8 +226,8 @@ function classifyBackfillError(message = '') {
   return 'error';
 }
 
-function summarizeMassBackfillByFamily(jobResults = []) {
-  const families = {};
+function summarizeMassBackfillByFamily(jobResults: MassBackfillJobResult[] = []): Record<string, FamilySummary> {
+  const families: Record<string, FamilySummary> = {};
   for (const result of jobResults) {
     const family = result.family || 'unknown';
     const timeframe = result.timeframe || 'unknown';
@@ -175,9 +263,9 @@ function summarizeMassBackfillByFamily(jobResults = []) {
   return families;
 }
 
-function renderMassBackfillReport(payload) {
+function renderMassBackfillReport(payload: MassBackfillReportPayload): string {
   const line = '-'.repeat(72);
-  const lines = [];
+  const lines: string[] = [];
   const status = payload.ok ? 'OK' : 'WARN';
   lines.push(`\n[MASS BACKFILL REPORT] ${payload.fetched_at || new Date().toISOString()}`);
   lines.push(`Coverage: ${payload.successful}/${payload.jobs} jobs OK | failed: ${payload.errors} | skipped: ${payload.skipped_jobs} | records: ${payload.records}`);
@@ -196,7 +284,8 @@ function renderMassBackfillReport(payload) {
   }
 
   if (Array.isArray(payload.failures) && payload.failures.length > 0) {
-    lines.push(`\nFailures (${payload.failures.length} shown${payload.failure_count > payload.failures.length ? ` of ${payload.failure_count}` : ''}):`);
+    const failureCount = payload.failure_count ?? payload.failures.length;
+    lines.push(`\nFailures (${payload.failures.length} shown${failureCount > payload.failures.length ? ` of ${failureCount}` : ''}):`);
     for (const failure of payload.failures) {
       lines.push(`  ${failure.family || 'unknown'}:${failure.symbol}:${failure.timeframe}  ${failure.code || 'error'}  ${failure.message}`);
     }
@@ -225,9 +314,9 @@ function renderMassBackfillReport(payload) {
 /**
  * Handles the 'mass-backfill' command: all symbols × all timeframes with a concurrency cap.
  */
-async function commandMassBackfill(args) {
+async function commandMassBackfill(args: string[]): Promise<number> {
   const timeframesArg = optionValue(args, '--timeframes', '1mo,1w,1d,1h,15m');
-  const timeframes = timeframesArg.split(',').map(t => t.trim()).filter(Boolean);
+  const timeframes = String(timeframesArg).split(',').map((t: string) => t.trim()).filter(Boolean);
   // 20-year deep defaults: deep-paginated providers handle the volume; mind free-tier rate limits if raising concurrency further.
   const days = optionValue(args, '--days', '7300');
   const concurrency = numericOption(args, '--concurrency', 10);
@@ -289,19 +378,19 @@ async function commandMassBackfill(args) {
   }
 
   const results = { ok: 0, errors: 0 };
-  const allSources = [];
-  const allErrors = [];
-  const jobResults = [];
+  const allSources: unknown[] = [];
+  const allErrors: unknown[] = [];
+  const jobResults: MassBackfillJobResult[] = [];
   let completed = 0;
   const total = jobs.length;
-  const completedBySymbol = new Map();
-  const totalBySymbol = new Map();
+  const completedBySymbol = new Map<string, number>();
+  const totalBySymbol = new Map<string, number>();
   jobs.forEach((job) => {
     totalBySymbol.set(job.symbol, (totalBySymbol.get(job.symbol) || 0) + 1);
   });
 
-  async function runJob({ symbol, timeframe, family }) {
-    const syntheticArgs = ['--symbol', symbol, '--timeframe', timeframe, '--days', days];
+  async function runJob({ symbol, timeframe, family }: MassBackfillJob): Promise<void> {
+    const syntheticArgs = ['--symbol', symbol, '--timeframe', timeframe, '--days', String(days)];
     if (force) syntheticArgs.push('--force');
     try {
       const history = await loadHistoricalSources(syntheticArgs);
@@ -323,7 +412,7 @@ async function commandMassBackfill(args) {
       });
       results.ok++;
     } catch (err) {
-      const message = err.message || String(err);
+      const message = err instanceof Error ? err.message : String(err);
       const code = classifyBackfillError(message);
       allErrors.push({ symbol, timeframe, family, code, message });
       jobResults.push({

@@ -1,21 +1,56 @@
+interface CliAuthUser {
+  id?: string;
+  email: string;
+}
+
+interface CliAuthSession {
+  access_token: string;
+  expires_at: number;
+  user: CliAuthUser;
+}
+
+interface CliAuthModule {
+  SESSION_PATH: string;
+  isSupabaseConfigured: () => boolean;
+  getAuthenticatedUser: () => Promise<CliAuthUser | null>;
+  promptLine: (label: string) => Promise<string>;
+  promptPassword: (label: string) => Promise<string>;
+  promptPasswordWithStrength: (label: string) => Promise<string>;
+  validateEmail: (email: string) => boolean;
+  evaluatePassword: (pw: string) => { score: number; missing: string[] };
+  loginWithCredentials: (email: string, password: string) => Promise<CliAuthSession>;
+  registerWithCredentials: (email: string, password: string) => Promise<{ needsConfirmation: boolean; session: CliAuthSession }>;
+  clearSession: () => void;
+  loadSession: () => CliAuthSession | null;
+  isSessionValid: (session: CliAuthSession | null) => boolean;
+}
+
 const A = require('../../../../shared/lib/ui/ansi.ts');
-const auth = require('../../lib/auth');
+const auth = require('../../lib/auth.ts') as CliAuthModule;
 const {
   ALL_CAPABILITIES,
-} = require('../../../../shared/lib/auth/access_policy.ts');
+} = require('../../../../shared/lib/auth/access_policy.ts') as { ALL_CAPABILITIES: string[] };
 const {
   createServicePrincipal,
   listServicePrincipals,
   revokeServicePrincipal,
-} = require('../../../../shared/lib/auth/service_principals.ts');
+} = require('../../../../shared/lib/auth/service_principals.ts') as {
+  createServicePrincipal: (opts: { id: string | null; capabilities: string[]; actingUserId: string | null }) => { service: unknown; token: string };
+  listServicePrincipals: () => unknown[];
+  revokeServicePrincipal: (id: string | null) => Record<string, unknown>;
+};
 
-function paint(code, text) { return A.c(code, text); }
+function errMsg(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
-async function commandLogin(args) {
+function paint(code: string, text: string): string { return A.c(code, text); }
+
+async function commandLogin(args: string[]): Promise<number> {
   const emailFlag = args.indexOf('--email');
   const passFlag  = args.indexOf('--password');
-  let email    = emailFlag !== -1 ? args[emailFlag + 1] : '';
-  let password = passFlag  !== -1 ? args[passFlag  + 1] : '';
+  let email    = emailFlag !== -1 ? (args[emailFlag + 1] ?? '') : '';
+  let password = passFlag  !== -1 ? (args[passFlag  + 1] ?? '') : '';
 
   if (!auth.isSupabaseConfigured()) {
     console.error(paint(A.YELLOW, 'Remote Supabase auth is disabled (local-only mode).'));
@@ -31,7 +66,7 @@ async function commandLogin(args) {
       return 0;
     }
   } catch (error) {
-    console.error(`${paint(A.RED, '✖')} Unable to reach Supabase auth: ${error.message}`);
+    console.error(`${paint(A.RED, '✖')} Unable to reach Supabase auth: ${errMsg(error)}`);
     return 1;
   }
 
@@ -41,7 +76,7 @@ async function commandLogin(args) {
     if (!email)    email    = await auth.promptLine('Email');
     if (!password) password = await auth.promptPassword('Password');
   } catch (error) {
-    console.error(`${paint(A.RED, '✖')} ${error.message}`);
+    console.error(`${paint(A.RED, '✖')} ${errMsg(error)}`);
     return 1;
   }
 
@@ -64,14 +99,14 @@ async function commandLogin(args) {
     return 0;
   } catch (err) {
     process.stdout.write('\r' + ' '.repeat(20) + '\r');
-    console.error(`${paint(A.RED, '✖')} Login failed: ${err.message}`);
+    console.error(`${paint(A.RED, '✖')} Login failed: ${errMsg(err)}`);
     return 1;
   }
 }
 
-async function commandRegister(args) {
+async function commandRegister(args: string[]): Promise<number> {
   const emailFlag = args.indexOf('--email');
-  let email = emailFlag !== -1 ? args[emailFlag + 1] : '';
+  let email = emailFlag !== -1 ? (args[emailFlag + 1] ?? '') : '';
 
   if (!auth.isSupabaseConfigured()) {
     console.error(paint(A.YELLOW, 'Remote Supabase auth is disabled (local-only mode).'));
@@ -87,7 +122,7 @@ async function commandRegister(args) {
       return 0;
     }
   } catch (error) {
-    console.error(`${paint(A.RED, '✖')} Unable to reach Supabase auth: ${error.message}`);
+    console.error(`${paint(A.RED, '✖')} Unable to reach Supabase auth: ${errMsg(error)}`);
     return 1;
   }
 
@@ -120,7 +155,7 @@ async function commandRegister(args) {
 
     confirm = await auth.promptPassword('Confirm password');
   } catch (error) {
-    console.error(`${paint(A.RED, '✖')} ${error.message}`);
+    console.error(`${paint(A.RED, '✖')} ${errMsg(error)}`);
     return 1;
   }
   if (confirm !== password) {
@@ -142,7 +177,7 @@ async function commandRegister(args) {
     return 0;
   } catch (err) {
     process.stdout.write('\r' + ' '.repeat(25) + '\r');
-    console.error(`${paint(A.RED, '✖')} Registration failed: ${err.message}`);
+    console.error(`${paint(A.RED, '✖')} Registration failed: ${errMsg(err)}`);
     return 1;
   }
 }
@@ -179,18 +214,18 @@ async function commandAuthStatus() {
   return 0;
 }
 
-function optionValue(args, name) {
+function optionValue(args: string[], name: string): string | null {
   const index = args.indexOf(name);
-  return index === -1 ? null : args[index + 1];
+  return index === -1 ? null : (args[index + 1] ?? null);
 }
 
-function requireLocalAdminCredential() {
+function requireLocalAdminCredential(): void {
   if (String(process.env.SOVEREIGN_API_TOKEN || '').length < 24) {
     throw new Error('service administration requires SOVEREIGN_API_TOKEN in the local protected environment');
   }
 }
 
-function commandServiceAuth(args) {
+function commandServiceAuth(args: string[]): number {
   requireLocalAdminCredential();
   const action = args[0];
   if (action === 'list') {
@@ -205,8 +240,8 @@ function commandServiceAuth(args) {
   if (action === 'create') {
     const id = optionValue(args, '--id');
     const rawCapabilities = optionValue(args, '--capabilities') || 'status.read';
-    const capabilities = rawCapabilities.split(',').map((value) => value.trim()).filter(Boolean);
-    const unknown = capabilities.filter((capability) => !ALL_CAPABILITIES.includes(capability));
+    const capabilities = rawCapabilities.split(',').map((value: string) => value.trim()).filter(Boolean);
+    const unknown = capabilities.filter((capability: string) => !ALL_CAPABILITIES.includes(capability));
     if (unknown.length) throw new Error(`unknown capabilities: ${unknown.join(', ')}`);
     const created = createServicePrincipal({
       id,
@@ -235,7 +270,7 @@ function commandServiceAuth(args) {
   return 1;
 }
 
-function commandAuth(args) {
+function commandAuth(args: string[]): number {
   if (args[0] !== 'service') {
     console.error('Usage: sovereign auth service create|list|revoke');
     return 1;

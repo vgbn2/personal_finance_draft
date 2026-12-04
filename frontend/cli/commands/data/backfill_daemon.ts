@@ -1,6 +1,6 @@
 'use strict';
 /**
- * backfill_daemon.js -- passive background market-data poller.
+ * backfill_daemon.ts -- passive background market-data poller.
  *
  * Wired as `sovereign backfill-daemon`. Once running (e.g. the Docker `backfill`
  * service), it keeps every configured symbol backfilled at its base grain and rolls
@@ -31,7 +31,7 @@ const os = require('os');
 const {
   rollupTargetsAboveBase, rollupFromBase, DEFAULT_TS_DIR,
   commandCryptoDeepBackfill, commandEquityDeepBackfill, commandFiveMinAccumulate, commandIngest,
-} = require('./data.js');
+} = require('./data.ts');
 const { runPolymarketArchiveIngest } = require('../trade/trade_polymarket.js');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 const { isFresh, readCoverage } = require('../../../../shared/lib/market/coverage.ts');
@@ -45,10 +45,10 @@ const { errorCode, writeServiceHeartbeat } = require('../../../../shared/lib/run
 const ALL_FAMILIES = [...PRICE_BEARING_FAMILIES];
 
 // Provider lane each family belongs to.
-const FAMILY_LANE = { ...FAMILY_PROVIDER };
+const FAMILY_LANE: Record<string, string> = { ...FAMILY_PROVIDER };
 
 // Max concurrent jobs per provider lane (Yahoo rate-limits at ~429 above ~8).
-const LANE_CONCURRENCY = { binance: 3, alpaca: 3, yahoo: 5, polymarket: 2 };
+const LANE_CONCURRENCY: Record<string, number> = { binance: 3, alpaca: 3, yahoo: 5, polymarket: 2 };
 
 // HARD memory-safe ceiling per lane — a `--concurrency` override is clamped to this.
 // The 1m lanes (binance/alpaca) touch multi-million-row bins (BTCUSDT 1m ≈ 3M records);
@@ -56,7 +56,7 @@ const LANE_CONCURRENCY = { binance: 3, alpaca: 3, yahoo: 5, polymarket: 2 };
 // merge-write, so running too many at once exhausts the V8 heap (OOM). Yahoo bins are
 // 5m and ~100× smaller, so that lane can take the full override. A lane absent here is
 // uncapped. (See windowed-rollup wiring below, which removes the second full-bin read.)
-const LANE_MAX_CONCURRENCY = { binance: 3, alpaca: 3, polymarket: 2 };
+const LANE_MAX_CONCURRENCY: Record<string, number> = { binance: 3, alpaca: 3, polymarket: 2 };
 
 // Poll starts are globally paced in addition to the per-provider concurrency caps.
 // This prevents three lanes from all opening network/file/merge work at the same
@@ -73,7 +73,7 @@ const DAY_MS = 86400000;
 const DAEMON_STATUS_PATH = path.resolve(__dirname, '../../../../storage/data/cache/backfill_daemon_status.json');
 const DAEMON_LOCK_PATH = path.resolve(__dirname, '../../../../storage/data/cache/backfill_daemon.lock');
 
-function getDirectorySizeBytes(dirPath) {
+function getDirectorySizeBytes(dirPath: string): number {
   try {
     if (!fs.existsSync(dirPath)) return 0;
     let total = 0;
@@ -98,7 +98,7 @@ function getDirectorySizeBytes(dirPath) {
 const STATUS_FLUSH_INTERVAL_MS = 5000;
 let lastDaemonStatusWrite = 0;
 
-function writeDaemonStatus(status, { force = false } = {}) {
+function writeDaemonStatus(status: Record<string, unknown>, { force = false } = {}): void {
   const now = Date.now();
   if (!force && now - lastDaemonStatusWrite < STATUS_FLUSH_INTERVAL_MS) return;
   lastDaemonStatusWrite = now;
@@ -110,7 +110,7 @@ function writeDaemonStatus(status, { force = false } = {}) {
 
 let lastBackfillHeartbeatWrite = 0;
 
-function writeBackfillHeartbeat(patch, { force = false } = {}) {
+function writeBackfillHeartbeat(patch: Record<string, unknown>, { force = false } = {}): void {
   const now = Date.now();
   if (!force && now - lastBackfillHeartbeatWrite < STATUS_FLUSH_INTERVAL_MS) return;
   lastBackfillHeartbeatWrite = now;
@@ -121,16 +121,16 @@ function writeBackfillHeartbeat(patch, { force = false } = {}) {
   }
 }
 
-function stopResult(args, payload) {
+function stopResult(args: string[], payload: { ok: boolean } & Record<string, unknown>): number {
   printPayload(payload, args);
   return payload.ok ? 0 : 1;
 }
 
-async function commandStopBackfillDaemon(args) {
-  let status;
+async function commandStopBackfillDaemon(args: string[]): Promise<number> {
+  let status: Record<string, unknown>;
   try {
     status = JSON.parse(fs.readFileSync(DAEMON_STATUS_PATH, 'utf8'));
-  } catch (error) {
+  } catch (_error) {
     return stopResult(args, { ok: false, error: 'Backfill daemon status file is missing or unreadable.' });
   }
 
@@ -140,14 +140,15 @@ async function commandStopBackfillDaemon(args) {
   }
   try {
     process.kill(pid, 0);
-  } catch (error) {
+  } catch (_error) {
     return stopResult(args, { ok: false, error: `Backfill daemon PID ${pid} is not running.` });
   }
 
   try {
     process.kill(pid, 'SIGTERM');
-  } catch (error) {
-    return stopResult(args, { ok: false, error: `Could not stop backfill daemon PID ${pid}: ${error.message}` });
+  } catch (error: unknown) {
+    const errMsg = error instanceof Error ? error.message : String(error);
+    return stopResult(args, { ok: false, error: `Could not stop backfill daemon PID ${pid}: ${errMsg}` });
   }
   writeDaemonStatus({
     ...status,
@@ -160,7 +161,7 @@ async function commandStopBackfillDaemon(args) {
 }
 // Floor a timestamp to its UTC-day boundary — a multiple of every intraday interval up
 // to 4h, so a rollup window starting here produces no partial coarse bars.
-function utcDayFloor(ms) { return Math.floor(ms / DAY_MS) * DAY_MS; }
+function utcDayFloor(ms: number): number { return Math.floor(ms / DAY_MS) * DAY_MS; }
 
 // Default fetch windows (days). Deep = first-fill cold history; incremental = recent
 // top-up for a stale-but-present bin (kept >5 because the native intraday fetch path
@@ -169,7 +170,7 @@ function utcDayFloor(ms) { return Math.floor(ms / DAY_MS) * DAY_MS; }
 // floor (Binance to listing; Alpaca ~2016), so their windows are long. Yahoo families
 // have no deep intraday (≤30m capped ~60d), so their deep job only fills the recent 5m
 // window — their historical depth comes from the daily guard below, not this number.
-const DEFAULT_DEEP_DAYS = { crypto: 5650, equities: 7650, indices: 7650, commodities: 7650, fx: 7650, prediction_market: 365 };
+const DEFAULT_DEEP_DAYS: Record<string, number> = { crypto: 5650, equities: 7650, indices: 7650, commodities: 7650, fx: 7650, prediction_market: 365 };
 const INCREMENTAL_DAYS = 7;
 
 // Per-family DEEP acquisition plan: every timeframe to fetch NATIVELY at its maximum
@@ -183,7 +184,14 @@ const INCREMENTAL_DAYS = 7;
 // rollup then refines the recent overlap and rebuilds 1w/1mo from the deep daily. The
 // merge keeps higher-priority recent bars (Alpaca) and deeper native bars. Supersedes the
 // older deepAlsoNeedsDaily guard. `days:null` ⇒ use the family's DEFAULT_DEEP_DAYS window.
-const DEEP_PLAN = {
+interface DeepPlanStep {
+  tf: string;
+  kind: string;
+  days: number | null;
+  provider?: string;
+}
+
+const DEEP_PLAN: Record<string, DeepPlanStep[]> = {
   crypto:      [{ tf: '1m', kind: 'crypto', days: null }],
   equities:    [{ tf: '1m', kind: 'equity', days: null },
                 { tf: '1d', kind: 'ingest', provider: 'yahoo', days: 7300 }],
@@ -203,31 +211,84 @@ const DEEP_PLAN = {
  * buildJobUniverse(config, families) -- one row per (symbol, family) at its base grain.
  * @returns {Array<{symbol:string, family:string, baseTf:string}>}
  */
-function buildJobUniverse(config, families = ALL_FAMILIES) {
+interface BackfillJob {
+  symbol: string;
+  family: string;
+  baseTf: string;
+  timeframes?: string[] | undefined;
+}
+
+interface FreshnessGate {
+  fresh?: boolean;
+  reason?: string;
+  lastBarMs?: number | null;
+}
+
+interface RollupOutcome {
+  ok: boolean;
+  derived?: Record<string, number>;
+  error?: string;
+  source_bars?: number;
+  base_timeframe?: string;
+}
+
+interface PacingInfo {
+  lane: string;
+  started: number;
+  wait_ms: number;
+  gap_ms: number;
+  pressured: boolean;
+}
+
+interface ResourceProbeResult {
+  load_ratio?: number;
+  memory_ratio?: number;
+}
+
+interface PollPacerOptions {
+  gapMs?: number | undefined;
+  warmupJobs?: number | undefined;
+  warmupGapMs?: number | undefined;
+  jitterMs?: number | undefined;
+  highLoadRatio?: number | undefined;
+  highMemoryRatio?: number | undefined;
+  adaptiveMultiplier?: number | undefined;
+  now?: (() => number) | undefined;
+  sleep?: ((ms: number) => Promise<void>) | undefined;
+  random?: (() => number) | undefined;
+  resourceProbe?: (() => ResourceProbeResult) | undefined;
+}
+
+interface PollPacer {
+  acquire: (lane: string) => Promise<PacingInfo>;
+  getState: () => { started: number; next_start_at: number };
+}
+
+function buildJobUniverse(config: Record<string, unknown>, families: string[] = ALL_FAMILIES): BackfillJob[] {
   return buildWriterJobUniverse(config, families);
 }
 
-function configuredRollupTargets(job) {
+function configuredRollupTargets(job: BackfillJob): string[] {
   const baseMs = parseTimeframeMs(job.baseTf);
-  const configured = Array.isArray(job.timeframes) && job.timeframes.length > 0
+  const configured: string[] = Array.isArray(job.timeframes) && job.timeframes.length > 0
     ? job.timeframes
     : rollupTargetsAboveBase(job.baseTf);
   return [...new Set(configured)]
-    .filter((timeframe) => {
+    .filter((timeframe: string) => {
       const timeframeMs = parseTimeframeMs(timeframe);
       return timeframeMs !== null && baseMs !== null && timeframeMs > baseMs;
     })
-    .sort((left, right) => parseTimeframeMs(left) - parseTimeframeMs(right));
+    .sort((left: string, right: string) => (parseTimeframeMs(left) ?? 0) - (parseTimeframeMs(right) ?? 0));
 }
 
 // Map a freshness gate result to the action the daemon takes.
-function decideAction(gate) {
+function decideAction(gate: FreshnessGate): 'deep' | 'skip' | 'incremental' {
   if (gate.reason === 'missing' || gate.reason === 'empty') return 'deep';
   if (gate.fresh) return 'skip';
   return 'incremental'; // stale or no-threshold
 }
 
-function fmtAge(ms) {
+function fmtAge(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms)) return 'n/a';
   const m = Math.round(ms / 60000);
   if (m < 90) return `${m}m`;
@@ -236,7 +297,7 @@ function fmtAge(ms) {
   return `${Math.round(h / 24)}d`;
 }
 
-function defaultResourceProbe() {
+function defaultResourceProbe(): ResourceProbeResult {
   const cpus = Math.max(1, os.cpus().length || 1);
   const load = os.loadavg()[0] || 0;
   const memory = process.memoryUsage();
@@ -246,7 +307,7 @@ function defaultResourceProbe() {
   };
 }
 
-function sleepMs(ms) {
+function sleepMs(ms: number): Promise<void> {
   if (!ms) return Promise.resolve();
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -256,7 +317,7 @@ function sleepMs(ms) {
  * The schedule is deliberately start-based: a slow request does not hold the
  * token, while simultaneous new requests cannot stampede the machine.
  */
-function createPollPacer(options = {}) {
+function createPollPacer(options: PollPacerOptions = {}): PollPacer {
   const gapMs = Math.max(0, Number(options.gapMs ?? DEFAULT_POLL_GAP_MS));
   const warmupJobs = Math.max(0, Number(options.warmupJobs ?? DEFAULT_WARMUP_JOBS));
   const warmupGapMs = Math.max(gapMs, Number(options.warmupGapMs ?? DEFAULT_WARMUP_GAP_MS));
@@ -270,10 +331,10 @@ function createPollPacer(options = {}) {
   const probe = options.resourceProbe || defaultResourceProbe;
   let nextStartAt = now();
   let started = 0;
-  let chain = Promise.resolve();
+  let chain: Promise<void> = Promise.resolve();
 
-  async function acquire(lane) {
-    let result;
+  async function acquire(lane: string): Promise<PacingInfo> {
+    let result!: PacingInfo;
     // Serialise token allocation without serialising the actual provider request.
     const turn = chain.then(async () => {
       const resource = probe() || {};
@@ -301,10 +362,10 @@ function createPollPacer(options = {}) {
  * runWithConcurrency -- run async fn over items with a bounded concurrency pool.
  * JS is single-threaded so shared state mutations between awaits are safe.
  */
-async function runWithConcurrency(items, limit, fn) {
-  const executing = new Set();
+async function runWithConcurrency<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  const executing = new Set<Promise<void>>();
   for (const item of items) {
-    const p = fn(item).finally(() => executing.delete(p));
+    const p: Promise<void> = fn(item).finally(() => executing.delete(p));
     executing.add(p);
     if (executing.size >= limit) await Promise.race(executing);
   }
@@ -315,12 +376,12 @@ async function runWithConcurrency(items, limit, fn) {
  * groupIntoLanes -- split a flat job list into provider lanes.
  * @returns {Array<{lane:string, concurrency:number, jobs:Array}>}
  */
-function groupIntoLanes(jobs, concurrencyOverride) {
-  const map = {};
+function groupIntoLanes(jobs: BackfillJob[], concurrencyOverride?: number): Array<{ lane: string; concurrency: number; jobs: BackfillJob[] }> {
+  const map: Record<string, BackfillJob[]> = {};
   for (const job of jobs) {
     const lane = FAMILY_LANE[job.family] || 'yahoo';
     if (!map[lane]) map[lane] = [];
-    map[lane].push(job);
+    map[lane]!.push(job);
   }
   return Object.entries(map).map(([lane, laneJobs]) => {
     const requested = concurrencyOverride || LANE_CONCURRENCY[lane] || 3;
@@ -348,7 +409,57 @@ function groupIntoLanes(jobs, concurrencyOverride) {
  * @param {number} [o.cycle]
  * @param {boolean} [o.parallelLanes]  default true
  */
-async function runBackfillCycle(o) {
+interface BackfillCycleOptions {
+  tsDir: string;
+  jobs: BackfillJob[];
+  now?: number | undefined;
+  execute: (job: BackfillJob, mode: 'deep' | 'incremental', days: number) => Promise<{ ok: boolean; error?: string | undefined }>;
+  rollup: (job: BackfillJob, action: string) => RollupOutcome;
+  log?: ((line: string) => void) | undefined;
+  freshness?: ((tsDir: string, symbol: string, tf: string, family: string, now: number) => FreshnessGate) | undefined;
+  cycle?: number | undefined;
+  parallelLanes?: boolean | undefined;
+  concurrency?: number | undefined;
+  deepDays?: Record<string, number> | undefined;
+  incrementalDays?: number | undefined;
+  forceDeep?: boolean | undefined;
+  pollPacer?: PollPacer | undefined;
+  pollGapMs?: number | undefined;
+  warmupJobs?: number | undefined;
+  warmupGapMs?: number | undefined;
+  jitterMs?: number | undefined;
+  resourceProbe?: (() => ResourceProbeResult) | undefined;
+  getDirSize?: ((tsDir: string) => number) | undefined;
+  onPollStart?: ((job: BackfillJob, pacing: PacingInfo) => void) | undefined;
+  onJobDone?: ((job: BackfillJob, outcome: string | { ok?: boolean; action?: string; error?: unknown }) => void) | undefined;
+}
+
+interface BackfillCycleFailure {
+  symbol: string;
+  family: string;
+  action: string;
+  stage?: string;
+  error: string;
+}
+
+interface BackfillCycleSummary {
+  cycle: number;
+  scanned: number;
+  deep: number;
+  incremental: number;
+  skipped: number;
+  rolled_up: number;
+  derived_targets: number;
+  rollup_errors: number;
+  errors: number;
+  failures: BackfillCycleFailure[];
+  elapsed_s?: number;
+  polls_started?: number;
+  mb_added?: number;
+  storage_total_mb?: number;
+}
+
+async function runBackfillCycle(o: BackfillCycleOptions): Promise<BackfillCycleSummary> {
   const tsDir = o.tsDir;
   const now = o.now || Date.now();
   const log = o.log || (() => {});
@@ -365,12 +476,12 @@ async function runBackfillCycle(o) {
     resourceProbe: o.resourceProbe,
   });
 
-  const summary = { cycle, scanned: 0, deep: 0, incremental: 0, skipped: 0, rolled_up: 0, derived_targets: 0, rollup_errors: 0, errors: 0, failures: [] };
+  const summary: BackfillCycleSummary = { cycle, scanned: 0, deep: 0, incremental: 0, skipped: 0, rolled_up: 0, derived_targets: 0, rollup_errors: 0, errors: 0, failures: [] };
   const start = Date.now();
   const startBytes = typeof o.getDirSize === 'function' ? o.getDirSize(tsDir) : getDirectorySizeBytes(tsDir);
 
   // Keep both fresh-base repair and post-fetch derivation on one visible outcome path.
-  function applyRollup(job, action, roll, label) {
+  function applyRollup(job: BackfillJob, action: string, roll: RollupOutcome | null | undefined, label: string): boolean {
     if (!roll || !roll.ok) {
       const error = (roll && roll.error) || 'rollup failed';
       summary.errors += 1;
@@ -388,7 +499,7 @@ async function runBackfillCycle(o) {
   }
 
   // Process a single job — shared by both sequential and parallel paths.
-  async function processJob(job) {
+  async function processJob(job: BackfillJob): Promise<void> {
     summary.scanned += 1;
     const gate = freshness(tsDir, job.symbol, job.baseTf, job.family, now);
     let action = decideAction(gate);
@@ -417,8 +528,9 @@ async function runBackfillCycle(o) {
       if (needsRepair) {
         try {
           if (!applyRollup(job, action, o.rollup(job, 'refresh'), ' refresh')) return;
-        } catch (error) {
-          if (!applyRollup(job, action, { ok: false, error: error.message }, ' refresh')) return;
+        } catch (error: unknown) {
+          const errMsg = error instanceof Error ? error.message : String(error);
+          if (!applyRollup(job, action, { ok: false, error: errMsg }, ' refresh')) return;
         }
       }
       if (gate.reason === 'not_found') log(`[BACKFILL] ${job.symbol}  ✗ no data on provider (skip 7d)`);
@@ -434,13 +546,13 @@ async function runBackfillCycle(o) {
     try { preBytes = fs.statSync(baseBinPath).size; } catch (_) {}
 
     const t0 = Date.now();
-    let res;
+    let res: { ok: boolean; error?: string | undefined };
     try {
       const pacing = await pollPacer.acquire(FAMILY_LANE[job.family] || 'yahoo');
       if (o.onPollStart) o.onPollStart(job, pacing);
       res = await o.execute(job, action, days);
-    } catch (err) {
-      res = { ok: false, error: err && err.message ? err.message : String(err) };
+    } catch (err: unknown) {
+      res = { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
     const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
 
@@ -464,8 +576,9 @@ async function runBackfillCycle(o) {
     // through — the real rollup uses it to read just the tail of the base bin.
     try {
       if (!applyRollup(job, action, o.rollup(job, action), '')) return;
-    } catch (error) {
-      if (!applyRollup(job, action, { ok: false, error: error.message }, '')) return;
+    } catch (error: unknown) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      if (!applyRollup(job, action, { ok: false, error: errMsg }, '')) return;
     }
     if (o.onJobDone) o.onJobDone(job, 'ok');
   }
@@ -497,7 +610,7 @@ async function runBackfillCycle(o) {
 }
 
 // Run one DEEP_PLAN acquisition step for a symbol (per-symbol → bypasses the bulk gate).
-async function runDeepStep(job, step, deepDays) {
+async function runDeepStep(job: BackfillJob, step: DeepPlanStep, deepDays: number): Promise<number> {
   const sym = job.symbol;
   if (step.kind === 'crypto') {
     return commandCryptoDeepBackfill(['--symbol', sym, '--days', String(deepDays), '--json']);
@@ -527,23 +640,23 @@ async function runDeepStep(job, step, deepDays) {
 // native depth, per-symbol, provider-pinned); an INCREMENTAL job tops off only the finest
 // grain (rollup then refreshes the recent coarse bars from it).
 function makeRealExecutor() {
-  return async (job, mode, days) => {
+  return async (job: BackfillJob, mode: 'deep' | 'incremental', days: number): Promise<{ ok: boolean; error?: string | undefined }> => {
     if (mode === 'deep') {
       const steps = DEEP_PLAN[job.family] || [{ tf: job.baseTf, kind: 'accumulate', days: null }];
       let okAny = false;
-      const errs = [];
+      const errs: string[] = [];
       for (const step of steps) {
         try {
           const rc = await runDeepStep(job, step, days);
           if (rc === 0) okAny = true; else errs.push(`${step.tf}:exit ${rc}`);
-        } catch (e) {
-          errs.push(`${step.tf}:${e && e.message ? e.message : String(e)}`);
+        } catch (e: unknown) {
+          errs.push(`${step.tf}:${e instanceof Error ? e.message : String(e)}`);
         }
       }
       return { ok: okAny, error: errs.length ? errs.join('; ') : undefined };
     }
     // incremental: finest-grain top-off only.
-    let rc;
+    let rc: number;
     if (job.family === 'crypto') {
       rc = await commandCryptoDeepBackfill(['--symbol', job.symbol, '--days', String(days), '--json']);
     } else if (job.family === 'equities') {
@@ -570,8 +683,8 @@ function makeRealExecutor() {
 // + 1 day of margin, floored to a UTC-day boundary) instead of the entire deep base
 // bin — this is what keeps the daemon's per-cycle rollups off the heap-blowing
 // full-bin read. Deep (first-fill) jobs still re-derive the whole freshly-written bin.
-function makeRealRollup(tsDir, incrementalDays = INCREMENTAL_DAYS) {
-  return (job, action) => {
+function makeRealRollup(tsDir: string, incrementalDays = INCREMENTAL_DAYS) {
+  return (job: BackfillJob, action: string): RollupOutcome => {
     const targets = configuredRollupTargets(job);
     if (targets.length === 0) {
       return { ok: true, source_bars: 0, base_timeframe: job.baseTf, derived: {} };
@@ -587,7 +700,7 @@ function makeRealRollup(tsDir, incrementalDays = INCREMENTAL_DAYS) {
  * commandBackfillDaemon -- CLI entrypoint. Loops every --interval-secs (or one pass
  * with --once), wiring the real ingest commands as executors.
  */
-async function commandBackfillDaemon(args) {
+async function commandBackfillDaemon(args: string[]): Promise<number> {
   // An explicitly selected machine profile is a security/ownership contract.
   // Keep unprofiled local development backward compatible, but never allow a
   // declared developer/client host to become a canonical writer by CLI accident.
@@ -602,13 +715,13 @@ async function commandBackfillDaemon(args) {
   const intervalSecs = numericOption(args, '--interval-secs', 1800);
   const once = hasFlag(args, '--once');
   const tsDir = optionValue(args, '--ts-dir', DEFAULT_TS_DIR);
-  const familyArg = optionValue(args, '--families', null) || optionValue(args, '--family', null);
+  const familyArg: string | null = optionValue(args, '--families', null) || optionValue(args, '--family', null);
   const families = familyArg
-    ? familyArg.split(',').map((s) => s.trim().toLowerCase()).filter((f) => ALL_FAMILIES.includes(f))
+    ? familyArg.split(',').map((s: string) => s.trim().toLowerCase()).filter((f: string) => ALL_FAMILIES.includes(f))
     : ALL_FAMILIES;
-  const symbolArg = optionValue(args, '--symbols', null);
+  const symbolArg: string | null = optionValue(args, '--symbols', null);
   const symbolFilter = symbolArg
-    ? new Set(symbolArg.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean))
+    ? new Set(symbolArg.split(',').map((s: string) => s.trim().toUpperCase()).filter(Boolean))
     : null;
   const sequential = hasFlag(args, '--sequential'); // escape hatch for debugging
   const concurrency = numericOption(args, '--concurrency', 0); // 0 = use per-lane defaults
@@ -619,7 +732,7 @@ async function commandBackfillDaemon(args) {
   const jitterMs = numericOption(args, '--poll-jitter-ms', DEFAULT_JITTER_MS);
 
   // Suppress verbose sub-command output — daemon owns all progress reporting.
-  global.suppressLogs = true;
+  (globalThis as Record<string, unknown>).suppressLogs = true;
 
   const { acquireLock, releaseLock } = require('../../../../shared/lib/runtime/process_lock.ts');
   const locked = acquireLock(DAEMON_LOCK_PATH);
@@ -629,12 +742,12 @@ async function commandBackfillDaemon(args) {
   }
 
   const { loadConfig } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
-  const log = (line) => console.log(line);
+  const log = (line: string) => console.log(line);
   const execute = makeRealExecutor();
   const rollup = makeRealRollup(tsDir);
 
   let cycle = 0;
-  let lastSummary = null;
+  let lastSummary: BackfillCycleSummary | null = null;
   let stopping = false;
   const stopDaemon = () => {
     if (stopping) return;
@@ -662,7 +775,7 @@ async function commandBackfillDaemon(args) {
         log(`[BACKFILL] note: --concurrency ${concurrency} clamped to ${clamped.map(l => `${l.lane}=${l.concurrency}`).join(' ')} (1m lanes touch multi-million-row bins)`);
       }
     }
-    const status = {
+    const status: Record<string, unknown> & { completed_jobs: number; last_poll_start?: string } = {
       status: 'running', pid: process.pid, cycle, total_jobs: jobs.length, completed_jobs: 0,
       current_symbol: null, families, once, started_at: new Date().toISOString(), updated_at: new Date().toISOString(),
     };
@@ -685,21 +798,22 @@ async function commandBackfillDaemon(args) {
         writeBackfillHeartbeat({ state: 'running', last_attempt_at: status.last_poll_start });
       },
       onJobDone: (job, outcome) => {
+        const outcomeObj = typeof outcome === 'object' && outcome !== null ? outcome : null;
         status.completed_jobs += 1;
         status.current_symbol = job.symbol;
         status.last_outcome = {
-          ok: outcome && outcome.ok === true,
+          ok: outcomeObj ? outcomeObj.ok === true : false,
           symbol: job.symbol,
           family: job.family,
-          action: outcome && outcome.action ? String(outcome.action).slice(0, 48) : null,
-          error_code: outcome && outcome.error ? errorCode(outcome.error) : null,
+          action: outcomeObj && outcomeObj.action ? String(outcomeObj.action).slice(0, 48) : null,
+          error_code: outcomeObj && outcomeObj.error ? errorCode(outcomeObj.error) : null,
         };
         status.updated_at = new Date().toISOString();
         writeDaemonStatus(status);
         writeBackfillHeartbeat({
-          state: outcome && outcome.ok === true ? 'healthy' : 'degraded',
-          success: outcome && outcome.ok === true,
-          error_code: outcome && outcome.error ? errorCode(outcome.error) : null,
+          state: outcomeObj && outcomeObj.ok === true ? 'healthy' : 'degraded',
+          success: outcomeObj ? outcomeObj.ok === true : false,
+          error_code: outcomeObj && outcomeObj.error ? errorCode(outcomeObj.error) : null,
         });
       },
     });
@@ -720,7 +834,7 @@ async function commandBackfillDaemon(args) {
   }
   /* eslint-enable no-await-in-loop */
 
-  if (once) printPayload({ ok: lastSummary.errors === 0, ...lastSummary }, args);
+  if (once && lastSummary) printPayload({ ok: lastSummary.errors === 0, ...lastSummary }, args);
   return lastSummary && lastSummary.errors === 0 ? 0 : 1;
 }
 

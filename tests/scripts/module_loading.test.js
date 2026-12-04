@@ -23,7 +23,7 @@ function loadCheck(entryRelPath) {
 }
 
 test('sovereign_cli entry point loads without broken requires', () => {
-  const result = loadCheck('frontend/cli/sovereign_cli.js');
+  const result = loadCheck('frontend/cli/sovereign_cli.ts');
   assert.equal(result.status, 0, `sovereign_cli failed to load:\n${result.stderr}`);
 });
 

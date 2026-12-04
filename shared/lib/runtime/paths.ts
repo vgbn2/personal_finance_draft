@@ -57,7 +57,7 @@ function buildBackendCandidates(
 const BACKEND_CANDIDATES: string[] = buildBackendCandidates();
 
 const CLI_CANDIDATES: string[] = [
-  path.join(REPO_ROOT, 'frontend', 'cli', 'sovereign_cli.js'),
+  path.join(REPO_ROOT, 'frontend', 'cli', 'sovereign_cli.ts'),
 ];
 
 function findBackendBinary(options: FindBackendBinaryOptions = {}): string | null {

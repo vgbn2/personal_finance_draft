@@ -4,7 +4,7 @@ const { writeTsIndex, readTsIndex, mergeWriteBin } = require('../../../../shared
 const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
 const utils = require('../../lib/utils.ts');
 const { optionValue, numericOption, hasFlag, withLoadingAnimation, printPayload } = utils;
-const { rollupFromBase, rollupTargetsAboveBase, writeDeadSymbolMarker, FAMILY_BASE_TF } = require('./data_rollup.js');
+const { rollupFromBase, rollupTargetsAboveBase, writeDeadSymbolMarker, FAMILY_BASE_TF } = require('./data_rollup.ts');
 const {
   equityUniverseEntries,
   alpacaEquity5mSkipReason,
@@ -18,16 +18,114 @@ const EQUITY_DEEP_BACKFILL_TIMEFRAME = '5m';
 const EQUITY_5M_BARS_PER_DAY = 78;
 const EQUITY_5M_PROVIDER_MAX_BARS = 10000;
 
-function buildEquityDeepBackfillPlan(config, options = {}) {
+interface DeepBackfillConfig {
+  equities?: Record<string, unknown>;
+  crypto?: { symbols?: unknown[] };
+  [key: string]: unknown;
+}
+
+interface EquityUniverseEntry {
+  symbol: string;
+  market?: string | null;
+  [key: string]: unknown;
+}
+
+interface SkippedEquitySymbol {
+  symbol: string;
+  market: string | null;
+  reason: string;
+}
+
+interface EquityDeepBackfillPlan {
+  provider: string;
+  timeframe: string;
+  symbols: string[];
+  skipped_symbols: SkippedEquitySymbol[];
+  requested_symbol_found: boolean;
+  configured_symbols: number;
+}
+
+interface DeepBackfillErrorRecord {
+  symbol?: string;
+  timeframe?: string;
+  family?: string;
+  provider?: string;
+  message?: string;
+}
+
+interface DeepBackfillEntry {
+  symbol: string;
+  ok: boolean;
+  base_timeframe: string;
+  bars: number;
+  elapsed_s: number;
+  errors?: number;
+  error?: string;
+  marker_written?: boolean;
+  rolled_up?: Record<string, number>;
+  rollup_error?: string;
+}
+
+interface DeepBackfillSymbolResult {
+  entry: DeepBackfillEntry;
+  errors: DeepBackfillErrorRecord[];
+  thrown: boolean;
+}
+
+interface CryptoBackfillOptions {
+  symbols: string[];
+  days: number;
+  delayMs: number;
+  baseTimeframe: string;
+  skipRollup: boolean;
+  rollupTargets: string[];
+}
+
+interface EquityBackfillOptions {
+  provider: string;
+  symbols: string[];
+  skippedSymbols: SkippedEquitySymbol[];
+  days: number;
+  delayMs: number;
+  chunkDelayMs: number;
+  baseTimeframe: string;
+  skipRollup: boolean;
+  rollupTargets: string[];
+}
+
+interface EquityDryRunOptions {
+  baseTimeframe: string;
+  days: number;
+  delayMs: number;
+  chunkDelayMs: number;
+  skipRollup: boolean;
+  rollupTargets: string[];
+}
+
+interface IngestSnapshot {
+  sources?: Array<{ timeframe?: string; symbol?: string }>;
+  errors?: DeepBackfillErrorRecord[];
+}
+
+type IngestMarketDataFn = (params: Record<string, unknown>) => Promise<IngestSnapshot>;
+
+function isLogsSuppressed(): boolean {
+  return Boolean((globalThis as { suppressLogs?: boolean }).suppressLogs);
+}
+
+function buildEquityDeepBackfillPlan(
+  config: DeepBackfillConfig,
+  options: { symbol?: string | null } = {},
+): EquityDeepBackfillPlan {
   const section = config.equities || {};
   const requestedSymbol = options.symbol ? String(options.symbol).trim().toUpperCase() : null;
-  const entries = equityUniverseEntries(section);
+  const entries: EquityUniverseEntry[] = equityUniverseEntries(section);
   const filteredEntries = requestedSymbol
     ? entries.filter((entry) => entry.symbol === requestedSymbol)
     : entries;
 
-  const symbols = [];
-  const skipped_symbols = [];
+  const symbols: string[] = [];
+  const skipped_symbols: SkippedEquitySymbol[] = [];
   for (const entry of filteredEntries) {
     const reason = alpacaEquity5mSkipReason(entry);
     if (reason) {
@@ -47,37 +145,47 @@ function buildEquityDeepBackfillPlan(config, options = {}) {
   };
 }
 
-function estimateEquity5mApiCalls(symbolCount, days) {
+function estimateEquity5mApiCalls(symbolCount: number, days: number): number {
   const maxDaysPerChunk = Math.max(1, Math.floor(EQUITY_5M_PROVIDER_MAX_BARS / EQUITY_5M_BARS_PER_DAY));
   return symbolCount * Math.ceil(days / maxDaysPerChunk);
 }
 
-function elapsedSeconds(startedAt) {
+function elapsedSeconds(startedAt: number): number {
   return Number(((Date.now() - startedAt) / 1000).toFixed(1));
 }
 
-function applyDeepBackfillRollup(entry, symbol, baseTimeframe, targets, skipRollup) {
+function applyDeepBackfillRollup(
+  entry: DeepBackfillEntry,
+  symbol: string,
+  baseTimeframe: string,
+  targets: string[],
+  skipRollup: boolean,
+): void {
   if (!entry.ok || skipRollup) return;
   try {
     const rollup = rollupFromBase(DEFAULT_TS_DIR, symbol, baseTimeframe, targets);
     if (rollup.ok) entry.rolled_up = rollup.derived;
   } catch (error) {
-    entry.rollup_error = error.message;
+    entry.rollup_error = error instanceof Error ? error.message : String(error);
   }
 }
 
-function rollupProgressNote(entry, targets) {
+function rollupProgressNote(entry: DeepBackfillEntry, targets: string[]): string {
   if (!entry.rolled_up) return '';
-  return ` + rollup ${targets.map((target) => `${target}:${entry.rolled_up[target]}`).join(' ')}`;
+  return ` + rollup ${targets.map((target) => `${target}:${entry.rolled_up?.[target]}`).join(' ')}`;
 }
 
-async function waitBetweenSymbols(delayMs, index, symbolCount) {
+async function waitBetweenSymbols(delayMs: number, index: number, symbolCount: number): Promise<void> {
   if (delayMs > 0 && index < symbolCount - 1) {
     await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 }
 
-async function backfillCryptoSymbol(symbol, options, ingestMarketData) {
+async function backfillCryptoSymbol(
+  symbol: string,
+  options: CryptoBackfillOptions,
+  ingestMarketData: IngestMarketDataFn,
+): Promise<DeepBackfillSymbolResult> {
   const startedAt = Date.now();
   try {
     const snapshot = await ingestMarketData({
@@ -93,7 +201,7 @@ async function backfillCryptoSymbol(symbol, options, ingestMarketData) {
       record.timeframe === options.baseTimeframe && record.symbol === symbol
     ));
     const errors = snapshot.errors || [];
-    const entry = {
+    const entry: DeepBackfillEntry = {
       symbol,
       ok: bars.length > 0,
       base_timeframe: options.baseTimeframe,
@@ -121,6 +229,7 @@ async function backfillCryptoSymbol(symbol, options, ingestMarketData) {
     );
     return { entry, errors, thrown: false };
   } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error);
     return {
       entry: {
         symbol,
@@ -128,21 +237,21 @@ async function backfillCryptoSymbol(symbol, options, ingestMarketData) {
         base_timeframe: options.baseTimeframe,
         bars: 0,
         elapsed_s: elapsedSeconds(startedAt),
-        error: error.message,
+        error: errMsg,
       },
       errors: [{
         symbol,
         timeframe: options.baseTimeframe,
         family: 'crypto',
-        message: error.message,
+        message: errMsg,
       }],
       thrown: true,
     };
   }
 }
 
-function renderCryptoProgressStart(progress, symbol, options) {
-  if (global.suppressLogs) return;
+function renderCryptoProgressStart(progress: string, symbol: string, options: CryptoBackfillOptions): void {
+  if (isLogsSuppressed()) return;
   if (process.stdout.isTTY) {
     process.stdout.write(`\r\x1b[K${progress} ${symbol} ${options.baseTimeframe} ...`);
   } else {
@@ -150,8 +259,12 @@ function renderCryptoProgressStart(progress, symbol, options) {
   }
 }
 
-function renderCryptoProgressResult(progress, result, options) {
-  if (global.suppressLogs) return;
+function renderCryptoProgressResult(
+  progress: string,
+  result: DeepBackfillSymbolResult,
+  options: CryptoBackfillOptions,
+): void {
+  if (isLogsSuppressed()) return;
   const { entry } = result;
   if (process.stdout.isTTY) {
     const color = entry.ok ? '\x1b[32m' : '\x1b[31m';
@@ -169,7 +282,11 @@ function renderCryptoProgressResult(progress, result, options) {
   console.log(`${progress} ${entry.symbol} ${options.baseTimeframe}: ${entry.bars} bars (${entry.elapsed_s.toFixed(1)}s)${rollup}${entry.ok ? '' : ` FAILED: ${entry.error}`}`);
 }
 
-async function backfillEquitySymbol(symbol, options, ingestMarketData) {
+async function backfillEquitySymbol(
+  symbol: string,
+  options: EquityBackfillOptions,
+  ingestMarketData: IngestMarketDataFn,
+): Promise<DeepBackfillSymbolResult> {
   const startedAt = Date.now();
   try {
     const snapshot = await ingestMarketData({
@@ -186,7 +303,7 @@ async function backfillEquitySymbol(symbol, options, ingestMarketData) {
       record.timeframe === options.baseTimeframe && record.symbol === symbol
     ));
     const errors = snapshot.errors || [];
-    const entry = {
+    const entry: DeepBackfillEntry = {
       symbol,
       ok: bars.length > 0 || errors.length === 0,
       base_timeframe: options.baseTimeframe,
@@ -207,6 +324,7 @@ async function backfillEquitySymbol(symbol, options, ingestMarketData) {
     );
     return { entry, errors, thrown: false };
   } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error);
     return {
       entry: {
         symbol,
@@ -214,22 +332,22 @@ async function backfillEquitySymbol(symbol, options, ingestMarketData) {
         base_timeframe: options.baseTimeframe,
         bars: 0,
         elapsed_s: elapsedSeconds(startedAt),
-        error: error.message,
+        error: errMsg,
       },
       errors: [{
         symbol,
         timeframe: options.baseTimeframe,
         family: 'equities',
         provider: options.provider,
-        message: error.message,
+        message: errMsg,
       }],
       thrown: true,
     };
   }
 }
 
-function renderEquityProgressStart(progress, symbol, options) {
-  if (global.suppressLogs) return;
+function renderEquityProgressStart(progress: string, symbol: string, options: EquityBackfillOptions): void {
+  if (isLogsSuppressed()) return;
   if (process.stdout.isTTY) {
     process.stdout.write(`\r\x1b[K${progress} ${symbol} Alpaca ${options.baseTimeframe} ...`);
   } else {
@@ -237,8 +355,12 @@ function renderEquityProgressStart(progress, symbol, options) {
   }
 }
 
-function renderEquityProgressResult(progress, result, options) {
-  if (global.suppressLogs) return;
+function renderEquityProgressResult(
+  progress: string,
+  result: DeepBackfillSymbolResult,
+  options: EquityBackfillOptions,
+): void {
+  if (isLogsSuppressed()) return;
   const { entry } = result;
   if (process.stdout.isTTY) {
     const color = entry.ok ? '\x1b[32m' : '\x1b[31m';
@@ -256,11 +378,16 @@ function renderEquityProgressResult(progress, result, options) {
   console.log(`${progress} ${entry.symbol} Alpaca ${options.baseTimeframe}: ${entry.bars} bars (${entry.elapsed_s.toFixed(1)}s)${rollup}${entry.ok ? '' : ` FAILED: ${entry.error}`}`);
 }
 
-function deepBackfillErrorMessages(errors) {
-  return [...new Set(errors.map((error) => error.message).filter(Boolean))].slice(0, 24);
+function deepBackfillErrorMessages(errors: DeepBackfillErrorRecord[]): string[] {
+  return [...new Set(errors.map((error) => error.message).filter((msg): msg is string => Boolean(msg)))].slice(0, 24);
 }
 
-function buildCryptoBackfillSummary(options, results, symbolResults, errors) {
+function buildCryptoBackfillSummary(
+  options: CryptoBackfillOptions,
+  results: { ok: number; errors: number },
+  symbolResults: DeepBackfillEntry[],
+  errors: DeepBackfillErrorRecord[],
+) {
   return {
     ok: results.errors === 0,
     symbols: options.symbols.length,
@@ -276,7 +403,12 @@ function buildCryptoBackfillSummary(options, results, symbolResults, errors) {
   };
 }
 
-function buildEquityBackfillSummary(options, results, symbolResults, errors) {
+function buildEquityBackfillSummary(
+  options: EquityBackfillOptions,
+  results: { ok: number; errors: number },
+  symbolResults: DeepBackfillEntry[],
+  errors: DeepBackfillErrorRecord[],
+) {
   return {
     ok: results.errors === 0,
     provider: options.provider,
@@ -296,7 +428,7 @@ function buildEquityBackfillSummary(options, results, symbolResults, errors) {
   };
 }
 
-function buildEquityDryRun(plan, options) {
+function buildEquityDryRun(plan: EquityDeepBackfillPlan, options: EquityDryRunOptions) {
   return {
     ok: true,
     dry_run: true,
@@ -325,7 +457,7 @@ function buildEquityDryRun(plan, options) {
  *
  * Example: sovereign data crypto-deep-backfill --days 1825 --delay-ms 200
  */
-async function commandCryptoDeepBackfill(args) {
+async function commandCryptoDeepBackfill(args: string[]): Promise<number> {
   const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const { printPayload } = require('../../lib/utils.ts');
   const days = numericOption(args, '--days', 1825); // 5 years default
@@ -336,11 +468,11 @@ async function commandCryptoDeepBackfill(args) {
   // Base grain: crypto serves deep native 1m via Binance, so 1m is the default base
   // (5m/15m/… are then derived locally). Override with --base-tf 5m for the legacy path.
   const baseTf = optionValue(args, '--base-tf', FAMILY_BASE_TF.crypto);
-  const rollupTargets = rollupTargetsAboveBase(baseTf);
+  const rollupTargets: string[] = rollupTargetsAboveBase(baseTf);
 
-  const config = await loadConfig();
-  const cryptoSymbols = config.crypto?.symbols || [];
-  const symbols = symbolArg ? cryptoSymbols.filter(s => s === symbolArg) : cryptoSymbols;
+  const config: DeepBackfillConfig = await loadConfig();
+  const cryptoSymbols: string[] = (config.crypto?.symbols || []).map((s) => String(s));
+  const symbols = symbolArg ? cryptoSymbols.filter((s) => s === symbolArg) : cryptoSymbols;
 
   if (symbols.length === 0) {
     printPayload({ ok: false, error: symbolArg ? `Symbol ${symbolArg} not found in crypto universe` : 'No crypto symbols configured' }, args);
@@ -372,9 +504,9 @@ async function commandCryptoDeepBackfill(args) {
   }
 
   const results = { ok: 0, errors: 0 };
-  const allErrors = [];
-  const symbolResults = [];
-  const runOptions = {
+  const allErrors: DeepBackfillErrorRecord[] = [];
+  const symbolResults: DeepBackfillEntry[] = [];
+  const runOptions: CryptoBackfillOptions = {
     symbols,
     days,
     delayMs,
@@ -383,10 +515,11 @@ async function commandCryptoDeepBackfill(args) {
     rollupTargets,
   };
 
-  if (!global.suppressLogs) console.log(`[CRYPTO-DEEP-BACKFILL] Starting sequential ${baseTf} backfill: ${symbols.length} symbols, ${days} days, delay=${delayMs}ms`);
+  if (!isLogsSuppressed()) console.log(`[CRYPTO-DEEP-BACKFILL] Starting sequential ${baseTf} backfill: ${symbols.length} symbols, ${days} days, delay=${delayMs}ms`);
 
   for (let i = 0; i < symbols.length; i++) {
     const symbol = symbols[i];
+    if (!symbol) continue;
     const progress = `[${i + 1}/${symbols.length}]`;
     renderCryptoProgressStart(progress, symbol, runOptions);
     const result = await backfillCryptoSymbol(symbol, runOptions, ingestMarketData);
@@ -398,12 +531,12 @@ async function commandCryptoDeepBackfill(args) {
     await waitBetweenSymbols(delayMs, i, symbols.length);
   }
 
-  if (!global.suppressLogs && process.stdout.isTTY) process.stdout.write('\n');
+  if (!isLogsSuppressed() && process.stdout.isTTY) process.stdout.write('\n');
 
   // No persistence step here: ingestMarketData already wrote the scoped
   // snapshot, the partitioned JSON history, and the binary ts-index per symbol.
 
-  if (!global.suppressLogs) {
+  if (!isLogsSuppressed()) {
     printPayload(buildCryptoBackfillSummary(runOptions, results, symbolResults, allErrors), args);
   }
   return results.errors === 0 ? 0 : 1;
@@ -416,7 +549,7 @@ async function commandCryptoDeepBackfill(args) {
  * Non-US configured equities are reported as skipped instead of falling through
  * to Yahoo/Stooq daily-derived synthetic 5m data.
  */
-async function commandEquityDeepBackfill(args) {
+async function commandEquityDeepBackfill(args: string[]): Promise<number> {
   const { loadConfig, ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const { printPayload } = require('../../lib/utils.ts');
   const days = numericOption(args, '--days', 1825);
@@ -467,9 +600,9 @@ async function commandEquityDeepBackfill(args) {
   }
 
   const results = { ok: 0, errors: 0 };
-  const allErrors = [];
-  const symbolResults = [];
-  const runOptions = {
+  const allErrors: DeepBackfillErrorRecord[] = [];
+  const symbolResults: DeepBackfillEntry[] = [];
+  const runOptions: EquityBackfillOptions = {
     provider: plan.provider,
     symbols: plan.symbols,
     skippedSymbols: plan.skipped_symbols,
@@ -481,7 +614,7 @@ async function commandEquityDeepBackfill(args) {
     rollupTargets,
   };
 
-  if (!global.suppressLogs) {
+  if (!isLogsSuppressed()) {
     console.log(`[EQUITY-DEEP-BACKFILL] Starting sequential Alpaca ${baseTf} backfill: ${plan.symbols.length} symbols, ${days} days, delay=${delayMs}ms, chunk-delay=${chunkDelayMs}ms`);
     if (plan.skipped_symbols.length > 0) {
       console.log(`[EQUITY-DEEP-BACKFILL] Skipping ${plan.skipped_symbols.length} unsupported equity symbols`);
@@ -490,6 +623,7 @@ async function commandEquityDeepBackfill(args) {
 
   for (let i = 0; i < plan.symbols.length; i++) {
     const symbol = plan.symbols[i];
+    if (!symbol) continue;
     const progress = `[${i + 1}/${plan.symbols.length}]`;
     renderEquityProgressStart(progress, symbol, runOptions);
     const result = await backfillEquitySymbol(symbol, runOptions, ingestMarketData);
@@ -501,9 +635,9 @@ async function commandEquityDeepBackfill(args) {
     await waitBetweenSymbols(delayMs, i, plan.symbols.length);
   }
 
-  if (!global.suppressLogs && process.stdout.isTTY) process.stdout.write('\n');
+  if (!isLogsSuppressed() && process.stdout.isTTY) process.stdout.write('\n');
 
-  if (!global.suppressLogs) {
+  if (!isLogsSuppressed()) {
     printPayload(buildEquityBackfillSummary(runOptions, results, symbolResults, allErrors), args);
   }
   return results.errors === 0 ? 0 : 1;

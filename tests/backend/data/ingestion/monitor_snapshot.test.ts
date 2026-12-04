@@ -104,4 +104,4 @@ test('snapshot reads the verified canonical tail and reports its exact count wit
 });
 
 // Source registration deferred: “backfill writer and monitor resolve the same supported configured universe” imports
-// buildJobUniverse from frontend/cli-tui/commands/data/backfill_daemon.js; the target CLI module has no TS implementation.
+// buildJobUniverse from frontend/cli-tui/commands/data/backfill_daemon.ts; the target CLI module has no TS implementation.
