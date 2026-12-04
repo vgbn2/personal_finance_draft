@@ -4,6 +4,7 @@ import type { Session } from '../../lib/supabase';
 import { TabId } from '../../types';
 import { cn } from '../../lib/utils';
 import { subscribeToOrders } from '../../lib/supabase';
+import { API_BASE_URL, getAuthHeaders } from '../../lib/api';
 
 interface TopBarProps {
   activeTab: TabId;
@@ -12,6 +13,28 @@ interface TopBarProps {
   onLogout: () => Promise<boolean>;
   sidebarOpen: boolean;
   onSidebarToggle: () => void;
+}
+
+/* ModeBadge: persistent PAPER/LIVE execution-mode indicator.
+   It reads runtime_policy.can_execute from /api/client/status and shows LIVE only when the server says execution is permitted.
+   Without it the old static green "LIVE" pill told operators real money was in play while the runtime was paper-only. */
+function ModeBadge() {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    let off = false;
+    getAuthHeaders()
+      .then((headers) => fetch(`${API_BASE_URL}/api/client/status`, { headers }))
+      .then((r) => r.json())
+      .then((d) => { if (!off) setLive(d?.runtime_policy?.value?.can_execute === true); })
+      .catch(() => { if (!off) setLive(false); });
+    return () => { off = true; };
+  }, []);
+  const c = live ? 'var(--color-brand-red)' : 'var(--color-brand-amber)';
+  return (
+    <span className="font-mono text-[11px] font-bold tracking-widest px-2 py-0.5 border" style={{ color: c, borderColor: c }}>
+      {live ? 'LIVE' : 'PAPER'}
+    </span>
+  );
 }
 
 function SafetyLock() {
@@ -28,7 +51,7 @@ function SafetyLock() {
 
   return (
     <div className={cn(
-      "flex items-center gap-2 border rounded-full px-3 py-1 h-8 transition-all duration-500",
+      "flex items-center gap-2 border rounded-none px-3 py-1 h-8 transition-all duration-500",
       isBreached
         ? "bg-red-950/30 border-red-500/50 text-red-500 shadow-[0_0_12px_rgba(239,68,68,0.2)]"
         : "bg-slate-800/50 border-slate-700 text-slate-400"
@@ -64,10 +87,10 @@ export function TopBar({ activeTab, onTabChange, session, onLogout, sidebarOpen,
   }
 
   return (
-    <header className="dashboard-topbar bg-[var(--bg-secondary)] border-b border-[var(--border-subtle)] flex items-center justify-between px-6 z-[1000] sticky top-0 shrink-0">
+    <header className="dashboard-topbar bg-[var(--bg-secondary)] border-b border-[var(--border-subtle)] flex items-center justify-between px-3 z-[1000] sticky top-0 shrink-0">
       {/* Brand Slot */}
       <div className="dashboard-topbar-left flex items-center gap-6 min-w-0">
-        <div className="dashboard-brand flex items-center gap-3 font-heading font-bold text-lg tracking-tight text-[var(--text-main)] whitespace-nowrap">
+        <div className="dashboard-brand flex items-center gap-3 font-mono font-bold text-sm uppercase tracking-wider text-[var(--text-main)] whitespace-nowrap">
           <button
             type="button"
             className="dashboard-sidebar-toggle"
@@ -91,7 +114,7 @@ export function TopBar({ activeTab, onTabChange, session, onLogout, sidebarOpen,
                 onClick={() => onTabChange(tab.id)}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  "dashboard-tab h-14 px-4 flex items-center gap-2 text-sm font-medium transition-colors border-b-2 shrink-0",
+                  "dashboard-tab h-9 px-3 flex items-center gap-1.5 text-xs font-medium transition-colors border-b-2 shrink-0",
                   isActive
                     ? "border-[var(--color-brand-cyan)] text-[var(--color-brand-cyan)]"
                     : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-tertiary)]"
@@ -110,15 +133,12 @@ export function TopBar({ activeTab, onTabChange, session, onLogout, sidebarOpen,
         <div className="dashboard-aux-actions flex items-center gap-3 pr-4 border-r border-[var(--border-subtle)]">
           <SafetyLock />
           <button className="btn-ghost py-1.5 h-8">Ingest Snapshot</button>
-          <div className="flex items-center gap-2 bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] rounded-full px-3 py-1 h-8">
-            <div className="w-2 h-2 rounded-full bg-[var(--color-brand-green)] shadow-[0_0_8px_var(--color-brand-green)] animate-pulse" />
-            <span className="font-mono text-[10px] font-bold text-[var(--color-brand-green)] tracking-wider">LIVE</span>
-          </div>
+          <ModeBadge />
         </div>
 
         {/* User */}
         <div className="flex items-center gap-2 text-[var(--text-muted)]">
-          <div className="w-8 h-8 rounded-full bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center">
+          <div className="w-8 h-8 rounded-none bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center">
             <User className="w-4 h-4" />
           </div>
           {session?.user?.id === 'local-operator' ? (
