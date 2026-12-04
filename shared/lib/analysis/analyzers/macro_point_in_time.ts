@@ -1,16 +1,32 @@
 'use strict';
 
-const { selectMacroObservationsAsOf } = require('../../data/macro_store.ts');
+import type { MacroObservationRow } from '../../data/macro_store.ts';
 
-function reject(code, message, details = {}) {
-  return { ok: false, error: { code, message, ...details } };
+const { selectMacroObservationsAsOf } = require('../../data/macro_store.ts') as {
+  selectMacroObservationsAsOf: (records: unknown, asOf: unknown) => MacroObservationRow[];
+};
+
+interface MacroMapping {
+  macro_series?: unknown[];
+  macro_max_age_days?: unknown;
 }
 
-function latestBySeries(records) {
-  const latest = new Map();
+interface MacroFactorRequest {
+  assetId: string;
+  records?: unknown;
+  decisionAt: string;
+  mapping?: MacroMapping | null | undefined;
+}
+
+function reject(code: string, message: string, details: Record<string, unknown> = {}) {
+  return { ok: false as const, error: { code, message, ...details } };
+}
+
+function latestBySeries(records: MacroObservationRow[]): Map<string, MacroObservationRow> {
+  const latest = new Map<string, MacroObservationRow>();
   for (const record of records) {
     const current = latest.get(record.series);
-    if (!current || Date.parse(record.period_end) > Date.parse(current.period_end)) {
+    if (!current || Date.parse(record.period_end ?? '') > Date.parse(current.period_end ?? '')) {
       latest.set(record.series, record);
     }
   }
@@ -22,7 +38,7 @@ function buildPointInTimeMacroFactor({
   records,
   decisionAt,
   mapping,
-}) {
+}: MacroFactorRequest) {
   const decisionMs = Date.parse(decisionAt);
   if (!assetId || !Number.isFinite(decisionMs)) {
     return reject('invalid_macro_request', 'exact asset_id and decision_at are required');
@@ -42,7 +58,7 @@ function buildPointInTimeMacroFactor({
     });
   }
 
-  const observations = required.map((series) => bySeries.get(series));
+  const observations = required.map((series) => bySeries.get(series)).filter((record): record is MacroObservationRow => Boolean(record));
   const synthetic = observations.filter((record) => /synthetic/i.test(record.source || ''));
   if (synthetic.length > 0) {
     return reject('synthetic_macro_observation', 'synthetic macro observations cannot enter the combined engine', {
@@ -51,7 +67,7 @@ function buildPointInTimeMacroFactor({
   }
 
   const maxAgeMs = Math.max(1, Number(mapping.macro_max_age_days) || 120) * 86400000;
-  const stale = observations.filter((record) => decisionMs - Date.parse(record.available_at) > maxAgeMs);
+  const stale = observations.filter((record) => decisionMs - Date.parse(record.available_at ?? '') > maxAgeMs);
   if (stale.length > 0) {
     return reject('stale_macro_observation', 'required macro observations exceed the reviewed freshness window', {
       stale_series: stale.map((record) => record.series),
@@ -59,10 +75,10 @@ function buildPointInTimeMacroFactor({
     });
   }
 
-  const observedAt = observations.map((record) => record.period_end).sort().at(-1);
-  const availableAt = observations.map((record) => record.available_at).sort().at(-1);
+  const observedAt = observations.map((record) => record.period_end).sort().at(-1) ?? decisionAt;
+  const availableAt = observations.map((record) => record.available_at ?? '').sort().at(-1) ?? decisionAt;
   const validUntil = new Date(Math.min(
-    ...observations.map((record) => Date.parse(record.available_at) + maxAgeMs),
+    ...observations.map((record) => Date.parse(record.available_at ?? '') + maxAgeMs),
   )).toISOString();
   const factorResult = {
     domain: 'macro',
@@ -81,7 +97,7 @@ function buildPointInTimeMacroFactor({
   };
 
   return {
-    ok: true,
+    ok: true as const,
     factor_result: factorResult,
     component: {
       asset_id: assetId,
@@ -113,4 +129,5 @@ function buildPointInTimeMacroFactor({
   };
 }
 
+export { buildPointInTimeMacroFactor, latestBySeries };
 module.exports = { buildPointInTimeMacroFactor, latestBySeries };

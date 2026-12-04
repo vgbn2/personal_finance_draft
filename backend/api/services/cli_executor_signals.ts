@@ -23,11 +23,11 @@ const { parseScorecardOptions } = require('../../../frontend/cli/commands/resear
 const { buildCachedCombinedResearch } = require('../../../frontend/cli/commands/research/combined') as {
   buildCachedCombinedResearch: (options: { assetId: string; decisionAt: string; timeframes: string }) => Promise<Record<string, unknown>>;
 };
-const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../shared/lib/analysis/services/equity_3m_shadow') as {
+const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../shared/lib/analysis/services/equity_3m_shadow.ts') as {
   buildRecordedAppleShadow: () => Record<string, unknown>;
   RECORDED_AAPL_FIXTURE_ID: string;
 };
-const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../shared/lib/analysis/services/shadow_catalog') as {
+const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../shared/lib/analysis/services/shadow_catalog.ts') as {
   buildAllRecordedShadowCatalog: () => unknown;
   ALL_RECORDED_FIXTURE_ID: string;
   filterShadowCatalog: (catalog: unknown, filter: { family: string; symbol: string; state: string }) => Record<string, unknown>;

@@ -7,7 +7,33 @@
  * Algorithmic approach: deterministic regular expression tokenization and frozen hash-map lexical lookup (O(N) processing).
  */
 
-const { alignEffectiveTimestamp } = require('./social_alpha');
+const { alignEffectiveTimestamp } = require('./social_alpha.ts') as typeof import('./social_alpha.ts');
+
+export interface TranscriptChunk {
+  startMs?: number;
+  durMs?: number;
+  start?: number;
+  dur?: number;
+  text?: string;
+}
+
+export interface ReconstructedSentence {
+  text: string;
+  start_ms: number;
+  end_ms: number;
+  word_count: number;
+}
+
+export interface CreatorNlpConfig {
+  default_time_horizon?: string;
+  ticker_regex?: string;
+}
+
+export interface VideoMeta {
+  video_id: string;
+  channel_id: string;
+  published_at?: string | number;
+}
 
 const FILLER_REGEX = /\b(um+|uh+|er+|you know|like|i mean|sort of|kind of|literally|basically|actually|right\?)\b/gi;
 const REPEAT_REGEX = /\b(\w+)\s+\1\b/gi;
@@ -54,14 +80,14 @@ const BOOSTER_WEIGHTS = Object.freeze({
  * @param {object} [opts]
  * @returns {Array<{text: string, start_ms: number, end_ms: number, word_count: number}>}
  */
-function reconstructSentences(chunks, opts = {}) {
+function reconstructSentences(chunks: TranscriptChunk[], opts: { pauseThresholdMs?: number; maxSentenceWords?: number } = {}): ReconstructedSentence[] {
   const pauseThresholdMs = opts.pauseThresholdMs ?? 700;
   const maxSentenceWords = opts.maxSentenceWords ?? 25;
 
-  const sentences = [];
-  let buffer = [];
-  let startMs = null;
-  let prevEndMs = null;
+  const sentences: ReconstructedSentence[] = [];
+  let buffer: string[] = [];
+  let startMs: number | null = null;
+  let prevEndMs: number | null = null;
 
   function flush() {
     if (buffer.length === 0) return;
@@ -76,8 +102,8 @@ function reconstructSentences(chunks, opts = {}) {
       if (!/[.!?]$/.test(text)) text += '.';
       sentences.push({
         text,
-        start_ms: startMs,
-        end_ms: prevEndMs,
+        start_ms: startMs ?? 0,
+        end_ms: prevEndMs ?? 0,
         word_count: text.split(/\s+/).length
       });
     }
@@ -87,6 +113,7 @@ function reconstructSentences(chunks, opts = {}) {
 
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
+    if (!chunk) continue;
     const text = (chunk.text || '').trim();
     if (!text) continue;
 
@@ -118,7 +145,7 @@ function reconstructSentences(chunks, opts = {}) {
  * @param {string} rawText
  * @returns {string}
  */
-function normalizeFinancialText(rawText) {
+function normalizeFinancialText(rawText: string): string {
   let text = ` ${rawText.toLowerCase()} `;
 
   // 1. Spelled letter sequence: "e u r u s d" -> "eurusd"
@@ -131,8 +158,8 @@ function normalizeFinancialText(rawText) {
   }
 
   // 3. Price metric normalizer ($64.5k -> 64500, $64k -> 64000)
-  text = text.replace(/\$?\b(\d+(?:\.\d+)?)\s*k\b/gi, (_, n) => String(parseFloat(n) * 1000));
-  text = text.replace(/\$?\b(\d+(?:\.\d+)?)\s*m\b/gi, (_, n) => String(parseFloat(n) * 1_000_000));
+  text = text.replace(/\$?\b(\d+(?:\.\d+)?)\s*k\b/gi, (_, n: string) => String(parseFloat(n) * 1000));
+  text = text.replace(/\$?\b(\d+(?:\.\d+)?)\s*m\b/gi, (_, n: string) => String(parseFloat(n) * 1_000_000));
 
   return text.trim();
 }
@@ -140,20 +167,30 @@ function normalizeFinancialText(rawText) {
 /**
  * Contextual level parser for support, resistance, and invalidation stops.
  */
-function parseLevels(text) {
-  const levels = { support: null, resistance: null, invalidation: null, targets: [] };
+function parseLevels(text: string): {
+  support: number | null;
+  resistance: number | null;
+  invalidation: number | null;
+  targets: Array<{ level: number; weight: number }>;
+} {
+  const levels = {
+    support: null as number | null,
+    resistance: null as number | null,
+    invalidation: null as number | null,
+    targets: [] as Array<{ level: number; weight: number }>,
+  };
 
   const invMatch = text.match(/(?:stop(?:\s+loss)?|invalidation|cut below|exit under|risk)\D{0,20}\$?(\d+(?:\.\d+)?)/i);
-  if (invMatch) levels.invalidation = parseFloat(invMatch[1]);
+  if (invMatch?.[1]) levels.invalidation = parseFloat(invMatch[1]);
 
   const targetMatch = text.match(/(?:target(?:ing)?|take profit|tp|aiming for|move to)\D{0,20}\$?(\d+(?:\.\d+)?)/i);
-  if (targetMatch) levels.targets.push({ level: parseFloat(targetMatch[1]), weight: 1.0 });
+  if (targetMatch?.[1]) levels.targets.push({ level: parseFloat(targetMatch[1]), weight: 1.0 });
 
   const supMatch = text.match(/(?:support|bounce off|holding)\D{0,20}\$?(\d+(?:\.\d+)?)/i);
-  if (supMatch) levels.support = parseFloat(supMatch[1]);
+  if (supMatch?.[1]) levels.support = parseFloat(supMatch[1]);
 
   const resMatch = text.match(/(?:resistance|rejection at|ceiling)\D{0,20}\$?(\d+(?:\.\d+)?)/i);
-  if (resMatch) levels.resistance = parseFloat(resMatch[1]);
+  if (resMatch?.[1]) levels.resistance = parseFloat(resMatch[1]);
 
   return levels;
 }
@@ -161,7 +198,7 @@ function parseLevels(text) {
 /**
  * Extracts structured signal events from cleaned text.
  */
-function extractSignal(normalizedText, creatorConfig = {}) {
+function extractSignal(normalizedText: string, creatorConfig: CreatorNlpConfig = {}) {
   const isPromotional = PROMO_REGEX.test(normalizedText);
 
   // Time Horizon
@@ -207,7 +244,7 @@ function extractSignal(normalizedText, creatorConfig = {}) {
  * @param {object} [creatorConfig]
  * @returns {Array<object>} Formatted signals ready for social_alpha.js
  */
-function processVideoTranscript(videoMeta, rawChunks, creatorConfig = {}) {
+function processVideoTranscript(videoMeta: VideoMeta, rawChunks: TranscriptChunk[], creatorConfig: CreatorNlpConfig = {}) {
   if (!Array.isArray(rawChunks) || rawChunks.length === 0) return [];
 
   const sentences = reconstructSentences(rawChunks);

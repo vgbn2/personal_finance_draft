@@ -4,8 +4,8 @@ const { optionValue, hasFlag, printPayload, get_Full_Universe_Symbols } = requir
 const { analyzeTimeframe, aggregateBias, TF_CONFIG } = require('./bias.js');
 const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
 const { readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
-const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../../shared/lib/analysis/services/equity_3m_shadow.js');
-const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../../shared/lib/analysis/services/shadow_catalog.js');
+const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../../shared/lib/analysis/services/equity_3m_shadow.ts');
+const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../../shared/lib/analysis/services/shadow_catalog.ts');
 const { visibleLength, padVisibleRight, clipVisible } = require('./research_render.js');
 
 const RESET  = '\x1b[0m';

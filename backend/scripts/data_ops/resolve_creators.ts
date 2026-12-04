@@ -8,7 +8,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { resolveAllConfiguredCreators } = require('../../../shared/lib/analysis/creator_resolver.js');
+const { resolveAllConfiguredCreators } = require('../../../shared/lib/analysis/creator_resolver.ts');
 
 async function main() {
   console.log('Resolving configured creators from YAML manifests...');

@@ -7,9 +7,39 @@
  * Implementation: zero-dependency Node.js standard library (node:https, node:fs, node:path) with keyless HTTP endpoints.
  */
 
-const https = require('https');
-const fs = require('fs');
-const path = require('path');
+const https = require('https') as typeof import('https');
+const fs = require('fs') as typeof import('fs');
+const path = require('path') as typeof import('path');
+
+export interface CreatorConfig {
+  id: string;
+  name?: string;
+  handle?: string;
+  channel_handle?: string;
+  channel_id?: string | null;
+  tier?: string;
+  enabled?: boolean;
+  source_file: string;
+  [key: string]: unknown;
+}
+
+export interface ResolveCreatorOptions {
+  timeoutMs?: number;
+  userAgent?: string;
+  creatorsDir?: string;
+  mainYamlPath?: string;
+  delayMs?: number;
+}
+
+export interface YouTubeHandleResolution {
+  handle: string;
+  channel_id: string | null;
+  rss_url?: string | null;
+  title?: string | null;
+  status: number;
+  redirect?: string;
+  error?: string;
+}
 
 /**
  * Parse creators from configs/research/creators/*.yaml and configs/research/creators.yaml.
@@ -17,13 +47,13 @@ const path = require('path');
  * @param {string} [mainYamlPath] Path to composite creators.yaml.
  * @returns {Array<object>} List of creator configuration objects.
  */
-function loadCreatorsFromYaml(creatorsDir, mainYamlPath) {
+function loadCreatorsFromYaml(creatorsDir?: string, mainYamlPath?: string): CreatorConfig[] {
   const root = process.cwd();
   const dir = creatorsDir || path.join(root, 'configs', 'research', 'creators');
   const main = mainYamlPath || path.join(root, 'configs', 'research', 'creators.yaml');
 
-  const creators = [];
-  const seen = new Set();
+  const creators: CreatorConfig[] = [];
+  const seen = new Set<string>();
 
   // 1. Ingest individual creator definition files
   if (fs.existsSync(dir)) {
@@ -38,18 +68,18 @@ function loadCreatorsFromYaml(creatorsDir, mainYamlPath) {
         const enabledMatch = txt.match(/enabled:\s*(true|false)/);
         const tierMatch = txt.match(/tier:\s*["']?([^"'\s\r\n]+)["']?/);
 
-        if (idMatch && handleMatch) {
+        if (idMatch?.[1] && handleMatch?.[1]) {
           const id = idMatch[1].trim();
-          const rawChannelId = channelIdMatch ? channelIdMatch[1].trim() : null;
+          const rawChannelId = channelIdMatch?.[1] ? channelIdMatch[1].trim() : null;
           const validChannelId = rawChannelId && /^UC[A-Za-z0-9_-]{22}$/.test(rawChannelId) ? rawChannelId : null;
           seen.add(id);
           creators.push({
             id,
-            name: nameMatch ? nameMatch[1].trim() : id,
+            name: nameMatch?.[1] ? nameMatch[1].trim() : id,
             handle: handleMatch[1].trim(),
             channel_id: validChannelId,
-            tier: tierMatch ? tierMatch[1].trim() : 'tier_2_active',
-            enabled: enabledMatch ? enabledMatch[1] === 'true' : true,
+            tier: tierMatch?.[1] ? tierMatch[1].trim() : 'tier_2_active',
+            enabled: enabledMatch?.[1] ? enabledMatch[1] === 'true' : true,
             source_file: path.join('config', 'research', 'creators', f)
           });
         }
@@ -64,10 +94,10 @@ function loadCreatorsFromYaml(creatorsDir, mainYamlPath) {
     try {
       const txt = fs.readFileSync(main, 'utf8');
       const lines = txt.split(/\r?\n/);
-      let cur = null;
+      let cur: CreatorConfig | null = null;
       for (const line of lines) {
         const matchItem = line.match(/^\s*-\s*id:\s*["']?([^"'\s]+)["']?/);
-        if (matchItem) {
+        if (matchItem?.[1]) {
           if (cur && !seen.has(cur.id)) {
             seen.add(cur.id);
             creators.push(cur);
@@ -77,12 +107,11 @@ function loadCreatorsFromYaml(creatorsDir, mainYamlPath) {
         }
         if (cur) {
           const mProp = line.match(/^\s*([a-zA-Z0-9_]+):\s*["']?([^"'#\r\n]+)["']?/);
-          if (mProp) {
+          if (mProp?.[1] && mProp[2] !== undefined) {
             const k = mProp[1].trim();
-            let v = mProp[2].trim();
-            if (v === 'true') v = true;
-            else if (v === 'false') v = false;
-            if (k === 'channel_handle') cur.handle = v;
+            const rawVal = mProp[2].trim();
+            const v: string | boolean = rawVal === 'true' ? true : (rawVal === 'false' ? false : rawVal);
+            if (k === 'channel_handle' && typeof v === 'string') cur.handle = v;
             else cur[k] = v;
           }
         }
@@ -100,11 +129,12 @@ function loadCreatorsFromYaml(creatorsDir, mainYamlPath) {
   const cachePath = path.join(root, 'storage', 'data', 'cache', 'creators_resolved.json');
   if (fs.existsSync(cachePath)) {
     try {
-      const resolvedList = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
-      const map = new Map(resolvedList.map(r => [r.id, r.resolved_channel_id]));
+      const resolvedList = JSON.parse(fs.readFileSync(cachePath, 'utf8')) as Array<{ id: string; resolved_channel_id?: string | null }>;
+      const map = new Map(resolvedList.map(r => [r.id, r.resolved_channel_id ?? null]));
       for (const c of creators) {
-        if (map.has(c.id) && map.get(c.id)) {
-          c.channel_id = map.get(c.id);
+        const mapped = map.get(c.id);
+        if (mapped) {
+          c.channel_id = mapped;
         }
       }
     } catch {
@@ -121,7 +151,7 @@ function loadCreatorsFromYaml(creatorsDir, mainYamlPath) {
  * @param {object} [opts] Options (timeoutMs, userAgent)
  * @returns {Promise<object>} Resolved metadata object.
  */
-function resolveYouTubeHandle(handle, opts = {}) {
+function resolveYouTubeHandle(handle: string, opts: ResolveCreatorOptions = {}): Promise<YouTubeHandleResolution> {
   const timeoutMs = opts.timeoutMs || 8000;
   const userAgent = opts.userAgent || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
@@ -141,33 +171,34 @@ function resolveYouTubeHandle(handle, opts = {}) {
       }
     }, res => {
       let data = '';
-      res.on('data', chunk => data += chunk);
+      res.on('data', (chunk: string) => data += chunk);
       res.on('end', () => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          return resolve({ handle: cleanHandle, channel_id: null, status: res.statusCode, redirect: res.headers.location });
+        const status = res.statusCode ?? 500;
+        if (status >= 300 && status < 400 && res.headers.location) {
+          return resolve({ handle: cleanHandle, channel_id: null, status, redirect: res.headers.location });
         }
-        if (res.statusCode !== 200) {
-          return resolve({ handle: cleanHandle, channel_id: null, title: `${res.statusCode} Not Found`, status: res.statusCode });
+        if (status !== 200) {
+          return resolve({ handle: cleanHandle, channel_id: null, title: `${status} Not Found`, status });
         }
 
         const rssMatch = data.match(/https:\/\/www\.youtube\.com\/feeds\/videos\.xml\?channel_id=(UC[a-zA-Z0-9_-]+)/);
         const channelIdMatch = data.match(/"channelId":"(UC[a-zA-Z0-9_-]+)"/) || data.match(/itemprop="channelId" content="(UC[a-zA-Z0-9_-]+)"/);
         const titleMatch = data.match(/<title>([^<]+)<\/title>/);
 
-        const channelId = rssMatch ? rssMatch[1] : (channelIdMatch ? channelIdMatch[1] : null);
-        const title = titleMatch ? titleMatch[1].replace(' - YouTube', '').trim() : null;
+        const channelId = rssMatch?.[1] ?? channelIdMatch?.[1] ?? null;
+        const title = titleMatch?.[1] ? titleMatch[1].replace(' - YouTube', '').trim() : null;
 
         resolve({
           handle: cleanHandle,
           channel_id: channelId,
           rss_url: channelId ? `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}` : null,
           title: title,
-          status: res.statusCode
+          status
         });
       });
     });
 
-    req.on('error', err => resolve({ handle: cleanHandle, channel_id: null, error: err.message, status: 500 }));
+    req.on('error', (err: Error) => resolve({ handle: cleanHandle, channel_id: null, error: err.message, status: 500 }));
     req.setTimeout(timeoutMs, () => {
       req.destroy();
       resolve({ handle: cleanHandle, channel_id: null, error: 'Request timeout', status: 504 });
@@ -180,7 +211,7 @@ function resolveYouTubeHandle(handle, opts = {}) {
  * @param {object} [opts] Options
  * @returns {Promise<Array<object>>}
  */
-async function resolveAllConfiguredCreators(opts = {}) {
+async function resolveAllConfiguredCreators(opts: ResolveCreatorOptions = {}) {
   const creators = loadCreatorsFromYaml(opts.creatorsDir, opts.mainYamlPath);
   const results = [];
 

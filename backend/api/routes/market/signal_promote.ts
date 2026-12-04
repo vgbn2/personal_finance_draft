@@ -32,7 +32,7 @@ const {
   appendWorkflowEvent,
   digest,
   workflowScope,
-} = require('../../../../shared/lib/analysis/promotion_store') as {
+} = require('../../../../shared/lib/analysis/promotion_store.ts') as {
   appendWorkflowEvent: (input: Record<string, unknown>) => { event?: { event_id?: string; checksum?: string }; duplicate?: boolean };
   digest: (value: unknown) => string;
   workflowScope: (principal: SovereignPrincipal | undefined) => string | null;

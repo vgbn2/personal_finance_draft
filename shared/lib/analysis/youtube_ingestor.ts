@@ -7,14 +7,40 @@
  * Implementation: standard library HTTP/HTTPS streaming with hierarchical caption track fallback.
  */
 
-const https = require('https');
-const http = require('http');
-const { spawnSync } = require('child_process');
+const https = require('https') as typeof import('https');
+const http = require('http') as typeof import('http');
+const { spawnSync } = require('child_process') as typeof import('child_process');
+
+interface HttpResponse {
+  status: number | undefined;
+  data: string;
+  headers?: import('http').IncomingHttpHeaders;
+  error?: string;
+}
+
+interface ChannelVideoEntry {
+  video_id: string;
+  channel_id: string;
+  title: string;
+  published_at: number;
+}
+
+interface TimedTextSegment {
+  startMs: number;
+  durMs: number;
+  text: string;
+}
+
+interface CaptionTrack {
+  languageCode?: string;
+  kind?: string;
+  baseUrl?: string;
+}
 
 /**
  * Make an HTTPS GET request with User-Agent headers.
  */
-function fetchHttp(url, headers = {}) {
+function fetchHttp(url: string, headers: Record<string, string> = {}): Promise<HttpResponse> {
   return new Promise(resolve => {
     const client = url.startsWith('http:') ? http : https;
     const req = client.get(url, {
@@ -25,10 +51,10 @@ function fetchHttp(url, headers = {}) {
       }
     }, res => {
       let data = '';
-      res.on('data', c => data += c);
+      res.on('data', (c: string) => data += c);
       res.on('end', () => resolve({ status: res.statusCode, data, headers: res.headers }));
     });
-    req.on('error', err => resolve({ status: 500, error: err.message, data: '' }));
+    req.on('error', (err: Error) => resolve({ status: 500, error: err.message, data: '' }));
     req.setTimeout(12000, () => {
       req.destroy();
       resolve({ status: 504, error: 'timeout', data: '' });
@@ -41,29 +67,29 @@ function fetchHttp(url, headers = {}) {
  * @param {string} channelId e.g. "UCPCPE5MoI7DS1WiVB_-mzNw"
  * @returns {Promise<Array<{video_id: string, channel_id: string, title: string, published_at: number}>>}
  */
-async function fetchChannelRssVideos(channelId) {
+async function fetchChannelRssVideos(channelId: string): Promise<ChannelVideoEntry[]> {
   if (!channelId || !channelId.startsWith('UC')) return [];
   const url = `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`;
   const res = await fetchHttp(url);
 
   if (res.status !== 200 || !res.data) return [];
 
-  const videos = [];
+  const videos: ChannelVideoEntry[] = [];
   const entryRegex = /<entry>([\s\S]*?)<\/entry>/g;
-  let match;
+  let match: RegExpExecArray | null;
 
   while ((match = entryRegex.exec(res.data)) !== null) {
-    const entryXml = match[1];
+    const entryXml = match[1] ?? '';
     const vidMatch = entryXml.match(/<yt:videoId>([^<]+)<\/yt:videoId>/);
     const titleMatch = entryXml.match(/<title>([^<]+)<\/title>/);
     const pubMatch = entryXml.match(/<published>([^<]+)<\/published>/);
 
-    if (vidMatch) {
+    if (vidMatch?.[1]) {
       videos.push({
         video_id: vidMatch[1].trim(),
         channel_id: channelId,
-        title: titleMatch ? titleMatch[1].trim() : '',
-        published_at: pubMatch ? Date.parse(pubMatch[1]) : Date.now()
+        title: titleMatch?.[1] ? titleMatch[1].trim() : '',
+        published_at: pubMatch?.[1] ? Date.parse(pubMatch[1]) : Date.now()
       });
     }
   }
@@ -77,7 +103,7 @@ async function fetchChannelRssVideos(channelId) {
  * @param {object} [opts] { limit: 100 }
  * @returns {Promise<Array<{video_id: string, channel_id: string, title: string, published_at: number}>>}
  */
-async function fetchChannelHistoricalVideos(channelId, opts = {}) {
+async function fetchChannelHistoricalVideos(channelId: string, opts: { limit?: number } = {}): Promise<ChannelVideoEntry[]> {
   const limit = opts.limit || 100;
   const playlistId = channelId.replace(/^UC/, 'UU');
   const playlistUrl = `https://www.youtube.com/playlist?list=${playlistId}`;
@@ -93,7 +119,7 @@ async function fetchChannelHistoricalVideos(channelId, opts = {}) {
 
     if (proc.status === 0 && proc.stdout) {
       const lines = proc.stdout.trim().split(/\r?\n/);
-      const list = [];
+      const list: ChannelVideoEntry[] = [];
       for (const line of lines) {
         const parts = line.split('\t');
         if (parts.length >= 1 && parts[0]) {
@@ -128,15 +154,17 @@ async function fetchChannelHistoricalVideos(channelId, opts = {}) {
  * @param {string} rawText
  * @returns {Array<{startMs: number, durMs: number, text: string}>}
  */
-function parseTimedText(rawText) {
+function parseTimedText(rawText: string): TimedTextSegment[] {
   if (!rawText || typeof rawText !== 'string') return [];
 
   // 1. Check if JSON3 format
   if (rawText.trim().startsWith('{')) {
     try {
-      const json = JSON.parse(rawText);
+      const json = JSON.parse(rawText) as {
+        events?: Array<{ tStartMs?: unknown; dDurationMs?: unknown; segs?: Array<{ utf8?: string }> }>;
+      };
       const events = json.events || [];
-      const segments = [];
+      const segments: TimedTextSegment[] = [];
       for (const ev of events) {
         if (!ev.segs) continue;
         const text = ev.segs.map(s => s.utf8 || '').join('').replace(/\n/g, ' ').trim();
@@ -156,14 +184,14 @@ function parseTimedText(rawText) {
 
   // 2. Parse XML <text start="..." dur="..."> ... </text>
   const textTagRegex = /<text\s+start="([0-9.]+)"\s+dur="([0-9.]+)"[^>]*>([\s\S]*?)<\/text>/g;
-  const segments = [];
-  let match;
+  const segments: TimedTextSegment[] = [];
+  let match: RegExpExecArray | null;
 
-  const HTML_ENTITIES = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' };
+  const HTML_ENTITIES: Readonly<Record<string, string>> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' };
   while ((match = textTagRegex.exec(rawText)) !== null) {
-    const startSec = parseFloat(match[1]);
-    const durSec = parseFloat(match[2]);
-    const cleanText = match[3]
+    const startSec = parseFloat(match[1] ?? '0');
+    const durSec = parseFloat(match[2] ?? '0');
+    const cleanText = (match[3] ?? '')
       .replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => HTML_ENTITIES[entity] || entity)
       .replace(/\n/g, ' ')
       .trim();
@@ -185,23 +213,23 @@ function parseTimedText(rawText) {
  * @param {string} videoId
  * @returns {Promise<{ok: boolean, segments?: Array<object>, fullText?: string, status: string, error?: string}>}
  */
-async function fetchVideoTranscript(videoId) {
-  if (!videoId) return { ok: false, status: 'INVALID_ID' };
+async function fetchVideoTranscript(videoId: string) {
+  if (!videoId) return { ok: false as const, status: 'INVALID_ID' };
 
   // Step 1: Scrape watch page for captionTracks
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
   const pageRes = await fetchHttp(watchUrl);
 
   if (pageRes.status === 429) {
-    return { ok: false, status: 'RETRY', error: 'HTTP 429 Rate limited' };
+    return { ok: false as const, status: 'RETRY', error: 'HTTP 429 Rate limited' };
   }
 
-  let captionTracks = [];
+  let captionTracks: CaptionTrack[] = [];
   if (pageRes.status === 200 && pageRes.data) {
     const tracksMatch = pageRes.data.match(/"captionTracks":(\[[^\]]+\])/);
-    if (tracksMatch) {
+    if (tracksMatch?.[1]) {
       try {
-        captionTracks = JSON.parse(tracksMatch[1]);
+        captionTracks = JSON.parse(tracksMatch[1]) as CaptionTrack[];
       } catch {
         // Continue
       }

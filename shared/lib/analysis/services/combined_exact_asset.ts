@@ -1,25 +1,71 @@
 'use strict';
 
-const { adaptTechnicalV2Row } = require('../analyzers/technical_v2_adapter');
-const { buildPointInTimeMacroFactor } = require('../analyzers/macro_point_in_time');
-const { POLICY: EQUITY_3M_V1 } = require('../policies/equity_3m_v1');
+import type { FamilyPolicy } from '../policies/family_policies_v1.ts';
+
+const { adaptTechnicalV2Row } = require('../analyzers/technical_v2_adapter.ts') as typeof import('../analyzers/technical_v2_adapter.ts');
+const { buildPointInTimeMacroFactor } = require('../analyzers/macro_point_in_time.ts') as typeof import('../analyzers/macro_point_in_time.ts');
+const { POLICY: EQUITY_3M_V1 } = require('../policies/equity_3m_v1.ts') as typeof import('../policies/equity_3m_v1.ts');
 const {
   FX_3M_V1,
   INDEX_3M_V1,
   ENERGY_3M_V1,
   NATIVE_CHAIN_3M_V1,
   DEFI_PROTOCOL_3M_V1,
-} = require('../policies/family_policies_v1');
-const { composeFamilyShadow } = require('../policies/family_shadow');
+} = require('../policies/family_policies_v1.ts') as typeof import('../policies/family_policies_v1.ts');
+const { composeFamilyShadow } = require('../policies/family_shadow.ts') as typeof import('../policies/family_shadow.ts');
+
+interface ExactAssetDescriptor {
+  asset_id: string;
+  family?: string;
+  subtype?: string;
+  provider_ids?: {
+    legacy_symbol?: string;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+interface CombinedFactor {
+  domain: string;
+  score: number;
+  strength: number;
+  coverage: number;
+  quality: string;
+  data_as_of: string;
+  valid_until: string;
+  evidence_ids: string[];
+  drivers: string[];
+}
+
+interface CombinedComponent {
+  asset_id: string;
+  domain: string;
+  source: string;
+  observed_at: string;
+  available_at: string;
+  valid_until: string;
+  freshness: {
+    age_ms: number;
+    max_age_ms: number;
+    fresh: boolean;
+  };
+  quality: string;
+  coverage: number;
+  value: number;
+  exclusion_reasons: string[];
+  provenance:
+    | { evidence_ids?: string[]; [key: string]: unknown }
+    | Array<{ revision_id: unknown; [key: string]: unknown }>;
+}
 
 const ENGINE_VERSION = 'combined-exact-asset-v1';
-const EQUITY_COMBINED_POLICY = Object.freeze({
+const EQUITY_COMBINED_POLICY: FamilyPolicy = Object.freeze({
   ...EQUITY_3M_V1,
   subtypes: Object.freeze(['common_stock']),
   exclusion_domains: Object.freeze(['fundamental']),
 });
 
-function policyForAsset(asset) {
+function policyForAsset(asset: ExactAssetDescriptor): FamilyPolicy | null {
   if (asset.family === 'equity' && asset.subtype === 'common_stock') return EQUITY_COMBINED_POLICY;
   if (asset.family === 'fx_pair') return FX_3M_V1;
   if (asset.family === 'index') return INDEX_3M_V1;
@@ -29,7 +75,11 @@ function policyForAsset(asset) {
   return null;
 }
 
-function technicalComponent(asset, technical, decisionAt) {
+function technicalComponent(
+  asset: ExactAssetDescriptor,
+  technical: { factor_result: CombinedFactor; source: { schema_version: number; symbol: string | null } },
+  decisionAt: string,
+): CombinedComponent {
   const factor = technical.factor_result;
   const ageMs = Math.max(0, Date.parse(decisionAt) - Date.parse(factor.data_as_of));
   return {
@@ -56,9 +106,9 @@ function technicalComponent(asset, technical, decisionAt) {
   };
 }
 
-function dataQualityFactor(assetId, components, decisionAt) {
-  const dataAsOf = components.map((item) => item.observed_at).sort().at(-1);
-  const validUntil = components.map((item) => item.valid_until).sort().at(0);
+function dataQualityFactor(assetId: string, components: CombinedComponent[], decisionAt: string): { factor: CombinedFactor; component: CombinedComponent } {
+  const dataAsOf = components.map((item) => item.observed_at).sort().at(-1) ?? decisionAt;
+  const validUntil = components.map((item) => item.valid_until).sort().at(0) ?? decisionAt;
   return {
     factor: {
       domain: 'data_quality',
@@ -69,10 +119,10 @@ function dataQualityFactor(assetId, components, decisionAt) {
       data_as_of: dataAsOf,
       valid_until: validUntil,
       evidence_ids: components.flatMap((item) => (
-        Array.isArray(item.provenance?.evidence_ids)
+        !Array.isArray(item.provenance) && Array.isArray(item.provenance?.evidence_ids)
           ? item.provenance.evidence_ids
           : (Array.isArray(item.provenance)
-            ? item.provenance.map((entry) => `macro:${entry.revision_id}`)
+            ? item.provenance.map((entry) => `macro:${String(entry.revision_id)}`)
             : [])
       )),
       drivers: ['exact asset identity verified', 'component timing verified at decision timestamp'],
@@ -94,9 +144,21 @@ function dataQualityFactor(assetId, components, decisionAt) {
   };
 }
 
-function rejectedEnvelope({ assetId, decisionAt, policyVersion, reasons, components = [] }) {
+function rejectedEnvelope({
+  assetId,
+  decisionAt,
+  policyVersion,
+  reasons,
+  components = [],
+}: {
+  assetId?: string | null | undefined;
+  decisionAt: string;
+  policyVersion: string;
+  reasons: string[];
+  components?: CombinedComponent[];
+}) {
   return {
-    ok: false,
+    ok: false as const,
     type: 'combined_research',
     schema_version: 3,
     engine_version: ENGINE_VERSION,
@@ -119,6 +181,13 @@ function composeCombinedExactAsset({
   macroMapping,
   decisionAt,
   policyVersion = 'exact-asset-v1',
+}: {
+  asset?: ExactAssetDescriptor | null;
+  technicalRow: Parameters<typeof adaptTechnicalV2Row>[0];
+  macroRecords?: unknown;
+  macroMapping?: Parameters<typeof buildPointInTimeMacroFactor>[0]['mapping'];
+  decisionAt: string;
+  policyVersion?: string;
 }) {
   if (!asset || !asset.asset_id || !String(asset.asset_id).includes(':')) {
     return rejectedEnvelope({
@@ -138,9 +207,9 @@ function composeCombinedExactAsset({
     });
   }
 
-  const components = [];
-  const factors = [];
-  const reasons = [];
+  const components: CombinedComponent[] = [];
+  const factors: CombinedFactor[] = [];
+  const reasons: string[] = [];
   const technical = adaptTechnicalV2Row(technicalRow, { now: Date.parse(decisionAt) });
   if (!technical.ok) {
     reasons.push(technical.error.code);
@@ -196,8 +265,17 @@ function composeCombinedExactAsset({
   }
 
   const row = composed.scorecard_row;
+  if (!row) {
+    return rejectedEnvelope({
+      assetId: asset.asset_id,
+      decisionAt,
+      policyVersion,
+      reasons: ['invalid_scorecard_row'],
+      components,
+    });
+  }
   return {
-    ok: true,
+    ok: true as const,
     type: 'combined_research',
     schema_version: 3,
     engine_version: ENGINE_VERSION,
