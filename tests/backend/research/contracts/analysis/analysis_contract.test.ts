@@ -1,13 +1,13 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import * as contract from '../../../../../backend/research/contracts/analysis/index.ts';
-import * as fixtures from '../../../../fixtures/analysis/synthetic_fixtures.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const contract = require('../../../../../shared/contracts/analysis/index.ts');
+const fixtures = require('../../../../fixtures/analysis/synthetic_fixtures.ts');
 
-function codes(value: contract.ValidationResult): string[] { return value.errors.map((item) => item.code); }
+function codes(value: { errors: Array<{ code: string }> }): string[] { return value.errors.map((item) => item.code); }
 
 test('synthetic fixtures validate across all supported families', () => {
   assert.equal(fixtures.syntheticFixture.fixture_status, 'synthetic');
-  const accepted = fixtures.assetDescriptors.filter((item) => contract.validateAssetDescriptor(item).ok);
+  const accepted = fixtures.assetDescriptors.filter((item: unknown) => contract.validateAssetDescriptor(item).ok);
   assert.equal(accepted.length, fixtures.assetDescriptors.length);
   assert.equal(contract.validateObservation(fixtures.observation).ok, true);
   assert.equal(contract.validateScorecardRow(fixtures.equityScorecardRow).ok, true);

@@ -4,9 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import type * as CoinGeckoProvider from '../../../../../backend/data/providers/crypto_exchanges/coingecko.ts';
-
-type Provider = typeof CoinGeckoProvider;
+type Provider = Record<string, any>;
 type FetchHandler = (url: URL) => unknown | Promise<unknown>;
 
 async function withTemporaryProvider(
@@ -15,15 +13,21 @@ async function withTemporaryProvider(
   prepareRoot?: (root: string) => Promise<void>,
 ) {
   const root = await fs.mkdtemp(path.join('/tmp/opencode', 'coingecko-'));
-  const providerDir = path.join(root, 'backend/data/providers/crypto_exchanges');
+  const providerDir = path.join(root, 'shared/lib/providers');
+  const runtimeDir = path.join(root, 'shared/lib/runtime');
   await fs.mkdir(providerDir, { recursive: true });
+  await fs.mkdir(runtimeDir, { recursive: true });
   await fs.copyFile(
-    new URL('../../../../../backend/data/providers/crypto_exchanges/coingecko.ts', import.meta.url),
+    new URL('../../../../../shared/lib/providers/coingecko.ts', import.meta.url),
     path.join(providerDir, 'coingecko.ts'),
   );
   await fs.copyFile(
-    new URL('../../../../../backend/data/providers/common.ts', import.meta.url),
-    path.join(root, 'backend/data/providers/common.ts'),
+    new URL('../../../../../shared/lib/providers/common.ts', import.meta.url),
+    path.join(providerDir, 'common.ts'),
+  );
+  await fs.copyFile(
+    new URL('../../../../../shared/lib/runtime/paths.ts', import.meta.url),
+    path.join(runtimeDir, 'paths.ts'),
   );
   await prepareRoot?.(root);
 

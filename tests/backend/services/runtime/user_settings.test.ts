@@ -1,8 +1,8 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
   DEFAULTS,
   DEFAULT_USER_SETTINGS,
   VALID_FLAGS,
@@ -13,7 +13,7 @@ import {
   normalizeFavoriteSymbols,
   persistSettings,
   resolveSettingsPath,
-} from '../../../../backend/services/runtime/user_settings.ts';
+} = require('../../../../backend/services/runtime/user_settings.ts');
 
 const TEST_ROOT = '/tmp/opencode/user-settings';
 

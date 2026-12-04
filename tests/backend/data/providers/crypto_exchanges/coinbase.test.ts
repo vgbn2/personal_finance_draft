@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchCoinbaseBaseCandles } from '../../../../../backend/data/providers/crypto_exchanges/coinbase.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchCoinbaseBaseCandles } = require('../../../../../backend/data/providers/crypto_exchanges/coinbase.ts');
 
 test('Coinbase maps product, interval, and positional candle data using offline Response', async () => {
   const originalFetch = globalThis.fetch;

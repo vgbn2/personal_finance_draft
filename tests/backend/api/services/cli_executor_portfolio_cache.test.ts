@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { backendPortfolio } from '../../../../backend/api/services/cli_executor.ts';
-import { CLI_CANDIDATES } from '../../../../backend/services/runtime/paths.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { backendPortfolio } = require('../../../../backend/api/services/cli_executor.ts');
+const { CLI_CANDIDATES } = require('../../../../backend/services/runtime/paths.ts');
 
-test('portfolio fallback cache preserves each requested fixture', (t) => {
+test('portfolio fallback cache preserves each requested fixture', (t: any) => {
   const candidates = CLI_CANDIDATES.splice(0);
   t.after(() => CLI_CANDIDATES.push(...candidates));
   const first = backendPortfolio({ cash: '500', positions: 'AAA:2:10' });

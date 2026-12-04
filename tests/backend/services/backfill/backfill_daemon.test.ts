@@ -1,12 +1,15 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { runBackfillCycle, createPollPacer, decideAction, groupIntoLanes, configuredRollupTargets, makeRealRollup, utcDayFloor,
-  runBackfillDaemonLifecycle, stopBackfillDaemon, writeBackfillDaemonStatus } from '../../../../backend/services/backfill/backfill_daemon.ts';
-import { readCoverage } from '../../../../backend/data/storage/coverage.ts';
-import { readTsIndex, writeTsIndex, type TsIndexInputRecord } from '../../../../backend/data/storage/ts_index_storage.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { runBackfillCycle, createPollPacer, decideAction, groupIntoLanes, configuredRollupTargets, makeRealRollup, utcDayFloor,
+  runBackfillDaemonLifecycle, stopBackfillDaemon, writeBackfillDaemonStatus } = require('../../../../frontend/cli/commands/data/backfill_daemon.ts');
+const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
+const { readTsIndex, writeTsIndex } = require('../../../../shared/lib/market/ts_index_storage.ts');
+
+type AnyRecord = Record<string, any>;
+type TsIndexInputRecord = AnyRecord;
 
 function withTempDir(fn: (directory: string) => Promise<void>): Promise<void> {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'finance-backfill-cycle-'));
@@ -26,7 +29,7 @@ test('cycle deep-fetches missing bars, rolls up, and records results without pro
     jobs: [{ symbol: 'BTCUSDT', family: 'crypto', baseTf: '1m', timeframes: ['5m'] }],
     parallelLanes: false,
     pollPacer: createPollPacer({ gapMs: 0, warmupJobs: 0, jitterMs: 0, resourceProbe: () => ({ load_ratio: 0, memory_ratio: 0 }) }),
-    execute: async (_job, action, days) => {
+    execute: async (_job: AnyRecord, action: string, days: number) => {
       calls.push(`${action}:${days}`);
       writeTsIndex(tsDir, { sources: records });
       return { ok: true };
@@ -87,7 +90,7 @@ test('stress cycle respects provider lane caps and reports every job once', asyn
     tsDir,
     jobs,
     pollPacer: createPollPacer({ gapMs: 0, warmupJobs: 0, jitterMs: 0, resourceProbe: () => ({ load_ratio: 0, memory_ratio: 0 }) }),
-    execute: async (job) => {
+    execute: async (job: AnyRecord) => {
       active += 1;
       peak = Math.max(peak, active);
       await new Promise<void>((resolve) => setImmediate(resolve));
@@ -97,7 +100,7 @@ test('stress cycle respects provider lane caps and reports every job once', asyn
     },
     rollup: () => ({ ok: true }),
     freshness: () => ({ fresh: false, reason: 'missing' }),
-    onJobDone: (job) => outcomes.set(job.symbol, (outcomes.get(job.symbol) || 0) + 1),
+    onJobDone: (job: AnyRecord) => outcomes.set(job.symbol, (outcomes.get(job.symbol) || 0) + 1),
   });
   assert.equal(summary.scanned, jobs.length);
   assert.equal(summary.deep, jobs.length);
@@ -127,7 +130,7 @@ test('force-deep overrides fresh coverage and thrown executor values are surface
     parallelLanes: false,
     freshness: () => ({ fresh: true, reason: 'fresh' }),
     pollPacer: createPollPacer({ gapMs: 0, warmupJobs: 0, jitterMs: 0, resourceProbe: () => ({ load_ratio: 0, memory_ratio: 0 }) }),
-    execute: async (_job, action) => { mode = action; throw 'executor failed'; },
+    execute: async (_job: AnyRecord, action: string) => { mode = action; throw 'executor failed'; },
     rollup: () => ({ ok: true }),
   });
   assert.equal(mode, 'deep');
@@ -157,11 +160,11 @@ test('real rollup deep reads full base while incremental reads bounded window wi
   assert.ok(incremental.source_bars < full.source_bars);
   assert.ok(incremental.source_bars <= 9 * 1440);
   for (const timeframe of targets) {
-    const allBars = readTsIndex(left, 'BTCUSDT', timeframe) || [];
-    const windowBars = readTsIndex(right, 'BTCUSDT', timeframe) || [];
-    const byTime = new Map(allBars.map((bar) => [bar.timestamp, bar]));
+    const allBars = (readTsIndex(left, 'BTCUSDT', timeframe) || []) as AnyRecord[];
+    const windowBars = (readTsIndex(right, 'BTCUSDT', timeframe) || []) as AnyRecord[];
+    const byTime = new Map(allBars.map((bar: AnyRecord) => [bar.timestamp, bar]));
     for (const bar of windowBars) {
-      const expected = byTime.get(bar.timestamp);
+      const expected = byTime.get(bar.timestamp)!;
       assert.ok(expected, `${timeframe} incremental bar exists in full rollup: ${bar.timestamp}`);
       assert.deepEqual(
         [bar.open, bar.high, bar.low, bar.close, bar.volume],
@@ -172,7 +175,7 @@ test('real rollup deep reads full base while incremental reads bounded window wi
     const windowStart = utcDayFloor(Date.now() - 8 * 86_400_000);
     assert.equal(
       windowBars.length,
-      allBars.filter((bar) => Date.parse(bar.timestamp) >= windowStart).length,
+      allBars.filter((bar: AnyRecord) => Date.parse(bar.timestamp) >= windowStart).length,
       `${timeframe} incremental window is complete`,
     );
   }
@@ -216,14 +219,14 @@ test('daemon lifecycle owns lock, throttles status, completes once, and reports 
   const result = await runBackfillDaemonLifecycle({
     once: true,
     lockPath,
-    cycle: async (_cycle, hooks) => {
+    cycle: async (_cycle: number, hooks: AnyRecord) => {
       hooks.onJobsReady(1);
       hooks.onPollStart({ symbol: 'SPX', family: 'indices', baseTf: '5m' }, { lane: 'yahoo', started: 1, wait_ms: 0, gap_ms: 500, pressured: false });
       hooks.onJobDone({ symbol: 'SPX', family: 'indices', baseTf: '5m' }, 'ok');
       return summary;
     },
-    writeStatus: (state) => { written.push(state); return true; },
-    writeHeartbeat: (state) => { written.push(state); return true; },
+    writeStatus: (state: AnyRecord) => { written.push(state); return true; },
+    writeHeartbeat: (state: AnyRecord) => { written.push(state); return true; },
     pid: 999,
   });
   assert.equal(result.ok, true);
@@ -237,9 +240,9 @@ test('daemon lifecycle owns lock, throttles status, completes once, and reports 
   const stopped = stopBackfillDaemon({
     statusPath,
     readFile: () => JSON.stringify({ pid: 123 }),
-    kill: (_pid, signal) => { signals.push(signal); },
+    kill: (_pid: number, signal: number | NodeJS.Signals) => { signals.push(signal); },
     now: () => 0,
-    writeStatus: (state) => { stopStatus = state; return true; },
+    writeStatus: (state: AnyRecord) => { stopStatus = state; return true; },
   });
   assert.deepEqual(signals, [0, 'SIGTERM']);
   assert.equal(stopped.ok, true);
@@ -256,12 +259,12 @@ test('daemon signal interrupts interval sleep and status includes source progres
     intervalMs: 60_000,
     acquireLock: () => ({ path: '/tmp/backfill-test.lock', token: 'owned', acquired_at_ms: 0 }),
     releaseLock: () => true,
-    addSignalListener: (_name, listener) => { signal = listener; },
+    addSignalListener: (_name: string, listener: () => void) => { signal = listener; },
     removeSignalListener: () => {},
-    writeStatus: (status) => { writes.push(status); return true; },
+    writeStatus: (status: AnyRecord) => { writes.push(status); return true; },
     writeHeartbeat: () => true,
     sleep: async () => { sleepCalls++; signal?.(); },
-    cycle: async (_cycle, hooks) => {
+    cycle: async (_cycle: number, hooks: AnyRecord) => {
       cycles++;
       hooks.onJobsReady(3);
       hooks.onPollStart({ symbol: 'SPX', family: 'indices', baseTf: '5m' }, { lane: 'yahoo', started: 2, wait_ms: 7, gap_ms: 500, pressured: true });

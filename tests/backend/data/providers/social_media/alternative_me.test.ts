@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchAlternativeMeFearGreed } from '../../../../../backend/data/providers/social_media/alternative_me.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchAlternativeMeFearGreed } = require('../../../../../backend/data/providers/social_media/alternative_me.ts');
 
 test('Alternative.me maps the first fear-and-greed record', async () => {
   const originalFetch = globalThis.fetch;

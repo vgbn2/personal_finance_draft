@@ -1,8 +1,8 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import signalPromote from '../../../../../backend/api/routes/market/signal_promote.ts';
-import combinedPromote from '../../../../../backend/api/routes/market/combined_promote.ts';
-import combinedPaperCycle from '../../../../../backend/api/routes/market/combined_paper_cycle.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const signalPromote = require('../../../../../backend/api/routes/market/signal_promote.ts');
+const combinedPromote = require('../../../../../backend/api/routes/market/combined_promote.ts');
+const combinedPaperCycle = require('../../../../../backend/api/routes/market/combined_paper_cycle.ts');
 
 test('promotion routes retain paths, statuses, and reject non-POST requests before work', async () => {
   assert.equal(signalPromote.path, '/api/signal/promote');

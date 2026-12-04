@@ -1,8 +1,10 @@
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import test from 'node:test';
-import route from '../../../../../backend/api/routes/system/infra.ts';
-import { dockerLogs } from '../../../../../backend/api/services/infra_service.ts';
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const test = require('node:test');
+const route = require('../../../../../backend/api/routes/system/infra.ts');
+const { dockerLogs } = require('../../../../../backend/api/services/infra_service.ts');
 
 test('infra validates container names before spawning and preserves status contracts', () => {
   for (const container of [undefined, '', '../escape', 'name;whoami', {}, 'a/b']) {
@@ -16,8 +18,8 @@ test('infra validates container names before spawning and preserves status contr
 });
 
 test('infra actual subprocess calls fail closed under denied child-process permissions', () => {
-  const service = new URL('../../../../../backend/api/services/infra_service.ts', import.meta.url).href;
-  const root = new URL('../../../../../', import.meta.url).pathname;
+  const service = pathToFileURL(path.resolve(__dirname, '../../../../../backend/api/services/infra_service.ts')).href;
+  const root = path.resolve(__dirname, '../../../../../');
   const result = spawnSync(process.execPath, [
     '--permission', `--allow-fs-read=${root}`, '--input-type=module', '--eval',
     `import assert from 'node:assert/strict';

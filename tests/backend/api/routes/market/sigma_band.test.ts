@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import { sigmaBandRoute } from '../../../../../backend/api/routes/market/sigma_band.ts';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { sigmaBandRoute } = require('../../../../../backend/api/routes/market/sigma_band.ts');
 
 test('sigma_band route - status status code mapping', () => {
   assert.equal(sigmaBandRoute.status({ ok: true }), 200);
@@ -43,7 +43,7 @@ test('sigma-band reports missing snapshots and insufficient bars from disk data'
   }
 });
 
-test('sigma-band counts and charts only bars with finite closes', (t) => {
+test('sigma-band counts and charts only bars with finite closes', (t: any) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencode-sigma-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const snapshot = path.join(directory, 'snapshot.json');

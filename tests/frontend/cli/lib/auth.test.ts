@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { evaluatePassword, hashPin, isSessionValid, validateEmail, verifyPin } from '../../../../frontend/cli/lib/auth.ts';
-import * as backendPin from '../../../../backend/api/auth/pin_verification.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { evaluatePassword, hashPin, isSessionValid, validateEmail, verifyPin } = require('../../../../frontend/cli/lib/auth.ts');
+const backendPin = require('../../../../backend/api/auth/pin_verification.ts');
 
 test('trade PIN uses scrypt with a fixed application salt and timing-safe verification', () => {
   assert.equal(hashPin, backendPin.hashPin);

@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import test from 'node:test';
-import route from '../../../../../backend/api/routes/system/cluster_routes.ts';
-import { getDefaultClusterCoordinator } from '../../../../../backend/services/runtime/cluster_coordinator.ts';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const route = require('../../../../../backend/api/routes/system/cluster_routes.ts');
+const { getDefaultClusterCoordinator } = require('../../../../../shared/lib/runtime/cluster_coordinator.ts');
 
 test('cluster route status policy and unknown action response preserve source behavior', async () => {
   assert.equal(route.path, '/api/cluster/status');
@@ -61,7 +61,7 @@ test('cluster route local mutations preserve heartbeat and lock response shapes'
   }
 });
 
-test('cluster route reports an unsuccessful lock release as a server error', async (t) => {
+test('cluster route reports an unsuccessful lock release as a server error', async (t: any) => {
   const directory = fs.mkdtempSync(path.join('/tmp/opencode', 'cluster-route-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const coordinator = getDefaultClusterCoordinator({ directory, nodeId: 'route-release-failure' });

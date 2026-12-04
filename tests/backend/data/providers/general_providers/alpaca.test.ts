@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchAlpacaBaseCandles, normalizeAlpacaArgs } from '../../../../../backend/data/providers/general_providers/alpaca.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchAlpacaBaseCandles, normalizeAlpacaArgs } = require('../../../../../backend/data/providers/general_providers/alpaca.ts');
 
 test('Alpaca normalizes overloads and maps paginated bars from offline Response payloads', async () => {
   assert.deepEqual(normalizeAlpacaArgs('SPY', '5m', 'bad'), { symbol: 'SPY', timeframe: '5m', limit: 10000, startTs: null, endTs: null });
@@ -22,7 +22,7 @@ test('Alpaca normalizes overloads and maps paginated bars from offline Response 
     assert.equal(urls.length, 2);
     assert.equal(urls[0]?.searchParams.get('timeframe'), '1Day');
     assert.equal(urls[1]?.searchParams.get('page_token'), 'next');
-    assert.deepEqual(candles.map((bar) => bar.close), [1.5, 2.5]);
+    assert.deepEqual(candles.map((bar: Record<string, any>) => bar.close), [1.5, 2.5]);
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];

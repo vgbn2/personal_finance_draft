@@ -1,6 +1,6 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import route from '../../../../../backend/api/routes/market/scorecard.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const route = require('../../../../../backend/api/routes/market/scorecard.ts');
 
 test('scorecard route separates validation failures from runtime availability failures', () => {
   assert.equal(route.status({ ok: true, rows: [] }), 200);

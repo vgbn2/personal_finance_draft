@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const {
   computePayloadHash,
   getQuarantineMetrics,
   pruneQuarantineRecords,
@@ -11,7 +11,7 @@ import {
   QUARANTINE_REASONS,
   readQuarantineRecords,
   validateIngestRecord,
-} from '../../../../../backend/data/ingestion/validation/quarantine.ts';
+} = require('../../../../../shared/lib/data/quarantine.ts');
 
 function withTempDir(run: (directory: string) => void): void {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencode-quarantine-'));

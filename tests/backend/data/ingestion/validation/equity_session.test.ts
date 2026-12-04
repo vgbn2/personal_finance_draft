@@ -1,13 +1,13 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   EXCHANGE_SESSIONS,
   NYSE_CLOSE_MINUTES,
   NYSE_OPEN_MINUTES,
   filterEquitySessionGaps,
   getExchangeSession,
   guardEquitySessionBars,
-} from '../../../../../backend/data/ingestion/validation/equity_session.ts';
+} = require('../../../../../shared/lib/market/equity_session.ts');
 
 function etBar(hour: number, minute: number, date = '2026-06-13') {
   return { timestamp: `${date}T${String(hour + 4).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00.000Z`, close: 100 };
@@ -54,9 +54,9 @@ test('guards only equity/index sub-daily records and retains missing timestamps'
   ]);
   assert.equal(out.dropped, 2);
   assert.equal(out.records.length, 6);
-  assert.ok(out.records.some(record => record.family === 'crypto'));
-  assert.ok(out.records.some(record => record.family === 'equities' && record.timeframe === '1d'));
-  assert.ok(out.records.some(record => record.family === 'equities' && !record.timestamp));
+  assert.ok(out.records.some((record: Record<string, any>) => record.family === 'crypto'));
+  assert.ok(out.records.some((record: Record<string, any>) => record.family === 'equities' && record.timeframe === '1d'));
+  assert.ok(out.records.some((record: Record<string, any>) => record.family === 'equities' && !record.timestamp));
 });
 
 test('exports canonical NYSE minutes and known exchange sessions', () => {

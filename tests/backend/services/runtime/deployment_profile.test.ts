@@ -1,11 +1,11 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
   PROFILE_NAMES,
   resolveDeploymentProfile,
   serviceAllowed,
   validateDeploymentProfile,
-} from '../../../../backend/services/runtime/deployment_profile.ts';
+} = require('../../../../backend/services/runtime/deployment_profile.ts');
 
 test('deployment profiles separate machine services from user authorization', () => {
   assert.deepEqual(PROFILE_NAMES, ['all-in-one', 'central-host', 'developer', 'client']);

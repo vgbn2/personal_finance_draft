@@ -1,13 +1,13 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { assertIsolatedArtifactDir, loadArtifactModule } from '../../public_artifact_test_fixture.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { assertIsolatedArtifactDir, loadArtifactModule } = require('../../public_artifact_test_fixture.ts');
 
-const { ARTIFACTS_DIR, generatePublicMarketArtifacts } = await loadArtifactModule<typeof import('../../../../../backend/api/services/public_artifact_publisher.ts')>('backend/api/services/public_artifact_publisher.ts');
-const { default: publicMarketSummary } = await loadArtifactModule<typeof import('../../../../../backend/api/routes/public/public_market_summary.ts')>('backend/api/routes/public/public_market_summary.ts');
-const { default: publicFreshness } = await loadArtifactModule<typeof import('../../../../../backend/api/routes/public/public_freshness.ts')>('backend/api/routes/public/public_freshness.ts');
-const { default: publicResearchSummary } = await loadArtifactModule<typeof import('../../../../../backend/api/routes/public/public_research_summary.ts')>('backend/api/routes/public/public_research_summary.ts');
+const { ARTIFACTS_DIR, generatePublicMarketArtifacts } = await loadArtifactModule('backend/api/services/public_artifact_publisher.ts');
+const { default: publicMarketSummary } = await loadArtifactModule('backend/api/routes/public/public_market_summary.ts');
+const { default: publicFreshness } = await loadArtifactModule('backend/api/routes/public/public_freshness.ts');
+const { default: publicResearchSummary } = await loadArtifactModule('backend/api/routes/public/public_research_summary.ts');
 assertIsolatedArtifactDir(ARTIFACTS_DIR);
 
 test('public handlers retain source paths and map successful artifact results to 200', async () => {

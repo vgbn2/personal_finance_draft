@@ -1,14 +1,14 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {
   AuthSessionRegistry,
   evaluateIpRisk,
   normalizeIp,
   requestNetworkContext,
-} from '../../../../backend/api/auth/session_registry.ts';
+} = require('../../../../backend/api/auth/session_registry.ts');
 
 const PRINCIPAL = Object.freeze({
   id: 'user-1',
@@ -52,22 +52,22 @@ test('IP risk treats SSH loopback as opaque and public changes as elevated', () 
   );
 });
 
-test('registry stores no token, audits IP changes, and can require reauthentication', (t) => {
+test('registry stores no token, audits IP changes, and can require reauthentication', (t: any) => {
   const root = isolatedRegistryRoot();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const registryPath = path.join(root, 'auth_sessions.json');
   let now = Date.parse('2026-07-26T00:00:00.000Z');
   const registry = new AuthSessionRegistry({ enabled: true, registryPath, policy: 'reauth', now: () => now });
 
-  const first = registry.record(PRINCIPAL, { source_ip: '198.51.100.1', tunnel_opaque: false } as unknown as Parameters<AuthSessionRegistry['record']>[1]);
+  const first = registry.record(PRINCIPAL, { source_ip: '198.51.100.1', tunnel_opaque: false } as Record<string, any>);
   assert.equal(first.allowed, true);
   assert.equal(first.risk.reason, 'first_seen');
   now += 1000;
-  const changed = registry.record(PRINCIPAL, { source_ip: '198.51.100.2', tunnel_opaque: false } as unknown as Parameters<AuthSessionRegistry['record']>[1]);
+  const changed = registry.record(PRINCIPAL, { source_ip: '198.51.100.2', tunnel_opaque: false } as Record<string, any>);
   assert.equal(changed.allowed, false);
   assert.equal(changed.action, 'reauth');
   now += 1000;
-  const stillBlocked = registry.record(PRINCIPAL, { source_ip: '198.51.100.2', tunnel_opaque: false } as unknown as Parameters<AuthSessionRegistry['record']>[1]);
+  const stillBlocked = registry.record(PRINCIPAL, { source_ip: '198.51.100.2', tunnel_opaque: false } as Record<string, any>);
   assert.equal(stillBlocked.allowed, false);
   assert.equal(stillBlocked.action, 'reauth');
 
@@ -83,7 +83,7 @@ test('registry stores no token, audits IP changes, and can require reauthenticat
   assert.equal(fs.statSync(registryPath).mode & 0o777, 0o600);
 });
 
-test('reauthentication explicitly approves only the pending IP for the stable principal', (t) => {
+test('reauthentication explicitly approves only the pending IP for the stable principal', (t: any) => {
   const root = isolatedRegistryRoot();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   let now = Date.parse('2026-07-26T00:00:00.000Z');
@@ -93,8 +93,8 @@ test('reauthentication explicitly approves only the pending IP for the stable pr
     policy: 'reauth',
     now: () => now,
   });
-  const oldNetwork = { source_ip: '198.51.100.1', tunnel_opaque: false } as unknown as Parameters<AuthSessionRegistry['record']>[1];
-  const newNetwork = { source_ip: '198.51.100.2', tunnel_opaque: false } as unknown as Parameters<AuthSessionRegistry['record']>[1];
+  const oldNetwork = { source_ip: '198.51.100.1', tunnel_opaque: false } as Record<string, any>;
+  const newNetwork = { source_ip: '198.51.100.2', tunnel_opaque: false } as Record<string, any>;
   assert.equal(registry.record(PRINCIPAL, oldNetwork).allowed, true);
   now += 1000;
   assert.equal(registry.record(PRINCIPAL, newNetwork).allowed, false);
@@ -111,7 +111,7 @@ test('disabled tracking never writes or blocks', () => {
   assert.deepEqual(registry.record(PRINCIPAL, {
     source_ip: '198.51.100.1',
     tunnel_opaque: false,
-  } as unknown as Parameters<AuthSessionRegistry['record']>[1]), {
+  } as Record<string, any>), {
     tracked: false,
     allowed: true,
     action: 'none',
@@ -119,7 +119,7 @@ test('disabled tracking never writes or blocks', () => {
   });
 });
 
-test('enabled tracking tolerates unavailable network metadata', (t) => {
+test('enabled tracking tolerates unavailable network metadata', (t: any) => {
   const root = isolatedRegistryRoot();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const registryPath = path.join(root, 'auth_sessions.json');
@@ -150,7 +150,7 @@ test('reauth policy stays fail closed after repeated registry write failures', (
   registry.persist = () => {
     throw new Error('simulated write failure');
   };
-  const network = { source_ip: '198.51.100.1', tunnel_opaque: false } as unknown as Parameters<AuthSessionRegistry['record']>[1];
+  const network = { source_ip: '198.51.100.1', tunnel_opaque: false } as Record<string, any>;
 
   const first = registry.record(PRINCIPAL, network);
   const second = registry.record(PRINCIPAL, network);

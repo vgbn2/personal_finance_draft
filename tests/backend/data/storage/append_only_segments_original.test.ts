@@ -1,20 +1,18 @@
 'use strict';
 
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import crypto from 'node:crypto';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
 
-import { writeTsIndex, readTsIndex, readTsIndexSince } from '../../../../backend/data/storage/ts_index_storage.ts';
-import { readCoverage } from '../../../../backend/data/storage/coverage.ts';
-import {
+const { writeTsIndex, readTsIndex, readTsIndexSince } = require('../../../../shared/lib/market/ts_index_storage.ts');
+const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
+const {
   SegmentIntegrityError, appendSegment, compactSegments, readManifest, readSegments, segmentCoverage,
-} from '../../../../backend/data/storage/append_only_segments.ts';
-import type { TsRecord } from '../../../../backend/data/storage/append_only_segments.ts';
-import type { TsIndexInputRecord } from '../../../../backend/data/storage/ts_index_storage.ts';
-
+} = require('../../../../shared/lib/market/append_only_segments.ts');
+type TsIndexInputRecord = Record<string, any>;
 function record(timestamp: string, close: number, provider = 'binance'): TsIndexInputRecord {
   return {
     symbol: 'BTCUSDT', family: 'crypto', provider, timeframe: '1m', timestamp,

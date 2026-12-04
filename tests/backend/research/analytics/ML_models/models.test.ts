@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   FEATURE_NAMES,
   MODEL_ALIASES,
   ONNX_MODEL_NAMES,
@@ -10,7 +10,7 @@ import {
   perSymbolWinners,
   resolveModel,
   scoreModel,
-} from '../../../../../backend/research/analytics/ML_models/models.ts';
+} = require('../../../../../backend/research/analytics/ML_models/models.ts');
 
 test('handcrafted scoring candidates are explicitly research-only', () => {
   assert.ok(modelCandidates.length > 0);
@@ -77,15 +77,15 @@ test('scoreModel and compareModels retain deterministic source backtest formulas
   assert.equal(scored.hit_rate, 1);
   assert.ok(Math.abs(scored.expectancy - (0.1 + 10 / 110) / 2) < 1e-12);
   assert.ok(Math.abs(scored.total_return - 0.2) < 1e-12);
-  assert.deepEqual(scored.sample_trades.map((trade) => [trade.entry_time, trade.exit_time]), [
+  assert.deepEqual(scored.sample_trades.map((trade: Record<string, any>) => [trade.entry_time, trade.exit_time]), [
     ['2026-01-01', '2026-01-02'], ['2026-01-02', '2026-01-03'],
   ]);
   const comparison = compareModels({ features }, { horizon: 1, threshold: 0.55 });
   assert.equal(comparison.feature_count, 3);
   assert.equal(comparison.candidate_count, modelCandidates.length);
   assert.equal(comparison.models.length, modelCandidates.length);
-  assert.deepEqual(comparison.models.map((model) => model.robustness_score),
-    [...comparison.models].map((model) => model.robustness_score).sort((a, b) => b - a));
+  assert.deepEqual(comparison.models.map((model: Record<string, any>) => model.robustness_score),
+    [...comparison.models].map((model: Record<string, any>) => model.robustness_score).sort((a, b) => b - a));
 });
 
 test('per-symbol winner projection ranks present models by source metrics', () => {
@@ -95,7 +95,7 @@ test('per-symbol winner projection ranks present models by source metrics', () =
     { key: 'AAA', symbol: 'AAA', as_of: '2026-01-03', close: 121, return_slow: 0.1 },
   ] }, { horizon: 1 });
   const winners = perSymbolWinners(report.models);
-  assert.deepEqual(winners.map(({ symbol }) => symbol), ['AAA']);
+  assert.deepEqual(winners.map(({ symbol }: Record<string, any>) => symbol), ['AAA']);
   assert.equal(winners[0]?.winner, winners[0]?.candidates[0]?.model);
   assert.ok((winners[0]?.candidates.length ?? 0) > 0);
 });

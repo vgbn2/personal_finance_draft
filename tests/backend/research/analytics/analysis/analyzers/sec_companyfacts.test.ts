@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import artifact from '../../../../../../backend/research/analytics/analysis/fixtures/sec_companyfacts_aapl_recorded.json' with { type: 'json' };
-import { availabilityAfterFiled, buildSecFundamentalFactor, normalizeSecCompanyFacts } from '../../../../../../backend/research/analytics/analysis/analyzers/sec_companyfacts.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const artifact = require('../../../../../../backend/research/analytics/analysis/fixtures/sec_companyfacts_aapl_recorded.json');
+const { availabilityAfterFiled, buildSecFundamentalFactor, normalizeSecCompanyFacts } = require('../../../../../../backend/research/analytics/analysis/analyzers/sec_companyfacts.ts');
 
 const AS_OF = artifact.provenance.retrieved_at;
 type Artifact = typeof artifact;
@@ -19,9 +19,9 @@ test('recorded SEC Company Facts artifact has provenance and normalizes real App
   assert.equal(normalized.company.cik, '0000320193');
   assert.deepEqual(normalized.missing_metrics, []);
   assert.ok(normalized.observations.length > 1_000);
-  assert.equal(new Set(normalized.observations.map((item) => item.metric_id)).size, 8);
-  assert.ok(normalized.observations.every((item) => Date.parse(item.available_at) <= Date.parse(AS_OF)));
-  assert.ok(normalized.observations.every((item) => item.provider_ref.includes(String(item.metadata?.accession))));
+  assert.equal(new Set(normalized.observations.map((item: Record<string, any>) => item.metric_id)).size, 8);
+  assert.ok(normalized.observations.every((item: Record<string, any>) => Date.parse(item.available_at) <= Date.parse(AS_OF)));
+  assert.ok(normalized.observations.every((item: Record<string, any>) => item.provider_ref.includes(String(item.metadata?.accession))));
 });
 
 test('SEC restatements are selected as-of and missing required facts fail closed', () => {
@@ -31,7 +31,7 @@ test('SEC restatements are selected as-of and missing required facts fail closed
   const normalized = normalizeSecCompanyFacts(future, { asOf: AS_OF });
   assert.equal(normalized.ok, true);
   if (!normalized.ok) return;
-  assert.equal(normalized.observations.some((item) => item.provider_ref.includes('future-restatement')), false);
+  assert.equal(normalized.observations.some((item: Record<string, any>) => item.provider_ref.includes('future-restatement')), false);
   const missing = structuredClone(artifact) as Artifact;
   const gaap = missing.payload.facts['us-gaap'] as Record<string, unknown>;
   for (const name of ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet']) delete gaap[name];

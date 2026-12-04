@@ -1,17 +1,16 @@
 'use strict';
 
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const {
   resolveTunableRegressionFidelity,
   bucketTicksToOhlcv,
   timeframeToSeconds,
   backfillPolymarketArchive,
-} = await import('../../../../backend/data/storage/polymarket_history.ts');
+} = require('../../../../shared/lib/market/polymarket_history.ts');
 
 test('resolveTunableRegressionFidelity computes expected intervals across lifespans', () => {
   // 5-minute market: 300s -> 1s
@@ -89,7 +88,7 @@ test('bucketTicksToOhlcv groups ticks into OHLCV and forward-fills gaps', () => 
 });
 
 test('polymarket_scope.json has valid universes and schema', () => {
-  const scopePath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../configs/polymarket_scope.json');
+  const scopePath = path.resolve(__dirname, '../../../../configs/polymarket_scope.json');
   assert.ok(fs.existsSync(scopePath), 'polymarket_scope.json exists');
   const scope = JSON.parse(fs.readFileSync(scopePath, 'utf8'));
   assert.ok(scope.defaults, 'defaults section exists');
@@ -100,7 +99,7 @@ test('polymarket_scope.json has valid universes and schema', () => {
   assert.ok(scope.defaults.crypto.some((m: { symbol?: string }) => m.symbol === 'btc_price_milestone'));
 });
 
-test('backfillPolymarketArchive filters by targetSymbols, targetSlugs, and minVolume', async (t) => {
+test('backfillPolymarketArchive filters by targetSymbols, targetSlugs, and minVolume', async (t: any) => {
   const tmpRoot = fs.mkdtempSync(path.join('/tmp/opencode', 'test_polymarket_tunable_'));
   t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
   const fixtureMarkets = [

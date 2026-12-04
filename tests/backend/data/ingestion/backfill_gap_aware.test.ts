@@ -1,10 +1,10 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { fetchPaginated } from '../../../../backend/data/ingestion/backfill.ts';
-import { writeTsIndex } from '../../../../backend/data/storage/ts_index_storage.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { fetchPaginated } = require('../../../../shared/lib/data/backfill.ts');
+const { writeTsIndex } = require('../../../../shared/lib/market/ts_index_storage.ts');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -91,7 +91,7 @@ test('fetchPaginated falls back to the full window when no coverage exists yet f
   }
 });
 
-test('fetchPaginated treats a coverage-probe error as best-effort and still completes the full fetch', async (t) => {
+test('fetchPaginated treats a coverage-probe error as best-effort and still completes the full fetch', async (t: any) => {
   const now = Date.now();
   const { fetchFn, calls } = makeRecordingFetchFn();
   // A tsDir that doesn't exist on disk -- readCoverage handles this internally

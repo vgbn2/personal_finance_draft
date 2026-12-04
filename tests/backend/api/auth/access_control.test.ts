@@ -1,10 +1,10 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import * as crypto from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {
   CLIENT_CAPABILITIES,
   constantTimeEqual,
   humanSessionId,
@@ -16,9 +16,9 @@ import {
   resolvePrincipal,
   resolveSocketPrincipal,
   tokenSessionId,
-} from '../../../../backend/api/auth/access_control.ts';
-import { CAPABILITIES } from '../../../../backend/api/auth/access_policy.ts';
-import { createServicePrincipal } from '../../../../backend/api/auth/service_principals.ts';
+} = require('../../../../backend/api/auth/access_control.ts');
+const { CAPABILITIES } = require('../../../../backend/api/auth/access_policy.ts');
+const { createServicePrincipal } = require('../../../../shared/lib/auth/service_principals.ts');
 
 const localRequest = { socket: { remoteAddress: '127.0.0.1' }, headers: {} };
 
@@ -96,7 +96,7 @@ test('client token receives exactly the source client capability scope', async (
   assert.deepEqual(principal.capabilities, [CAPABILITIES.STATUS_READ, CAPABILITIES.DATA_READ, CAPABILITIES.RESEARCH_READ]);
 });
 
-test('service bearer authentication uses actual scrypt registry token verification', async (t) => {
+test('service bearer authentication uses actual scrypt registry token verification', async (t: any) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'access-control-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const registry = path.join(directory, 'principals.json');

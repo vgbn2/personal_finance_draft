@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
-import { writeTsIndex } from '../../../../backend/data/storage/ts_index_storage.ts';
-import {
+const require = createRequire(import.meta.url);
+const { writeTsIndex } = require('../../../../shared/lib/market/ts_index_storage.ts');
+const {
   buildCachedBias,
   buildClientStatus,
   summarizeBot,
   summarizeData,
   summarizePoller,
-} from '../../../../backend/api/services/client_snapshot.ts';
-const require = createRequire(import.meta.url);
+} = require('../../../../backend/api/services/client_snapshot.ts');
 const childProcess = require('node:child_process') as { spawnSync: (...args: unknown[]) => unknown };
 
 test('client snapshot builders use cached readers and no side-effect primitives', async () => {
@@ -79,7 +79,7 @@ test('client snapshot builders use cached readers and no side-effect primitives'
     const bias = await buildCachedBias({ symbol: 'btcusdt' }, {
       now,
       tsDir: '/tmp/opencode/client-snapshot-cache/ts',
-      computeCachedBias: async (symbol, options) => {
+      computeCachedBias: async (symbol: string, options: Record<string, any>) => {
         assert.equal(symbol, 'BTCUSDT');
         assert.equal(options.includeMl, false);
         return {
@@ -115,7 +115,7 @@ test('legacy client status projects raw backfill outcomes to safe fields', () =>
   const result = buildClientStatus({}, {
     now: Date.parse('2026-07-27T12:00:00.000Z'),
     paths: { snapshot: 'snapshot', quality: 'quality', poller: 'poller', runStatus: 'run', botState: 'bot' },
-    readJsonSnapshot: (filePath) => ({ available: payloads.has(filePath), value: payloads.get(filePath) || {}, modified_at: null, error: null }),
+    readJsonSnapshot: (filePath: string) => ({ available: payloads.has(filePath), value: payloads.get(filePath) || {}, modified_at: null, error: null }),
     resolveRuntimePolicy: () => null,
   });
   assert.deepEqual((result.poller as Record<string, unknown>).last_outcome, {

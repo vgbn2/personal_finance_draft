@@ -1,11 +1,11 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { createMarketMonitorService } from '../../../../backend/data/ingestion/streaming/monitor_service.ts';
-import { buildMarketMonitorSnapshot } from '../../../../backend/data/ingestion/streaming/monitor_snapshot.ts';
-import { writeTsIndex } from '../../../../backend/data/ingestion/validation/market_validation.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createMarketMonitorService } = require('../../../../shared/lib/market/monitor_service.ts');
+const { buildMarketMonitorSnapshot } = require('../../../../shared/lib/market/monitor_snapshot.ts');
+const { writeTsIndex } = require('../../../../shared/lib/market/validation.ts');
 
 function fixtureSnapshot() {
   return {
@@ -53,7 +53,7 @@ test('concurrent requests deduplicate snapshot work and refresh failure keeps la
     buildSnapshot: async () => { builds += 1; if (failRefresh) throw new Error('/private/path token=secret'); return fixtureSnapshot(); },
   });
   const concurrent = await Promise.all([service.query({ limit: '1' }), service.query({ family: 'crypto', limit: '2' }), service.query({ symbol: 'AAPL' })]);
-  assert.equal(builds, 1); assert.ok(concurrent.every((payload) => payload.ok));
+  assert.equal(builds, 1); assert.ok(concurrent.every((payload: Record<string, any>) => payload.ok));
   now += 5001; failRefresh = true;
   const fallback = await service.query({ symbol: 'BTCUSDT' });
   assert.ok('refresh_error_code' in fallback);
@@ -75,12 +75,12 @@ test('real snapshot service reads canonical tails without mutating time-series f
     const before = [fs.statSync(binPath), fs.statSync(metaPath)];
     const service = createMarketMonitorService({ clockMs: () => now,
       loadConfig: async () => ({ crypto: { enabled: true, symbols: ['BTCUSDT'] } }),
-      buildSnapshot: (config, { nowMs }) => buildMarketMonitorSnapshot(config, { tsDir, nowMs, clockMs: () => now }),
+      buildSnapshot: (config: Record<string, any>, { nowMs }: { nowMs: number }) => buildMarketMonitorSnapshot(config, { tsDir, nowMs, clockMs: () => now }),
     });
     const payload = await service.query({ limit: '1' }); const after = [fs.statSync(binPath), fs.statSync(metaPath)];
     assert.equal(payload.ok, true); assert.equal(payload.rows[0]!.value, 101); assert.equal(payload.rows[0]!.record_count, 1);
     assert.deepEqual(after.map((entry) => [entry.size, entry.mtimeMs, entry.ino]), before.map((entry) => [entry.size, entry.mtimeMs, entry.ino]));
-    const source = fs.readFileSync(new URL('../../../../backend/data/ingestion/streaming/monitor_service.ts', import.meta.url), 'utf8');
+    const source = fs.readFileSync(path.resolve(__dirname, '../../../../shared/lib/market/monitor_service.ts'), 'utf8');
     assert.doesNotMatch(source, /\b(?:fetch|spawn|spawnSync|exec|execFile|writeFile|appendFile|unlink|rename)(?:Sync)?\s*\(/);
   } finally { fs.rmSync(tsDir, { recursive: true, force: true }); }
 });

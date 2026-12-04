@@ -1,6 +1,6 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
   createSovereignSupabaseClient,
   getAuthStatus,
   getClient,
@@ -9,7 +9,7 @@ import {
   isConfigured,
   recordAuditEvent,
   setUserConfig,
-} from '../../../../backend/api/services/supabase_client.ts';
+} = require('../../../../backend/api/services/supabase_client.ts');
 
 test('Supabase auth and database remain honestly unavailable in the source baseline', async () => {
   assert.equal(isConfigured(), false);

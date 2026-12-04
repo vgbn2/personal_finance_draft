@@ -1,7 +1,7 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { createMarketMonitorService } from '../../../../../backend/data/ingestion/streaming/monitor_service.ts';
-import { createMarketMonitorRoute } from '../../../../../backend/api/routes/market/market_monitor.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createMarketMonitorService } = require('../../../../../shared/lib/market/monitor_service.ts');
+const { createMarketMonitorRoute } = require('../../../../../backend/api/routes/market/market_monitor.ts');
 
 function fixtureSnapshot() {
   return {

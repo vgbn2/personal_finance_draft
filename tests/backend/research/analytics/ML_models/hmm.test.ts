@@ -1,6 +1,6 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { fitHmm, permutationEntropy } from '../../../../../backend/research/analytics/ML_models/hmm.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { fitHmm, permutationEntropy } = require('../../../../../backend/research/analytics/ML_models/hmm.ts');
 
 test('permutationEntropy: monotonically increasing → 0 (perfectly orderly)', () => {
   const series = Array.from({ length: 50 }, (_, i) => i);

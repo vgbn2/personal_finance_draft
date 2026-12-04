@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { backendStatus } from '../../../../backend/api/services/cli_executor.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { backendStatus } = require('../../../../backend/api/services/cli_executor.ts');
 
 test('status cache distinguishes quality reports', () => {
   const input = '/tmp/opencode/status-cache-input.json';

@@ -1,17 +1,18 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fsPromises from 'node:fs/promises';
-import { syncBuiltinESMExports } from 'node:module';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fsPromises = require('node:fs/promises');
+const { syncBuiltinESMExports } = require('node:module');
 
 // Original tests/scripts/data/ingest/ingest_manifest_contract.test.js contracts.
 // ESM uses shared module bindings rather than clearing the CommonJS cache.
 const previousSkipDotenv = process.env.SOVEREIGN_SKIP_DOTENV;
 process.env.SOVEREIGN_SKIP_DOTENV = '1';
-let manifests: typeof import('../../../../backend/data/ingestion/manifests.ts');
-let ingest: typeof import('../../../../backend/data/ingestion/market_ingestion.ts');
+type AnyRecord = Record<string, any>;
+let manifests: AnyRecord;
+let ingest: AnyRecord;
 try {
-  manifests = await import('../../../../backend/data/ingestion/manifests.ts');
-  ingest = await import('../../../../backend/data/ingestion/market_ingestion.ts');
+  manifests = require('../../../../backend/scripts/data_ops/ingest_market_data/manifests.ts');
+  ingest = require('../../../../backend/scripts/data_ops/ingest_market_data/index.ts');
 } finally {
   if (previousSkipDotenv === undefined) delete process.env.SOVEREIGN_SKIP_DOTENV;
   else process.env.SOVEREIGN_SKIP_DOTENV = previousSkipDotenv;
@@ -25,11 +26,11 @@ const UNIMPLEMENTED_FAMILIES = [
   ['breadth', 'yahoo'],
 ] as const;
 type ProviderError = Error & { code: string; provider: string; family: string };
-type Config = Parameters<(typeof manifests.FAMILIES_MANIFEST)[number]['fetcher']>[3];
+type Config = AnyRecord;
 
 test('enabled placeholder ingest families fail explicitly instead of returning empty records', async () => {
   for (const [familyId, provider] of UNIMPLEMENTED_FAMILIES) {
-    const family = manifests.FAMILIES_MANIFEST.find((entry) => entry.id === familyId);
+    const family = manifests.FAMILIES_MANIFEST.find((entry: AnyRecord) => entry.id === familyId);
     assert.ok(family, `expected family manifest for ${familyId}`);
     assert.deepEqual(family.availability, { status: 'not_implemented', provider });
     assert.deepEqual(manifests.getIngestFamilyAvailability(familyId), {
@@ -60,7 +61,7 @@ test('removed Kalshi history exports stay absent and history dispatch fails visi
   }
   assert.equal(typeof ingest.fetchKalshiPredictionMarket, 'function');
   assert.equal(typeof ingest.fetchPolymarketHistoricalPrices, 'function');
-  const prediction = manifests.FAMILIES_MANIFEST.find((entry) => entry.id === 'prediction_market');
+  const prediction = manifests.FAMILIES_MANIFEST.find((entry: AnyRecord) => entry.id === 'prediction_market');
   await assert.rejects(
     () => prediction!.fetcher('kalshi', 'event', ['1d'], {} as Config, { historyDays: 30 }),
     (error: unknown) => (error as ProviderError).code === 'not_implemented' && (error as ProviderError).provider === 'kalshi',
@@ -72,11 +73,11 @@ test('ingestMarketData dry-run returns a read-only plan before provider fetch an
   const originalMkdir = fsPromises.mkdir;
   const writeCalls: string[] = [];
   const mkdirCalls: string[] = [];
-  fsPromises.writeFile = async (filePath) => {
+  fsPromises.writeFile = async (filePath: unknown) => {
     writeCalls.push(String(filePath));
     throw new Error(`dry-run attempted writeFile: ${filePath}`);
   };
-  fsPromises.mkdir = async (dirPath) => {
+  fsPromises.mkdir = async (dirPath: unknown) => {
     mkdirCalls.push(String(dirPath));
     throw new Error(`dry-run attempted mkdir: ${dirPath}`);
   };
@@ -90,7 +91,7 @@ test('ingestMarketData dry-run returns a read-only plan before provider fetch an
     assert.ok(snapshot.dry_run_plan);
     assert.equal(snapshot.dry_run_plan.target_family, 'pmi');
     assert.equal(snapshot.dry_run_plan.planned_fetches, 0);
-    assert.deepEqual(snapshot.dry_run_plan.families.map((family) => ({
+    assert.deepEqual(snapshot.dry_run_plan.families.map((family: AnyRecord) => ({
       family: family.family,
       available: family.available,
       reason: family.reason,
@@ -103,13 +104,13 @@ test('ingestMarketData dry-run returns a read-only plan before provider fetch an
     }]);
     assert.equal(writeCalls.length, 0, 'dry-run must not write cache snapshots');
     assert.equal(mkdirCalls.length, 0, 'dry-run must not create cache directories');
-    assert.ok(snapshot.provider_checks.some((check) =>
+    assert.ok(snapshot.provider_checks.some((check: Record<string, any>) =>
       check.family === 'pmi' &&
       check.provider === 'spglobal' &&
       check.status === 'skipped' &&
       check.reason === 'not_implemented'
     ));
-    assert.ok(snapshot.provider_checks.some((check) => check.reason === 'dry_run'));
+    assert.ok(snapshot.provider_checks.some((check: Record<string, any>) => check.reason === 'dry_run'));
   } finally {
     fsPromises.writeFile = originalWriteFile;
     fsPromises.mkdir = originalMkdir;
@@ -122,11 +123,11 @@ test('direct unavailable-family ingest fails before provider or persistence work
   const originalMkdir = fsPromises.mkdir;
   const writeCalls: string[] = [];
   const mkdirCalls: string[] = [];
-  fsPromises.writeFile = async (filePath) => {
+  fsPromises.writeFile = async (filePath: unknown) => {
     writeCalls.push(String(filePath));
     throw new Error(`unavailable ingest attempted writeFile: ${filePath}`);
   };
-  fsPromises.mkdir = async (dirPath) => {
+  fsPromises.mkdir = async (dirPath: unknown) => {
     mkdirCalls.push(String(dirPath));
     throw new Error(`unavailable ingest attempted mkdir: ${dirPath}`);
   };

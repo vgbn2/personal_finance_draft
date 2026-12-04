@@ -1,6 +1,6 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { GLOBAL_BOT_INTERVAL_MIN, resolveBotInterval } from '../../../../backend/services/runtime/interval_policy.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { GLOBAL_BOT_INTERVAL_MIN, resolveBotInterval } = require('../../../../backend/services/runtime/interval_policy.ts');
 
 test('bot interval defaults to one minute through the single resolver', () => {
   const result = resolveBotInterval({ settings: { trading: {} }, env: {} });

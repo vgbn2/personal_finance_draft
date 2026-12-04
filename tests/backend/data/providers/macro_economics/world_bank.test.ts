@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchWorldBankHistory, fetchWorldBankLatest } from '../../../../../backend/data/providers/macro_economics/world_bank.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchWorldBankHistory, fetchWorldBankLatest } = require('../../../../../backend/data/providers/macro_economics/world_bank.ts');
 
 test('World Bank latest maps the first non-null observation and keeps request defaults', async () => {
   const originalFetch = globalThis.fetch;
@@ -29,7 +29,7 @@ test('World Bank history maps annual and monthly dates and drops null values', a
   };
   try {
     const rows = await fetchWorldBankHistory('US', 'NY.GDP.MKTP.KD.ZG', 3650);
-    assert.deepEqual(rows.map(({ timestamp, value, source }) => ({ timestamp, value, source })), [
+    assert.deepEqual(rows.map(({ timestamp, value, source }: Record<string, any>) => ({ timestamp, value, source })), [
       { timestamp: '2025-01-01T00:00:00.000Z', value: 1.5, source: 'worldbank' },
       { timestamp: '2023-12-01T00:00:00.000Z', value: 1.25, source: 'worldbank' },
     ]);

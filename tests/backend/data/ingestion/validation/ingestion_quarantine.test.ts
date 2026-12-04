@@ -1,9 +1,9 @@
 import test, { after, before, describe } from 'node:test';
-import assert from 'node:assert/strict';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import * as os from 'node:os';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const {
   QUARANTINE_REASONS,
   validateIngestRecord,
   quarantineRecord,
@@ -11,9 +11,9 @@ import {
   computePayloadHash,
   getQuarantineMetrics,
   pruneQuarantineRecords,
-} from '../../../../../backend/data/ingestion/validation/quarantine.ts';
-import { FAMILIES_MANIFEST, runIngestBatch } from '../../../../../backend/data/ingestion/ingestion.ts';
-import { writeTsIndex, readTsIndex } from '../../../../../backend/data/storage/ts_index_storage.ts';
+} = require('../../../../../shared/lib/data/quarantine.ts');
+const { FAMILIES_MANIFEST, runIngestBatch } = require('../../../../../shared/lib/data/ingestion.ts');
+const { writeTsIndex, readTsIndex } = require('../../../../../shared/lib/market/ts_index_storage.ts');
 
 describe('Ingestion Staging & Quarantine Engine', () => {
   let tempQuarantineDir: string;
@@ -103,7 +103,7 @@ describe('Ingestion Staging & Quarantine Engine', () => {
     const mockConfig = {
       crypto: { enabled: true, symbols: ['TEST_PAIR'], providers: ['binance'], timeframes: ['1d'] },
     };
-    const cryptoManifest = FAMILIES_MANIFEST.find((family) => family.id === 'crypto');
+    const cryptoManifest = FAMILIES_MANIFEST.find((family: Record<string, any>) => family.id === 'crypto');
     assert.ok(cryptoManifest);
     const originalFetcher = cryptoManifest.fetcher;
     try {
@@ -219,7 +219,7 @@ describe('Ingestion Staging & Quarantine Engine', () => {
       ] });
       const stored = readTsIndex(tsDir, 'BTCUSDT', '1h');
       assert.equal(stored?.length, 3, 'Must preserve 3 valid descending bars and exclude 2 malformed bars');
-      assert.deepEqual(stored?.map((bar) => bar.timestamp), [
+      assert.deepEqual(stored?.map((bar: Record<string, any>) => bar.timestamp), [
         '2026-10-01T01:00:00.000Z', '2026-10-01T02:00:00.000Z', '2026-10-01T03:00:00.000Z',
       ]);
     } finally {

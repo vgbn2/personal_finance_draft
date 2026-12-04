@@ -1,13 +1,13 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { fetchPaginated, providerMaxBarsFor } from '../../../../backend/data/ingestion/backfill.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { fetchPaginated, providerMaxBarsFor } = require('../../../../shared/lib/data/backfill.ts');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 test('crypto 5m backfill uses bounded 1000-bar chunks and returns unique ascending bars', async () => {
   const calls: Array<{ limit: number; timeframe: string; start: number; end: number }> = [];
   const end = Date.UTC(2026, 0, 20);
-  const result = await fetchPaginated('BTCUSDT', '5m', 10, 'crypto', async (_symbol, limitArg, timeframeArg, startArg, finishArg) => {
+  const result = await fetchPaginated('BTCUSDT', '5m', 10, 'crypto', async (_symbol: string, limitArg: unknown, timeframeArg: unknown, startArg: unknown, finishArg: unknown) => {
     const limit = limitArg as number;
     const timeframe = timeframeArg as string;
     const start = startArg as number;
@@ -20,7 +20,7 @@ test('crypto 5m backfill uses bounded 1000-bar chunks and returns unique ascendi
   assert.equal(providerMaxBarsFor('crypto'), 1000);
   assert.ok(calls.length >= 3);
   assert.ok(calls.every((call) => call.limit === 1000 && call.timeframe === '5m'));
-  assert.ok(result.every((bar, index) => index === 0 || bar.openTime > result[index - 1]!.openTime));
+  assert.ok(result.every((bar: Record<string, any>, index: number) => index === 0 || bar.openTime > result[index - 1]!.openTime));
   assert.equal(result.backfillMeta?.fetched_bars, result.length);
   assert.equal(result.backfillMeta?.requested_start_ts, end - 10 * DAY_MS);
 });
@@ -28,7 +28,7 @@ test('crypto 5m backfill uses bounded 1000-bar chunks and returns unique ascendi
 test('equity 5m backfill passes its provider argument order and catches chunk failure', async () => {
   const end = Date.UTC(2026, 0, 20);
   const calls: unknown[][] = [];
-  const result = await fetchPaginated('AAPL', '5m', 1, 'equities', async (...args): Promise<Array<{ openTime: number; open: number; high: number; low: number; close: number; volume: number }>> => {
+  const result = await fetchPaginated('AAPL', '5m', 1, 'equities', async (...args: unknown[]): Promise<Array<{ openTime: number; open: number; high: number; low: number; close: number; volume: number }>> => {
     calls.push(args);
     throw new Error('provider unavailable');
   }, end);

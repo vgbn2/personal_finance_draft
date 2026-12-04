@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { exportMaskedEnv, sanitizeEnv, validateEnv, verifyCredential } from '../../../../backend/services/runtime/env_pipeline.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { exportMaskedEnv, sanitizeEnv, validateEnv, verifyCredential } = require('../../../../backend/services/runtime/env_pipeline.ts');
 
 test('environment pipeline keeps projection and masking boundaries fail-closed', () => {
   const input = {

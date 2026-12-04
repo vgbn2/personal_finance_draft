@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { test } from 'node:test';
-import { fetchPaginated } from '../../../../backend/data/ingestion/backfill.ts';
-import { readCoverage } from '../../../../backend/data/storage/coverage.ts';
-import { readLatestTsRecord, readTsIndex, writeTsIndex } from '../../../../backend/data/storage/ts_index_storage.ts';
+const assert = require('node:assert/strict');
+const { mkdtempSync, rmSync } = require('node:fs');
+const { test } = require('node:test');
+const { fetchPaginated } = require('../../../../shared/lib/data/backfill.ts');
+const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
+const { readLatestTsRecord, readTsIndex, writeTsIndex } = require('../../../../shared/lib/market/ts_index_storage.ts');
 
 test('backfill -> canonical SOVT -> coverage -> narrowed backfill -> locked merge retains actual rows', async () => {
   const tsDir = mkdtempSync('/tmp/opencode/finance-backfill-seam-');
@@ -21,7 +21,7 @@ test('backfill -> canonical SOVT -> coverage -> narrowed backfill -> locked merg
     return bars;
   };
   const persist = (bars: Awaited<ReturnType<typeof fetchPaginated>>) => writeTsIndex(tsDir, {
-    sources: bars.map((bar) => ({
+    sources: bars.map((bar: Record<string, any>) => ({
       ...bar,
       timestamp: new Date(bar.openTime).toISOString(),
       family: 'crypto',
@@ -43,7 +43,7 @@ test('backfill -> canonical SOVT -> coverage -> narrowed backfill -> locked merg
     persist(next);
     const records = readTsIndex(tsDir, 'BTCUSDT', '1d');
     assert.equal(records?.length, 6);
-    assert.equal(new Set(records!.map((row) => row.timestamp)).size, 6);
+    assert.equal(new Set(records!.map((row: Record<string, any>) => row.timestamp)).size, 6);
     assert.equal(readLatestTsRecord(tsDir, 'BTCUSDT', '1d')?.timestamp, new Date(end + day).toISOString());
     assert.equal(readCoverage(tsDir, 'BTCUSDT', '1d').count, 6);
     console.log('backfill 5 bars -> SOVT 5 -> overlap-narrowed 3 -> merged 6 unique; latest advances one day');

@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import cycleRoute from '../../../../../backend/api/routes/bot/order_execution_cycle.ts';
-import sellRoute from '../../../../../backend/api/routes/bot/order_liquidation.ts';
-import { buildPrincipal, CAPABILITIES } from '../../../../../backend/api/auth/access_policy.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const cycleRoute = require('../../../../../backend/api/routes/bot/order_execution_cycle.ts');
+const sellRoute = require('../../../../../backend/api/routes/bot/order_liquidation.ts');
+const { buildPrincipal, CAPABILITIES } = require('../../../../../backend/api/auth/access_policy.ts');
 
 test('bot cycle rejects non-POST requests before execution', () => {
   assert.deepEqual(cycleRoute.handle({ live: 'true' }, { req: { method: 'GET' } }), { ok: false, error: 'POST only' });

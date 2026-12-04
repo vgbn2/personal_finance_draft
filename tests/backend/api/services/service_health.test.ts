@@ -1,8 +1,8 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { buildServiceHealth } from '../../../../backend/api/services/service_health.ts';
-import { writeServiceHeartbeat } from '../../../../backend/services/runtime/service_heartbeat.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { buildServiceHealth } = require('../../../../backend/api/services/service_health.ts');
+const { writeServiceHeartbeat } = require('../../../../shared/lib/runtime/service_heartbeat.ts');
 
 test('service health projects a real persisted heartbeat from its supplied directory', () => {
   const directory = fs.mkdtempSync('/tmp/opencode/service-health-');

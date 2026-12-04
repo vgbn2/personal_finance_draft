@@ -1,9 +1,9 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { ensureNativeCore } from '../../../../backend/services/runtime/ensure_native_core.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { ensureNativeCore } = require('../../../../backend/services/runtime/ensure_native_core.ts');
 
 function temporaryProject(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ensure-native-core-'));

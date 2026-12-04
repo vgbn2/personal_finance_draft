@@ -1,15 +1,15 @@
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import test from 'node:test';
-import { EXPECTED_COMPOSE_SERVICES, loadEnvironmentManifest, MANIFEST_PATH, validateComposeServiceEnvironment } from '../../../../backend/services/runtime/environment_manifest.ts';
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const test = require('node:test');
+const { EXPECTED_COMPOSE_SERVICES, loadEnvironmentManifest, MANIFEST_PATH, validateComposeServiceEnvironment } = require('../../../../backend/services/runtime/environment_manifest.ts');
 
 test('environment manifest preserves schema, surface boundaries, and execution isolation', () => {
   const manifest = loadEnvironmentManifest();
   assert.equal(manifest.schema_version, 3);
   assert.ok(manifest.entries.length >= 60);
   assert.deepEqual(Object.keys(manifest.compose_services).sort(), [...EXPECTED_COMPOSE_SERVICES]);
-  assert.equal(manifest.entries.some((entry) => entry.frontend_exposure && entry.sensitivity !== 'public'), false);
-  assert.equal(manifest.entries.some((entry) => entry.environment_class === 'execution' && (
+  assert.equal(manifest.entries.some((entry: Record<string, any>) => entry.frontend_exposure && entry.sensitivity !== 'public'), false);
+  assert.equal(manifest.entries.some((entry: Record<string, any>) => entry.environment_class === 'execution' && (
     entry.central_copy || entry.profiles.includes('central-host') || entry.profiles.includes('client') || entry.frontend_exposure
   )), false);
 

@@ -1,11 +1,11 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import { readCoverage, isFresh, isGrainSuspect, classifyRecentGrainCadence, grainCadencePolicy } from '../../../../backend/data/storage/coverage.ts';
-import { familyFreshnessThresholdMs } from '../../../../backend/data/ingestion/validation/market_validation.ts';
-import { appendSegment } from '../../../../backend/data/storage/append_only_segments.ts';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { readCoverage, isFresh, isGrainSuspect, classifyRecentGrainCadence, grainCadencePolicy } = require('../../../../shared/lib/market/coverage.ts');
+const { familyFreshnessThresholdMs } = require('../../../../shared/lib/market/validation.ts');
+const { appendSegment } = require('../../../../shared/lib/market/append_only_segments.ts');
 
 function fixture(callback: (directory: string) => void) {
   const tempRoot = '/tmp/opencode';

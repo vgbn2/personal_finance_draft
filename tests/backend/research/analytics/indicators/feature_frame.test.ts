@@ -1,15 +1,15 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const {
   calculateFeatureFrame,
   calculateRollingFeatureFrame,
   generateSampleBars,
   groupOhlcv,
   mergePeriods,
   rsi,
-} from '../../../../../backend/research/analytics/indicators/feature_frame.ts';
+} = require('../../../../../backend/research/analytics/indicators/feature_frame.ts');
 
 test('feature frames group OHLCV and preserve period overrides, metadata and rolling rows', () => {
   const bars = generateSampleBars('SPY', 40);
@@ -20,7 +20,7 @@ test('feature frames group OHLCV and preserve period overrides, metadata and rol
   assert.equal(frame.indicator_periods.rsi, 7);
   assert.equal(frame.features.at(-1)?.symbol, 'SPY');
   assert.equal(typeof frame.features.at(-1)?.return_fast, 'number');
-  assert.equal(typeof rsi(generateSampleBars('SPY', 20).map((bar) => bar.close), 14), 'number');
+  assert.equal(typeof rsi(generateSampleBars('SPY', 20).map((bar: Record<string, any>) => bar.close), 14), 'number');
   const full = calculateFeatureFrame(bars);
   assert.equal(full.feature_count, 1);
   assert.equal(full.features[0]?.bars, 40);
@@ -42,5 +42,5 @@ test('feature frame rejects invalid group input and records insufficient history
   assert.throws(() => groupOhlcv(null as never), TypeError);
   const frame = calculateFeatureFrame(generateSampleBars('SPY', 1));
   assert.equal(frame.feature_count, 0);
-  assert.deepEqual(frame.skipped.map((item) => [item.reason, item.bars]), [['insufficient_history', 1]]);
+  assert.deepEqual(frame.skipped.map((item: Record<string, any>) => [item.reason, item.bars]), [['insufficient_history', 1]]);
 });

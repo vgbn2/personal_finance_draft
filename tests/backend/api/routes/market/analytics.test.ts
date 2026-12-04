@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import analytics from '../../../../../backend/api/routes/market/analytics.ts';
-import backtest from '../../../../../backend/api/routes/market/backtest.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const analytics = require('../../../../../backend/api/routes/market/analytics.ts');
+const backtest = require('../../../../../backend/api/routes/market/backtest.ts');
 
 test('analytics delegates actual equity validation without launching backend work', () => {
   const payload = analytics.handle({ equity: 'not-a-number' });

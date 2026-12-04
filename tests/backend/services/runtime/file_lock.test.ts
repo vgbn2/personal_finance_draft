@@ -1,14 +1,14 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const {
   acquireFileLockSync,
   releaseFileLockSync,
   refreshFileLockSync,
   withFileLockSync,
-} from '../../../../backend/services/runtime/file_lock.ts';
+} = require('../../../../backend/services/runtime/file_lock.ts');
 
 test('file lock creates an exclusive owner file and releases only its owner token', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-file-lock-'));
@@ -31,7 +31,7 @@ test('withFileLockSync returns the callback result and releases after callback f
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-file-lock-callback-'));
   const lockPath = path.join(directory, 'writer.lock');
   try {
-    assert.equal(withFileLockSync(lockPath, (handle) => {
+    assert.equal(withFileLockSync(lockPath, (handle: { path: string }) => {
       assert.equal(fs.existsSync(handle.path), true);
       return 42;
     }), 42);

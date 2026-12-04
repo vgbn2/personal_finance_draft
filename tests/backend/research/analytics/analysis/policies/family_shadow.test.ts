@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { ENERGY_3M_V1, FX_3M_V1, INDEX_3M_V1, NATIVE_CHAIN_3M_V1, DEFI_PROTOCOL_3M_V1 } from '../../../../../../backend/research/analytics/analysis/policies/family_policies_v1.ts';
-import { composeFamilyShadow } from '../../../../../../backend/research/analytics/analysis/policies/family_shadow.ts';
-import type { AssetDescriptor, FactorResult } from '../../../../../../backend/research/contracts/analysis/index.ts';
-
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { ENERGY_3M_V1, FX_3M_V1, INDEX_3M_V1, NATIVE_CHAIN_3M_V1, DEFI_PROTOCOL_3M_V1 } = require('../../../../../../backend/research/analytics/analysis/policies/family_policies_v1.ts');
+const { composeFamilyShadow } = require('../../../../../../backend/research/analytics/analysis/policies/family_shadow.ts');
+type AssetDescriptor = Record<string, any>;
+type FactorResult = Record<string, any>;
 const now = '2026-07-10T00:00:00.000Z';
 const assetDescriptor: AssetDescriptor = {
   asset_id: 'fx_pair:EURUSD', symbol: 'EURUSD', family: 'fx_pair', subtype: 'fx_pair', market: 'FX',

@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import test from 'node:test';
-import { calculateRollingFeatureFrame } from '../../../../../backend/research/analytics/indicators/feature_frame.ts';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { calculateRollingFeatureFrame } = require('../../../../../backend/research/analytics/indicators/feature_frame.ts');
 
 type SourceFeature = Record<string, unknown> & { volatility: number; return_fast: number | null; atr: number | null };
 

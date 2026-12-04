@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import systemRoute from '../../../../../backend/api/routes/system/system.ts';
-import serviceHealthRoute from '../../../../../backend/api/routes/system/service_health.ts';
-import portfolioRoute from '../../../../../backend/api/routes/system/portfolio.ts';
-import killSwitchRoute from '../../../../../backend/api/routes/system/kill_switch.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const systemRoute = require('../../../../../backend/api/routes/system/system.ts');
+const serviceHealthRoute = require('../../../../../backend/api/routes/system/service_health.ts');
+const portfolioRoute = require('../../../../../backend/api/routes/system/portfolio.ts');
+const killSwitchRoute = require('../../../../../backend/api/routes/system/kill_switch.ts');
 
 test('system route descriptor retains source path and unconditional status', () => {
   assert.equal(systemRoute.path, '/api/system/status');

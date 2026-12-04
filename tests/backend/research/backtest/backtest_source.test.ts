@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import test from 'node:test';
-import { calculateRollingFeatureFrame } from '../../../../backend/research/analytics/indicators/feature_frame.ts';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const test = require('node:test');
+const { calculateRollingFeatureFrame } = require('../../../../backend/research/analytics/indicators/feature_frame.ts');
+const {
   assessPropFirmSuitability,
   historicalTailRisk,
   monteCarloStress,
@@ -10,8 +10,8 @@ import {
   rollingWalkForward,
   runBacktest,
   withEngineProvenance,
-} from '../../../../backend/research/backtest/backtest.ts';
-import { normalizeProfile } from '../../../../backend/execution/risk_management/prop_firms.ts';
+} = require('../../../../backend/research/backtest/backtest.ts');
+const { normalizeProfile } = require('../../../../backend/execution/risk_management/prop_firms.ts');
 
 type SourceFeature = { key: string; symbol: string; as_of: string; close: number; [key: string]: unknown };
 function validSourceFeatures(rows: Record<string, unknown>[]): SourceFeature[] {
@@ -119,7 +119,7 @@ test('source contract: JavaScript backtest preserves cost, trade, and bounded st
     assert.ok(path && typeof path === 'object');
     const points = (path as Record<string, unknown>).equity_curve;
     assert.ok(Array.isArray(points));
-    assert.ok(points.length <= 50);
+    assert.ok((points as unknown[]).length <= 50);
   }
 });
 

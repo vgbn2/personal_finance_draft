@@ -1,15 +1,15 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { assertIsolatedArtifactDir, loadArtifactModule } from '../public_artifact_test_fixture.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { assertIsolatedArtifactDir, loadArtifactModule } = require('../public_artifact_test_fixture.ts');
 
 const {
   ARTIFACTS_DIR,
   DELAY_MS,
   generatePublicMarketArtifacts,
   readPublicArtifact,
-} = await loadArtifactModule<typeof import('../../../../backend/api/services/public_artifact_publisher.ts')>('backend/api/services/public_artifact_publisher.ts');
+} = await loadArtifactModule('backend/api/services/public_artifact_publisher.ts');
 
 assertIsolatedArtifactDir(ARTIFACTS_DIR);
 assert.ok(ARTIFACTS_DIR.startsWith('/tmp/opencode/'));

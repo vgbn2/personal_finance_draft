@@ -1,10 +1,10 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   calculateDivergenceSignals,
   calculateSessionVolumeProfile,
   calculateSmartMoneyConceptSignals,
-} from '../../../../../backend/research/analytics/indicators/price_action.ts';
+} = require('../../../../../backend/research/analytics/indicators/price_action.ts');
 
 test('price action signals identify structure break, bullish divergence and bounded score', () => {
   const bars = [

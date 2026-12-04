@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { canLiveExecute } from '../../../../backend/execution/brokers/capabilities.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { canLiveExecute } = require('../../../../backend/execution/brokers/capabilities.ts');
 
 test('broker capability gate delegates permanent profile denial to runtime policy', () => {
   const gate = canLiveExecute('polymarket', {

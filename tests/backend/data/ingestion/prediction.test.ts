@@ -1,6 +1,6 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
   bucketTicksToOhlcv,
   fetchKalshiPredictionMarket,
   fetchGoogleCustomSearchInterest,
@@ -9,7 +9,7 @@ import {
   fetchPredictionInterestSignal,
   parsePolymarketTokenIds,
   resolveTunableRegressionFidelity,
-} from '../../../../backend/data/ingestion/options_binaries/prediction.ts';
+} = require('../../../../backend/scripts/data_ops/ingest_market_data/providers/prediction.ts');
 
 test('Gamma market tokens and CLOB history flow through candle conversion without changing numeric null handling', async () => {
   const originalFetch = globalThis.fetch;
@@ -36,7 +36,7 @@ test('Gamma market tokens and CLOB history flow through candle conversion withou
     assert.equal(requests[0]!.hostname, 'gamma-api.polymarket.com');
     assert.equal(requests[1]!.searchParams.get('market'), 'token-yes');
     assert.equal(records.length, 2, 'malformed numeric close is excluded by the canonical conversion filter');
-    assert.deepEqual(records.map((record) => ({ market_id: record.market_id, token_id: record.token_id, timeframe: record.timeframe, timestamp: record.timestamp, open: record.open, high: record.high, low: record.low, close: record.close, volume: record.volume, open_interest: record.open_interest })), [
+    assert.deepEqual(records.map((record: Record<string, any>) => ({ market_id: record.market_id, token_id: record.token_id, timeframe: record.timeframe, timestamp: record.timestamp, open: record.open, high: record.high, low: record.low, close: record.close, volume: record.volume, open_interest: record.open_interest })), [
       { market_id: 'market-1', token_id: 'token-yes', timeframe: '1m', timestamp: '2026-01-01T00:00:00.000Z', open: 0.41, high: 0.41, low: 0.41, close: 0.41, volume: 7, open_interest: null },
       { market_id: 'market-1', token_id: 'token-yes', timeframe: '1m', timestamp: '2026-01-01T00:01:00.000Z', open: 0.45, high: 0.45, low: 0.45, close: 0.45, volume: 3, open_interest: 12 },
     ]);

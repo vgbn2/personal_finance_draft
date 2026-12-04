@@ -15,13 +15,33 @@ const { evaluateCaseAttribution, summarizeEvents, parseJsonl } = require('../../
 const { validateOptionsGreeks } = require('../../../shared/lib/risk/options_greek_risk.ts');
 const { findBackendBinary } = require('../../../shared/lib/runtime/paths.js');
 
+type AnyRecord = Record<string, any>;
+
+interface FlagMeta {
+  t?: string;
+  opts?: unknown[];
+  def?: unknown;
+}
+
+interface ManifestCmd {
+  id: string;
+  label: string;
+  desc: string;
+  flags?: Record<string, FlagMeta>;
+}
+
+interface ManifestCategory {
+  label: string;
+  cmds: ManifestCmd[];
+}
+
 /**
  * Extracts the runtime dashboard manifest M from sovereign_dashboard.mjs.
  * What is it? Source-faithful parser for the 9-category TUI menu tree.
  * What does it do? Evaluates the static M array with stubbed dynamic strategy options.
  * Why is it needed? Guarantees tests inspect the exact categories, commands, and flags rendered in ./sv.
  */
-function loadDashboardManifest() {
+function loadDashboardManifest(): ManifestCategory[] {
   const src = fs.readFileSync(DASHBOARD_PATH, 'utf8');
   const mStart = src.indexOf('const M = [');
   const mEnd = src.indexOf('\n// ── App', mStart);
@@ -37,11 +57,11 @@ function loadDashboardManifest() {
  * Why is it needed? Exhaustive Cartesian flag products explode exponentially; greedy pairwise
  * pruning keeps runtime bounded without silently dropping use cases, commands, or pair coverage.
  */
-function generatePairwiseCases(cmd) {
-  const flagEntries = Object.entries(cmd.flags || {});
+function generatePairwiseCases(cmd: ManifestCmd) {
+  const flagEntries = Object.entries(cmd.flags || {}) as [string, FlagMeta][];
   if (flagEntries.length === 0) {
     return {
-      cases: [{}],
+      cases: [{} as AnyRecord],
       modeledPairs: 0,
       coveredPairs: 0,
       uncoveredPairs: 0,
@@ -66,36 +86,41 @@ function generatePairwiseCases(cmd) {
   });
 
   // Always include default singleton
-  const defaultCase = {};
+  const defaultCase: AnyRecord = {};
   for (const [flag, meta] of flagEntries) {
     defaultCase[flag] = meta.def !== undefined ? meta.def : '';
   }
 
   if (domains.length === 1) {
-    const cases = domains[0].values.map((v) => ({ [domains[0].flag]: v }));
+    const only = domains[0]!;
+    const cases = only.values.map((v) => ({ [only.flag]: v }));
     return { cases, modeledPairs: 0, coveredPairs: 0, uncoveredPairs: 0 };
   }
 
   // Enumerate all feasible 2-way pairs
-  const allPairs = new Set();
+  const allPairs = new Set<string>();
   for (let i = 0; i < domains.length; i++) {
     for (let j = i + 1; j < domains.length; j++) {
-      for (const vi of domains[i].values) {
-        for (const vj of domains[j].values) {
-          allPairs.add(`${domains[i].flag}=${vi}|${domains[j].flag}=${vj}`);
+      const di = domains[i]!;
+      const dj = domains[j]!;
+      for (const vi of di.values) {
+        for (const vj of dj.values) {
+          allPairs.add(`${di.flag}=${vi}|${dj.flag}=${vj}`);
         }
       }
     }
   }
 
-  const uncovered = new Set(allPairs);
-  const cases = [];
+  const uncovered = new Set<string>(allPairs);
+  const cases: AnyRecord[] = [];
 
-  function coverPairsFor(combo) {
+  function coverPairsFor(combo: AnyRecord) {
     let newlyCovered = 0;
     for (let i = 0; i < domains.length; i++) {
       for (let j = i + 1; j < domains.length; j++) {
-        const key = `${domains[i].flag}=${combo[domains[i].flag]}|${domains[j].flag}=${combo[domains[j].flag]}`;
+        const di = domains[i]!;
+        const dj = domains[j]!;
+        const key = `${di.flag}=${combo[di.flag]}|${dj.flag}=${combo[dj.flag]}`;
         if (uncovered.has(key)) {
           uncovered.delete(key);
           newlyCovered++;
@@ -112,11 +137,11 @@ function generatePairwiseCases(cmd) {
   let guard = 0;
   while (uncovered.size > 0 && guard < 200) {
     guard++;
-    const seedPair = uncovered.values().next().value;
-    const [left, right] = seedPair.split('|');
-    const [f1, v1] = left.split('=');
-    const [f2, v2] = right.split('=');
-    const candidate = { ...defaultCase, [f1]: v1 === 'true' ? true : v1 === 'false' ? false : v1, [f2]: v2 === 'true' ? true : v2 === 'false' ? false : v2 };
+    const seedPair = uncovered.values().next().value!;
+    const [left = '', right = ''] = seedPair.split('|');
+    const [f1 = '', v1 = ''] = left.split('=');
+    const [f2 = '', v2 = ''] = right.split('=');
+    const candidate: AnyRecord = { ...defaultCase, [f1]: v1 === 'true' ? true : v1 === 'false' ? false : v1, [f2]: v2 === 'true' ? true : v2 === 'false' ? false : v2 };
 
     // Greedily pick remaining flags to maximize newly covered pairs
     for (const d of domains) {
@@ -156,10 +181,10 @@ test('AC-1 & AC-2: menu ownership and description width parity across all 9 cate
   const M = loadDashboardManifest();
   assert.equal(M.length, 9, 'Expected 9 use-case categories in TUI manifest');
 
-  const byCat = new Map(M.map((c) => [c.label, c.cmds]));
-  const toolsIds = new Set(byCat.get('Tools').map((c) => c.id));
-  const tradeIds = new Set(byCat.get('Trade').map((c) => c.id));
-  const pmIds = new Set(byCat.get('Polymarket').map((c) => c.id));
+  const byCat = new Map<string, ManifestCmd[]>(M.map((c) => [c.label, c.cmds]));
+  const toolsIds = new Set((byCat.get('Tools') ?? []).map((c) => c.id));
+  const tradeIds = new Set((byCat.get('Trade') ?? []).map((c) => c.id));
+  const pmIds = new Set((byCat.get('Polymarket') ?? []).map((c) => c.id));
 
   assert.equal(toolsIds.has('backend options-bot-runner'), false, 'options-bot-runner must not remain in Tools');
   assert.equal(toolsIds.has('backend polymarket-bundle'), false, 'polymarket-bundle must not remain in Tools');
@@ -173,7 +198,7 @@ test('AC-1 & AC-2: menu ownership and description width parity across all 9 cate
   assert.ok(wide.contentWidth >= 88, `Expected contentWidth >= 88 at 140 cols, got ${wide.contentWidth}`);
   const descBudget = wide.contentWidth - 30;
   for (const catLabel of ['Tools', 'Trade', 'Polymarket']) {
-    for (const c of byCat.get(catLabel)) {
+    for (const c of byCat.get(catLabel) ?? []) {
       assert.ok(
         c.desc.length <= descBudget,
         `Clipped description in ${catLabel}/${c.label}: len=${c.desc.length} > budget=${descBudget} ("${c.desc}")`
@@ -321,19 +346,19 @@ test('AC-6: C++ vs JS computation monitor verifies native C++ execution and catc
     }) + '\n');
 
     const summary = summarizeEvents(parseJsonl(logPath));
-    const byId = new Map(summary.evaluations.map((e) => [e.case_id, e]));
+    const byId = new Map<string, AnyRecord>(summary.evaluations.map((e: AnyRecord) => [e.case_id, e]));
 
-    assert.equal(byId.get(riskCaseId).verdict, 'PASS');
-    assert.equal(byId.get(riskCaseId).observed_engine, 'native_cpp');
+    assert.equal(byId.get(riskCaseId)?.verdict, 'PASS');
+    assert.equal(byId.get(riskCaseId)?.observed_engine, 'native_cpp');
 
-    assert.equal(byId.get(greekCaseId).verdict, 'PASS');
-    assert.equal(byId.get(greekCaseId).observed_engine, 'native_cpp');
+    assert.equal(byId.get(greekCaseId)?.verdict, 'PASS');
+    assert.equal(byId.get(greekCaseId)?.observed_engine, 'native_cpp');
 
-    assert.equal(byId.get(negJsCaseId).verdict, 'FAIL');
-    assert.equal(byId.get(negJsCaseId).violation_code, 'JS_COMPUTE_VIOLATION');
+    assert.equal(byId.get(negJsCaseId)?.verdict, 'FAIL');
+    assert.equal(byId.get(negJsCaseId)?.violation_code, 'JS_COMPUTE_VIOLATION');
 
-    assert.equal(byId.get(negUntracedId).verdict, 'UNKNOWN');
-    assert.equal(byId.get(negUntracedId).violation_code, 'UNTRACED_COMPUTATION');
+    assert.equal(byId.get(negUntracedId)?.verdict, 'UNKNOWN');
+    assert.equal(byId.get(negUntracedId)?.violation_code, 'UNTRACED_COMPUTATION');
   } finally {
     if (prevLog === undefined) delete process.env.SOVEREIGN_COMPUTE_TRACE_LOG; else process.env.SOVEREIGN_COMPUTE_TRACE_LOG = prevLog;
     if (prevRun === undefined) delete process.env.SOVEREIGN_AUDIT_RUN_ID; else process.env.SOVEREIGN_AUDIT_RUN_ID = prevRun;

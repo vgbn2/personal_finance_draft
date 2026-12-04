@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchNasaPowerWeather, WEATHER_LOCATION_COORDS } from '../../../../../backend/data/providers/general_providers/nasa_power.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchNasaPowerWeather, WEATHER_LOCATION_COORDS } = require('../../../../../shared/lib/providers/weather.ts');
 
 test('NASA POWER selects the newest usable T2M date and maps actual JSON measurements and request coordinates', async () => {
   const originalFetch = globalThis.fetch;

@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchEcbFx, fetchEcbHistory } from '../../../../../backend/data/providers/macro_economics/ecb.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchEcbFx, fetchEcbHistory } = require('../../../../../backend/data/providers/macro_economics/ecb.ts');
 
 test('ECB latest fetch maps a real JSON response, numerically coerces the rate, and preserves the FX record', async () => {
   const originalFetch = globalThis.fetch;

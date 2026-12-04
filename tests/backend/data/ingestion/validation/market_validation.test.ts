@@ -1,16 +1,15 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const {
   readSnapshot,
   validateSnapshot,
   writeJson,
   writePartitionedSnapshot,
   capSnapshotForJson,
   mergeSnapshots,
-  type MarketValidationSnapshot,
-} from '../../../../../backend/data/ingestion/validation/market_validation.ts';
+  } = require('../../../../../shared/lib/market/validation.ts');
 
 function tempDirectory(): string {
   const root = '/tmp/opencode';
@@ -30,7 +29,7 @@ test('validation reports preserve OHLCV errors, provenance and historical freshn
   assert.equal(result.report.ok, false);
   assert.equal(result.report.reject_stale, false);
   assert.equal(result.report.counts.error, 2);
-  assert.deepEqual(result.report.issues.map(({ code }) => code), ['bad_ohlc_ordering', 'stale_record', 'synthetic_lower_timeframe', 'stale_record']);
+  assert.deepEqual(result.report.issues.map(({ code }: Record<string, any>) => code), ['bad_ohlc_ordering', 'stale_record', 'synthetic_lower_timeframe', 'stale_record']);
   assert.equal(result.report.usable_records, 0);
 });
 
@@ -38,7 +37,7 @@ test('JSON and family-partition snapshots round-trip records and retain source b
   const directory = tempDirectory();
   try {
     const now = Date.parse('2026-10-01T00:00:00Z');
-    const snapshot: MarketValidationSnapshot = {
+    const snapshot: Record<string, any> = {
       mode: 'backtest_history', fetched_at: new Date(now).toISOString(),
       sources: [
         { family: 'crypto', provider: 'binance', symbol: 'BTCUSDT', timeframe: '1m', timestamp: new Date(now - 1000).toISOString(), open: 1, high: 2, low: 1, close: 1.23456, volume: 4 },

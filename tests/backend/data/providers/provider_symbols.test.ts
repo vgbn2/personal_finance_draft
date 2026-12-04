@@ -1,11 +1,11 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
   YAHOO_COMMODITY_REVERSE,
   YAHOO_COMMODITY_SYMBOLS,
   YAHOO_FX_SYMBOLS,
   YAHOO_INDEX_SYMBOLS,
-} from '../../../../backend/data/providers/provider_symbols.ts';
+} = require('../../../../backend/data/providers/provider_symbols.ts');
 
 test('exports the canonical Yahoo symbol maps and exact reverse commodity map', () => {
   assert.deepEqual(YAHOO_INDEX_SYMBOLS, {

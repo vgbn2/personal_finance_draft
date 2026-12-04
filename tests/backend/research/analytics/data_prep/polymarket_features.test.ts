@@ -1,11 +1,11 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   buildPolymarketFeatureRows,
   estimatePolymarketExecutionCost,
   normalizePricePoints,
   rollingWindowBars,
-} from '../../../../../backend/research/analytics/data_prep/polymarket_features.ts';
+} = require('../../../../../backend/research/analytics/data_prep/polymarket_features.ts');
 
 function dailyPoint(dayIndex: number, p: number) {
   const start = Date.parse('2026-01-01T00:00:00.000Z');

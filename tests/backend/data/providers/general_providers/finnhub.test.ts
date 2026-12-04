@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchFinnhubSnapshot, normalizeSymbol } from '../../../../../backend/data/providers/general_providers/finnhub.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchFinnhubSnapshot, normalizeSymbol } = require('../../../../../backend/data/providers/general_providers/finnhub.ts');
 
 test('Finnhub builds FX request and converts provider arrays into ordered OHLCV candles', async () => {
   const originalFetch = globalThis.fetch;
@@ -22,7 +22,7 @@ test('Finnhub builds FX request and converts provider arrays into ordered OHLCV 
     assert.equal(requests[0]?.searchParams.get('from'), '1717000000');
     assert.equal(requests[0]?.searchParams.get('to'), '1717010000');
     assert.equal(requests[0]?.searchParams.get('token'), 'fixture-key');
-    assert.deepEqual(rows.map(({ timestamp, open, high, low, close, volume, provider, symbol }) => ({ timestamp, open, high, low, close, volume, provider, symbol })), [
+    assert.deepEqual(rows.map(({ timestamp, open, high, low, close, volume, provider, symbol }: Record<string, any>) => ({ timestamp, open, high, low, close, volume, provider, symbol })), [
       { timestamp: new Date(Date.UTC(2024, 4, 29, 16)).toISOString(), open: 1.1, high: 1.25, low: 1.05, close: 1.22, volume: 210, provider: 'finnhub', symbol: 'EURUSD' },
       { timestamp: new Date(1717002000 * 1000).toISOString(), open: 1.1, high: 1.15, low: 1.05, close: 1.12, volume: 100, provider: 'finnhub', symbol: 'EURUSD' },
       { timestamp: new Date(1717005600 * 1000).toISOString(), open: 1.2, high: 1.25, low: 1.15, close: 1.22, volume: 110, provider: 'finnhub', symbol: 'EURUSD' },

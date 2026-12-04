@@ -1,16 +1,16 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import strategiesRoute from '../../../../../backend/api/routes/market/strategies.ts';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const strategiesRoute = require('../../../../../backend/api/routes/market/strategies.ts');
+const {
   getStrategyRegistryPath,
   inspectStrategyFile,
   parseStrategyYaml,
   readStrategyRegistry,
   strategySectionPresent,
-} from '../../../../../backend/research/strategies/registry.ts';
+} = require('../../../../../shared/lib/strategy/registry.ts');
 
 test('strategies route preserves path, status mapping, and catalog shape', async () => {
   assert.equal(strategiesRoute.path, '/api/strategies');

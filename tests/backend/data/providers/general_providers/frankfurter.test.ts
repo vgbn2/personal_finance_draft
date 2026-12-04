@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchFrankfurterFx, fetchFrankfurterHistory, resolveCurrencyPair } from '../../../../../backend/data/providers/general_providers/frankfurter.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchFrankfurterFx, fetchFrankfurterHistory, resolveCurrencyPair } = require('../../../../../backend/data/providers/general_providers/frankfurter.ts');
 
 test('Frankfurter normalizes pairs and maps latest quote with its source URL', async () => {
   const originalFetch = globalThis.fetch;

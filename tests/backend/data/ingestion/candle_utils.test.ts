@@ -1,8 +1,9 @@
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { aggregateCandles, type Candle } from '../../../../backend/data/ingestion/candle_utils.ts';
-import { selectYahooBase, openSkyRegions, OPEN_SKY_REGIONS } from '../../../../backend/data/ingestion/constants.ts';
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { aggregateCandles, } = require('../../../../backend/scripts/data_ops/ingest_market_data/candle_utils.ts');
+const { selectYahooBase, openSkyRegions, OPEN_SKY_REGIONS } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 
+type Candle = { openTime: number; open: number; high: number; low: number; close: number; volume: number };
 test('source aggregation preserves OHLCV, provenance and calendar boundaries', () => {
   const candles: Candle[] = [
     { openTime: Date.parse('2026-06-01T00:00:00Z'), open: 10, high: 13, low: 8, close: 12, volume: 2 },
@@ -10,7 +11,7 @@ test('source aggregation preserves OHLCV, provenance and calendar boundaries', (
     { openTime: Date.parse('2026-06-08T00:00:00Z'), open: 14, high: 17, low: 12, close: 15, volume: 4 },
   ];
   const rows = aggregateCandles(candles, '1w', 'TST', 'fixture', 'equities', { sourceTimeframe: '1d' });
-  assert.deepEqual(rows.map(row => [row.timestamp, row.open, row.high, row.low, row.close, row.volume]), [
+  assert.deepEqual(rows.map((row: Record<string, any>) => [row.timestamp, row.open, row.high, row.low, row.close, row.volume]), [
     ['2026-06-01T00:00:00.000Z', 10, 16, 8, 14, 5],
     ['2026-06-08T00:00:00.000Z', 14, 17, 12, 15, 4],
   ]);

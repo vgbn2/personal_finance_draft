@@ -1,10 +1,10 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import test from 'node:test';
-import { writeTsIndex } from '../../../../../backend/data/storage/ts_index_storage.ts';
-import { buildCachedCombinedResearch } from '../../../../../frontend/cli/commands/research/combined.ts';
-import { buildCachedCombinedResearch as buildBackendCombinedResearch } from '../../../../../backend/research/analytics/analysis/services/cached_combined_research.ts';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { writeTsIndex } = require('../../../../../shared/lib/market/ts_index_storage.ts');
+const { buildCachedCombinedResearch } = require('../../../../../frontend/cli/commands/research/combined.ts');
+const { buildCachedCombinedResearch: buildBackendCombinedResearch } = require('../../../../../backend/research/analytics/analysis/services/cached_combined_research.ts');
 
 const DECISION_AT = '2026-07-11T12:00:00.000Z';
 const DECISION_MS = Date.parse(DECISION_AT);
@@ -81,9 +81,9 @@ test('cached combined research runs exact-asset inventory through real TS-index 
     assert.equal(result.decision_at, DECISION_AT);
     assert.equal(result.research_only, true);
     assert.equal(result.decision_ready, false);
-    assert.deepEqual(result.components.map((component) => component.domain), ['data_quality', 'macro', 'technical']);
-    const macro = result.components.find((component) => component.domain === 'macro');
-    const technical = result.components.find((component) => component.domain === 'technical');
+    assert.deepEqual(result.components.map((component: Record<string, any>) => component.domain), ['data_quality', 'macro', 'technical']);
+    const macro = result.components.find((component: Record<string, any>) => component.domain === 'macro');
+    const technical = result.components.find((component: Record<string, any>) => component.domain === 'technical');
     assert.ok(macro);
     assert.ok(technical);
     assert.equal(macro.quality, 'verified');

@@ -1,7 +1,7 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { CAPABILITIES } from '../../../../backend/api/auth/access_policy.ts';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { CAPABILITIES } = require('../../../../backend/api/auth/access_policy.ts');
+const {
   CLIENT_CAPABILITIES,
   humanSessionId,
   parseUserRoleMap,
@@ -9,7 +9,7 @@ import {
   resolvePrincipal,
   resolveSocketPrincipal,
   isLoopbackRequest,
-} from '../../../../backend/api/auth/access_control.ts';
+} = require('../../../../backend/api/auth/access_control.ts');
 
 type SourceRequest = { headers?: Record<string, string | string[]>; socket?: { remoteAddress?: string } };
 type SourcePrincipal = {
@@ -164,7 +164,7 @@ test('socket principals use handshake auth without browser-visible host headers'
     request: { socket: { remoteAddress: '127.0.0.1' } },
   }, {
     env: { SOVEREIGN_DEFAULT_USER_ROLE: 'viewer' },
-    getAuthStatusFn: async req => ({
+    getAuthStatusFn: async (req: Record<string, any>) => ({
       authenticated: req?.headers?.authorization === 'Bearer user-session-token',
       user: { id: 'socket-user' },
     }),

@@ -1,14 +1,14 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
   featureGate,
   formatTimeForSettings,
   isFeatureEnabled,
   layoutConfig,
   loadRuntimeSettings,
-} from '../../../../backend/services/runtime/runtime_settings.ts';
+} = require('../../../../backend/services/runtime/runtime_settings.ts');
 
 test('layout config preserves original compact, research, and default page sizes', () => {
   assert.deepEqual(layoutConfig({ layout: 'compact' }), { name: 'compact', selectPageSize: 8, multiSelectPageSize: 10 });

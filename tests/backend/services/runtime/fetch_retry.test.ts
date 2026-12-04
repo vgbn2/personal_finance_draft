@@ -1,8 +1,8 @@
 'use strict';
 
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchWithRetry, retryTransient } from '../../../../backend/services/runtime/fetch_retry.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchWithRetry, retryTransient } = require('../../../../backend/services/runtime/fetch_retry.ts');
 
 interface TestError extends Error { code?: string; response?: { status?: number; data?: { error?: string } }; }
 
@@ -142,7 +142,7 @@ test('fetchWithRetry throws last transport error after exhausting attempts', asy
   try {
     await assert.rejects(
       () => fetchWithRetry('https://example.com/api', {}, { attempts: 2, baseDelayMs: 0 }),
-      (err) => {
+      (err: unknown) => {
         assert.equal((err as TestError).code, 'ECONNRESET');
         return true;
       },
@@ -204,7 +204,7 @@ test('retryTransient does NOT retry on axios-style 4xx error', async () => {
   };
   await assert.rejects(
     () => retryTransient(fn, { attempts: 3, baseDelayMs: 0 }),
-    (err) => {
+    (err: unknown) => {
       assert.equal((err as TestError).response?.status, 401);
       return true;
     },
@@ -222,7 +222,7 @@ test('retryTransient throws after exhausting all attempts on persistent transien
   };
   await assert.rejects(
     () => retryTransient(fn, { attempts: 2, baseDelayMs: 0 }),
-    (err) => {
+    (err: unknown) => {
       assert.equal((err as TestError).code, 'ETIMEDOUT');
       return true;
     },

@@ -1,12 +1,12 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const {
   checkDataSeriesSufficiency,
   checkSnapshotReadiness,
-} from '../../../../backend/api/services/data_readiness.ts';
+} = require('../../../../backend/api/services/data_readiness.ts');
 
 test('data_readiness - snapshot readiness check', () => {
   const missingResult = checkSnapshotReadiness(path.join(os.tmpdir(), 'opencode-missing-snapshot.json'));

@@ -1,23 +1,34 @@
 'use strict';
 
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
-import {
+const {
   TsIndexIntegrityError,
   readLatestTsRecord,
-} from '../../../../backend/data/storage/ts_index_storage.ts';
-import {
+} = require('../../../../shared/lib/market/ts_index_storage.ts');
+const {
   SegmentIntegrityError,
   appendSegment,
-} from '../../../../backend/data/storage/append_only_segments.ts';
-import type { TsRecord } from '../../../../backend/data/storage/append_only_segments.ts';
-
+} = require('../../../../shared/lib/market/append_only_segments.ts');
 const HEADER_BYTES = 8;
 const RECORD_BYTES = 48;
+
+interface TsRecord {
+  symbol: string;
+  timeframe: string;
+  family: string;
+  provider: string;
+  timestamp: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
 
 function tempDir(tag: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), `ts-latest-${tag}-`));
@@ -110,7 +121,7 @@ test('latest canonical read is depth-independent and does not materialize the bi
     requestedBytes += length;
     return originalReadSync(fd, buffer, offset, length, position);
   }) as unknown as typeof fs.readSync;
-  fs.readFileSync = ((filePath: fs.PathOrFileDescriptor, options?: BufferEncoding | { encoding?: BufferEncoding | null; flag?: string }): Buffer | string => {
+  fs.readFileSync = ((filePath: import('node:fs').PathOrFileDescriptor, options?: BufferEncoding | { encoding?: BufferEncoding | null; flag?: string }): Buffer | string => {
     if (path.resolve(String(filePath)) === path.resolve(output.bin)) {
       throw new Error('latest reader attempted full-bin materialization');
     }
@@ -172,13 +183,13 @@ test('truncated, identity-mismatched, non-finite, and non-monotonic tails fail c
     }));
     assert.throws(
       () => readLatestTsRecord(truncated, 'BTCUSDT', '1m'),
-      (error: unknown) => error instanceof TsIndexIntegrityError && error.reason === 'canonical_length_mismatch',
+      (error: any) => error instanceof TsIndexIntegrityError && error.reason === 'canonical_length_mismatch',
     );
 
     writeCanonical(identity, [first], { symbol: 'ETHUSDT' });
     assert.throws(
       () => readLatestTsRecord(identity, 'BTCUSDT', '1m'),
-      (error: unknown) => error instanceof TsIndexIntegrityError && error.reason === 'canonical_identity_mismatch',
+      (error: any) => error instanceof TsIndexIntegrityError && error.reason === 'canonical_identity_mismatch',
     );
 
     const nonFinitePaths = writeCanonical(nonFinite, [first]);
@@ -187,7 +198,7 @@ test('truncated, identity-mismatched, non-finite, and non-monotonic tails fail c
     fs.closeSync(nonFiniteFd);
     assert.throws(
       () => readLatestTsRecord(nonFinite, 'BTCUSDT', '1m'),
-      (error: unknown) => error instanceof TsIndexIntegrityError && error.reason === 'invalid_record_values',
+      (error: any) => error instanceof TsIndexIntegrityError && error.reason === 'invalid_record_values',
     );
 
     writeCanonical(nonMonotonic, [
@@ -196,7 +207,7 @@ test('truncated, identity-mismatched, non-finite, and non-monotonic tails fail c
     ]);
     assert.throws(
       () => readLatestTsRecord(nonMonotonic, 'BTCUSDT', '1m'),
-      (error: unknown) => error instanceof TsIndexIntegrityError && error.reason === 'non_monotonic_canonical_tail',
+      (error: any) => error instanceof TsIndexIntegrityError && error.reason === 'non_monotonic_canonical_tail',
     );
   } finally {
     for (const dir of [truncated, identity, nonFinite, nonMonotonic]) {
@@ -205,14 +216,14 @@ test('truncated, identity-mismatched, non-finite, and non-monotonic tails fail c
   }
 });
 
-test('unsafe timeframe and symlinked canonical bins are rejected', (t) => {
+test('unsafe timeframe and symlinked canonical bins are rejected', (t: any) => {
   const dir = tempDir('path-security');
   const target = path.join(dir, 'target.bin');
   let targetDir;
   try {
     assert.throws(
       () => readLatestTsRecord(dir, 'BTCUSDT', '../1m'),
-      (error: unknown) => error instanceof TsIndexIntegrityError && error.reason === 'invalid_read_identity',
+      (error: any) => error instanceof TsIndexIntegrityError && error.reason === 'invalid_read_identity',
     );
     targetDir = tempDir('symlink-target');
     const targetPaths = writeCanonical(targetDir, [record('2026-07-01T00:00:00.000Z', 100)]);
@@ -226,7 +237,7 @@ test('unsafe timeframe and symlinked canonical bins are rejected', (t) => {
     }
     assert.throws(
       () => readLatestTsRecord(dir, 'BTCUSDT', '1m'),
-      (error: unknown) => error instanceof TsIndexIntegrityError
+      (error: any) => error instanceof TsIndexIntegrityError
         && ['canonical_bin_symlink_rejected', 'canonical_bin_not_regular_file'].includes(error.reason),
     );
   } finally {
@@ -235,7 +246,7 @@ test('unsafe timeframe and symlinked canonical bins are rejected', (t) => {
   }
 });
 
-test('symlinked active-segment manifests are rejected', (t) => {
+test('symlinked active-segment manifests are rejected', (t: any) => {
   const dir = tempDir('manifest-symlink');
   const external = path.join(dir, 'external-manifest.json');
   const segmentDir = path.join(dir, '.segments', 'BTCUSDT_1m');
@@ -255,7 +266,7 @@ test('symlinked active-segment manifests are rejected', (t) => {
     }
     assert.throws(
       () => readLatestTsRecord(dir, 'BTCUSDT', '1m'),
-      (error: unknown) => error instanceof SegmentIntegrityError && error.reason === 'segment_symlink_rejected',
+      (error: any) => error instanceof SegmentIntegrityError && error.reason === 'segment_symlink_rejected',
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -317,7 +328,7 @@ test('latest active-segment reads use bounded buffers while verifying the full c
       maxRequestedBytes = Math.max(maxRequestedBytes, length);
       return originalReadSync(fd, buffer, offset, length, position);
     }) as unknown as typeof fs.readSync;
-    fs.readFileSync = ((filePath: fs.PathOrFileDescriptor, options?: BufferEncoding | { encoding?: BufferEncoding | null; flag?: string }): Buffer | string => {
+    fs.readFileSync = ((filePath: import('node:fs').PathOrFileDescriptor, options?: BufferEncoding | { encoding?: BufferEncoding | null; flag?: string }): Buffer | string => {
       if (path.resolve(String(filePath)) === path.resolve(segmentPath)) {
         throw new Error('latest segment reader attempted full-file materialization');
       }
@@ -368,7 +379,7 @@ test('active segment corruption fails closed in the latest-record path', () => {
     fs.appendFileSync(file, Buffer.from([0]));
     assert.throws(
       () => readLatestTsRecord(dir, 'BTCUSDT', '1m'),
-      (error: unknown) => error instanceof SegmentIntegrityError && error.reason === 'segment_length_mismatch',
+      (error: any) => error instanceof SegmentIntegrityError && error.reason === 'segment_length_mismatch',
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

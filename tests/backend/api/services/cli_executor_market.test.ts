@@ -1,9 +1,9 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {
   DEFAULT_HISTORY,
   bucketKeyForTimeframe,
   buildCorrelationMatrix,
@@ -27,7 +27,7 @@ import {
   resolveHistorySlice,
   sortRecordsByTime,
   stringOrFallback,
-} from '../../../../backend/api/services/cli_executor_market.ts';
+} = require('../../../../backend/api/services/cli_executor_market.ts');
 
 test('exports the source helper surface and retains pure parsing/stat behavior', () => {
   assert.equal(typeof DEFAULT_HISTORY, 'string');
@@ -56,7 +56,7 @@ test('exports the source helper surface and retains pure parsing/stat behavior',
   assert.equal(hasUsefulCorrelationPayload({ ok: false, sample_size: 2, values: [[1]] }), false);
 });
 
-test('loads real temporary JSON through the allowed-path gate and summarizes selected records', (t) => {
+test('loads real temporary JSON through the allowed-path gate and summarizes selected records', (t: any) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-market-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const fixture = path.join(root, 'history.json');
@@ -68,10 +68,10 @@ test('loads real temporary JSON through the allowed-path gate and summarizes sel
   ] }));
   const records = loadHistoryRecords(fixture);
   assert.equal(records.length, 4);
-  assert.deepEqual(resolveHistorySlice(records, 'aapl', '1d', 2).map((record) => record.timestamp), [
+  assert.deepEqual(resolveHistorySlice(records, 'aapl', '1d', 2).map((record: Record<string, any>) => record.timestamp), [
     '2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z',
   ]);
-  assert.deepEqual(sortRecordsByTime(records).map((record) => record.timestamp), [
+  assert.deepEqual(sortRecordsByTime(records).map((record: Record<string, any>) => record.timestamp), [
     '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z', '2026-01-05',
   ]);
   assert.deepEqual(readJsonFile(fixture), JSON.parse(fs.readFileSync(fixture, 'utf8')));
@@ -100,13 +100,13 @@ test('normalizes records and compacts daily history to exact weekly and monthly 
     normalizeRecord({ symbol: 'SPY', timeframe: '1d', timestamp: '2026-01-05', close: 12, volume: 4 }),
   ];
   const weekly = deriveCompressedHistory(daily, 'spy', '1w', 0);
-  assert.deepEqual(weekly.map(({ timestamp, close }) => ({ timestamp, close })), [
+  assert.deepEqual(weekly.map(({ timestamp, close }: Record<string, any>) => ({ timestamp, close })), [
     { timestamp: '2025-12-29', close: 11 }, { timestamp: '2026-01-05', close: 12 },
   ]);
   assert.equal(deriveCompressedHistory(daily, 'SPY', '1mo', 1)[0]?.timestamp, '2026-01');
 });
 
-test('correlation aligns common timestamps and preserves source Pearson calculation', (t) => {
+test('correlation aligns common timestamps and preserves source Pearson calculation', (t: any) => {
   assert.equal(pearsonCorrelation([1, 2, 3], [2, 4, 6]), 1);
   assert.equal(pearsonCorrelation([1, 2, 3], [6, 4, 2]), -1);
   assert.equal(pearsonCorrelation([1, 1], [2, 3]), 0);
@@ -126,7 +126,7 @@ test('correlation aligns common timestamps and preserves source Pearson calculat
   assert.equal(buildCorrelationMatrix({ input: fixture, symbols: 'AAA,CCC', timeframe: '1d' }).sample_size, 1);
 });
 
-test('universe and portfolio fallback project local records without external providers', (t) => {
+test('universe and portfolio fallback project local records without external providers', (t: any) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-universe-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const fixture = path.join(root, 'universe.json');

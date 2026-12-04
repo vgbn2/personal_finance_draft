@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const {
   defaultStore,
   deletePropFirmProfile,
   formatPropFirmChoiceDescription,
@@ -14,7 +14,7 @@ import {
   resolvePropFirmProfile,
   setActivePropFirmProfile,
   upsertPropFirmProfile,
-} from '../../../../backend/execution/risk_management/prop_firms.ts';
+} = require('../../../../backend/execution/risk_management/prop_firms.ts');
 
 function withStore(run: (storePath: string) => void): void {
   const root = fs.mkdtempSync(path.join('/tmp/opencode', 'prop-firm-store-'));
@@ -44,9 +44,9 @@ test('prop firm profiles load, persist, and resolve active profiles', () => with
   assert.equal(resolvePropFirmProfile('active', { storePath })?.id, 'custom_one_step');
 
   const choices = getPropFirmProfileChoices({ storePath });
-  assert.ok(choices.some(choice => choice.value === 'custom_one_step'));
-  assert.ok(choices.some(choice => String(choice.label).includes('[ACTIVE]')));
-  assert.ok(choices.every(choice => !String(choice.label).includes('custom_one_step')));
+  assert.ok(choices.some((choice: Record<string, any>) => choice.value === 'custom_one_step'));
+  assert.ok(choices.some((choice: Record<string, any>) => String(choice.label).includes('[ACTIVE]')));
+  assert.ok(choices.every((choice: Record<string, any>) => !String(choice.label).includes('custom_one_step')));
 }));
 
 test('legacy blank profiles normalize to usable labels', () => {

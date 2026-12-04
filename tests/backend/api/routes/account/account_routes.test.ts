@@ -1,9 +1,10 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import authRoute from '../../../../../backend/api/routes/account/auth.ts';
-import configRoute, { CONFIG_DEFAULTS, isValidConfigValue } from '../../../../../backend/api/routes/account/config.ts';
-import databaseRoute from '../../../../../backend/api/routes/account/database.ts';
-import sessionReauthRoute from '../../../../../backend/api/routes/account/session_reauth.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const authRoute = require('../../../../../backend/api/routes/account/auth.ts');
+const configRoute = require('../../../../../backend/api/routes/account/config.ts');
+const { CONFIG_DEFAULTS, isValidConfigValue } = configRoute;
+const databaseRoute = require('../../../../../backend/api/routes/account/database.ts');
+const sessionReauthRoute = require('../../../../../backend/api/routes/account/session_reauth.ts');
 
 test('account status handlers reflect the unconfigured service without contacting a backend', async () => {
   assert.equal(authRoute.path, '/api/auth/status');

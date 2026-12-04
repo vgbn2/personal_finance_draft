@@ -1,21 +1,21 @@
 'use strict';
 
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
 
-import { CAPABILITIES } from '../../../../backend/api/auth/access_policy.ts';
-import {
+const { CAPABILITIES } = require('../../../../backend/api/auth/access_policy.ts');
+const {
   authenticateServiceToken,
   createServicePrincipal,
   listServicePrincipals,
   readRegistry,
   revokeServicePrincipal,
-} from '../../../../backend/api/auth/service_principals.ts';
+} = require('../../../../shared/lib/auth/service_principals.ts');
 
-test('service registry stores only a hash and supports create, authenticate, list, and revoke', (t) => {
+test('service registry stores only a hash and supports create, authenticate, list, and revoke', (t: any) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-services-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const registryPath = path.join(root, 'services.json');
@@ -53,7 +53,7 @@ test('service registry stores only a hash and supports create, authenticate, lis
   assert.equal(listServicePrincipals({ path: registryPath })[0]?.active, false);
 });
 
-test('service registry rejects duplicate IDs and empty capability grants', (t) => {
+test('service registry rejects duplicate IDs and empty capability grants', (t: any) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-services-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const options = { path: path.join(root, 'services.json') };
@@ -68,7 +68,7 @@ test('service registry rejects duplicate IDs and empty capability grants', (t) =
   );
 });
 
-test('readRegistry warns when POSIX registry permissions are broader than owner-only', (t) => {
+test('readRegistry warns when POSIX registry permissions are broader than owner-only', (t: any) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'service-permissions-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = path.join(root, 'services.json');

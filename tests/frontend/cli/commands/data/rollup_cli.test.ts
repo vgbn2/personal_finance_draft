@@ -4,7 +4,9 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { readTsIndex, writeTsIndex } from '../../../../../backend/data/storage/ts_index_storage.ts';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { readTsIndex, writeTsIndex } = require('../../../../../shared/lib/market/ts_index_storage.ts');
 
 const cli = fileURLToPath(new URL('../../../../../frontend/cli/main.ts', import.meta.url));
 

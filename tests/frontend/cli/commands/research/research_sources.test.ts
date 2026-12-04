@@ -1,18 +1,18 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   candlesToSources,
   loadSampleSources,
   recordBackfillSummary,
   withProviderLogFilter,
-} from '../../../../../frontend/cli/commands/research/source_loader.ts';
-import * as backendBackfill from '../../../../../backend/data/ingestion/backfill.ts';
+} = require('../../../../../frontend/cli/commands/research/research_sources.ts');
+const backendBackfill = require('../../../../../shared/lib/data/backfill.ts');
 
 test('sample source generation uses canonical feature bars and source defaults', () => {
   const result = loadSampleSources([]);
   assert.equal(result.snapshot.mode, 'sample');
   assert.equal(result.snapshot.sources.length, 240);
-  assert.deepEqual([...new Set(result.snapshot.sources.map(record => record.symbol))], ['SPY', 'BTCUSDT']);
+  assert.deepEqual([...new Set(result.snapshot.sources.map((record: Record<string, any>) => record.symbol))], ['SPY', 'BTCUSDT']);
 });
 
 test('converts candles and retains full backfill window summary fields', () => {
@@ -79,7 +79,7 @@ test('provider log filter always restores global console methods', async () => {
 });
 
 test('CLI source-loader compatibility namespace does not expose backend-only operations', async () => {
-  const loader = await import('../../../../../frontend/cli/commands/research/source_loader.ts');
+  const loader = require('../../../../../frontend/cli/commands/research/research_sources.ts');
   assert.equal(Object.hasOwn(loader, 'loadHistoricalMarketSources'), false);
   assert.equal(typeof backendBackfill.loadHistoricalMarketSources, 'function');
 });

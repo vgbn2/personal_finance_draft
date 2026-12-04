@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import scorecardRoute from '../../../../../backend/api/routes/market/scorecard.ts';
-import combinedRoute from '../../../../../backend/api/routes/market/combined_analysis.ts';
-import signalRoute from '../../../../../backend/api/routes/market/signal.ts';
-import biasRoute from '../../../../../backend/api/routes/market/bias_route.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const scorecardRoute = require('../../../../../backend/api/routes/market/scorecard.ts');
+const combinedRoute = require('../../../../../backend/api/routes/market/combined_analysis.ts');
+const signalRoute = require('../../../../../backend/api/routes/market/signal.ts');
+const biasRoute = require('../../../../../backend/api/routes/market/bias.ts');
 
 test('research routes retain their source paths and status decisions', () => {
   assert.equal(scorecardRoute.path, '/api/scorecard');

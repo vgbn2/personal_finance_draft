@@ -1,10 +1,10 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const test = require('node:test');
+const {
   classifyStrategyAssetMode,
   formatStrategyAssetModeLabel,
   formatStrategyGradeTag,
@@ -13,7 +13,7 @@ import {
   normalizeKey,
   normalizeStrategyPath,
   normalizeStrategyUniverse,
-} from '../../../../backend/research/strategies/registry.ts';
+} = require('../../../../shared/lib/strategy/registry.ts');
 
 test('strategy asset mode helper separates single, multi-asset, and portfolio management', () => {
   const singleAsset = classifyStrategyAssetMode({

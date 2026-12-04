@@ -1,18 +1,18 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   buildEquityDeepBackfillPlan,
   commandCryptoDeepBackfill,
   estimateEquity5mApiCalls,
-} from '../../../../../frontend/cli/commands/data/deep_backfill.ts';
-import {
+} = require('../../../../../frontend/cli/commands/data/deep_backfill.ts');
+const {
   DEFAULT_HISTORY,
   hasFlag,
   numericOption,
   optionValue,
   printPayload,
   withLoadingAnimation,
-} from '../../../../../frontend/cli/lib/utils.ts';
+} = require('../../../../../frontend/cli/lib/utils.ts');
 
 test('equity deep-backfill plan filters supported US symbols and reports exclusions', () => {
   const plan = buildEquityDeepBackfillPlan({
@@ -28,7 +28,7 @@ test('equity deep-backfill plan filters supported US symbols and reports exclusi
     },
   });
   assert.deepEqual(plan.symbols, ['AAPL', 'BABA', 'MSFT', 'SPY']);
-  assert.deepEqual(plan.skipped_symbols.map(item => item.symbol).sort(), ['BP', 'VCB']);
+  assert.deepEqual(plan.skipped_symbols.map((item: Record<string, any>) => item.symbol).sort(), ['BP', 'VCB']);
   assert.equal(plan.provider, 'alpaca');
   assert.equal(plan.timeframe, '5m');
   assert.equal(plan.configured_symbols, 6);

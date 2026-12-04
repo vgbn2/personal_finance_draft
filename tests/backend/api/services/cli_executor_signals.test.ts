@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import fs from 'node:fs';
-import path from 'node:path';
-import { signalStatus } from '../../../../backend/api/services/cli_executor_signals.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const { signalStatus } = require('../../../../backend/api/services/cli_executor_signals.ts');
 
 type SignalPayload = {
   type: string;
@@ -13,7 +13,7 @@ type SignalPayload = {
   backtest: { available: boolean; model: string };
 };
 
-test('signal status projects real recorded candidate and backtest reports as research-only', (t) => {
+test('signal status projects real recorded candidate and backtest reports as research-only', (t: any) => {
   const reportRoot = fs.mkdtempSync(path.join('/tmp/opencode', 'cli-executor-signals-'));
   t.after(() => fs.rmSync(reportRoot, { recursive: true, force: true }));
   const modelReportPath = path.join(reportRoot, 'model.json');
@@ -56,7 +56,7 @@ test('signal status projects real recorded candidate and backtest reports as res
   assert.equal(payload.signals[0].promoted, false);
 });
 
-test('signal status expires old reports and blocks paths outside allowed roots', (t) => {
+test('signal status expires old reports and blocks paths outside allowed roots', (t: any) => {
   const reportRoot = fs.mkdtempSync(path.join('/tmp/opencode', 'cli-executor-signals-stale-'));
   t.after(() => fs.rmSync(reportRoot, { recursive: true, force: true }));
   const modelReportPath = path.join(reportRoot, 'model.json');
@@ -71,7 +71,7 @@ test('signal status expires old reports and blocks paths outside allowed roots',
   assert.deepEqual(signalStatus({ model_report: '/etc/passwd' }), { ok: false, error: 'Path traversal denied: model_report outside allowed roots' });
 });
 
-test('signal status cache distinguishes freshness limits without a fixed clock', (t) => {
+test('signal status cache distinguishes freshness limits without a fixed clock', (t: any) => {
   const reportRoot = fs.mkdtempSync(path.join('/tmp/opencode', 'signal-freshness-cache-'));
   t.after(() => fs.rmSync(reportRoot, { recursive: true, force: true }));
   const modelReportPath = path.join(reportRoot, 'model.json');
@@ -90,7 +90,7 @@ test('signal status cache distinguishes freshness limits without a fixed clock',
   assert.equal(stale.signals[0].active, false);
 });
 
-test('signal status cache does not keep a signal active past report expiry', (t) => {
+test('signal status cache does not keep a signal active past report expiry', (t: any) => {
   const reportRoot = fs.mkdtempSync(path.join('/tmp/opencode', 'signal-expiry-cache-'));
   t.after(() => fs.rmSync(reportRoot, { recursive: true, force: true }));
   const modelReportPath = path.join(reportRoot, 'model.json');

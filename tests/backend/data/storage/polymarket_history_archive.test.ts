@@ -1,8 +1,8 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const {
   ARCHIVE_SCHEMA_VERSION,
@@ -18,9 +18,9 @@ const {
   tokenFeaturePath,
   writePolymarketArchiveChunk,
   syncGammaMarketsDelta,
-} = await import('../../../../backend/data/storage/polymarket_history.ts');
-const { ARCHIVE_SCHEMA_VERSION_V2 } = await import('../../../../backend/data/storage/polymarket_history.ts');
-import { writeSovpBinaryArchive, readSovpBinaryArchive } from '../../../../backend/data/storage/polymarket_history.ts';
+} = require('../../../../shared/lib/market/polymarket_history.ts');
+const { ARCHIVE_SCHEMA_VERSION_V2 } = require('../../../../shared/lib/market/polymarket_history.ts');
+const { writeSovpBinaryArchive, readSovpBinaryArchive } = require('../../../../shared/lib/market/polymarket_history.ts');
 
 function tempArchive() {
   return fs.mkdtempSync(path.join('/tmp/opencode', 'polyhist-'));
@@ -107,7 +107,7 @@ test('backfillPolymarketArchive ingests fixture markets without network', async 
       interval: '1h',
       maxMarkets: 5,
       fetchMarketsPage: async () => ({ ok: true, data: markets }),
-      fetchHistory: async (tokenId) => ({
+      fetchHistory: async (tokenId: string) => ({
         ok: true,
         source: 'fixture',
         data: [{ t: 1700000000, p: 0.08 }, { t: 1700003600, p: 0.21 }],
@@ -148,7 +148,7 @@ test('backfillPolymarketArchive paginates past the Gamma 100-row page cap', asyn
       maxMarkets: 150,
       pageLimit: 200, // requested > cap; must still page by offset
       generateFeatures: false,
-      fetchMarketsPage: async ({ limit, offset }) => {
+      fetchMarketsPage: async ({ limit, offset }: { limit?: number; offset?: number }) => {
         const pageOffset = offset ?? 0;
         pages.push({ limit, offset: pageOffset });
         if (pageOffset >= 200) return { ok: true, data: [] };
@@ -327,7 +327,7 @@ test('backfillPolymarketArchive index merge: two runs produce union', async () =
     });
 
     const index = loadArchivedMarketIndex({ root });
-    const ids = index.map((m) => m.market_id);
+    const ids = index.map((m: Record<string, any>) => m.market_id);
     assert.ok(ids.includes('merge-m1'), 'merge-m1 must be in merged index');
     assert.ok(ids.includes('merge-m2'), 'merge-m2 must be in merged index');
     assert.equal(index.length, 2, 'Union must have exactly 2 entries');

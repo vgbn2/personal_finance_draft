@@ -14,17 +14,16 @@ declare global {
 async function withIsolatedStore(
   t: test.TestContext,
   { configured = false }: { configured?: boolean } = {},
-  run: (store: typeof import('../../../../backend/data/storage/macro_store.ts')) => void | Promise<void>,
+  run: (store: Record<string, any>) => void | Promise<void>,
 ): Promise<void> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'macro-store-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const modulePath = path.join(root, 'backend/data/storage/macro_store.ts');
+  const modulePath = path.join(root, 'shared/lib/data/macro_store.ts');
   const files = [
-    'backend/data/storage/macro_store.ts',
-    'backend/data/providers/common.ts',
-    'backend/services/runtime/env.ts',
-    'backend/services/runtime/env_pipeline.ts',
-    'backend/services/runtime/environment_manifest.ts',
+    'shared/lib/data/macro_store.ts',
+    'shared/lib/runtime/env.ts',
+    'shared/lib/runtime/env_pipeline.ts',
+    'shared/lib/runtime/environment_manifest.ts',
   ];
   for (const file of files) {
     const destination = path.join(root, file);
@@ -124,7 +123,7 @@ test('selects only point-in-time revisions visible at the decision time', async 
     const early = selectMacroObservationsAsOf(revisions, '2026-05-01T00:00:00.000Z');
     const late = selectMacroObservationsAsOf(revisions, '2026-06-01T00:00:00.000Z');
     assert.equal(normalized.length, 4);
-    assert.equal(normalized.filter((row) => row.point_in_time_eligible).length, 3);
+    assert.equal(normalized.filter((row: Record<string, any>) => row.point_in_time_eligible).length, 3);
     assert.ok(early[0]);
     assert.ok(late[0]);
     assert.equal(early.length, 1);

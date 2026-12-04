@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { backendDataSummary, backendStatus, backendStats, backendUniverse, botSell } from '../../../../backend/api/services/cli_executor.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { backendDataSummary, backendStatus, backendStats, backendUniverse, botSell } = require('../../../../backend/api/services/cli_executor.ts');
 
 test('executor rejects explicit paths outside configured roots before subprocess execution', () => {
   assert.deepEqual(backendStatus({ input: '../../etc/passwd' }), { ok: false, error: 'Path traversal denied: input outside allowed roots' });

@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchBinanceBaseCandles } from '../../../../../backend/data/providers/crypto_exchanges/binance.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchBinanceBaseCandles } = require('../../../../../shared/lib/providers/binance.ts');
 
 for (const bounded of [false, true]) {
   test(`Binance ${bounded ? 'bounded two-call ceiling' : 'unbounded backward pagination'} retains request windows`, async () => {
@@ -26,8 +26,8 @@ for (const bounded of [false, true]) {
         assert.equal(requests[2]!.searchParams.get('endTime'), '8001998');
         assert.equal(requests[2]!.searchParams.get('limit'), '500');
       }
-      assert.equal(new Set(result.map((bar) => bar.openTime)).size, result.length);
-      assert.ok(result.every((bar, index) => index === 0 || result[index - 1]!.openTime < bar.openTime));
+      assert.equal(new Set(result.map((bar: Record<string, any>) => bar.openTime)).size, result.length);
+      assert.ok(result.every((bar: Record<string, any>, index: number) => index === 0 || result[index - 1]!.openTime < bar.openTime));
       console.log(`Binance fixture -> ${requests.length} backward requests -> ${result.length} ascending bars; bounded=${bounded}`);
     } finally {
       globalThis.fetch = originalFetch;

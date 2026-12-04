@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { loadResearchConfig } from '../../../../frontend/cli/lib/research_config.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { loadResearchConfig } = require('../../../../frontend/cli/lib/research_config.ts');
 
 test('loads source research defaults with numeric values and nested grids', () => {
   const config = loadResearchConfig();

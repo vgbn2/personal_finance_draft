@@ -1,11 +1,11 @@
-import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { after, test } from 'node:test';
-import path from 'node:path';
+const assert = require('node:assert/strict');
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { after, test } = require('node:test');
+const path = require('node:path');
 
 const tmpDir = mkdtempSync('/tmp/opencode/run-status-route-');
 process.env.SOVEREIGN_RUN_STATUS_PATH = path.join(tmpDir, 'run_status.json');
-const { default: route } = await import('../../../../../backend/api/routes/status/run_status.ts');
+const route = require('../../../../../backend/api/routes/status/run_status.ts');
 
 after(() => rmSync(tmpDir, { recursive: true, force: true }));
 

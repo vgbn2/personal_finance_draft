@@ -1,16 +1,16 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const {
   readLatestTsRecord,
   readTsIndex,
   readTsIndexSince,
   tsIndexPath,
   tsWriteLockPath,
   writeTsIndex,
-} from '../../../../backend/data/storage/ts_index_storage.ts';
+} = require('../../../../shared/lib/market/ts_index_storage.ts');
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'ts-index-storage-'));
@@ -42,7 +42,7 @@ test('canonical index writes, reads since timestamp, and exposes latest metadata
     writeTsIndex(dir, { sources });
     assert.equal(readTsIndex(dir, 'BTCUSDT', '1m')?.length, 3);
     assert.deepEqual(
-      readTsIndexSince(dir, 'BTCUSDT', '1m', Date.parse('2026-07-01T00:01:00.000Z'))?.map((row) => row.close),
+      readTsIndexSince(dir, 'BTCUSDT', '1m', Date.parse('2026-07-01T00:01:00.000Z'))?.map((row: Record<string, any>) => row.close),
       [101, 102],
     );
     const latest = readLatestTsRecord(dir, 'BTCUSDT', '1m');

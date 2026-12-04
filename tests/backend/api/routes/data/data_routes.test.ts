@@ -1,10 +1,10 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import dataSummaryRoute from '../../../../../backend/api/routes/data/data_summary.ts';
-import indicatorsRoute from '../../../../../backend/api/routes/data/indicators.ts';
-import universeRoute from '../../../../../backend/api/routes/data/universe.ts';
-import quotesRoute from '../../../../../backend/api/routes/data/quotes.ts';
-import cacheListRoute from '../../../../../backend/api/routes/data/cache_list.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const dataSummaryRoute = require('../../../../../backend/api/routes/data/data_summary.ts');
+const indicatorsRoute = require('../../../../../backend/api/routes/data/indicators.ts');
+const universeRoute = require('../../../../../backend/api/routes/data/universe.ts');
+const quotesRoute = require('../../../../../backend/api/routes/data/quotes.ts');
+const cacheListRoute = require('../../../../../backend/api/routes/data/cache_list.ts');
 
 test('data routes preserve source paths, universe path omission, and status mappings', () => {
   assert.equal(dataSummaryRoute.path, '/api/data/summary');

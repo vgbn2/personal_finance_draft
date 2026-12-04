@@ -1,13 +1,13 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
   appendWorkflowEvent,
   readWorkflow,
   scopePath,
   workflowScope,
-} from '../../../../../backend/research/analytics/analysis/promotion_store.ts';
+} = require('../../../../../backend/research/analytics/analysis/promotion_store.ts');
 
 test('combined workflow is immutable, idempotent, and isolated by stable principal scope', () => {
   const root = fs.mkdtempSync('/tmp/opencode/combined-workflow-');

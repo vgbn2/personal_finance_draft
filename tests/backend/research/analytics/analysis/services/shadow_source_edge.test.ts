@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { AAPL_ASSET, buildEquity3mShadow } from '../../../../../../backend/research/analytics/analysis/services/equity_3m_shadow.ts';
-import type { FactorResult } from '../../../../../../backend/research/contracts/analysis/index.ts';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { AAPL_ASSET, buildEquity3mShadow } = require('../../../../../../shared/lib/analysis/services/equity_3m_shadow.ts');
+type FactorResult = Record<string, any>;
 
 const secArtifact: unknown = JSON.parse(readFileSync(new URL('../../../../../../backend/research/analytics/analysis/fixtures/sec_companyfacts_aapl_recorded.json', import.meta.url), 'utf8'));
 const sec = secArtifact as { provenance: { retrieved_at: string } };

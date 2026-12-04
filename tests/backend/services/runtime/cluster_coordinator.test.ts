@@ -1,13 +1,13 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const {
   ClusterCoordinator,
   DEFAULT_HEARTBEAT_TTL_MS,
   DEFAULT_LEASE_TTL_MS,
-} from '../../../../backend/services/runtime/cluster_coordinator.ts';
+} = require('../../../../shared/lib/runtime/cluster_coordinator.ts');
 
 function withDirectory(run: (directory: string) => void): void {
   const directory = fs.mkdtempSync(path.join('/tmp/opencode', 'cluster-coordinator-'));

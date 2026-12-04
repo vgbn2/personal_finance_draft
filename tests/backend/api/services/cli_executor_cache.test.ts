@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   MEMORY_CACHE,
   SCORECARD_CACHE,
   SCORECARD_CACHE_MAX_ENTRIES,
@@ -9,10 +9,10 @@ import {
   runScorecardWorker,
   withCache,
   withScorecardCache,
-} from '../../../../backend/api/services/cli_executor_cache.ts';
+} = require('../../../../backend/api/services/cli_executor_cache.ts');
 
 test('executor exposes the complete cache and command surface', async () => {
-  const executor = await import('../../../../backend/api/services/cli_executor_cache.ts');
+  const executor = require('../../../../backend/api/services/cli_executor_cache.ts');
   assert.equal(Object.keys(executor).length, 12);
   assert.equal(typeof executor.locateBackendBinary, 'function');
   assert.equal(typeof executor.locateNodeCli, 'function');

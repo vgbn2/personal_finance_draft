@@ -1,11 +1,11 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { after, test } from 'node:test';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { after, test } = require('node:test');
 
 const tmpDir = fs.mkdtempSync('/tmp/opencode/sovereign-run-loop-');
 process.env.SOVEREIGN_RUN_STATUS_PATH = path.join(tmpDir, 'run_status.json');
-const { startLoop, stopLoop, getStatus, isRunning, stopAll } = await import('../../../../backend/services/runtime/run_loop.ts');
+const { startLoop, stopLoop, getStatus, isRunning, stopAll } = require('../../../../shared/lib/runtime/run_loop.ts');
 
 after(() => {
   stopAll();
@@ -18,7 +18,7 @@ function rmSafe(directory: string): void {
 
 test('startLoop runs fn immediately and tracks iteration count', async () => {
   const calls: number[] = [];
-  const loop = startLoop('test_basic', async ({ iteration }) => {
+  const loop = startLoop('test_basic', async ({ iteration }: { iteration: number }) => {
     calls.push(iteration);
   }, 5000);
 

@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { formatTableRow, summarizeStatus } from '../../../../backend/api/services/data_formatter.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { formatTableRow, summarizeStatus } = require('../../../../backend/api/services/data_formatter.ts');
 
 test('formatTableRow returns original values without coercion', () => {
   const value = { count: 2 };

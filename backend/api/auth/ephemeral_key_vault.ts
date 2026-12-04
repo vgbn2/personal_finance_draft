@@ -68,7 +68,7 @@ export class EphemeralKeyVault {
     sessionId: string,
     credentials: Record<string, unknown> = {},
     options: RegisterOptions = {},
-  ): { sessionId: string; expiresAt: string; keysRegistered: string[] } {
+  ): { ok: boolean; sessionId: string; expiresAt: string; keysRegistered: string[] } {
     if (!sessionId || typeof sessionId !== 'string') {
       throw new Error('EphemeralKeyVault: sessionId must be a non-empty string');
     }
@@ -106,6 +106,7 @@ export class EphemeralKeyVault {
     });
 
     return {
+      ok: true,
       sessionId,
       expiresAt: new Date(now + ttlMs).toISOString(),
       keysRegistered: Object.keys(mergedCreds),

@@ -1,10 +1,10 @@
 'use strict';
 
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const {
   capturePolymarketOrderbookLite,
@@ -12,7 +12,7 @@ const {
   normalizePmxtOrderBookSnapshot,
   summarizeArchiveCoverage,
   writePolymarketArchiveChunk,
-} = await import('../../../../backend/data/storage/polymarket_history.ts');
+} = require('../../../../shared/lib/market/polymarket_history.ts');
 
 function tempArchive() {
   return fs.mkdtempSync(path.join('/tmp/opencode', 'polyob-'));
@@ -97,7 +97,7 @@ test('capturePolymarketOrderbookLite uses market id and yes/no outcome for PMXT'
       root,
       role: 'probe',
       since: 1710000000000,
-      fetcher: async (url) => {
+      fetcher: async (url: unknown) => {
         seen.push(String(url));
         return new Response(JSON.stringify({
             data: {
@@ -135,7 +135,7 @@ test('capturePolymarketOrderbookLite resolves yes/no from raw clobTokenIds', asy
       root,
       role: 'probe',
       since: 1710000000000,
-      fetcher: async (url) => {
+      fetcher: async (url: unknown) => {
         seen.push(String(url));
         return new Response(JSON.stringify({
             data: {

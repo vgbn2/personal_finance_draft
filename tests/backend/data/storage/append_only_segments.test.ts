@@ -1,10 +1,10 @@
-import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const {
   SegmentIntegrityError,
   appendSegment,
   compactSegments,
@@ -12,7 +12,7 @@ import {
   readManifest,
   readSegments,
   segmentCoverage,
-} from '../../../../backend/data/storage/append_only_segments.ts';
+} = require('../../../../shared/lib/market/append_only_segments.ts');
 
 function record(timestamp: string, close: number, provider = 'binance') {
   return {

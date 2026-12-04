@@ -1,20 +1,20 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {
   buildPriceSeries,
   inferWinner,
   gammaFinalPrice,
   writePolymarketArchiveChunk,
-} from '../../../../backend/data/storage/polymarket_history.ts';
-import {
+} = require('../../../../shared/lib/market/polymarket_history.ts');
+const {
   runPolymarketBacktest,
   runPolymarketOrderbookLiteBackfill,
   signalLowProbDip,
   signalMeanRevert,
-} from '../../../../backend/research/backtest/polymarket_backtest.ts';
+} = require('../../../../backend/research/backtest/polymarket_backtest.ts');
 
 function tempArchive(): string {
   return fs.mkdtempSync(path.join('/tmp/opencode', 'polybt-'));
@@ -131,7 +131,7 @@ test('runPolymarketBacktest produces correct P&L report with fixture data', asyn
   const result = await runPolymarketBacktest({
     strategy: 'low_prob_dip', entryThreshold: 0.15,
     _fetchMarkets: async () => ({ ok: true, source: 'fixture', data: fixtureMarkets }),
-    _fetchHistory: async (tokenId) => ({ ok: true, source: 'fixture', data: fixtureHistory[tokenId] ?? [] }),
+    _fetchHistory: async (tokenId: string) => ({ ok: true, source: 'fixture', data: fixtureHistory[tokenId] ?? [] }),
   });
   assert.equal(result.ok, true);
   if (!result.ok) return;
@@ -196,8 +196,34 @@ test('runPolymarketBacktest records orderbook-lite snapshots when enabled', asyn
   try {
     writePolymarketArchiveChunk({ markets: [{ id: 'mkt-lite', question: 'Will the snapshot be captured?', endDate: '2026-02-01T00:00:00.000Z', tokens: [{ outcome: 'Yes', token_id: 'tok-lite' }], bestAsk: '1' }], tokenId: 'tok-lite', prices: [{ t: 1700000000, p: 0.08 }, { t: 1700086400, p: 0.29 }] }, { root });
     const result = await runPolymarketBacktest({
-      archiveRoot: root, captureOrderbookLite: true, captureThrottleMs: 0,
-    _captureOrderbookLite: async (market, tokenId, options) => ({ ok: true, rows: [{ market_id: market.market_id || market.id || null, condition_id: market.condition_id || market.conditionId || null, token_id: tokenId, role: options?.role, snapshot_ts: Math.floor(Number(options?.since) / 1000), snapshot_iso: new Date(Number(options?.since)).toISOString(), source: 'pmxt_archive', best_bid: 0.4, best_ask: 0.44, mid: 0.42, spread: 0.04, depth_1pct: 60, depth_5pct: 120, last_trade_price: 0.42, is_neg_risk: false, raw_source: null }] }),
+      archiveRoot: root,
+      captureOrderbookLite: true,
+      captureThrottleMs: 0,
+      _captureOrderbookLite: async (
+        market: Record<string, any>,
+        tokenId: string,
+        options: Record<string, any>,
+      ) => ({
+        ok: true,
+        rows: [{
+          market_id: market.market_id || market.id || null,
+          condition_id: market.condition_id || market.conditionId || null,
+          token_id: tokenId,
+          role: options?.role,
+          snapshot_ts: Math.floor(Number(options?.since) / 1000),
+          snapshot_iso: new Date(Number(options?.since)).toISOString(),
+          source: 'pmxt_archive',
+          best_bid: 0.4,
+          best_ask: 0.44,
+          mid: 0.42,
+          spread: 0.04,
+          depth_1pct: 60,
+          depth_5pct: 120,
+          last_trade_price: 0.42,
+          is_neg_risk: false,
+          raw_source: null,
+        }],
+      }),
     });
     assert.equal(result.ok, true);
     if (!result.ok) return;
@@ -214,8 +240,33 @@ test('runPolymarketOrderbookLiteBackfill delegates to the capture path', async (
   try {
     writePolymarketArchiveChunk({ markets: [{ id: 'mkt-backfill', question: 'Will the backfill path work?', endDate: '2026-02-01T00:00:00.000Z', tokens: [{ outcome: 'Yes', token_id: 'tok-backfill' }], bestAsk: '1' }], tokenId: 'tok-backfill', prices: [{ t: 1700000000, p: 0.07 }, { t: 1700086400, p: 0.29 }] }, { root });
     const result = await runPolymarketOrderbookLiteBackfill({
-      archiveRoot: root, captureThrottleMs: 0,
-    _captureOrderbookLite: async (market, tokenId, options) => ({ ok: true, rows: [{ market_id: market.market_id || market.id || null, condition_id: market.condition_id || market.conditionId || null, token_id: tokenId, role: options?.role, snapshot_ts: Math.floor(Number(options?.since) / 1000), snapshot_iso: new Date(Number(options?.since)).toISOString(), source: 'pmxt_archive', best_bid: 0.39, best_ask: 0.43, mid: 0.41, spread: 0.04, depth_1pct: 55, depth_5pct: 130, last_trade_price: 0.41, is_neg_risk: false, raw_source: null }] }),
+      archiveRoot: root,
+      captureThrottleMs: 0,
+      _captureOrderbookLite: async (
+        market: Record<string, any>,
+        tokenId: string,
+        options: Record<string, any>,
+      ) => ({
+        ok: true,
+        rows: [{
+          market_id: market.market_id || market.id || null,
+          condition_id: market.condition_id || market.conditionId || null,
+          token_id: tokenId,
+          role: options?.role,
+          snapshot_ts: Math.floor(Number(options?.since) / 1000),
+          snapshot_iso: new Date(Number(options?.since)).toISOString(),
+          source: 'pmxt_archive',
+          best_bid: 0.39,
+          best_ask: 0.43,
+          mid: 0.41,
+          spread: 0.04,
+          depth_1pct: 55,
+          depth_5pct: 130,
+          last_trade_price: 0.41,
+          is_neg_risk: false,
+          raw_source: null,
+        }],
+      }),
     });
     assert.equal(result.ok, true);
     assert.equal(result.mode, 'orderbook_lite_backfill');
@@ -229,8 +280,33 @@ test('runPolymarketOrderbookLiteBackfill captures fallback windows without price
   try {
     writePolymarketArchiveChunk({ markets: [{ id: 'mkt-empty', question: 'Will fallback capture still work?', createdAt: '2025-01-01T00:00:00.000Z', endDate: '2025-01-10T00:00:00.000Z', tokens: [{ outcome: 'Yes', token_id: 'tok-empty' }], volume: 5000 }], tokenId: 'tok-empty', prices: [] }, { root });
     const result = await runPolymarketOrderbookLiteBackfill({
-      archiveRoot: root, captureThrottleMs: 0,
-    _captureOrderbookLite: async (market, tokenId, options) => ({ ok: true, rows: [{ market_id: market.market_id || market.id || null, condition_id: market.condition_id || market.conditionId || null, token_id: tokenId, role: options?.role, snapshot_ts: Math.floor(Number(options?.since) / 1000), snapshot_iso: new Date(Number(options?.since)).toISOString(), source: 'pmxt_archive', best_bid: 0.39, best_ask: 0.43, mid: 0.41, spread: 0.04, depth_1pct: 55, depth_5pct: 130, last_trade_price: 0.41, is_neg_risk: false, raw_source: null }] }),
+      archiveRoot: root,
+      captureThrottleMs: 0,
+      _captureOrderbookLite: async (
+        market: Record<string, any>,
+        tokenId: string,
+        options: Record<string, any>,
+      ) => ({
+        ok: true,
+        rows: [{
+          market_id: market.market_id || market.id || null,
+          condition_id: market.condition_id || market.conditionId || null,
+          token_id: tokenId,
+          role: options?.role,
+          snapshot_ts: Math.floor(Number(options?.since) / 1000),
+          snapshot_iso: new Date(Number(options?.since)).toISOString(),
+          source: 'pmxt_archive',
+          best_bid: 0.39,
+          best_ask: 0.43,
+          mid: 0.41,
+          spread: 0.04,
+          depth_1pct: 55,
+          depth_5pct: 130,
+          last_trade_price: 0.41,
+          is_neg_risk: false,
+          raw_source: null,
+        }],
+      }),
     });
     assert.equal(result.ok, true);
     assert.equal(result.mode, 'orderbook_lite_backfill');
@@ -245,7 +321,7 @@ test('fallback capture preserves open-close windows and failure counters', async
     captureOrderbookLite: true,
     _fetchMarkets: async () => ({ ok: true, source: 'fixture', data: [{ id: 'mkt-boundary', createdAt: '2025-01-01T00:00:00.000Z', endDate: '2025-01-10T00:00:00.000Z', tokens: [{ outcome: 'Yes', token_id: 'tok-boundary' }], outcomePrices: '["1","0"]' }] }),
     _fetchHistory: async () => ({ ok: true, source: 'fixture', data: [] }),
-    _captureOrderbookLite: async (_market, _tokenId, options) => {
+    _captureOrderbookLite: async (_market: unknown, _tokenId: string, options: Record<string, any>) => {
       calls.push({ role: options?.role ?? '', since: Number(options?.since), until: Number(options?.until) });
       return options?.role === 'close' ? { ok: false, rows: [] } : { ok: true, rows: [{ role: options?.role }, { role: options?.role }] };
     },

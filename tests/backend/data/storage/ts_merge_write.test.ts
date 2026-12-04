@@ -28,18 +28,18 @@ import { spawn, spawnSync, execSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { REPO_ROOT } from '../../../../backend/data/providers/common.ts';
-import { writeTsIndex, readTsIndex, tsWriteLockPath } from '../../../../backend/data/storage/ts_index_storage.ts';
-import type { TsIndexInputRecord } from '../../../../backend/data/storage/ts_index_storage.ts';
-import type { TsRecord } from '../../../../backend/data/storage/append_only_segments.ts';
-import {
+const require = createRequire(import.meta.url);
+const { REPO_ROOT } = require('../../../../backend/data/providers/common.ts');
+const { writeTsIndex, readTsIndex, tsWriteLockPath } = require('../../../../shared/lib/market/ts_index_storage.ts');
+type TsIndexInputRecord = Record<string, any>;
+type TsRecord = Record<string, any>;
+const {
   acquireFileLockSync,
   releaseFileLockSync,
-} from '../../../../backend/services/runtime/file_lock.ts';
+} = require('../../../../shared/lib/runtime/file_lock.ts');
 
 const REPO = REPO_ROOT;
-const NEW_MODULE = fileURLToPath(new URL('../../../../backend/data/storage/ts_index_storage.ts', import.meta.url));
-const require = createRequire(import.meta.url);
+const NEW_MODULE = fileURLToPath(new URL('../../../../shared/lib/market/ts_index_storage.ts', import.meta.url));
 
 type Snapshot = { sources?: TsIndexInputRecord[] };
 type ReferenceMeta = Pick<TsIndexInputRecord, 'symbol' | 'timeframe'> & {
@@ -236,7 +236,7 @@ function spawnWriter(tsDir: string, sources: TsIndexInputRecord[], barrier = '-'
 function assertTimestampUnion(tsDir: string, expectedCount: number): TsRecord[] {
   const rows = readTsIndex(tsDir, 'BTCUSDT', '1m')!;
   assert.equal(rows.length, expectedCount);
-  assert.equal(new Set(rows.map((row) => row.timestamp)).size, expectedCount, 'no timestamp was lost or duplicated');
+  assert.equal(new Set(rows.map((row: TsRecord) => row.timestamp)).size, expectedCount, 'no timestamp was lost or duplicated');
   const meta = JSON.parse(fs.readFileSync(filePath(tsDir, 'BTCUSDT', '1m', '.meta.json'), 'utf8'));
   assert.equal(meta.count, expectedCount, 'metadata count matches the serialized bin');
   assert.equal(fs.existsSync(tsWriteLockPath(tsDir, 'BTCUSDT', '1m')), false, 'write lock is released');

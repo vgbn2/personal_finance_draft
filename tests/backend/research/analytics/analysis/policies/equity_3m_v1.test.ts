@@ -1,16 +1,14 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import artifact from '../../../../../../backend/research/analytics/analysis/fixtures/sec_companyfacts_aapl_recorded.json' with { type: 'json' };
-import { POLICY, composeEquity3mShadow } from '../../../../../../backend/research/analytics/analysis/policies/equity_3m_v1.ts';
-import { buildSecFundamentalFactor, normalizeSecCompanyFacts } from '../../../../../../backend/research/analytics/analysis/analyzers/sec_companyfacts.ts';
-import type { AssetDescriptor, FactorResult } from '../../../../../../backend/research/contracts/analysis/index.ts';
-
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const artifact = require('../../../../../../backend/research/analytics/analysis/fixtures/sec_companyfacts_aapl_recorded.json');
+const { POLICY, composeEquity3mShadow } = require('../../../../../../backend/research/analytics/analysis/policies/equity_3m_v1.ts');
+const { buildSecFundamentalFactor, normalizeSecCompanyFacts } = require('../../../../../../backend/research/analytics/analysis/analyzers/sec_companyfacts.ts');
 const AS_OF = '2026-07-10T00:00:00.000Z';
-const assetDescriptor: AssetDescriptor = {
+const assetDescriptor = {
   asset_id: 'equity:US:AAPL', symbol: 'AAPL', family: 'equity', subtype: 'common_stock',
   market: 'US', sector: 'technology', quote_currency: 'USD', region: 'US', provider_ids: { sec_cik: '0000320193' },
 };
-function factor(domain: FactorResult['domain'], score: number, quality: FactorResult['quality'] = 'verified'): FactorResult {
+function factor(domain: string, score: number, quality = 'verified') {
   return {
     domain, score, strength: Math.abs(score) || 0.5, coverage: 1, quality,
     data_as_of: AS_OF, valid_until: '2026-08-30T00:00:00.000Z', evidence_ids: [`recorded:${domain}:AAPL`], drivers: [`recorded ${domain} fixture`],

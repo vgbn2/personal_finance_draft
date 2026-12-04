@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { test } from 'node:test';
-import { inspectMassBackfillJob, buildMassBackfillExecutionPlan, classifyBackfillError, summarizeMassBackfillByFamily, renderMassBackfillReport } from '../../../../../frontend/cli/commands/data/mass_backfill.ts';
-import { writeTsIndex } from '../../../../../backend/data/storage/ts_index_storage.ts';
-import * as backendBackfill from '../../../../../backend/data/ingestion/backfill.ts';
+const assert = require('node:assert/strict');
+const { mkdtempSync, rmSync } = require('node:fs');
+const { test } = require('node:test');
+const { inspectMassBackfillJob, buildMassBackfillExecutionPlan, classifyBackfillError, summarizeMassBackfillByFamily, renderMassBackfillReport } = require('../../../../../frontend/cli/commands/data/mass_backfill.ts');
+const { writeTsIndex } = require('../../../../../shared/lib/market/ts_index_storage.ts');
+const backendBackfill = require('../../../../../shared/lib/data/backfill.ts');
 
 test('freshness inspection reads genuine SOVT data and applies weekend exemption only to daily market data', () => {
   const tsDir = mkdtempSync('/tmp/opencode/mass-backfill-freshness-');
@@ -35,10 +35,10 @@ test('execution plans preserve symbol/timeframe order, freshness skips and force
   const plan = buildMassBackfillExecutionPlan({ symbols: ['A', 'B'], timeframes: ['1d', '1h'], familyBySymbol: { A: 'equities' }, inspectJob: inspect });
   assert.deepEqual(calls, ['A:1d', 'A:1h', 'B:1d', 'B:1h']);
   assert.equal(plan.total_jobs, 4);
-  assert.deepEqual(plan.jobs.map(job => `${job.symbol}:${job.timeframe}`), ['B:1d', 'B:1h']);
-  assert.deepEqual(plan.skipped.map(job => `${job.symbol}:${job.timeframe}`), ['A:1d', 'A:1h']);
+  assert.deepEqual(plan.jobs.map((job: Record<string, any>) => `${job.symbol}:${job.timeframe}`), ['B:1d', 'B:1h']);
+  assert.deepEqual(plan.skipped.map((job: Record<string, any>) => `${job.symbol}:${job.timeframe}`), ['A:1d', 'A:1h']);
   const forced = buildMassBackfillExecutionPlan({ symbols: ['A'], timeframes: ['1d'], force: true, inspectJob: inspect });
-  assert.deepEqual(forced.jobs.map(job => job.reason), ['forced']);
+  assert.deepEqual(forced.jobs.map((job: Record<string, any>) => job.reason), ['forced']);
   assert.equal(forced.skipped.length, 0);
 });
 

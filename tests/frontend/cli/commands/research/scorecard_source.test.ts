@@ -1,14 +1,13 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { buildScorecard, buildScorecardRefreshArgs, refreshScorecardData, renderScorecard } from '../../../../../backend/api/routes/market/scorecard.ts';
-import { adaptTechnicalV2Row } from '../../../../../backend/research/analytics/analysis/analyzers/technical_v2_adapter.ts';
-import { writeTsIndex } from '../../../../../backend/data/storage/ts_index_storage.ts';
-import type { UniverseEntry } from '../../../../../frontend/cli/lib/utils.ts';
-
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { buildScorecard, buildScorecardRefreshArgs, refreshScorecardData, renderScorecard } = require('../../../../../backend/api/routes/market/scorecard.ts');
+const { adaptTechnicalV2Row } = require('../../../../../shared/lib/analysis/analyzers/technical_v2_adapter.ts');
+const { writeTsIndex } = require('../../../../../shared/lib/market/ts_index_storage.ts');
 type Result = Extract<Awaited<ReturnType<typeof buildScorecard>>, { schema_version: 2 }>;
+type UniverseEntry = Record<string, any>;
 const NOW = Date.parse('2026-07-11T12:00:00.000Z');
 const TF_MS: Record<string, number> = { '5m': 5 * 60 * 1000, '1h': 60 * 60 * 1000, '4h': 4 * 60 * 60 * 1000, '1d': 24 * 60 * 60 * 1000 };
 
@@ -70,7 +69,7 @@ test('scorecard includes only complete fresh timeframe sets and exposes conserva
       by_reason: { 'stale data': 1, 'insufficient data': 1 },
       by_timeframe: { '1h': { 'stale data': 1 }, '4h': { 'insufficient data': 1 } },
     });
-    assert.deepEqual(result.rows.map((row) => row.symbol), ['FRESHUSDT']);
+    assert.deepEqual(result.rows.map((row: Record<string, any>) => row.symbol), ['FRESHUSDT']);
 
     const row = result.rows[0]!;
     assert.equal(row.complete, true);
@@ -80,10 +79,10 @@ test('scorecard includes only complete fresh timeframe sets and exposes conserva
     assert.equal(row.timeframe_details['1h']!.age_ms, TF_MS['1h']);
     assert.equal(row.timeframe_details['4h']!.age_ms, TF_MS['4h']);
 
-    const stale = result.exclusions.find((entry) => entry.symbol === 'STALEUSDT')!;
+    const stale = result.exclusions.find((entry: Record<string, any>) => entry.symbol === 'STALEUSDT')!;
     assert.equal(stale.reasons[0]!.reason, 'stale data');
     assert.equal(stale.reasons[0]!.timeframe, '1h');
-    const partial = result.exclusions.find((entry) => entry.symbol === 'PARTIALUSDT')!;
+    const partial = result.exclusions.find((entry: Record<string, any>) => entry.symbol === 'PARTIALUSDT')!;
     assert.equal(partial.reasons[0]!.reason, 'insufficient data');
     assert.equal(partial.reasons[0]!.timeframe, '4h');
 
@@ -190,7 +189,7 @@ test('scorecard refresh is bounded to requested price families and can be exerci
   const args = buildScorecardRefreshArgs({ family: 'crypto', timeframes: ['1h', '4h', '1d'] });
   assert.deepEqual(args, ['--families', 'crypto', '--timeframes', '1h,4h,1d', '--days', '30', '--concurrency', '3']);
   let observedArgs: string[] | null = null;
-  const exitCode = await refreshScorecardData({ family: 'crypto', timeframes: ['1h', '4h', '1d'] }, async (passedArgs) => {
+  const exitCode = await refreshScorecardData({ family: 'crypto', timeframes: ['1h', '4h', '1d'] }, async (passedArgs: string[]) => {
     observedArgs = passedArgs; return 0;
   });
   assert.equal(exitCode, 0); assert.deepEqual(observedArgs, args);

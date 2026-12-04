@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import fx from '../../../../../../backend/research/analytics/analysis/fixtures/providers/fx_macro_recorded.json' with { type: 'json' };
-import eia from '../../../../../../backend/research/analytics/analysis/fixtures/providers/eia_energy_recorded.json' with { type: 'json' };
-import defi from '../../../../../../backend/research/analytics/analysis/fixtures/providers/defillama_aave_recorded.json' with { type: 'json' };
-import { buildDefillamaProtocolFactor, buildEiaEnergyFactor, buildFxMacroFactor } from '../../../../../../backend/research/analytics/analysis/analyzers/recorded_provider_factors.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fx = require('../../../../../../backend/research/analytics/analysis/fixtures/providers/fx_macro_recorded.json');
+const eia = require('../../../../../../backend/research/analytics/analysis/fixtures/providers/eia_energy_recorded.json');
+const defi = require('../../../../../../backend/research/analytics/analysis/fixtures/providers/defillama_aave_recorded.json');
+const { buildDefillamaProtocolFactor, buildEiaEnergyFactor, buildFxMacroFactor } = require('../../../../../../backend/research/analytics/analysis/analyzers/recorded_provider_factors.ts');
 
 test('recorded FX, EIA, and DefiLlama payloads produce validated family factors', () => {
   const fxFactor = buildFxMacroFactor(fx);

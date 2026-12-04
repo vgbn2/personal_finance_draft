@@ -1,6 +1,6 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
   DEFAULT_PROVIDER_PRIORITY,
   externalQuoteRejection,
   inferFamily,
@@ -14,7 +14,7 @@ import {
   quoteIdentity,
   selectPreferredQuoteRecords,
   summarizeExternalQuoteRejections,
-} from '../../../../backend/data/ingestion/symbols/quote_router.ts';
+} = require('../../../../shared/lib/market/quote_router.ts');
 
 test('normalizes provider, family, and source symbols using the original aliases and suffix rules', () => {
   assert.equal(normalizeProvider(' MT5 '), 'mt5');
@@ -74,7 +74,7 @@ test('normalizes quote rows and reports original rejection categories and row in
     rejected_records: 4,
     rejection_reasons: { invalid_timestamp: 1, missing_price: 1, missing_symbol: 1, invalid_row: 1 },
   });
-  assert.deepEqual(result.rejected.map(({ row_index, provider, symbol, reason }) => ({ row_index, provider, symbol, reason })), [
+  assert.deepEqual(result.rejected.map(({ row_index, provider, symbol, reason }: Record<string, any>) => ({ row_index, provider, symbol, reason })), [
     { row_index: 1, provider: 'yahoo', symbol: 'MSFT.US', reason: 'invalid_timestamp' },
     { row_index: 2, provider: 'yahoo', symbol: 'NVDA', reason: 'missing_price' },
     { row_index: 3, provider: 'yahoo', symbol: null, reason: 'missing_symbol' },

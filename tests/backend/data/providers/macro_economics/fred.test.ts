@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchFredHistory, fetchFredLatest } from '../../../../../backend/data/providers/macro_economics/fred.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchFredHistory, fetchFredLatest } = require('../../../../../backend/data/providers/macro_economics/fred.ts');
 
 test('FRED latest maps observations and requests descending single result', async () => {
   const originalFetch = globalThis.fetch;

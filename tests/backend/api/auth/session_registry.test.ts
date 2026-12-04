@@ -1,9 +1,9 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {
   AuthSessionRegistry,
   DEFAULT_MAX_ENTRIES,
   DEFAULT_TTL_DAYS,
@@ -14,7 +14,7 @@ import {
   normalizeIp,
   parseBoolean,
   requestNetworkContext,
-} from '../../../../backend/api/auth/session_registry.ts';
+} = require('../../../../backend/api/auth/session_registry.ts');
 
 const TEST_ROOT = '/tmp/opencode/auth-session-registry';
 const PRINCIPAL = { authenticated: true, session_id: 'session-one', id: 'user-one', identity_type: 'user', role: 'admin' };

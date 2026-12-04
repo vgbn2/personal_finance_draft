@@ -1,12 +1,14 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import { aggregateBias, assessTimeframeFreshness, computeCachedBias, TF_CONFIG } from '../../../../../backend/api/routes/market/bias.ts';
-import * as compatibility from '../../../../../backend/api/routes/market/bias.ts';
-import * as computation from '../../../../../backend/research/analytics/analysis/services/bias_computation.ts';
-import { commandBias } from '../../../../../frontend/cli/commands/research/bias_command.ts';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { spawnSync } = require('node:child_process');
+const { aggregateBias, assessTimeframeFreshness, computeCachedBias, TF_CONFIG } = require('../../../../../frontend/cli/commands/research/bias.ts');
+const compatibility = require('../../../../../frontend/cli/commands/research/bias.ts');
+const computation = require('../../../../../frontend/cli/commands/research/bias.ts');
+const { commandBias } = require('../../../../../frontend/cli/commands/research/bias.ts');
+
+type AnyRecord = Record<string, any>;
 
 test('bias compatibility exports retain canonical computation and command identity', () => {
   assert.deepEqual(Object.keys(compatibility).sort(), [
@@ -42,7 +44,7 @@ test('cached bias computation reports provenance without invoking a backfill', a
       provider_poll_triggered: false,
     });
     assert.equal(result.timeframes.length, 7);
-    assert.ok(result.timeframes.every(timeframe => timeframe.error === 'insufficient data'));
+    assert.ok(result.timeframes.every((timeframe: AnyRecord) => timeframe.error === 'insufficient data'));
   } finally {
     fs.rmSync(tsDir, { recursive: true, force: true });
   }
@@ -53,7 +55,7 @@ test('cached bias remains stale when only part of the required timeframe set is 
     now: Date.parse('2026-07-24T00:00:00.000Z'),
     includeMl: false,
     timeframeConfig: [{ tf: '1h' }, { tf: '1d' }] as typeof TF_CONFIG,
-    analyzeTimeframe: ({ tf }) => (
+    analyzeTimeframe: ({ tf }: AnyRecord) => (
       tf === '1h'
         ? {
           tf,
@@ -93,16 +95,14 @@ test('freshness uses the stricter policy/signal limit and keeps source null sema
 });
 
 test('timeframe configuration retains the seven source horizons', () => {
-  assert.deepEqual(TF_CONFIG.map(({ tf, lookbackDays, expiresBars }) => [tf, lookbackDays, expiresBars]), [
+  assert.deepEqual(TF_CONFIG.map(({ tf, lookbackDays, expiresBars }: AnyRecord) => [tf, lookbackDays, expiresBars]), [
     ['1m', 2, 3], ['5m', 4, 3], ['15m', 7, 4], ['1h', 21, 4], ['4h', 60, 3], ['1d', 400, 7], ['1w', 1460, 4],
   ]);
 });
 
 test('bias CLI dispatch routes to commandBias and produces cached json output', async () => {
-  const { spawnSync } = await import('node:child_process');
-  const { fileURLToPath } = await import('node:url');
-  const root = fileURLToPath(new URL('../../../../../', import.meta.url));
-  const main = fileURLToPath(new URL('../../../../../frontend/cli/main.ts', import.meta.url));
+  const root = path.resolve(__dirname, '../../../../../');
+  const main = path.resolve(__dirname, '../../../../../frontend/cli/main.ts');
   const result = spawnSync(process.execPath, [
     main, 'bias', 'BTCUSDT', '--no-backfill', '--json',
   ], {

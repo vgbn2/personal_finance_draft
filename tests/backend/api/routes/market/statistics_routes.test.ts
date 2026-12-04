@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import correlationRoute from '../../../../../backend/api/routes/market/correlation.ts';
-import statsRoute from '../../../../../backend/api/routes/market/stats.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const correlationRoute = require('../../../../../backend/api/routes/market/correlation.ts');
+const statsRoute = require('../../../../../backend/api/routes/market/stats.ts');
 
 test('statistics route descriptors preserve source paths and status rules', () => {
   assert.equal(correlationRoute.path, '/api/correlation');

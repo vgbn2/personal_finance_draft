@@ -1,13 +1,13 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
   heartbeatPath,
   readServiceHeartbeat,
   readServiceHeartbeats,
   writeServiceHeartbeat,
-} from '../../../../backend/services/runtime/service_heartbeat.ts';
+} = require('../../../../shared/lib/runtime/service_heartbeat.ts');
 
 function tempDir(): string {
   return fs.mkdtempSync('/tmp/opencode/service-heartbeat-');

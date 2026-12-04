@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { buildAllRecordedShadowCatalog } from '../../../../../../backend/research/analytics/analysis/services/shadow_catalog.ts';
-import { evaluateShadowReadiness } from '../../../../../../backend/research/analytics/analysis/validation/shadow_readiness.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { buildAllRecordedShadowCatalog } = require('../../../../../../backend/research/analytics/analysis/services/shadow_catalog.ts');
+const { evaluateShadowReadiness } = require('../../../../../../backend/research/analytics/analysis/validation/shadow_readiness.ts');
 
 test('readiness reports recorded catalog distributions and blocks unsupported promotion', () => {
   const report = evaluateShadowReadiness(buildAllRecordedShadowCatalog());

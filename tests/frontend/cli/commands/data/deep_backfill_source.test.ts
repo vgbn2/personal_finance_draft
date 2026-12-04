@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   commandCryptoDeepBackfill,
   commandEquityDeepBackfill,
-} from '../../../../../frontend/cli/commands/data/deep_backfill.ts';
+} = require('../../../../../frontend/cli/commands/data/deep_backfill.ts');
 
 async function capturePayload(run: () => Promise<number>): Promise<{ code: number; payload: Record<string, unknown> }> {
   const lines: string[] = [];

@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   LIVE_BASE_URL, PAPER_BASE_URL, isAlpacaTradable, normalizeAlpacaPosition,
   resolveAlpacaSettings, toAlpacaTradeSymbol,
-} from '../../../../backend/execution/brokers/alpaca_env.ts';
+} = require('../../../../backend/execution/brokers/alpaca_env.ts');
 
 test('Alpaca settings preserve paper/live scope and legacy-base matching', () => {
   assert.deepEqual(resolveAlpacaSettings({ ALPACA_PAPER_API_KEY: 'paper', ALPACA_PAPER_SECRET_KEY: 'secret' }), {

@@ -1,12 +1,12 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import routes from '../../../../backend/api/routes/index.ts';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const routes = require('../../../../backend/api/routes/index.ts');
+const {
   CLIENT_ROUTE_CAPABILITIES,
   MUTATION_CAPABILITIES,
   PROTECTED_GET_CAPABILITIES,
   PUBLIC_GET_ROUTES,
-} from '../../../../backend/api/auth/access_policy.ts';
+} = require('../../../../backend/api/auth/access_policy.ts');
 
 const CANONICAL_43_SOURCE_KEYS = [
   '/health',
@@ -61,8 +61,9 @@ test('route registry exposes all 43 canonical routes with valid descriptors', ()
 
   for (const [routePath, descriptor] of Object.entries(routes)) {
     assert.ok(descriptor, `Route descriptor missing for ${routePath}`);
-    assert.equal(typeof descriptor.handle, 'function', `handle() missing for ${routePath}`);
-    assert.equal(typeof descriptor.status, 'function', `status() missing for ${routePath}`);
+    const routeDescriptor = descriptor as Record<string, any>;
+    assert.equal(typeof routeDescriptor.handle, 'function', `handle() missing for ${routePath}`);
+    assert.equal(typeof routeDescriptor.status, 'function', `status() missing for ${routePath}`);
   }
 });
 

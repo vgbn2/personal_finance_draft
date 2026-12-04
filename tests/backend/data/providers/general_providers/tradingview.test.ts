@@ -4,10 +4,10 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { fetchTradingViewQuotes } from '../../../../../backend/data/providers/general_providers/tradingview.ts';
 
-const sourceModule = new URL('../../../../../backend/data/providers/general_providers/tradingview.ts', import.meta.url);
+const sourceModule = new URL('../../../../../shared/lib/providers/tradingview.ts', import.meta.url);
 const require = createRequire(import.meta.url);
+const { fetchTradingViewQuotes } = require('../../../../../shared/lib/providers/tradingview.ts');
 async function importWithInstalledFixture(t: test.TestContext, apiSource: string) {
   const root = await mkdtemp('/tmp/opencode/tradingview-adapter-');
   t.after(() => rm(root, { recursive: true, force: true }));

@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import statusRoute from '../../../../../backend/api/routes/status/status.ts';
-import healthRoute from '../../../../../backend/api/routes/status/health.ts';
-import clientStatusRoute from '../../../../../backend/api/routes/status/client_status.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const statusRoute = require('../../../../../backend/api/routes/status/status.ts');
+const healthRoute = require('../../../../../backend/api/routes/status/health.ts');
+const clientStatusRoute = require('../../../../../backend/api/routes/status/client_status.ts');
 
 test('status route descriptors preserve paths, status policy, and health payload', () => {
   assert.equal(statusRoute.path, '/api/status');

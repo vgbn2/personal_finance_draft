@@ -1,10 +1,10 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import test from 'node:test';
-import { backendStats } from '../../../../backend/api/services/cli_executor.ts';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { backendStats } = require('../../../../backend/api/services/cli_executor.ts');
 
-test('stats input cache does not bypass path validation', (t) => {
+test('stats input cache does not bypass path validation', (t: any) => {
   const dir = fs.mkdtempSync(path.join('/tmp/opencode', 'stats-cache-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const input = path.join(dir, 'report.json');

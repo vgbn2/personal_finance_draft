@@ -1,9 +1,9 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { composeCombinedExactAsset } from '../../../../../backend/research/analytics/analysis/services/combined_exact_asset.ts';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { composeCombinedExactAsset } = require('../../../../../backend/research/analytics/analysis/services/combined_exact_asset.ts');
+const {
   buildCachedCombinedResearch,
-} from '../../../../../frontend/cli/commands/research/combined.ts';
+} = require('../../../../../frontend/cli/commands/research/combined.ts');
 
 const DECISION_AT = '2026-07-11T12:00:00.000Z';
 const ASSET = {
@@ -87,7 +87,7 @@ test('exact same-asset technical and point-in-time macro evidence compose determ
   assert.equal(first.eligible, true);
   assert.equal(first.decision_ready, false);
   assert.equal(first.research_only, true);
-  assert.deepEqual(first.components.map((item) => item.domain), ['data_quality', 'macro', 'technical']);
+  assert.deepEqual(first.components.map((item: Record<string, any>) => item.domain), ['data_quality', 'macro', 'technical']);
   assert.equal(first.scorecard_row.coverage, 0.75);
   assert.equal(first.scorecard_row.composite_strength, 0.1);
 });
@@ -150,8 +150,8 @@ test('later macro revisions remain invisible before available_at', () => {
     decisionAt: DECISION_AT,
   });
   const cpi = result.components
-    .find((item) => item.domain === 'macro')
-    ?.provenance.find((item) => item.series === 'CPI');
+    .find((item: Record<string, any>) => item.domain === 'macro')
+    ?.provenance.find((item: Record<string, any>) => item.series === 'CPI');
 
   assert.match(cpi?.revision_id || '', /initial$/);
 });

@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   historicalTailRisk,
   monteCarloStress,
   renderEquityCurveChart,
@@ -8,8 +8,8 @@ import {
   runBacktest,
   runBacktestJs,
   splitFeatureFrame,
-} from '../../../../backend/research/backtest/backtest.ts';
-import { BOLD, GREEN, SEMANTIC, status, stripAnsi } from '../../../../frontend/cli/lib/ansi.ts';
+} = require('../../../../backend/research/backtest/backtest.ts');
+const { BOLD, GREEN, SEMANTIC, status, stripAnsi } = require('../../../../frontend/cli/lib/ansi.ts');
 
 test('ANSI helpers emit and strip the source terminal sequences', () => {
   assert.equal(BOLD, '\u001b[1m');

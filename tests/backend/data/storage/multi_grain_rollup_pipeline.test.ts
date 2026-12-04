@@ -1,15 +1,15 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const {
   deriveMultiGrainInMemory,
   MultiGrainRollupPipeline,
   sanitizeRecord,
   writeMultiGrainTsIndex,
-} from '../../../../backend/data/storage/multi_grain_rollup.ts';
-import { readTsIndex, tsIndexPath } from '../../../../backend/data/storage/ts_index_storage.ts';
+} = require('../../../../backend/data/storage/multi_grain_rollup.ts');
+const { readTsIndex, tsIndexPath } = require('../../../../shared/lib/market/ts_index_storage.ts');
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join('/tmp/opencode', 'multi-grain-'));
@@ -46,7 +46,7 @@ test('deriveMultiGrainInMemory: deterministic OHLCV, volume conservation and sou
     close: 159, volume: 120, derived_from_timeframe: '1m',
   });
   for (const timeframe of ['5m', '15m', '30m', '1h']) {
-    assert.equal(derived[timeframe]?.reduce((sum, bar) => sum + bar.volume, 0), 120);
+    assert.equal(derived[timeframe]?.reduce((sum: number, bar: Record<string, any>) => sum + bar.volume, 0), 120);
   }
   assert.equal(sources.length, 79);
   assert.equal(sources[0]?.timestamp, bars[0]?.timestamp);
@@ -70,10 +70,10 @@ test('deriveMultiGrainInMemory handles time gaps and missing bars cleanly', () =
     { symbol: 'SOL', timestamp: '2026-06-12T14:27:00.000Z', open: 155, high: 156, low: 154, close: 155.5, volume: 10 },
   ];
   const gapBars = deriveMultiGrainInMemory(gaps, { targetTimeframes: ['5m', '15m'] }).derived;
-  assert.deepEqual(gapBars['5m']?.map((bar) => [bar.timestamp, bar.volume]), [
+  assert.deepEqual(gapBars['5m']?.map((bar: Record<string, any>) => [bar.timestamp, bar.volume]), [
     ['2026-06-12T14:00:00.000Z', 10], ['2026-06-12T14:25:00.000Z', 10],
   ]);
-  assert.deepEqual(gapBars['15m']?.map((bar) => bar.timestamp), [
+  assert.deepEqual(gapBars['15m']?.map((bar: Record<string, any>) => bar.timestamp), [
     '2026-06-12T14:00:00.000Z', '2026-06-12T14:15:00.000Z',
   ]);
 });
@@ -104,7 +104,7 @@ test('sanitizeRecord enforces OHLC bounds and clamps invalid volume', () => {
 test('MultiGrainRollupPipeline emits rollover, update and retroactive events and flushes state', () => {
   const pipeline = new MultiGrainRollupPipeline({ baseTimeframe: '1m', targetTimeframes: ['5m', '15m'] });
   const closed: Array<{ timeframe: string; bar?: { timestamp: string; open: number; close: number; volume: number } }> = [];
-  pipeline.onBarClosed((event) => closed.push(event));
+  pipeline.onBarClosed((event: { timeframe: string; bar?: { timestamp: string; open: number; close: number; volume: number } }) => closed.push(event));
   for (let index = 0; index < 5; index += 1) {
     pipeline.ingest({
       symbol: 'BTC', timestamp: new Date(Date.parse('2026-06-12T14:00:00.000Z') + index * 60_000).toISOString(),
@@ -112,7 +112,7 @@ test('MultiGrainRollupPipeline emits rollover, update and retroactive events and
     });
   }
   assert.equal(closed.length, 0);
-  assert.equal(pipeline.getOpenBuckets('BTC').find((bar) => bar.timeframe === '5m')?.count, 5);
+  assert.equal(pipeline.getOpenBuckets('BTC').find((bar: Record<string, any>) => bar.timeframe === '5m')?.count, 5);
   const rollover = pipeline.ingest({
     symbol: 'BTC', timestamp: '2026-06-12T14:05:00.000Z',
     open: 105, high: 106, low: 104, close: 105, volume: 1,
@@ -160,13 +160,13 @@ test('writeMultiGrainTsIndex writes SOVT bins and canonical readback for base an
 });
 
 test('StreamingQuoteRouter enables rollups and dispatches multi-grain close events', async () => {
-  const { StreamingQuoteRouter } = await import('../../../../backend/data/ingestion/streaming/streaming_quote_router.ts');
+  const { StreamingQuoteRouter } = require('../../../../shared/lib/market/streaming_quote_router.ts');
   const router = new StreamingQuoteRouter({
     enableRollup: true,
     rollupOptions: { baseTimeframe: '1m', targetTimeframes: ['5m'] },
   });
   const payloads: Array<Record<string, unknown>> = [];
-  router.subscribe((payload) => payloads.push(payload as Record<string, unknown>));
+  router.subscribe((payload: unknown) => payloads.push(payload as Record<string, unknown>));
   const baseTime = Date.parse('2026-06-12T14:00:00.000Z');
   for (let index = 0; index < 5; index += 1) {
     router.ingestBar('ETH', {
@@ -176,13 +176,13 @@ test('StreamingQuoteRouter enables rollups and dispatches multi-grain close even
       close: 3000 + index, volume: 1,
     });
   }
-  assert.deepEqual(router.getOpenBuckets('ETH').map((bar) => [bar.timeframe, bar.count, bar.volume]), [['5m', 5, 5]]);
+  assert.deepEqual(router.getOpenBuckets('ETH').map((bar: Record<string, any>) => [bar.timeframe, bar.count, bar.volume]), [['5m', 5, 5]]);
   router.ingestBar('ETH', {
     family: 'crypto', provider: 'binance', symbol: 'ETH', timeframe: '1m',
     timestamp: '2026-06-12T14:05:00.000Z', open: 3005, high: 3010,
     low: 3000, close: 3005, volume: 1,
   });
-  const close = payloads.find((payload) => payload.event === 'bar_closed' && payload.timeframe === '5m');
+  const close = payloads.find((payload) => payload.event === 'bar_closed' && payload.timeframe === '5m')!;
   assert.ok(close, 'router dispatched bar_closed for 5m');
   assert.equal((close.bar as Record<string, unknown>).open, 3000);
   assert.equal((close.bar as Record<string, unknown>).close, 3004);

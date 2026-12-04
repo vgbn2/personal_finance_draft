@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   annualizedReturn,
   backtestSummaryPayload,
   buildTrustAssessment,
@@ -8,7 +8,7 @@ import {
   renderReturnTape,
   renderVerdictBlock,
   visibleLength,
-} from '../../../../../frontend/cli/commands/research/research_render.ts';
+} = require('../../../../../frontend/cli/commands/research/research_render.ts');
 
 const metrics = {
   net_return: 0.2,

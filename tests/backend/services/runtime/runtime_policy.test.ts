@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { policyFingerprint, resolveRuntimePolicy } from '../../../../backend/services/runtime/runtime_policy.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { policyFingerprint, resolveRuntimePolicy } = require('../../../../backend/services/runtime/runtime_policy.ts');
 
 const POISONED_LIVE_ENV = {
   LIVE_TRADING: 'true',

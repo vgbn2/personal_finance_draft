@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchBinanceBaseCandles } from '../../../../../backend/data/providers/crypto_exchanges/binance.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchBinanceBaseCandles } = require('../../../../../shared/lib/providers/binance.ts');
 
 test('Binance maps and sorts recorded kline rows using the legacy request parameters', async () => {
   const originalFetch = globalThis.fetch;

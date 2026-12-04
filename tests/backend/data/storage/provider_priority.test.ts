@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { PROVIDER_PRIORITY } from '../../../../backend/data/providers/providers.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { PROVIDER_PRIORITY } = require('../../../../backend/data/providers/providers.ts');
 
 test('provider priority preserves the canonical precedence contract', () => {
   assert.deepEqual(PROVIDER_PRIORITY, {

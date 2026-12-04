@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict';
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import test from 'node:test';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
 const {
   acquireFileLockSync,
   releaseFileLockSync,
@@ -14,8 +14,8 @@ const {
   writeTsIndex,
   readTsIndex,
 } = require('../../shared/lib/market/ts_index_storage.ts') as {
-  writeTsIndex: (filePath: string, records: unknown[]) => void;
-  readTsIndex: (filePath: string) => unknown[];
+  writeTsIndex: (dir: string, snapshot: { sources: unknown[] }) => void;
+  readTsIndex: (dir: string, symbol: string, timeframe: string) => unknown[];
 };
 
 test('stress-test: concurrent lock acquisitions maintain single-writer mutual exclusion', () => {

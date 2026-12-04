@@ -3,16 +3,18 @@
 // intraday-rollup: derives deep 15m/30m/1h/4h from the deep 5m bin by local OHLCV
 // aggregation. Proves it is LOSSLESS (5m bin untouched) and the aggregation is correct.
 
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
-import { commandIntradayRollup, listDeepFiveMinSymbols, rollupFromBase, rollupTargetsAboveBase } from '../../../../../frontend/cli/commands/data/rollup.ts';
-import { writeTsIndex, readTsIndex } from '../../../../../backend/data/storage/ts_index_storage.ts';
+const { commandIntradayRollup, listDeepFiveMinSymbols, rollupFromBase, rollupTargetsAboveBase } = require('../../../../../frontend/cli/commands/data/rollup.ts');
+const { writeTsIndex, readTsIndex } = require('../../../../../shared/lib/market/ts_index_storage.ts');
 
-function readRequired(tsDir: string, symbol: string, timeframe: string) {
+type AnyRecord = Record<string, any>;
+
+function readRequired(tsDir: string, symbol: string, timeframe: string): AnyRecord[] {
   const records = readTsIndex(tsDir, symbol, timeframe);
   assert.ok(records);
   return records;
@@ -34,7 +36,7 @@ function makeFiveMinBin(tsDir: string, symbol: string, family: string): void {
   writeTsIndex(tsDir, { sources });
 }
 
-test('intraday-rollup derives 1h from deep 5m and leaves the 5m bin untouched (lossless)', async (t) => {
+test('intraday-rollup derives 1h from deep 5m and leaves the 5m bin untouched (lossless)', async (t: any) => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rollup-'));
   t.after(() => fs.rmSync(tsDir, { recursive: true, force: true }));
   makeFiveMinBin(tsDir, 'TST', 'crypto');
@@ -67,12 +69,12 @@ test('intraday-rollup derives 1h from deep 5m and leaves the 5m bin untouched (l
   // Lossless: the 5m bin is byte-for-byte unchanged.
   const after5m = readRequired(tsDir, 'TST', '5m');
   assert.equal(after5m.length, 24, '5m bin still has all 24 bars');
-  assert.deepEqual(after5m.map((r) => r.close), before5m.map((r) => r.close));
+  assert.deepEqual(after5m.map((r: AnyRecord) => r.close), before5m.map((r: AnyRecord) => r.close));
 
   console.log(JSON.stringify({ type: 'intraday_rollup_test', bars_5m: after5m.length, bars_1h: after1h.length, lossless: true }));
 });
 
-test('rollupFromBase derives 5m + 15m from a deep 1m bin, lossless (1m bin untouched)', (t) => {
+test('rollupFromBase derives 5m + 15m from a deep 1m bin, lossless (1m bin untouched)', (t: any) => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rollup1m-'));
   t.after(() => fs.rmSync(tsDir, { recursive: true, force: true }));
   // 30 native 1m bars from 14:00Z stepping 1 min (14:00 .. 14:29), close ramps 100..129.
@@ -102,7 +104,7 @@ test('rollupFromBase derives 5m + 15m from a deep 1m bin, lossless (1m bin untou
   assert.equal(res.base_timeframe, '1m');
 
   // 30 1m bars over 14:00-14:29 -> six 5m buckets and two 15m buckets.
-  const after5m = readRequired(tsDir, 'TST', '5m').sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  const after5m = readRequired(tsDir, 'TST', '5m').sort((a: AnyRecord, b: AnyRecord) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
   assert.equal(after5m.length, 6, 'six 5m buckets derived from 1m');
   // First 5m bucket aggregates 1m bars 14:00..14:04 (closes 100..104).
   assert.equal(after5m[0]!.timestamp, '2026-06-12T14:00:00.000Z');
@@ -112,7 +114,7 @@ test('rollupFromBase derives 5m + 15m from a deep 1m bin, lossless (1m bin untou
   assert.equal(after5m[0]!.low, 99.5);
   assert.equal(after5m[0]!.volume, 15); // 5 bars x 3
 
-  const after15m = readRequired(tsDir, 'TST', '15m').sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  const after15m = readRequired(tsDir, 'TST', '15m').sort((a: AnyRecord, b: AnyRecord) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
   assert.equal(after15m.length, 2, 'two 15m buckets derived from 1m');
   assert.equal(after15m[0]!.close, 114);   // last 1m close in 14:00-14:14
   assert.equal(after15m[0]!.volume, 45);   // 15 bars x 3
@@ -120,12 +122,12 @@ test('rollupFromBase derives 5m + 15m from a deep 1m bin, lossless (1m bin untou
   // Lossless: the 1m bin is byte-for-byte unchanged.
   const after1m = readRequired(tsDir, 'TST', '1m');
   assert.equal(after1m.length, 30, '1m bin still has all 30 bars');
-  assert.deepEqual(after1m.map((r) => r.close), before1m.map((r) => r.close));
+  assert.deepEqual(after1m.map((r: AnyRecord) => r.close), before1m.map((r: AnyRecord) => r.close));
 
   console.log(JSON.stringify({ type: 'intraday_rollup_test', case: 'rollup_from_1m', source_1m: after1m.length, derived_5m: after5m.length, derived_15m: after15m.length, lossless: true }));
 });
 
-test('intraday-rollup is merge-protected: a pre-existing non-overlapping native coarser bar survives', async (t) => {
+test('intraday-rollup is merge-protected: a pre-existing non-overlapping native coarser bar survives', async (t: any) => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rollup-'));
   t.after(() => fs.rmSync(tsDir, { recursive: true, force: true }));
   makeFiveMinBin(tsDir, 'TST', 'crypto'); // 5m bars 14:00..15:55Z -> 1h buckets 14:00 & 15:00
@@ -143,20 +145,20 @@ test('intraday-rollup is merge-protected: a pre-existing non-overlapping native 
   const rc = await commandIntradayRollup(['--ts-dir', tsDir, '--symbols', 'TST', '--timeframes', '1h', '--json']);
   assert.equal(rc, 0);
 
-  const after1h = readRequired(tsDir, 'TST', '1h').sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  const after1h = readRequired(tsDir, 'TST', '1h').sort((a: AnyRecord, b: AnyRecord) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
   // 1 pre-existing native + 2 derived (14:00, 15:00), no clobber, no dup.
   assert.equal(after1h.length, 3, 'native bar preserved alongside two derived buckets');
-  const native = after1h.find((r) => r.timestamp === '2026-06-12T10:00:00.000Z');
+  const native = after1h.find((r: AnyRecord) => r.timestamp === '2026-06-12T10:00:00.000Z');
   assert.ok(native, 'native 10:00 bar present');
   assert.equal(native!.close, 52, 'native bar values untouched');
   assert.equal(native!.volume, 999, 'native bar volume untouched');
-  const derived = after1h.find((r) => r.timestamp === '2026-06-12T14:00:00.000Z');
+  const derived = after1h.find((r: AnyRecord) => r.timestamp === '2026-06-12T14:00:00.000Z');
   assert.equal(derived!.close, 111, 'derived 14:00 bucket close = last 5m close in hour');
 
   console.log(JSON.stringify({ type: 'intraday_rollup_test', case: 'merge_protected', before_1h: before1h.length, after_1h: after1h.length, native_survived: true }));
 });
 
-test('intraday-rollup rejects an unsupported target timeframe', async (t) => {
+test('intraday-rollup rejects an unsupported target timeframe', async (t: any) => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rollup-'));
   t.after(() => fs.rmSync(tsDir, { recursive: true, force: true }));
   makeFiveMinBin(tsDir, 'TST', 'crypto');
@@ -164,14 +166,14 @@ test('intraday-rollup rejects an unsupported target timeframe', async (t) => {
   assert.equal(rc, 1, '5m is not a valid coarser target');
 });
 
-test('intraday-rollup fails clearly when no deep 5m bin matches', async (t) => {
+test('intraday-rollup fails clearly when no deep 5m bin matches', async (t: any) => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rollup-'));
   t.after(() => fs.rmSync(tsDir, { recursive: true, force: true }));
   const rc = await commandIntradayRollup(['--ts-dir', tsDir, '--symbols', 'NONE', '--json']);
   assert.equal(rc, 1);
 });
 
-test('rollupFromBase derives daily + calendar-correct weekly/monthly from a 1m base (two-stage)', (t) => {
+test('rollupFromBase derives daily + calendar-correct weekly/monthly from a 1m base (two-stage)', (t: any) => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rollup-cal-'));
   t.after(() => fs.rmSync(tsDir, { recursive: true, force: true }));
   // One 1m bar at 12:00Z on each of 40 consecutive days from 2024-01-01 (Mon) — light
@@ -198,16 +200,16 @@ test('rollupFromBase derives daily + calendar-correct weekly/monthly from a 1m b
   // Stage 2: weekly bars all start on Monday (calendar, not Thursday/epoch-aligned).
   const weekly = readRequired(tsDir, 'TST', '1w');
   assert.ok(weekly.length >= 6 && weekly.length <= 7, `~6 weekly bars over 40 days, got ${weekly.length}`);
-  assert.ok(weekly.every((r) => new Date(r.timestamp).getUTCDay() === 1), 'every weekly bar starts on a Monday');
+  assert.ok(weekly.every((r: AnyRecord) => new Date(r.timestamp).getUTCDay() === 1), 'every weekly bar starts on a Monday');
 
   // Stage 2: monthly bars are calendar months (Jan + Feb), dated to the 1st.
-  const monthly = readRequired(tsDir, 'TST', '1mo').sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
-  assert.deepEqual(monthly.map((r) => r.timestamp.slice(0, 10)), ['2024-01-01', '2024-02-01']);
+  const monthly = readRequired(tsDir, 'TST', '1mo').sort((a: AnyRecord, b: AnyRecord) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  assert.deepEqual(monthly.map((r: AnyRecord) => r.timestamp.slice(0, 10)), ['2024-01-01', '2024-02-01']);
 
   console.log(JSON.stringify({ type: 'intraday_rollup_test', case: 'two_stage_calendar', daily: daily.length, weekly: weekly.length, monthly: monthly.length }));
 });
 
-test('rollupFromBase builds whole weekly bars from the FULL 1d bin even on an incremental (windowed) call', (t) => {
+test('rollupFromBase builds whole weekly bars from the FULL 1d bin even on an incremental (windowed) call', (t: any) => {
   // Stage 2 (weekly/monthly) must read the entire 1d bin, never a day-aligned window, so
   // an incremental daemon cycle can't leave a partial/truncated weekly bar behind.
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rollup-wk-'));
@@ -229,11 +231,11 @@ test('rollupFromBase builds whole weekly bars from the FULL 1d bin even on an in
   const res = rollupFromBase(tsDir, 'TST', '1m', ['1w'], { sinceMs });
   assert.equal(res.ok, true);
 
-  const weekly = readRequired(tsDir, 'TST', '1w').sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  const weekly = readRequired(tsDir, 'TST', '1w').sort((a: AnyRecord, b: AnyRecord) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
   // 60 days starting Mon 2024-01-01 spans 9 Mondays (weeks) — full coverage despite the window.
   assert.ok(weekly.length >= 8, `weekly covers the full 60d span, got ${weekly.length}`);
   assert.equal(weekly[0]!.timestamp, '2024-01-01T00:00:00.000Z', 'earliest weekly bar is the first Monday, not truncated to the window');
-  assert.ok(weekly.every((r) => new Date(r.timestamp).getUTCDay() === 1), 'all Mondays');
+  assert.ok(weekly.every((r: AnyRecord) => new Date(r.timestamp).getUTCDay() === 1), 'all Mondays');
 
   console.log(JSON.stringify({ type: 'intraday_rollup_test', case: 'weekly_full_from_daily', weekly: weekly.length, first: weekly[0]!.timestamp }));
 });

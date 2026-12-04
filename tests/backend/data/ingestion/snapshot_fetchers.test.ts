@@ -1,6 +1,6 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { fetchCryptoSnapshot, parseStooqCsv } from '../../../../backend/data/ingestion/streaming/snapshot_fetchers.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { fetchCryptoSnapshot, parseStooqCsv } = require('../../../../backend/scripts/data_ops/ingest_market_data/snapshot_fetchers.ts');
 
 test('Binance response traverses transport, provider parsing, timeframe aggregation, and snapshot routing', async () => {
   const originalFetch = globalThis.fetch;
@@ -36,7 +36,7 @@ test('Binance response traverses transport, provider parsing, timeframe aggregat
 
 test('Stooq CSV parser keeps valid rows sorted and ignores unusable values', () => {
   const records = parseStooqCsv('Date,Open,High,Low,Close,Volume\n2026-01-02,12,14,11,13,20\n2026-01-01,10,13,9,12,10\n2026-01-03,bad,14,11,13,30');
-  assert.deepEqual(records.map(({ openTime, close, volume }) => ({ openTime, close, volume })), [
+  assert.deepEqual(records.map(({ openTime, close, volume }: Record<string, any>) => ({ openTime, close, volume })), [
     { openTime: Date.UTC(2026, 0, 1), close: 12, volume: 10 },
     { openTime: Date.UTC(2026, 0, 2), close: 13, volume: 20 },
   ]);

@@ -1,6 +1,6 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
   CANONICAL_MARKET_FAMILIES,
   FAMILY_BASE_TIMEFRAME,
   FAMILY_PROVIDER,
@@ -9,7 +9,9 @@ import {
   buildWriterJobUniverse,
   equityUniverseEntries,
   resolveConfiguredMarketUniverse,
-} from '../../../../backend/data/ingestion/symbols/configured_universe.ts';
+} = require('../../../../shared/lib/market/configured_universe.ts');
+
+type AnyRecord = Record<string, any>;
 
 test('configured universe deduplicates exact identities and reports unsupported/non-price entries', () => {
   const universe = resolveConfiguredMarketUniverse({
@@ -25,7 +27,7 @@ test('configured universe deduplicates exact identities and reports unsupported/
     pmi: { enabled: true, series: ['manufacturing', 'services'] },
     weather: { enabled: true, locations: ['north', 'south'], metrics: ['temp', 'rain'] },
   });
-  assert.deepEqual(universe.instruments.map(({ instrument_id }) => instrument_id), [
+  assert.deepEqual(universe.instruments.map(({ instrument_id }: AnyRecord) => instrument_id), [
     'crypto:BTCUSDT', 'equities:SPX', 'indices:SPX',
   ]);
   assert.deepEqual(universe.counts, {
@@ -35,10 +37,10 @@ test('configured universe deduplicates exact identities and reports unsupported/
     not_price_bearing_total: 6,
     exclusion_entries: 5,
   });
-  assert.ok(universe.exclusions.some(({ reason }) => reason === 'unsafe_or_malformed_symbol'));
-  assert.ok(universe.exclusions.some(({ reason }) => reason === 'unsupported_writer_market'));
-  assert.ok(universe.exclusions.some(({ reason }) => reason === 'missing_provider_symbol_mapping'));
-  assert.ok(universe.exclusions.some(({ family, configured_items }) => family === 'weather' && configured_items === 4));
+  assert.ok(universe.exclusions.some(({ reason }: AnyRecord) => reason === 'unsafe_or_malformed_symbol'));
+  assert.ok(universe.exclusions.some(({ reason }: AnyRecord) => reason === 'unsupported_writer_market'));
+  assert.ok(universe.exclusions.some(({ reason }: AnyRecord) => reason === 'missing_provider_symbol_mapping'));
+  assert.ok(universe.exclusions.some(({ family, configured_items }: AnyRecord) => family === 'weather' && configured_items === 4));
 });
 
 test('nested market grid preserves invalid order and rejects symbols assigned to conflicting markets', () => {
@@ -51,7 +53,7 @@ test('nested market grid preserves invalid order and rejects symbols assigned to
   };
   const universe = resolveConfiguredMarketUniverse(config);
   assert.deepEqual(universe.instruments, []);
-  assert.deepEqual(universe.exclusions.map(({ symbol, reason, detail }) => ({ symbol, reason, detail })), [
+  assert.deepEqual(universe.exclusions.map(({ symbol, reason, detail }: AnyRecord) => ({ symbol, reason, detail })), [
     { symbol: '../flat-invalid', reason: 'unsafe_or_malformed_symbol', detail: undefined },
     { symbol: '../grid-invalid', reason: 'unsafe_or_malformed_symbol', detail: undefined },
     { symbol: 'AAPL', reason: 'ambiguous_market_configuration', detail: 'symbol is assigned to multiple markets: USA,VN' },
@@ -94,7 +96,7 @@ test('exports canonical family/base-grain constants and emits filtered writer jo
     { symbol: 'ETHUSDT', family: 'crypto', baseTf: '1m', timeframes: ['1m', '5m'] },
     { symbol: 'SPX', family: 'indices', baseTf: '5m', timeframes: ['5m'] },
   ]);
-  assert.deepEqual(buildWriterJobUniverse(config).map(({ family, symbol, baseTf }) => `${family}:${symbol}:${baseTf}`), [
+  assert.deepEqual(buildWriterJobUniverse(config).map(({ family, symbol, baseTf }: AnyRecord) => `${family}:${symbol}:${baseTf}`), [
     'crypto:BTCUSDT:1m', 'crypto:ETHUSDT:1m', 'equities:AAPL:1m',
     'indices:SPX:5m', 'commodities:XAUUSD:5m', 'fx:EURUSD:5m',
   ]);
@@ -106,7 +108,7 @@ test('rejects unsafe symbols and preserves provider-map and prediction-market se
     fx: { symbols: ['EURUSD', 'NO_FX'] },
     prediction_market: { events: ['event-1', 'EVENT-1'], symbols: ['ignored'] },
   });
-  assert.deepEqual(result.instruments.map(({ instrument_id }) => instrument_id), [
+  assert.deepEqual(result.instruments.map(({ instrument_id }: AnyRecord) => instrument_id), [
     'indices:SPX', 'fx:EURUSD', 'prediction_market:EVENT-1',
   ]);
   assert.deepEqual(result.exclusions, [

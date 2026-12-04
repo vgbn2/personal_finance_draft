@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { validateScorecardRow } from '../../../../../backend/research/contracts/analysis/index.ts';
-import * as fixtures from '../../../../fixtures/analysis/synthetic_fixtures.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { validateScorecardRow } = require('../../../../../shared/contracts/analysis/index.ts');
+const fixtures = require('../../../../fixtures/analysis/synthetic_fixtures.ts');
 
 test('falsy malformed factors retain distinct domain set entries', () => {
   const result = validateScorecardRow({
@@ -10,7 +10,7 @@ test('falsy malformed factors retain distinct domain set entries', () => {
   });
 
   // Source oracle: domains.add(factor && factor.domain) stores 0/false/null/'' separately.
-  assert.deepEqual(result.errors.map(({ code }) => code), [
+  assert.deepEqual(result.errors.map(({ code }: Record<string, any>) => code), [
     'invalid_type',
     'invalid_type',
     'invalid_type',

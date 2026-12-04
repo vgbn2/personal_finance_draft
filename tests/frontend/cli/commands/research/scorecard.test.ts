@@ -1,11 +1,11 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import { buildScorecard, buildScorecardRefreshArgs, parseScorecardOptions, renderScorecard as routeRenderScorecard, renderShadowCatalog as routeRenderShadowCatalog, summarizeExclusions } from '../../../../../backend/api/routes/market/scorecard.ts';
-import { renderScorecard, renderShadowCatalog } from '../../../../../frontend/cli/commands/research/scorecard_rendering.ts';
-import { writeTsIndex } from '../../../../../backend/data/storage/ts_index_storage.ts';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { buildScorecard, buildScorecardRefreshArgs, parseScorecardOptions, renderScorecard: routeRenderScorecard, renderShadowCatalog: routeRenderShadowCatalog, summarizeExclusions } = require('../../../../../backend/api/routes/market/scorecard.ts');
+const { renderScorecard, renderShadowCatalog } = require('../../../../../frontend/cli/commands/research/scorecard.ts');
+const { writeTsIndex } = require('../../../../../shared/lib/market/ts_index_storage.ts');
 
 const NOW = Date.parse('2026-07-11T12:00:00.000Z');
 const PERIODS = { '1h': 60 * 60_000, '4h': 4 * 60 * 60_000 };
@@ -41,12 +41,12 @@ test('scorecard reads real TS-index storage and excludes incomplete timeframe co
     assert.equal(scorecard.ok, true);
     assert.equal(scorecard.schema_version, 2);
     assert.equal(scorecard.total_symbols, 2);
-    assert.deepEqual(scorecard.rows.map(row => row.symbol), ['FRESHUSDT']);
+    assert.deepEqual(scorecard.rows.map((row: Record<string, any>) => row.symbol), ['FRESHUSDT']);
     assert.equal(scorecard.exclusions[0]?.reasons[0]?.reason, 'insufficient data');
     assert.equal(scorecard.rows[0]?.data_as_of, new Date(NOW - PERIODS['4h']).toISOString());
     const output = renderScorecard(scorecard.rows, scorecard.filters, scorecard.elapsed_ms, scorecard, scorecard.market_context, { width: 80, colorize: false });
     assert.match(output, /1 eligible  ·  0 degraded  ·  1 excluded/);
-    assert.ok(output.split('\n').every(line => line.length <= 80));
+    assert.ok(output.split('\n').every((line: string) => line.length <= 80));
   } finally {
     fs.rmSync(tsDir, { recursive: true, force: true });
   }

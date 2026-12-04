@@ -1,8 +1,8 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { EventLedger, GENESIS_PREV_HASH } from '../../../../backend/data/storage/event_ledger.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { EventLedger, GENESIS_PREV_HASH } = require('../../../../backend/data/storage/event_ledger.ts');
 
 test('Pillar 3: EventLedger maintains unbroken SHA-256 hash chain and detects tampering', () => {
   const tmpDir = fs.mkdtempSync(path.join('/tmp/opencode', 'sovereign-event-ledger-'));
@@ -56,7 +56,7 @@ test('EventLedger memory mode and event filters preserve source behavior', () =>
   ledger.append('QUOTE', { symbol: 'ETH' }, 30);
 
   assert.equal(ledger.count, 3);
-  assert.deepEqual(ledger.getEvents({ eventType: 'QUOTE' }).map((event) => event.timestamp), [10, 30]);
-  assert.deepEqual(ledger.getEvents({ sinceTimestamp: 20, limit: 1 }).map((event) => event.event_type), ['QUOTE']);
+  assert.deepEqual(ledger.getEvents({ eventType: 'QUOTE' }).map((event: Record<string, any>) => event.timestamp), [10, 30]);
+  assert.deepEqual(ledger.getEvents({ sinceTimestamp: 20, limit: 1 }).map((event: Record<string, any>) => event.event_type), ['QUOTE']);
   assert.equal(ledger.verifyIntegrity().valid, true);
 });

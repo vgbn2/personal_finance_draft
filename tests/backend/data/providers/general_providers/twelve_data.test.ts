@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fetchTwelveDataSnapshot, normalizeSymbol } from '../../../../../backend/data/providers/general_providers/twelve_data.ts';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { fetchTwelveDataSnapshot, normalizeSymbol } = require('../../../../../backend/data/providers/general_providers/twelve_data.ts');
 
 test('Twelve Data builds request and converts response rows into ordered OHLCV candles', async () => {
   const originalFetch = globalThis.fetch;
@@ -26,7 +26,7 @@ test('Twelve Data builds request and converts response rows into ordered OHLCV c
     assert.equal(requests[0]?.searchParams.get('apikey'), 'fixture-key');
     assert.equal(requests[0]?.searchParams.get('start_date'), '2026-05-30T00:00:00.000Z');
     assert.equal(requests[0]?.searchParams.get('end_date'), '2026-06-01T00:00:00.000Z');
-    assert.deepEqual(rows.map(({ timestamp, open, high, low, close, volume, provider, symbol }) => ({ timestamp, open, high, low, close, volume, provider, symbol })), [
+    assert.deepEqual(rows.map(({ timestamp, open, high, low, close, volume, provider, symbol }: Record<string, any>) => ({ timestamp, open, high, low, close, volume, provider, symbol })), [
       { timestamp: '2026-05-31T09:00:00.000Z', open: 1, high: 2, low: 0.5, close: 1.5, volume: 10, provider: 'twelve', symbol: 'BTCUSDT' },
       { timestamp: '2026-05-31T10:00:00.000Z', open: 1.5, high: 2.5, low: 1, close: 2, volume: 12, provider: 'twelve', symbol: 'BTCUSDT' },
     ]);
