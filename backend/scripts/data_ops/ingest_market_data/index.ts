@@ -77,7 +77,7 @@ const {
   fetchJson,
   REPO_ROOT,
   API_CACHE_DIR
-} = require('../../../../shared/lib/providers/index.js');
+} = require('../../../../shared/lib/providers/index.ts');
 
 const { fetchPaginated, fetchParallelBackfill, BARS_PER_DAY } = require('../../../../shared/lib/data/backfill.ts');
 const { withFileLockSync } = require('../../../../shared/lib/runtime/file_lock.ts');

@@ -1,6 +1,6 @@
-const { cachedFetch, fetchJson, REPO_ROOT } = require('./common');
-const path = require('node:path');
-const fs = require('node:fs');
+const { cachedFetch, fetchJson, REPO_ROOT } = require('./common.ts') as import('./common.ts').CommonModule;
+const path = require('node:path') as typeof import('node:path');
+const fs = require('node:fs') as typeof import('node:fs');
 
 const COINGECKO_BASE = 'https://api.coingecko.com/api/v3';
 const ID_MAP_PATH = path.join(REPO_ROOT, 'storage', 'data', 'cache', 'coingecko_id_map.json');
@@ -9,7 +9,7 @@ const ID_MAP_PATH = path.join(REPO_ROOT, 'storage', 'data', 'cache', 'coingecko_
 // and that list has symbol collisions (multiple coins share "pol"/"pepe"), with
 // the auto-built map keeping whichever coin appears last. These explicit ids pin
 // the canonical coin for the symbols in our universe so resolution is deterministic.
-const COINGECKO_ID_OVERRIDES = {
+const COINGECKO_ID_OVERRIDES: Record<string, string> = {
   BTC: 'bitcoin', ETH: 'ethereum', BNB: 'binancecoin', SOL: 'solana',
   XRP: 'ripple', DOGE: 'dogecoin', SUI: 'sui', ADA: 'cardano',
   LINK: 'chainlink', PEPE: 'pepe', WIF: 'dogwifcoin', SHIB: 'shiba-inu',
@@ -23,7 +23,7 @@ const COINGECKO_ID_OVERRIDES = {
 // Strip a trading-pair quote suffix so "POLUSDT" resolves on the base ticker "POL".
 // Guard against bare stablecoins ("USDT" -> "" would break resolution): if stripping
 // empties the symbol, keep the original so e.g. USDT/USDC still resolve as themselves.
-function baseSymbol(symbol) {
+function baseSymbol(symbol: string): string {
   const up = String(symbol).toUpperCase();
   const stripped = up.replace(/(USDT|USDC|BUSD|USD)$/, '');
   return stripped || up;
@@ -33,7 +33,7 @@ function baseSymbol(symbol) {
  * Resolves a (possibly pair-suffixed) symbol to a canonical CoinGecko coin id.
  * Prefers the explicit override, then falls back to the auto symbol→id map.
  */
-async function resolveCoinGeckoId(symbol) {
+async function resolveCoinGeckoId(symbol: string): Promise<string> {
   const base = baseSymbol(symbol);
   if (COINGECKO_ID_OVERRIDES[base]) return COINGECKO_ID_OVERRIDES[base];
   const map = await getCoinGeckoIdMap();
@@ -47,19 +47,19 @@ async function resolveCoinGeckoId(symbol) {
 /**
  * Loads or refreshes the CoinGecko symbol-to-id mapping.
  */
-async function getCoinGeckoIdMap() {
+async function getCoinGeckoIdMap(): Promise<Record<string, string>> {
   if (fs.existsSync(ID_MAP_PATH)) {
     const stats = fs.statSync(ID_MAP_PATH);
     const ageHours = (Date.now() - stats.mtimeMs) / (1000 * 60 * 60);
     if (ageHours < 24) {
-      return JSON.parse(fs.readFileSync(ID_MAP_PATH, 'utf8'));
+      return JSON.parse(fs.readFileSync(ID_MAP_PATH, 'utf8')) as Record<string, string>;
     }
   }
 
   console.log('[COINGECKO] Refreshing ID map...');
-  const list = await fetchJson(`${COINGECKO_BASE}/coins/list`);
-  const map = {};
-  list.forEach(coin => {
+  const list = await fetchJson<Array<{ id: string; symbol: string }>>(`${COINGECKO_BASE}/coins/list`);
+  const map: Record<string, string> = {};
+  list.forEach((coin) => {
     map[coin.symbol.toLowerCase()] = coin.id;
   });
 
@@ -68,13 +68,25 @@ async function getCoinGeckoIdMap() {
   return map;
 }
 
+interface CoinGeckoMarketChartResponse {
+  prices?: Array<[number, number]>;
+  market_caps?: Array<[number, number]>;
+  total_volumes?: Array<[number, number]>;
+}
+
+interface CoinGeckoCandle {
+  openTime: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
 /**
  * Fetches historical market data (price, market cap, volume) from CoinGecko.
- * @param {string} symbol - The coin symbol (e.g., "BTC")
- * @param {number} days - Number of days of history
- * @returns {Promise<Object[]>}
  */
-async function fetchCoinGeckoHistory(symbol, days = 30) {
+async function fetchCoinGeckoHistory(symbol: string, days: number = 30) {
   const map = await getCoinGeckoIdMap();
   const id = map[symbol.toLowerCase()];
   if (!id) {
@@ -82,7 +94,7 @@ async function fetchCoinGeckoHistory(symbol, days = 30) {
   }
 
   const url = `${COINGECKO_BASE}/coins/${id}/market_chart?vs_currency=usd&days=${days}`;
-  const data = await fetchJson(url);
+  const data = await fetchJson<CoinGeckoMarketChartResponse>(url);
 
   // CoinGecko returns [timestamp, value] arrays
   const records = [];
@@ -91,7 +103,7 @@ async function fetchCoinGeckoHistory(symbol, days = 30) {
   const volumes = data.total_volumes || [];
 
   for (let i = 0; i < prices.length; i++) {
-    const [timestamp, price] = prices[i];
+    const [timestamp, price] = prices[i]!;
     const [, marketCap] = marketCaps[i] || [0, 0];
     const [, volume] = volumes[i] || [0, 0];
 
@@ -120,20 +132,16 @@ async function fetchCoinGeckoHistory(symbol, days = 30) {
  * daily volume; `aggregateCandles` then buckets them to the requested timeframe.
  * Volume/close are correct; intrabar high/low are not available from this source,
  * which is acceptable for a last-resort fallback that keeps the close series fresh.
- *
- * @param {string} symbol - Pair or bare ticker (e.g. "POLUSDT" or "POL")
- * @param {number} days   - Days of history to request
- * @returns {Promise<Array<{openTime:number, open:number, high:number, low:number, close:number, volume:number}>>}
  */
-async function fetchCoinGeckoBaseCandles(symbol, days = 365) {
+async function fetchCoinGeckoBaseCandles(symbol: string, days: number = 365): Promise<CoinGeckoCandle[]> {
   const id = await resolveCoinGeckoId(symbol);
   const url = `${COINGECKO_BASE}/coins/${id}/market_chart?vs_currency=usd&days=${days}`;
-  const data = await fetchJson(url);
+  const data = await fetchJson<CoinGeckoMarketChartResponse>(url);
 
   const prices = data.prices || [];
   const volumes = data.total_volumes || [];
   return prices
-    .map(([timestamp, price], i) => {
+    .map(([timestamp, price], i): CoinGeckoCandle => {
       const [, volume] = volumes[i] || [0, 0];
       return {
         openTime: Number(timestamp),
@@ -152,17 +160,13 @@ async function fetchCoinGeckoBaseCandles(symbol, days = 365) {
  * Used to reconstruct historical crypto aggregates (total mcap, dominance, stablecoin
  * mcap) since the free /global endpoint is snapshot-only. Buckets to one point per UTC
  * day (last value wins) so series across coins can be aligned by date.
- *
- * @param {string} symbol - Pair or bare ticker (e.g. "BTCUSDT" or "BTC")
- * @param {number} days   - Days of history (>=365 yields daily granularity)
- * @returns {Promise<Map<string, number>>} date "YYYY-MM-DD" -> market_cap (USD)
  */
-async function fetchCoinGeckoMcapSeries(symbol, days = 365) {
+async function fetchCoinGeckoMcapSeries(symbol: string, days: number = 365): Promise<Map<string, number>> {
   const id = await resolveCoinGeckoId(symbol);
   const url = `${COINGECKO_BASE}/coins/${id}/market_chart?vs_currency=usd&days=${days}`;
-  const data = await fetchJson(url);
+  const data = await fetchJson<CoinGeckoMarketChartResponse>(url);
   const caps = data.market_caps || [];
-  const byDay = new Map();
+  const byDay = new Map<string, number>();
   for (const [timestamp, mcap] of caps) {
     if (!Number.isFinite(mcap) || mcap <= 0) continue;
     const date = new Date(Number(timestamp)).toISOString().slice(0, 10);

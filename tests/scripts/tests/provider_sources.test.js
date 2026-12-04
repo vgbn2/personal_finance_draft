@@ -1,9 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const commonPath = require.resolve('../../../shared/lib/providers/common');
-const finnhubPath = require.resolve('../../../shared/lib/providers/finnhub');
-const twelvePath = require.resolve('../../../shared/lib/providers/twelve');
+const commonPath = require.resolve('../../../shared/lib/providers/common.ts');
+const finnhubPath = require.resolve('../../../shared/lib/providers/finnhub.ts');
+const twelvePath = require.resolve('../../../shared/lib/providers/twelve.ts');
 
 function withStubbedCommon(fetchJsonImpl, run) {
   const originalCommon = require.cache[commonPath];

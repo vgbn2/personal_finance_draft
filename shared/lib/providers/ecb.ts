@@ -1,4 +1,4 @@
-const { fetchJson } = require('./common');
+const { fetchJson } = require('./common.ts') as import('./common.ts').CommonModule;
 
 /**
  * ECB (European Central Bank) FX Provider.
@@ -6,7 +6,11 @@ const { fetchJson } = require('./common');
  * Note: ECB primarily publishes rates against EUR.
  */
 
-async function fetchEcbFx(symbol) {
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+async function fetchEcbFx(symbol: string) {
   // Use Frankfurter as the primary reliable JSON gateway to ECB data.
   // This allows us to keep using fetchJson and standard normalization.
   const pair = String(symbol || '').trim().toUpperCase();
@@ -34,12 +38,12 @@ async function fetchEcbFx(symbol) {
       price: rate,
       source: 'ecb-frankfurter',
     };
-  } catch (err) {
-    throw new Error(`ECB fetch failed: ${err.message}`);
+  } catch (err: unknown) {
+    throw new Error(`ECB fetch failed: ${errorMessage(err)}`);
   }
 }
 
-async function fetchEcbHistory(symbol, days = 90) {
+async function fetchEcbHistory(symbol: string, days: number = 90) {
   const pair = String(symbol || '').trim().toUpperCase();
   if (pair.length !== 6) throw new Error(`Invalid FX pair: ${symbol}`);
   
@@ -55,7 +59,7 @@ async function fetchEcbHistory(symbol, days = 90) {
   const url = `https://api.frankfurter.dev/v1/${startStr}..${endStr}?base=${base}&symbols=${quote}`;
   
   try {
-    const data = await fetchJson(url);
+    const data = await fetchJson<{ rates?: Record<string, Record<string, number>> }>(url);
     if (!data.rates) throw new Error('No historical rates returned');
 
     return Object.entries(data.rates).map(([date, rates]) => {
@@ -75,8 +79,8 @@ async function fetchEcbHistory(symbol, days = 90) {
         source: 'ecb-frankfurter',
       };
     });
-  } catch (err) {
-    throw new Error(`ECB history fetch failed: ${err.message}`);
+  } catch (err: unknown) {
+    throw new Error(`ECB history fetch failed: ${errorMessage(err)}`);
   }
 }
 

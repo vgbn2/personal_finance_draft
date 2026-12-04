@@ -1,4 +1,4 @@
-const { fetchKalshiPredictionEvent, fetchJson } = require('../../../../../shared/lib/providers/index.js');
+const { fetchKalshiPredictionEvent, fetchJson } = require('../../../../../shared/lib/providers/index.ts');
 const {
   resolveTunableRegressionFidelity,
   bucketTicksToOhlcv,

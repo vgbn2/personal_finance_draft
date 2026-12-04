@@ -11,7 +11,7 @@ const {
   fetchFrankfurterFx,
   fetchEcbFx,
   fetchEcbHistory,
-} = require('../../../../shared/lib/providers/index.js');
+} = require('../../../../shared/lib/providers/index.ts');
 
 const {
   fetchPolymarketMarkets,
@@ -65,7 +65,7 @@ async function fetchYahooBreadthProxy() { return notImplementedProvider('yahoo',
 const FAMILIES_MANIFEST = [
   { id: 'equities', configKey: 'equities', itemsKey: 'symbols', fetcher: async (p, s, t, cfg, opts) => {
         if (p === 'tradingview') {
-          const { fetchTradingViewQuotes } = require('../../../../shared/lib/providers/tradingview.js');
+          const { fetchTradingViewQuotes } = require('../../../../shared/lib/providers/tradingview.ts');
           return fetchTradingViewQuotes([s]);
         }
         if (p === 'finnhub') return fetchFinnhubSnapshot('equities', s, t, opts);
@@ -75,7 +75,7 @@ const FAMILIES_MANIFEST = [
     },
   { id: 'indices', configKey: 'indices', itemsKey: 'symbols', fetcher: async (p, s, t, cfg, opts) => {
         if (p === 'tradingview') {
-          const { fetchTradingViewQuotes } = require('../../../../shared/lib/providers/tradingview.js');
+          const { fetchTradingViewQuotes } = require('../../../../shared/lib/providers/tradingview.ts');
           return fetchTradingViewQuotes([s]);
         }
         if (p === 'twelve') return fetchTwelveDataSnapshot('indices', s, t, opts);
@@ -93,7 +93,7 @@ const FAMILIES_MANIFEST = [
   },
   { id: 'commodities', configKey: 'commodities', itemsKey: 'symbols', fetcher: async (p, s, t, cfg, opts) => {
         if (p === 'tradingview') {
-          const { fetchTradingViewQuotes } = require('../../../../shared/lib/providers/tradingview.js');
+          const { fetchTradingViewQuotes } = require('../../../../shared/lib/providers/tradingview.ts');
           return fetchTradingViewQuotes([s]);
         }
         if (p === 'twelve') return fetchTwelveDataSnapshot('commodities', s, t, opts);
@@ -102,7 +102,7 @@ const FAMILIES_MANIFEST = [
     },
   { id: 'fx', configKey: 'fx', itemsKey: 'symbols', fetcher: async (p, s, t, cfg, opts) => {
       if (p === 'tradingview') {
-        const { fetchTradingViewQuotes } = require('../../../../shared/lib/providers/tradingview.js');
+        const { fetchTradingViewQuotes } = require('../../../../shared/lib/providers/tradingview.ts');
         return fetchTradingViewQuotes([s]);
       }
         if (p === 'yahoo') return fetchFxSnapshot('fx', p, s, t, cfg, opts);
@@ -126,7 +126,7 @@ const FAMILIES_MANIFEST = [
     },
   { id: 'crypto', configKey: 'crypto', itemsKey: 'symbols', fetcher: async (p, s, t, cfg, opts) => {
         if (p === 'tradingview') {
-          const { fetchTradingViewQuotes } = require('../../../../shared/lib/providers/tradingview.js');
+          const { fetchTradingViewQuotes } = require('../../../../shared/lib/providers/tradingview.ts');
           return fetchTradingViewQuotes([s]);
         }
         if (p === 'finnhub') return fetchFinnhubSnapshot('crypto', s, t, opts);

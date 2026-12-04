@@ -1,27 +1,56 @@
-const fs = require('node:fs/promises');
-const path = require('node:path');
-const crypto = require('node:crypto');
+const fs = require('node:fs/promises') as typeof import('node:fs/promises');
+const path = require('node:path') as typeof import('node:path');
+const crypto = require('node:crypto') as typeof import('node:crypto');
 
-const { REPO_ROOT, API_CACHE_DIR } = require('../runtime/paths');
+const { REPO_ROOT, API_CACHE_DIR } = require('../runtime/paths.ts') as {
+  REPO_ROOT: string;
+  API_CACHE_DIR: string;
+};
 const API_CACHE_TTL_MS = 60 * 60 * 1000;
 const API_CACHE_PRUNE_AGE_MS = 2 * API_CACHE_TTL_MS;
 const API_CACHE_MAX_ENTRIES = 25000;
 
+interface RateLimiterEntry {
+  lastCall: number;
+  minDelay: number;
+}
+
+export interface PruneApiCacheOptions {
+  cacheDir?: string;
+  maxAgeMs?: number;
+  maxEntries?: number;
+  now?: number;
+}
+
+interface CacheEntryMeta {
+  file: string;
+  mtimeMs: number;
+  size: number;
+}
+
+export interface CachedFetchResponse {
+  json: () => Promise<any>;
+  ok: boolean;
+  status: number;
+  from_cache?: boolean;
+}
+
 // Centralized rate limiters per domain
-const LIMITERS = new Map();
+const LIMITERS = new Map<string, RateLimiterEntry>();
 
 /**
  * Simple Token Bucket / Delay queue per host
  */
-async function rateLimit(host) {
-  if (!LIMITERS.has(host)) {
-    LIMITERS.set(host, { lastCall: 0, minDelay: 250 });
+async function rateLimit(host: string): Promise<void> {
+  let limiter = LIMITERS.get(host);
+  if (!limiter) {
+    limiter = { lastCall: 0, minDelay: 250 };
+    LIMITERS.set(host, limiter);
   }
-  const limiter = LIMITERS.get(host);
   const now = Date.now();
   const wait = Math.max(0, limiter.lastCall + limiter.minDelay - now);
   if (wait > 0) {
-    await new Promise(r => setTimeout(r, wait));
+    await new Promise((r) => setTimeout(r, wait));
   }
   limiter.lastCall = Date.now();
 }
@@ -31,23 +60,25 @@ async function pruneApiCache({
   maxAgeMs = API_CACHE_PRUNE_AGE_MS,
   maxEntries = API_CACHE_MAX_ENTRIES,
   now = Date.now(),
-} = {}) {
-  let names;
+}: PruneApiCacheOptions = {}): Promise<{ scanned: number; deleted: number; freed_bytes: number }> {
+  let names: string[];
   try {
-    names = (await fs.readdir(cacheDir)).filter((name) => name.endsWith('.json'));
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return { scanned: 0, deleted: 0, freed_bytes: 0 };
+    names = (await fs.readdir(cacheDir)).filter((name: string) => name.endsWith('.json'));
+  } catch (error: unknown) {
+    if (error && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 'ENOENT') {
+      return { scanned: 0, deleted: 0, freed_bytes: 0 };
+    }
     throw error;
   }
 
-  const retained = [];
+  const retained: CacheEntryMeta[] = [];
   let deleted = 0;
   let freedBytes = 0;
   const batchSize = 256;
 
   for (let offset = 0; offset < names.length; offset += batchSize) {
     const batch = names.slice(offset, offset + batchSize);
-    const entries = await Promise.all(batch.map(async (name) => {
+    const entries = await Promise.all(batch.map(async (name: string): Promise<CacheEntryMeta | null> => {
       const file = path.join(cacheDir, name);
       try {
         const stat = await fs.stat(file);
@@ -57,7 +88,7 @@ async function pruneApiCache({
       }
     }));
 
-    for (const entry of entries.filter(Boolean)) {
+    for (const entry of entries.filter((item): item is CacheEntryMeta => item !== null)) {
       if (now - entry.mtimeMs > maxAgeMs) {
         try {
           await fs.unlink(entry.file);
@@ -84,7 +115,11 @@ async function pruneApiCache({
   return { scanned: names.length, deleted, freed_bytes: freedBytes };
 }
 
-async function cachedFetch(url, options = {}, ttl = API_CACHE_TTL_MS) {
+async function cachedFetch(
+  url: string | URL,
+  options: RequestInit = {},
+  ttl: number = API_CACHE_TTL_MS,
+): Promise<Response | CachedFetchResponse> {
   const urlStr = url.toString();
   const urlObj = new URL(urlStr);
   const host = urlObj.host;
@@ -130,17 +165,28 @@ async function cachedFetch(url, options = {}, ttl = API_CACHE_TTL_MS) {
   return response;
 }
 
-async function fetchJson(url, options = {}) {
+async function fetchJson<T = any>(url: string | URL, options: RequestInit = {}): Promise<T> {
   const response = await cachedFetch(url, {
     ...options,
-    headers: { 
-        ...options.headers,
-        'accept': 'application/json',
-        'user-agent': 'sovereign-market-ingestor/2.0' 
-    }
+    headers: {
+      ...options.headers,
+      'accept': 'application/json',
+      'user-agent': 'sovereign-market-ingestor/2.0',
+    },
   });
   if (!response.ok) throw new Error(`Request to ${url} failed: ${response.status}`);
-  return response.json();
+  return response.json() as Promise<T>;
+}
+
+export interface CommonModule {
+  cachedFetch: typeof cachedFetch;
+  fetchJson: typeof fetchJson;
+  pruneApiCache: typeof pruneApiCache;
+  REPO_ROOT: string;
+  API_CACHE_DIR: string;
+  API_CACHE_TTL_MS: number;
+  API_CACHE_PRUNE_AGE_MS: number;
+  API_CACHE_MAX_ENTRIES: number;
 }
 
 module.exports = {
@@ -152,4 +198,4 @@ module.exports = {
   API_CACHE_TTL_MS,
   API_CACHE_PRUNE_AGE_MS,
   API_CACHE_MAX_ENTRIES,
-};
+} satisfies CommonModule;

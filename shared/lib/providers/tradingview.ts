@@ -1,21 +1,66 @@
-let TradingView = null;
-try { TradingView = require('@mathieuc/tradingview'); } catch { /* optional dep — not installed in all envs */ }
+interface TradingViewQuotePayload {
+  lp?: number;
+  bid?: number;
+  ask?: number;
+  volume?: number;
+  sector?: string | null;
+  industry?: string | null;
+  description?: string | null;
+  local_description?: string | null;
+}
+
+interface TradingViewQuoteResult {
+  symbol: string | undefined;
+  exchange: string | undefined;
+  full_symbol: string;
+  provider: string;
+  timestamp: string;
+  price: number | undefined;
+  bid: number | undefined;
+  ask: number | undefined;
+  volume: number | undefined;
+  sector: string | null;
+  industry: string | null;
+  description: string | null;
+  source: string;
+}
+
+interface TradingViewTicker {
+  onData: (cb: (data: TradingViewQuotePayload) => void) => void;
+  onError: (cb: (err: unknown) => void) => void;
+  close: () => void;
+}
+
+interface TradingViewClient {
+  Session: {
+    Quote: new () => {
+      Market: new (symbol: string) => TradingViewTicker;
+    };
+  };
+  end: () => void;
+}
+
+interface TradingViewModule {
+  getQuotes?: (opts: { symbols: string[]; timeout: number }) => Promise<Record<string, TradingViewQuotePayload>>;
+  Client: new () => TradingViewClient;
+}
+
+let TradingView: TradingViewModule | null = null;
+try { TradingView = require('@mathieuc/tradingview') as TradingViewModule; } catch { /* optional dep — not installed in all envs */ }
 
 /**
  * Fetches real-time or delayed quotes and metadata (sector/industry) for a list of symbols.
- * @param {string[]} symbols - Array of symbols with exchange prefix (e.g., ["NASDAQ:AAPL", "BINANCE:BTCUSDT"])
- * @returns {Promise<Object[]>}
  */
-async function fetchTradingViewQuotes(symbols) {
+async function fetchTradingViewQuotes(symbols: string[]): Promise<TradingViewQuoteResult[]> {
   if (!TradingView) return [];
   if (!symbols || symbols.length === 0) return [];
 
   if (typeof TradingView.getQuotes === 'function') {
-    const quotes = await TradingView.getQuotes({ symbols, timeout: 15000 }).catch((err) => {
-      console.error('[TradingView] Quote fetch error:', err?.message || err);
-      return {};
+    const quotes = await TradingView.getQuotes({ symbols, timeout: 15000 }).catch((err: unknown) => {
+      console.error('[TradingView] Quote fetch error:', err instanceof Error ? err.message : err);
+      return {} as Record<string, TradingViewQuotePayload>;
     });
-    return Object.entries(quotes).map(([fullSymbol, data]) => ({
+    return Object.entries(quotes).map(([fullSymbol, data]: [string, TradingViewQuotePayload]) => ({
       symbol: fullSymbol.split(':').pop(),
       exchange: fullSymbol.split(':')[0],
       full_symbol: fullSymbol,
@@ -32,9 +77,10 @@ async function fetchTradingViewQuotes(symbols) {
     }));
   }
 
+  const tv = TradingView;
   return new Promise((resolve) => {
-    const client = new TradingView.Client();
-    const results = [];
+    const client = new tv.Client();
+    const results: TradingViewQuoteResult[] = [];
     let receivedCount = 0;
 
     // Timeout to prevent hanging
@@ -43,11 +89,11 @@ async function fetchTradingViewQuotes(symbols) {
       resolve(results);
     }, 15000);
 
-    symbols.forEach(symbol => {
+    symbols.forEach((symbol: string) => {
       const chart = new client.Session.Quote();
       const ticker = new chart.Market(symbol);
 
-      ticker.onData((data) => {
+      ticker.onData((data: TradingViewQuotePayload) => {
         results.push({
           symbol: symbol.split(':').pop(),
           exchange: symbol.split(':')[0],
@@ -74,7 +120,7 @@ async function fetchTradingViewQuotes(symbols) {
         }
       });
 
-      ticker.onError((err) => {
+      ticker.onError((err: unknown) => {
         console.error(`[TradingView] Error for ${symbol}:`, err);
         receivedCount++;
         if (receivedCount === symbols.length) {

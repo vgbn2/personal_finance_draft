@@ -1,11 +1,22 @@
-const { fetchJson } = require('./common');
+const { fetchJson } = require('./common.ts') as import('./common.ts').CommonModule;
 
-async function fetchFredLatest(seriesId) {
+interface FredObservation {
+  date: string;
+  value: string;
+  realtime_start?: string;
+}
+
+interface WorldBankEntry {
+  date: string;
+  value: string | number | null;
+}
+
+async function fetchFredLatest(seriesId: string) {
   const apiKey = process.env.FRED_API_KEY;
   if (!apiKey) throw new Error('FRED_API_KEY missing');
 
   const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${seriesId}&api_key=${apiKey}&file_type=json&sort_order=desc&limit=1`;
-  const data = await fetchJson(url);
+  const data = await fetchJson<{ observations?: FredObservation[] }>(url);
   const obs = data.observations?.[0];
   if (!obs) throw new Error(`No observations for FRED series ${seriesId}`);
 
@@ -20,9 +31,9 @@ async function fetchFredLatest(seriesId) {
   };
 }
 
-async function fetchWorldBankLatest(country, indicator) {
+async function fetchWorldBankLatest(country: string, indicator: string) {
   const url = `https://api.worldbank.org/v2/country/${country}/indicator/${indicator}?format=json&per_page=60`;
-  const data = await fetchJson(url);
+  const data = await fetchJson<[unknown, WorldBankEntry[]?]>(url);
   const val = (data[1] || []).find((row) => row && row.value !== null && row.value !== undefined);
   if (!val) throw new Error(`No World Bank data for ${country}:${indicator}`);
 
@@ -31,22 +42,22 @@ async function fetchWorldBankLatest(country, indicator) {
     country,
     indicator,
     timestamp: new Date(`${val.date}-01-01`).toISOString(),
-    value: parseFloat(val.value),
+    value: parseFloat(String(val.value)),
     source: 'worldbank',
   };
 }
 
-async function fetchFredHistory(seriesId, days) {
+async function fetchFredHistory(seriesId: string, days: number) {
   const apiKey = process.env.FRED_API_KEY;
   if (!apiKey) throw new Error('FRED_API_KEY missing');
 
   const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
   const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${seriesId}&api_key=${apiKey}&file_type=json&sort_order=desc&observation_start=${startDate}`;
-  const data = await fetchJson(url);
+  const data = await fetchJson<{ observations?: FredObservation[] }>(url);
   const obs = data.observations;
   if (!obs || obs.length === 0) throw new Error(`No observations for FRED series ${seriesId}`);
 
-  return obs.map(o => ({
+  return obs.map((o) => ({
     provider: 'fred',
     series_id: seriesId,
     timestamp: new Date(o.date).toISOString(),
@@ -57,20 +68,20 @@ async function fetchFredHistory(seriesId, days) {
   }));
 }
 
-async function fetchWorldBankHistory(country, indicator, days) {
+async function fetchWorldBankHistory(country: string, indicator: string, days: number) {
   const startYear = new Date(Date.now() - days * 24 * 60 * 60 * 1000).getFullYear();
   const endYear = new Date().getFullYear();
   const url = `https://api.worldbank.org/v2/country/${country}/indicator/${indicator}?format=json&date=${startYear}:${endYear}`;
-  const data = await fetchJson(url);
+  const data = await fetchJson<[unknown, WorldBankEntry[]?]>(url);
   const vals = data[1];
   if (!vals || vals.length === 0) throw new Error(`No World Bank data for ${country}:${indicator}`);
 
-  return vals.filter(v => v.value !== null).map(v => ({
+  return vals.filter((v) => v.value !== null).map((v) => ({
     provider: 'world_bank',
     country,
     indicator,
     timestamp: new Date(v.date.includes('M') ? v.date.replace('M', '-') + '-01' : `${v.date}-01-01`).toISOString(),
-    value: parseFloat(v.value),
+    value: parseFloat(String(v.value)),
     source: 'worldbank',
   }));
 }

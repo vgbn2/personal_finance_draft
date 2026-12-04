@@ -1,8 +1,40 @@
-const { fetchJson } = require('./common');
+const { fetchJson } = require('./common.ts') as import('./common.ts').CommonModule;
 
-async function fetchBinanceBaseCandles(symbol, limit = 1000, interval = '1d', startTime = null, endTime = null) {
+export interface BinanceCandle {
+  openTime: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface BinanceLiveBar {
+  timestamp: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface BinanceLiveFeedOptions {
+  timeframe?: string;
+  tsDir?: string | null;
+  onBar?: ((symbol: string, bar: BinanceLiveBar) => void) | null;
+  onError?: ((err: unknown) => void) | null;
+  reconnectMs?: number;
+}
+
+async function fetchBinanceBaseCandles(
+  symbol: string,
+  limit: number = 1000,
+  interval: string = '1d',
+  startTime: number | null = null,
+  endTime: number | null = null,
+): Promise<BinanceCandle[]> {
   const MAX_PER_CALL = 1000;
-  const allBars = [];
+  const allBars: BinanceCandle[] = [];
   let currentEndTime = endTime || Date.now();
   let remaining = limit;
   let calls = 0;
@@ -21,10 +53,10 @@ async function fetchBinanceBaseCandles(symbol, limit = 1000, interval = '1d', st
     if (startTime) url.searchParams.set('startTime', String(startTime));
     url.searchParams.set('endTime', String(currentEndTime));
 
-    const rows = await fetchJson(url.toString());
+    const rows = await fetchJson<Array<[number | string, number | string, number | string, number | string, number | string, number | string]>>(url.toString());
     if (!Array.isArray(rows) || rows.length === 0) break;
 
-    const bars = rows.map((row) => {
+    const bars: BinanceCandle[] = rows.map((row) => {
       const [openTime, o, h, l, c, v] = row;
       return {
         openTime: Number(openTime),
@@ -37,13 +69,13 @@ async function fetchBinanceBaseCandles(symbol, limit = 1000, interval = '1d', st
     });
 
     for (let i = 0; i < bars.length; i++) {
-      allBars.push(bars[i]);
+      allBars.push(bars[i]!);
     }
     remaining -= bars.length;
     calls++;
 
     // Move endTime back to just before the earliest bar fetched in this block
-    currentEndTime = bars[0].openTime - 1;
+    currentEndTime = bars[0]!.openTime - 1;
 
     if (startTime && currentEndTime <= startTime) break;
     if (bars.length < fetchLimit) break; // No more historical data
@@ -57,7 +89,7 @@ async function fetchBinanceBaseCandles(symbol, limit = 1000, interval = '1d', st
 }
 
 // Live WebSocket feed — writes closed klines to ts-index via mergeWriteBin
-function startBinanceLiveFeed(symbols, options = {}) {
+function startBinanceLiveFeed(symbols: string[], options: BinanceLiveFeedOptions = {}) {
   if (typeof WebSocket === 'undefined') {
     console.warn('[binance] WebSocket not available in this Node version — live feed disabled');
     return { stop() {} };
@@ -72,28 +104,42 @@ function startBinanceLiveFeed(symbols, options = {}) {
   } = options;
 
   let stopped = false;
-  let ws = null;
+  let ws: WebSocket | null = null;
 
-  function getStorageDir() {
+  function getStorageDir(): string {
     if (tsDir) return tsDir;
-    const { STORAGE_TS_DIR } = require('../runtime/paths');
+    const { STORAGE_TS_DIR } = require('../runtime/paths.ts') as { STORAGE_TS_DIR: string };
     return STORAGE_TS_DIR;
   }
 
-  function connect() {
+  function connect(): void {
     if (stopped) return;
 
     const streams = symbols
-      .map((s) => `${s.toLowerCase()}@kline_${timeframe}`)
+      .map((s: string) => `${s.toLowerCase()}@kline_${timeframe}`)
       .join('/');
     const url = `wss://stream.binance.com:9443/stream?streams=${streams}`;
 
     ws = new WebSocket(url);
 
-    ws.onmessage = (event) => {
-      let msg;
+    ws.onmessage = (event: MessageEvent) => {
+      let msg: {
+        data?: {
+          s?: string;
+          k?: {
+            x?: boolean;
+            t: number;
+            o: string | number;
+            h: string | number;
+            l: string | number;
+            c: string | number;
+            v: string | number;
+            s?: string;
+          };
+        };
+      };
       try {
-        msg = JSON.parse(event.data);
+        msg = JSON.parse(String(event.data));
       } catch {
         return;
       }
@@ -101,7 +147,7 @@ function startBinanceLiveFeed(symbols, options = {}) {
       const k = msg && msg.data && msg.data.k;
       if (!k || k.x !== true) return; // only closed klines
 
-      const bar = {
+      const bar: BinanceLiveBar = {
         timestamp: new Date(k.t).toISOString(),
         open: Number(k.o),
         high: Number(k.h),
@@ -110,14 +156,16 @@ function startBinanceLiveFeed(symbols, options = {}) {
         volume: Number(k.v),
       };
 
-      const symbol = (msg.data.s || k.s || '').toUpperCase();
+      const symbol = (msg.data?.s || k.s || '').toUpperCase();
 
-      const { mergeWriteBin } = require('../market/validation');
+      const { mergeWriteBin } = require('../market/validation.ts') as {
+        mergeWriteBin: (dir: string, meta: Record<string, unknown>, bars: BinanceLiveBar[]) => void;
+      };
       const dir = getStorageDir();
       const meta = { symbol, timeframe, family: 'crypto', provider: 'binance', count: 1 };
       try {
         mergeWriteBin(dir, meta, [bar]);
-      } catch (err) {
+      } catch (err: unknown) {
         if (onError) onError(err);
         else console.error('[binance] mergeWriteBin error:', err);
       }
@@ -125,8 +173,8 @@ function startBinanceLiveFeed(symbols, options = {}) {
       if (onBar) onBar(symbol, bar);
     };
 
-    ws.onerror = (event) => {
-      const err = event.error || new Error('WebSocket error');
+    ws.onerror = (event: Event) => {
+      const err = (event as { error?: unknown }).error || new Error('WebSocket error');
       if (onError) onError(err);
       else console.error('[binance] WebSocket error:', err);
     };

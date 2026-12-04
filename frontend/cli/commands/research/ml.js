@@ -100,7 +100,7 @@ async function commandFeaturesDump(args) {
     if (anchors[k]) anchorReport[k] = anchors[k].length;
   }
   if (useFred && process.env.FRED_API_KEY) {
-    const { fetchFredHistory } = require('../../../../shared/lib/providers/macro');
+    const { fetchFredHistory } = require('../../../../shared/lib/providers/macro.ts');
     for (const [name, seriesId] of Object.entries(FRED_ANCHORS)) {
       try {
         const series = fredRecordsToSeries(await fetchFredHistory(seriesId, days));

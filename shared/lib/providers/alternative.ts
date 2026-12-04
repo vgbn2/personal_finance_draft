@@ -1,11 +1,11 @@
-const { fetchJson } = require('./common');
+const { fetchJson } = require('./common.ts') as import('./common.ts').CommonModule;
 
-async function fetchKalshiPredictionEvent(eventTicker) {
+async function fetchKalshiPredictionEvent(eventTicker: string): Promise<unknown> {
   const url = `https://external-api.kalshi.com/trade-api/v2/events/${eventTicker}`;
   return fetchJson(url);
 }
 
-async function fetchPolymarketHistoricalPrices(slug) {
+async function fetchPolymarketHistoricalPrices(_slug: string): Promise<void> {
     // gamma-api.polymarket.com logic
 }
 

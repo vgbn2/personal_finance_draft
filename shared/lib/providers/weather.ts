@@ -1,6 +1,6 @@
-const { fetchJson } = require('./common');
+const { fetchJson } = require('./common.ts') as import('./common.ts').CommonModule;
 
-const WEATHER_LOCATION_COORDS = {
+const WEATHER_LOCATION_COORDS: Record<string, { latitude: number; longitude: number }> = {
   us_gulf: { latitude: 29.7604, longitude: -95.3698 },
   us_midwest: { latitude: 41.8781, longitude: -87.6298 },
   europe_central: { latitude: 51.9244, longitude: 4.4777 },
@@ -16,17 +16,17 @@ const NASA_POWER_PARAMETERS = [
   'ALLSKY_SFC_SW_DWN',
 ];
 
-function yyyymmdd(date) {
+function yyyymmdd(date: Date): string {
   return date.toISOString().slice(0, 10).replace(/-/g, '');
 }
 
-function numberOrNull(value) {
+function numberOrNull(value: unknown): number | null {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed !== -999 ? parsed : null;
 }
 
-function latestPowerDate(parameters) {
-  const allDates = new Set();
+function latestPowerDate(parameters: Record<string, Record<string, unknown>> | undefined): string | undefined {
+  const allDates = new Set<string>();
   for (const values of Object.values(parameters || {})) {
     for (const date of Object.keys(values || {})) {
       allDates.add(date);
@@ -34,11 +34,11 @@ function latestPowerDate(parameters) {
   }
   return [...allDates].sort().reverse().find((date) => {
     const t2m = numberOrNull(parameters?.T2M?.[date]);
-    return Number.isFinite(t2m);
+    return t2m !== null && Number.isFinite(t2m);
   });
 }
 
-async function fetchNasaPowerWeather(location) {
+async function fetchNasaPowerWeather(location: string) {
   const coords = WEATHER_LOCATION_COORDS[location];
   if (!coords) {
     throw new Error(`No NASA POWER coordinates configured for ${location}`);

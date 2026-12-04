@@ -1,6 +1,13 @@
-const { fetchJson, redactUrl } = require('./common');
+const { fetchJson, redactUrl } = require('./common.ts') as import('./common.ts').CommonModule & {
+  redactUrl: (url: string) => string;
+};
 
-async function fetchGoogleCustomSearchInterest(query) {
+interface GoogleSearchItem {
+  title?: string;
+  snippet?: string;
+}
+
+async function fetchGoogleCustomSearchInterest(query: string) {
   const apiKey = process.env.GOOGLE_API_KEY || process.env.GOOGLE_CUSTOM_SEARCH_API_KEY;
   const cx = process.env.GOOGLE_CSE_ID || process.env.GOOGLE_CUSTOM_SEARCH_ENGINE_ID;
   if (!apiKey || !cx) {
@@ -15,9 +22,12 @@ async function fetchGoogleCustomSearchInterest(query) {
 
   const payload = await fetchJson(url.toString());
   const totalResults = Number(payload?.searchInformation?.totalResults || 0);
-  const items = Array.isArray(payload.items) ? payload.items : [];
-  const relevanceSignals = items.map((item) => String(item.title || item.snippet || '').toLowerCase());
-  const keywordHits = relevanceSignals.reduce((count, text) => count + (text.includes(String(query).toLowerCase()) ? 1 : 0), 0);
+  const items: GoogleSearchItem[] = Array.isArray(payload.items) ? payload.items : [];
+  const relevanceSignals = items.map((item: GoogleSearchItem) => String(item.title || item.snippet || '').toLowerCase());
+  const keywordHits = relevanceSignals.reduce(
+    (count: number, text: string) => count + (text.includes(String(query).toLowerCase()) ? 1 : 0),
+    0,
+  );
   const interestScore = Math.max(0, Math.min(1,
     (Math.log10(totalResults + 1) / 10) + (items.length / 50) + (keywordHits / 20),
   ));
@@ -36,7 +46,7 @@ async function fetchGoogleCustomSearchInterest(query) {
   };
 }
 
-async function fetchPredictionInterestSignal(eventName, provider = 'google_custom_search') {
+async function fetchPredictionInterestSignal(eventName: string, provider: string = 'google_custom_search') {
   if (provider !== 'google_custom_search') {
     throw new Error(`Unsupported prediction interest provider: ${provider}`);
   }

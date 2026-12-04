@@ -1,8 +1,43 @@
-const { fetchJson } = require('./common');
+const { fetchJson } = require('./common.ts') as import('./common.ts').CommonModule;
 
 const BASE_URL = 'https://api.twelvedata.com/time_series';
 
-function getApiKey() {
+interface TwelveCandle {
+  family: string;
+  provider: string;
+  symbol: string;
+  timeframe: string;
+  openTime?: number;
+  timestamp: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+interface TwelveRow {
+  datetime?: string;
+  open?: string | number;
+  high?: string | number;
+  low?: string | number;
+  close?: string | number;
+  volume?: string | number;
+}
+
+interface TwelveApiResponse {
+  status?: string;
+  values?: TwelveRow[];
+}
+
+interface TwelveSnapshotOptions {
+  historyDays?: number;
+  days?: number;
+  startTime?: number | null;
+  endTime?: number | null;
+}
+
+function getApiKey(): string {
   return (
     process.env.TWELVE_DATA_API_KEY ||
     process.env.TWELVE_API_KEY ||
@@ -11,8 +46,8 @@ function getApiKey() {
   ).trim();
 }
 
-function intervalFromTimeframe(timeframe) {
-  const map = {
+function intervalFromTimeframe(timeframe: string): string {
+  const map: Record<string, string> = {
     '5m': '5min',
     '15m': '15min',
     '30m': '30min',
@@ -24,13 +59,13 @@ function intervalFromTimeframe(timeframe) {
   return map[timeframe] || '1day';
 }
 
-function baseTimeframeFromRequested(timeframes = []) {
+function baseTimeframeFromRequested(timeframes: string[] = []): string {
   const order = ['5m', '15m', '30m', '1h', '4h', '1d', '1w'];
   return order.find((tf) => timeframes.includes(tf)) || '1d';
 }
 
-function intervalMs(timeframe) {
-  const map = {
+function intervalMs(timeframe: string): number | null {
+  const map: Record<string, number> = {
     '5m': 5 * 60 * 1000,
     '15m': 15 * 60 * 1000,
     '30m': 30 * 60 * 1000,
@@ -42,13 +77,19 @@ function intervalMs(timeframe) {
   return map[timeframe] || null;
 }
 
-function aggregateCandles(candles, timeframe, family, symbol, provider) {
+function aggregateCandles(
+  candles: TwelveCandle[],
+  timeframe: string,
+  family: string,
+  symbol: string,
+  provider: string,
+): TwelveCandle[] {
   const bucketMs = intervalMs(timeframe);
   if (!bucketMs) {
     throw new Error(`Unsupported Twelve Data timeframe: ${timeframe}`);
   }
 
-  const buckets = new Map();
+  const buckets = new Map<number, TwelveCandle>();
   for (const candle of candles) {
     const ts = Number(candle.openTime);
     if (!Number.isFinite(ts)) continue;
@@ -79,7 +120,7 @@ function aggregateCandles(candles, timeframe, family, symbol, provider) {
   return Array.from(buckets.values()).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
 }
 
-function normalizeForexOrCryptoSymbol(symbol) {
+function normalizeForexOrCryptoSymbol(symbol: string): string {
   const clean = String(symbol || '').trim().toUpperCase();
   if (!clean) return clean;
   if (clean.includes('/')) return clean;
@@ -89,20 +130,26 @@ function normalizeForexOrCryptoSymbol(symbol) {
   return clean;
 }
 
-function normalizeSymbol(family, symbol) {
+function normalizeSymbol(family: string, symbol: string): string {
   if (family === 'fx' || family === 'crypto' || family === 'commodities') {
     return normalizeForexOrCryptoSymbol(symbol);
   }
   return String(symbol || '').trim().toUpperCase();
 }
 
-function parseRows(response, family, symbol, timeframe, provider) {
+function parseRows(
+  response: TwelveApiResponse | null | undefined,
+  family: string,
+  symbol: string,
+  timeframe: string,
+  provider: string,
+): TwelveCandle[] {
   if (!response || String(response.status || '').toLowerCase() !== 'ok') {
     return [];
   }
 
   const values = Array.isArray(response.values) ? response.values : [];
-  const candles = [];
+  const candles: TwelveCandle[] = [];
   for (const row of values) {
     const ts = row.datetime ? Date.parse(`${String(row.datetime).replace(' ', 'T')}Z`) : Number.NaN;
     const open = Number(row.open);
@@ -126,10 +173,17 @@ function parseRows(response, family, symbol, timeframe, provider) {
     });
   }
 
-  return candles.sort((a, b) => a.openTime - b.openTime);
+  return candles.sort((a, b) => (a.openTime ?? 0) - (b.openTime ?? 0));
 }
 
-async function fetchTwelveDataBaseCandles(family, symbol, timeframe, historyDays = 5, startTime = null, endTime = null) {
+async function fetchTwelveDataBaseCandles(
+  family: string,
+  symbol: string,
+  timeframe: string,
+  historyDays: number = 5,
+  startTime: number | null = null,
+  endTime: number | null = null,
+): Promise<TwelveCandle[]> {
   const apiKey = getApiKey();
   if (!apiKey) return [];
 
@@ -145,11 +199,16 @@ async function fetchTwelveDataBaseCandles(family, symbol, timeframe, historyDays
   url.searchParams.set('start_date', start.toISOString());
   url.searchParams.set('end_date', end.toISOString());
 
-  const response = await fetchJson(url.toString());
+  const response = await fetchJson<TwelveApiResponse>(url.toString());
   return parseRows(response, family, symbol, timeframe, 'twelve');
 }
 
-async function fetchTwelveDataSnapshot(family, symbol, timeframes, options = {}) {
+async function fetchTwelveDataSnapshot(
+  family: string,
+  symbol: string,
+  timeframes: string[],
+  options: TwelveSnapshotOptions = {},
+): Promise<TwelveCandle[]> {
   if (!Array.isArray(timeframes) || timeframes.length === 0) {
     return [];
   }
@@ -162,16 +221,17 @@ async function fetchTwelveDataSnapshot(family, symbol, timeframes, options = {})
   const baseCandles = await fetchTwelveDataBaseCandles(family, symbol, baseTimeframe, historyDays, startTime, endTime);
   if (baseCandles.length === 0) return [];
 
-  const output = [];
+  const output: TwelveCandle[] = [];
   for (const timeframe of timeframes) {
     if (timeframe === baseTimeframe) {
-      output.push(...baseCandles.map((candle) => ({ ...candle, timeframe, timestamp: candle.timestamp || new Date(candle.openTime).toISOString() })));
+      output.push(...baseCandles.map((candle) => ({ ...candle, timeframe, timestamp: candle.timestamp || new Date(candle.openTime ?? 0).toISOString() })));
       continue;
     }
 
     const bucketMs = intervalMs(timeframe);
     if (!bucketMs) continue;
-    if (intervalMs(baseTimeframe) && bucketMs < intervalMs(baseTimeframe)) {
+    const baseBucketMs = intervalMs(baseTimeframe);
+    if (baseBucketMs && bucketMs < baseBucketMs) {
       continue;
     }
     output.push(...aggregateCandles(baseCandles, timeframe, family, symbol, 'twelve'));

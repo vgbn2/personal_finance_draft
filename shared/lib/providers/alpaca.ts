@@ -1,5 +1,7 @@
-const { fetchJson } = require('./common');
-const { resolveAlpacaSettings } = require('../brokers/alpaca_env');
+const { fetchJson } = require('./common.ts') as import('./common.ts').CommonModule;
+const { resolveAlpacaSettings } = require('../brokers/alpaca_env.ts') as {
+  resolveAlpacaSettings: (env: NodeJS.ProcessEnv) => { keyId?: string; secretKey?: string };
+};
 
 // Alpaca API configuration
 // Prefers the explicit Alpaca Paper credential set; legacy generic names remain a compatibility fallback.
@@ -11,7 +13,7 @@ const MAX_PAGES = 1000;
 // ("subscription does not permit querying recent SIP data"); clamp with margin.
 const SIP_RECENT_BLACKOUT_MS = 16 * 60 * 1000;
 
-const TIMEFRAME_MAP = {
+const TIMEFRAME_MAP: Record<string, string> = {
   '1m': '1Min',
   '5m': '5Min',
   '15m': '15Min',
@@ -20,7 +22,39 @@ const TIMEFRAME_MAP = {
   '1d': '1Day',
 };
 
-function normalizeAlpacaArgs(symbol, limitOrTimeframe = DEFAULT_LIMIT, timeframeOrLimit = '1Day', startTs = null, endTs = null) {
+interface AlpacaArgs {
+  symbol: string;
+  timeframe: string;
+  limit: number;
+  startTs: number | null;
+  endTs: number | null;
+}
+
+interface AlpacaBar {
+  t: string;
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}
+
+interface AlpacaCandle {
+  openTime: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+function normalizeAlpacaArgs(
+  symbol: string,
+  limitOrTimeframe: number | string = DEFAULT_LIMIT,
+  timeframeOrLimit: string | number = '1Day',
+  startTs: number | null = null,
+  endTs: number | null = null,
+): AlpacaArgs {
   if (typeof limitOrTimeframe === 'string') {
     const parsedLimit = Number(timeframeOrLimit);
     return {
@@ -35,18 +69,24 @@ function normalizeAlpacaArgs(symbol, limitOrTimeframe = DEFAULT_LIMIT, timeframe
   const parsedLimit = Number(limitOrTimeframe);
   return {
     symbol,
-    timeframe: timeframeOrLimit || '1Day',
+    timeframe: typeof timeframeOrLimit === 'string' && timeframeOrLimit ? timeframeOrLimit : '1Day',
     limit: Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : DEFAULT_LIMIT,
     startTs,
     endTs,
   };
 }
 
-function alpacaTimeframe(timeframe) {
+function alpacaTimeframe(timeframe: string): string {
   return TIMEFRAME_MAP[timeframe] || timeframe;
 }
 
-async function fetchAlpacaBaseCandles(symbol, limitOrTimeframe = DEFAULT_LIMIT, timeframeOrLimit = '1Day', startTs = null, endTs = null) {
+async function fetchAlpacaBaseCandles(
+  symbol: string,
+  limitOrTimeframe: number | string = DEFAULT_LIMIT,
+  timeframeOrLimit: string | number = '1Day',
+  startTs: number | null = null,
+  endTs: number | null = null,
+): Promise<AlpacaCandle[]> {
   const { keyId: apiKey, secretKey: apiSecret } = resolveAlpacaSettings(process.env);
   
   if (!apiKey || !apiSecret) {
@@ -61,7 +101,7 @@ async function fetchAlpacaBaseCandles(symbol, limitOrTimeframe = DEFAULT_LIMIT, 
   if (feed === 'sip') {
     const maxEndTs = Date.now() - SIP_RECENT_BLACKOUT_MS;
     args.endTs = args.endTs ? Math.min(args.endTs, maxEndTs) : maxEndTs;
-    if (args.startTs && args.startTs >= args.endTs) {
+    if (args.startTs && args.endTs !== null && args.startTs >= args.endTs) {
       return [];
     }
   }
@@ -70,8 +110,8 @@ async function fetchAlpacaBaseCandles(symbol, limitOrTimeframe = DEFAULT_LIMIT, 
     'APCA-API-SECRET-KEY': apiSecret,
     'Accept': 'application/json'
   };
-  const allBars = [];
-  let pageToken = null;
+  const allBars: AlpacaBar[] = [];
+  let pageToken: string | null = null;
   let pages = 0;
 
   do {

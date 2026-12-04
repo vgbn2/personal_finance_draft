@@ -1,4 +1,4 @@
-const { fetchCoinGeckoMcapSeries } = require('../providers/coingecko') as {
+const { fetchCoinGeckoMcapSeries } = require('../providers/coingecko.ts') as {
   fetchCoinGeckoMcapSeries: (symbol: string, days: number) => Promise<Map<string, number>>;
 };
 

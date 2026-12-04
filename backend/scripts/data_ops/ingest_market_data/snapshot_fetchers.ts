@@ -5,7 +5,7 @@ const {
   fetchCoinGeckoBaseCandles,
   fetchYahooBaseCandles,
   cachedFetch,
-} = require('../../../../shared/lib/providers/index.js');
+} = require('../../../../shared/lib/providers/index.ts');
 
 const { fetchPaginated } = require('../../../../shared/lib/data/backfill.ts');
 

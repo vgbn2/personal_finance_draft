@@ -1,13 +1,28 @@
-const { fetchJson } = require('./common');
+const { fetchJson } = require('./common.ts') as import('./common.ts').CommonModule;
 
-async function fetchYahooBaseCandles(symbol, interval = '1d', rangeDays = 5, startTime = null, endTime = null) {
+interface YahooCandle {
+  openTime: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+async function fetchYahooBaseCandles(
+  symbol: string,
+  interval: string = '1d',
+  rangeDays: number = 5,
+  startTime: number | null = null,
+  endTime: number | null = null,
+): Promise<YahooCandle[]> {
   const url = new URL(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`);
   
   const queryEndTime = endTime || Date.now();
 
   if (startTime) {
-    url.searchParams.set('period1', Math.floor(startTime / 1000));
-    url.searchParams.set('period2', Math.floor(queryEndTime / 1000));
+    url.searchParams.set('period1', String(Math.floor(startTime / 1000)));
+    url.searchParams.set('period2', String(Math.floor(queryEndTime / 1000)));
   } else {
    
     url.searchParams.set('range', `${rangeDays}d`);
@@ -26,7 +41,7 @@ async function fetchYahooBaseCandles(symbol, interval = '1d', rangeDays = 5, sta
   const timestamps = result.timestamp || [];
   console.log(`[YAHOO] Fetched ${timestamps.length} candles for ${symbol} (${interval}, range=${url.searchParams.get('range')})`);
   const quote = result.indicators?.quote?.[0] || {};
-  const candles = [];
+  const candles: YahooCandle[] = [];
 
   for (let i = 0; i < timestamps.length; i++) {
     const open = quote.open?.[i];

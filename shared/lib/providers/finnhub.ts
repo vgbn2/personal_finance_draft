@@ -1,9 +1,40 @@
-const { fetchJson } = require('./common');
-const { resolveCurrencyPair } = require('./fx');
+const { fetchJson } = require('./common.ts') as import('./common.ts').CommonModule;
+const { resolveCurrencyPair } = require('./fx.ts') as import('./fx.ts').FxModule;
 
 const BASE_URL = 'https://finnhub.io/api/v1';
 
-function getApiKey() {
+interface FinnhubCandle {
+  family: string;
+  provider: string;
+  symbol: string;
+  timeframe: string;
+  openTime?: number;
+  timestamp: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+interface FinnhubApiResponse {
+  s?: string;
+  t?: number[];
+  o?: number[];
+  h?: number[];
+  l?: number[];
+  c?: number[];
+  v?: number[];
+}
+
+interface FinnhubSnapshotOptions {
+  historyDays?: number;
+  days?: number;
+  startTime?: number | null;
+  endTime?: number | null;
+}
+
+function getApiKey(): string {
   return (
     process.env.FINNHUB_API_KEY ||
     process.env.FINHUB_API_KEY ||
@@ -13,8 +44,8 @@ function getApiKey() {
   ).trim();
 }
 
-function resolutionFromTimeframe(timeframe) {
-  const map = {
+function resolutionFromTimeframe(timeframe: string): string {
+  const map: Record<string, string> = {
     '5m': '5',
     '15m': '15',
     '30m': '30',
@@ -26,7 +57,7 @@ function resolutionFromTimeframe(timeframe) {
   return map[timeframe] || 'D';
 }
 
-function baseTimeframeFromRequested(timeframes = []) {
+function baseTimeframeFromRequested(timeframes: string[] = []): string {
   if (timeframes.includes('5m')) return '5m';
   if (timeframes.includes('15m')) return '15m';
   if (timeframes.includes('30m')) return '30m';
@@ -36,8 +67,8 @@ function baseTimeframeFromRequested(timeframes = []) {
   return '1d';
 }
 
-function intervalMs(timeframe) {
-  const map = {
+function intervalMs(timeframe: string): number | null {
+  const map: Record<string, number> = {
     '5m': 5 * 60 * 1000,
     '15m': 15 * 60 * 1000,
     '30m': 30 * 60 * 1000,
@@ -49,13 +80,19 @@ function intervalMs(timeframe) {
   return map[timeframe] || null;
 }
 
-function aggregateCandles(candles, timeframe, family, symbol, provider) {
+function aggregateCandles(
+  candles: FinnhubCandle[],
+  timeframe: string,
+  family: string,
+  symbol: string,
+  provider: string,
+): FinnhubCandle[] {
   const bucketMs = intervalMs(timeframe);
   if (!bucketMs) {
     throw new Error(`Unsupported Finnhub timeframe: ${timeframe}`);
   }
 
-  const buckets = new Map();
+  const buckets = new Map<number, FinnhubCandle>();
   for (const candle of candles) {
     const ts = Number(candle.openTime);
     if (!Number.isFinite(ts)) continue;
@@ -86,29 +123,35 @@ function aggregateCandles(candles, timeframe, family, symbol, provider) {
   return Array.from(buckets.values()).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
 }
 
-function normalizeCryptoSymbol(symbol) {
+function normalizeCryptoSymbol(symbol: string): string {
   const clean = String(symbol || '').trim().toUpperCase();
   if (!clean) return clean;
   if (clean.includes(':')) return clean;
   return `BINANCE:${clean}`;
 }
 
-function normalizeForexSymbol(symbol) {
+function normalizeForexSymbol(symbol: string): string {
   const pair = resolveCurrencyPair(symbol);
   return `OANDA:${pair.base}_${pair.quote}`;
 }
 
-function normalizeStockSymbol(symbol) {
+function normalizeStockSymbol(symbol: string): string {
   return String(symbol || '').trim().toUpperCase();
 }
 
-function normalizeSymbol(family, symbol) {
+function normalizeSymbol(family: string, symbol: string): string {
   if (family === 'fx') return normalizeForexSymbol(symbol);
   if (family === 'crypto') return normalizeCryptoSymbol(symbol);
   return normalizeStockSymbol(symbol);
 }
 
-function parseCandles(response, family, symbol, timeframe, provider) {
+function parseCandles(
+  response: FinnhubApiResponse | null | undefined,
+  family: string,
+  symbol: string,
+  timeframe: string,
+  provider: string,
+): FinnhubCandle[] {
   if (!response || String(response.s || '').toLowerCase() !== 'ok') {
     return [];
   }
@@ -120,7 +163,7 @@ function parseCandles(response, family, symbol, timeframe, provider) {
   const closes = response.c || [];
   const volumes = response.v || [];
 
-  const candles = [];
+  const candles: FinnhubCandle[] = [];
   for (let i = 0; i < timestamps.length; i++) {
     const open = Number(opens[i]);
     const high = Number(highs[i]);
@@ -143,10 +186,17 @@ function parseCandles(response, family, symbol, timeframe, provider) {
     });
   }
 
-  return candles.sort((a, b) => a.openTime - b.openTime);
+  return candles.sort((a, b) => (a.openTime ?? 0) - (b.openTime ?? 0));
 }
 
-async function fetchFinnhubBaseCandles(family, symbol, timeframe, historyDays = 5, startTime = null, endTime = null) {
+async function fetchFinnhubBaseCandles(
+  family: string,
+  symbol: string,
+  timeframe: string,
+  historyDays: number = 5,
+  startTime: number | null = null,
+  endTime: number | null = null,
+): Promise<FinnhubCandle[]> {
   const apiKey = getApiKey();
   if (!apiKey) return [];
 
@@ -163,11 +213,16 @@ async function fetchFinnhubBaseCandles(family, symbol, timeframe, historyDays = 
   url.searchParams.set('to', String(now));
   url.searchParams.set('token', apiKey);
 
-  const response = await fetchJson(url.toString());
+  const response = await fetchJson<FinnhubApiResponse>(url.toString());
   return parseCandles(response, family, symbol, timeframe, 'finnhub');
 }
 
-async function fetchFinnhubSnapshot(family, symbol, timeframes, options = {}) {
+async function fetchFinnhubSnapshot(
+  family: string,
+  symbol: string,
+  timeframes: string[],
+  options: FinnhubSnapshotOptions = {},
+): Promise<FinnhubCandle[]> {
   if (!Array.isArray(timeframes) || timeframes.length === 0) {
     return [];
   }
@@ -180,16 +235,17 @@ async function fetchFinnhubSnapshot(family, symbol, timeframes, options = {}) {
   const baseCandles = await fetchFinnhubBaseCandles(family, symbol, baseTimeframe, historyDays, startTime, endTime);
   if (baseCandles.length === 0) return [];
 
-  const output = [];
+  const output: FinnhubCandle[] = [];
   for (const timeframe of timeframes) {
     if (timeframe === baseTimeframe) {
-      output.push(...baseCandles.map((candle) => ({ ...candle, timeframe, timestamp: candle.timestamp || new Date(candle.openTime).toISOString() })));
+      output.push(...baseCandles.map((candle) => ({ ...candle, timeframe, timestamp: candle.timestamp || new Date(candle.openTime ?? 0).toISOString() })));
       continue;
     }
 
     const bucketMs = intervalMs(timeframe);
     if (!bucketMs) continue;
-    if (intervalMs(baseTimeframe) && bucketMs < intervalMs(baseTimeframe)) {
+    const baseBucketMs = intervalMs(baseTimeframe);
+    if (baseBucketMs && bucketMs < baseBucketMs) {
       continue;
     }
     output.push(...aggregateCandles(baseCandles, timeframe, family, symbol, 'finnhub'));

@@ -1,13 +1,13 @@
-const { fetchBinanceBaseCandles } = require('../providers/binance') as {
+const { fetchBinanceBaseCandles } = require('../providers/binance.ts') as {
   fetchBinanceBaseCandles: (...args: unknown[]) => Promise<CandleRecord[]>;
 };
-const { fetchCoinbaseBaseCandles } = require('../providers/coinbase') as {
+const { fetchCoinbaseBaseCandles } = require('../providers/coinbase.ts') as {
   fetchCoinbaseBaseCandles: (...args: unknown[]) => Promise<CandleRecord[]>;
 };
-const { fetchYahooBaseCandles } = require('../providers/yahoo') as {
+const { fetchYahooBaseCandles } = require('../providers/yahoo.ts') as {
   fetchYahooBaseCandles: (...args: unknown[]) => Promise<CandleRecord[]>;
 };
-const { fetchAlpacaBaseCandles } = require('../providers/alpaca') as {
+const { fetchAlpacaBaseCandles } = require('../providers/alpaca.ts') as {
   fetchAlpacaBaseCandles: (...args: unknown[]) => Promise<CandleRecord[]>;
 };
 
