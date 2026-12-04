@@ -1,6 +1,10 @@
-const FRESHNESS_STATES = Object.freeze(['fresh', 'delayed', 'stale', 'missing', 'invalid']);
-const PROVIDER_STATES = Object.freeze(['reachable', 'degraded', 'unreachable', 'unknown']);
-const UPDATE_STATES = Object.freeze(['idle', 'queued', 'running', 'succeeded', 'failed']);
+export const MARKET_MONITOR_PAGE_SIZE = 100;
+export const MARKET_MONITOR_MAX_ROWS = 100_000;
+export const MARKET_MONITOR_STALE_AFTER_MS = 30_000;
+
+const FRESHNESS_STATES = Object.freeze(['fresh', 'delayed', 'stale', 'missing', 'invalid'] as const);
+const PROVIDER_STATES = Object.freeze(['reachable', 'degraded', 'unreachable', 'unknown'] as const);
+const UPDATE_STATES = Object.freeze(['idle', 'queued', 'running', 'succeeded', 'failed'] as const);
 const SORT_KEYS = new Set([
   'symbol',
   'value',
@@ -12,41 +16,87 @@ const SORT_KEYS = new Set([
   'update_state',
 ]);
 
-export const MARKET_MONITOR_PAGE_SIZE = 100;
-export const MARKET_MONITOR_MAX_ROWS = 100_000;
-export const MARKET_MONITOR_STALE_AFTER_MS = 30_000;
+export interface MarketMonitorRow {
+  instrument_id: string;
+  symbol: string;
+  display_name?: string | null;
+  family: string;
+  base_timeframe: string;
+  provider: string;
+  freshness_state: string;
+  provider_state: string;
+  update_state: string;
+  value: number | null;
+  age_ms: number | null;
+  observed_at: string | null;
+  currency_or_unit?: string | null;
+  [key: string]: unknown;
+}
+
+export interface MarketMonitorPayload {
+  ok: boolean;
+  type: string;
+  schema_version: number;
+  generated_at: string;
+  policy_version?: string;
+  universe_policy_version?: string;
+  counts: {
+    price_bearing_total: number;
+    configured_price_bearing_total: number;
+    freshness: Record<string, number>;
+    provider: Record<string, number>;
+    update: Record<string, number>;
+    [key: string]: unknown;
+  };
+  rows: MarketMonitorRow[];
+  pagination?: {
+    offset: number;
+    returned: number;
+    filtered_total: number;
+    has_more: boolean;
+  };
+  degraded?: boolean;
+  [key: string]: unknown;
+}
 
 export class MarketMonitorRequestError extends Error {
-  constructor(code) {
+  code: string;
+
+  constructor(code: string) {
     super(code);
     this.name = 'MarketMonitorRequestError';
     this.code = code;
   }
 }
 
-function plainObject(value) {
+function plainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function nonNegativeInteger(value) {
-  return Number.isSafeInteger(value) && value >= 0;
+function nonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-function counterValue(counter, key) {
+function counterValue(counter: unknown, key: string): number | null {
   return plainObject(counter) && nonNegativeInteger(counter[key]) ? counter[key] : null;
 }
 
-function appendQuery(url, values) {
+function appendQuery(url: string, values: Record<string, string>): string {
   const separator = String(url).includes('?') ? '&' : '?';
   return `${url}${separator}${new URLSearchParams(values).toString()}`;
 }
 
-async function readPage(fetchImpl, url, headers, signal) {
-  let response;
+async function readPage(
+  fetchImpl: typeof fetch,
+  url: string,
+  headers?: HeadersInit,
+  signal?: AbortSignal,
+): Promise<MarketMonitorPayload & { pagination: NonNullable<MarketMonitorPayload['pagination']> }> {
+  let response: Response;
   try {
     response = await fetchImpl(url, { headers, signal });
   } catch (error) {
-    if (error?.name === 'AbortError') throw error;
+    if ((error as { name?: string })?.name === 'AbortError') throw error;
     throw new MarketMonitorRequestError('network_error');
   }
   if (response.status === 401 || response.status === 403) {
@@ -54,7 +104,7 @@ async function readPage(fetchImpl, url, headers, signal) {
   }
   if (!response.ok) throw new MarketMonitorRequestError('api_error');
 
-  let payload;
+  let payload: unknown;
   try {
     payload = await response.json();
   } catch {
@@ -66,7 +116,7 @@ async function readPage(fetchImpl, url, headers, signal) {
   if (!plainObject(payload.pagination)) {
     throw new MarketMonitorRequestError('malformed_response');
   }
-  return payload;
+  return payload as MarketMonitorPayload & { pagination: NonNullable<MarketMonitorPayload['pagination']> };
 }
 
 export async function fetchCompleteMarketMonitor({
@@ -76,6 +126,13 @@ export async function fetchCompleteMarketMonitor({
   signal,
   pageSize = MARKET_MONITOR_PAGE_SIZE,
   maxRows = MARKET_MONITOR_MAX_ROWS,
+}: {
+  fetchImpl?: typeof fetch;
+  url: string;
+  headers?: HeadersInit;
+  signal?: AbortSignal;
+  pageSize?: number;
+  maxRows?: number;
 }) {
   if (typeof fetchImpl !== 'function' || typeof url !== 'string' || url.length === 0) {
     throw new TypeError('market monitor fetch requires a fetch implementation and URL');
@@ -87,9 +144,9 @@ export async function fetchCompleteMarketMonitor({
     throw new TypeError('market monitor row bound is out of bounds');
   }
 
-  let firstPage = null;
+  let firstPage: (MarketMonitorPayload & { pagination: NonNullable<MarketMonitorPayload['pagination']> }) | null = null;
   let offset = 0;
-  const rows = [];
+  const rows: MarketMonitorRow[] = [];
 
   while (true) {
     const page = await readPage(
@@ -150,7 +207,7 @@ export async function fetchCompleteMarketMonitor({
   };
 }
 
-function validRow(row) {
+function validRow(row: unknown): row is MarketMonitorRow {
   if (!plainObject(row)) return false;
   if (
     !row.instrument_id
@@ -158,19 +215,19 @@ function validRow(row) {
     || !row.family
     || !row.base_timeframe
     || !row.provider
-    || !FRESHNESS_STATES.includes(row.freshness_state)
-    || !PROVIDER_STATES.includes(row.provider_state)
-    || !UPDATE_STATES.includes(row.update_state)
+    || !FRESHNESS_STATES.includes(row.freshness_state as (typeof FRESHNESS_STATES)[number])
+    || !PROVIDER_STATES.includes(row.provider_state as (typeof PROVIDER_STATES)[number])
+    || !UPDATE_STATES.includes(row.update_state as (typeof UPDATE_STATES)[number])
   ) {
     return false;
   }
-  if (row.value !== null && (!Number.isFinite(row.value) || row.value < 0)) return false;
-  if (row.age_ms !== null && (!Number.isFinite(row.age_ms) || row.age_ms < 0)) return false;
-  if (row.observed_at !== null && !Number.isFinite(Date.parse(row.observed_at))) return false;
+  if (row.value !== null && (typeof row.value !== 'number' || !Number.isFinite(row.value) || row.value < 0)) return false;
+  if (row.age_ms !== null && (typeof row.age_ms !== 'number' || !Number.isFinite(row.age_ms) || row.age_ms < 0)) return false;
+  if (row.observed_at !== null && (typeof row.observed_at !== 'string' || !Number.isFinite(Date.parse(row.observed_at)))) return false;
   return true;
 }
 
-export function normalizeMarketMonitorPayload(payload, nowMs = Date.now()) {
+export function normalizeMarketMonitorPayload(payload: unknown, nowMs = Date.now()) {
   if (
     !plainObject(payload)
     || payload.ok !== true
@@ -181,35 +238,39 @@ export function normalizeMarketMonitorPayload(payload, nowMs = Date.now()) {
   ) {
     throw new MarketMonitorRequestError('malformed_response');
   }
-  const generatedAtMs = Date.parse(payload.generated_at);
+  const generatedAtMs = Date.parse(String(payload.generated_at));
   if (!Number.isFinite(generatedAtMs) || !Number.isFinite(nowMs)) {
     throw new MarketMonitorRequestError('malformed_response');
   }
 
-  const priceBearingTotal = counterValue(payload.counts, 'price_bearing_total');
-  const configuredTotal = counterValue(payload.counts, 'configured_price_bearing_total');
-  const freshness = Object.fromEntries(
-    FRESHNESS_STATES.map((state) => [state, counterValue(payload.counts.freshness, state)]),
+  const counts = payload.counts as Record<string, unknown>;
+  const priceBearingTotal = counterValue(counts, 'price_bearing_total');
+  const configuredTotal = counterValue(counts, 'configured_price_bearing_total');
+  const freshnessRaw = Object.fromEntries(
+    FRESHNESS_STATES.map((state) => [state, counterValue(counts.freshness, state)]),
   );
-  const provider = Object.fromEntries(
-    PROVIDER_STATES.map((state) => [state, counterValue(payload.counts.provider, state)]),
+  const providerRaw = Object.fromEntries(
+    PROVIDER_STATES.map((state) => [state, counterValue(counts.provider, state)]),
   );
-  const update = Object.fromEntries(
-    UPDATE_STATES.map((state) => [state, counterValue(payload.counts.update, state)]),
+  const updateRaw = Object.fromEntries(
+    UPDATE_STATES.map((state) => [state, counterValue(counts.update, state)]),
   );
   if (
     priceBearingTotal === null
     || configuredTotal === null
-    || Object.values(freshness).includes(null)
-    || Object.values(provider).includes(null)
-    || Object.values(update).includes(null)
+    || Object.values(freshnessRaw).includes(null)
+    || Object.values(providerRaw).includes(null)
+    || Object.values(updateRaw).includes(null)
   ) {
     throw new MarketMonitorRequestError('malformed_response');
   }
+  const freshness = freshnessRaw as Record<string, number>;
+  const provider = providerRaw as Record<string, number>;
+  const update = updateRaw as Record<string, number>;
 
   const validRows = payload.rows.filter(validRow);
   const malformedRows = payload.rows.length - validRows.length;
-  const seenIds = new Set();
+  const seenIds = new Set<string>();
   const rows = validRows.filter((row) => {
     if (seenIds.has(row.instrument_id)) return false;
     seenIds.add(row.instrument_id);
@@ -219,7 +280,7 @@ export function normalizeMarketMonitorPayload(payload, nowMs = Date.now()) {
   const freshnessTotal = Object.values(freshness).reduce((sum, value) => sum + value, 0);
   const providerTotal = Object.values(provider).reduce((sum, value) => sum + value, 0);
   const updateTotal = Object.values(update).reduce((sum, value) => sum + value, 0);
-  const diagnostics = [];
+  const diagnostics: string[] = [];
   if (freshnessTotal !== priceBearingTotal) diagnostics.push('counter_mismatch');
   if (providerTotal !== priceBearingTotal) diagnostics.push('provider_counter_mismatch');
   if (updateTotal !== priceBearingTotal) diagnostics.push('update_counter_mismatch');
@@ -234,7 +295,7 @@ export function normalizeMarketMonitorPayload(payload, nowMs = Date.now()) {
   if (staleSnapshot) diagnostics.push('stale_snapshot');
 
   return {
-    ...payload,
+    ...(payload as MarketMonitorPayload),
     rows,
     counts: {
       ...payload.counts,
@@ -252,19 +313,28 @@ export function normalizeMarketMonitorPayload(payload, nowMs = Date.now()) {
   };
 }
 
-function comparable(row, key) {
-  if (key === 'value' || key === 'age_ms') return row[key];
+function comparable(row: MarketMonitorRow, key: string): number | string | null {
+  if (key === 'value' || key === 'age_ms') return (row[key] as number | null) ?? null;
   if (key === 'observed_at') return row.observed_at === null ? null : Date.parse(row.observed_at);
   return String(row[key] ?? '').toLowerCase();
 }
 
-export function filterAndSortMarketRows(rows, {
-  query = '',
-  family = 'all',
-  freshness = 'all',
-  sortKey = 'symbol',
-  sortDirection = 'asc',
-} = {}) {
+export function filterAndSortMarketRows(
+  rows: MarketMonitorRow[] | null | undefined,
+  {
+    query = '',
+    family = 'all',
+    freshness = 'all',
+    sortKey = 'symbol',
+    sortDirection = 'asc',
+  }: {
+    query?: string;
+    family?: string;
+    freshness?: string;
+    sortKey?: string;
+    sortDirection?: 'asc' | 'desc' | string;
+  } = {},
+): MarketMonitorRow[] {
   const safeRows = Array.isArray(rows) ? rows : [];
   const needle = String(query).trim().toLowerCase();
   const key = SORT_KEYS.has(sortKey) ? sortKey : 'symbol';
@@ -296,8 +366,8 @@ export function filterAndSortMarketRows(rows, {
     });
 }
 
-export function formatMarketAge(value) {
-  if (!Number.isFinite(value) || value < 0) return 'unknown';
+export function formatMarketAge(value: unknown): string {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return 'unknown';
   if (value < 1000) return '<1s';
   const seconds = Math.floor(value / 1000);
   if (seconds < 60) return `${seconds}s`;
@@ -309,8 +379,8 @@ export function formatMarketAge(value) {
   return `${days}d ${hours % 24}h`;
 }
 
-export function formatMarketValue(row) {
-  if (!Number.isFinite(row?.value)) return '—';
+export function formatMarketValue(row: { value?: number | null; currency_or_unit?: string | null } | null | undefined): string {
+  if (typeof row?.value !== 'number' || !Number.isFinite(row.value)) return '—';
   const absolute = Math.abs(row.value);
   const maximumFractionDigits = absolute >= 1000 ? 2 : absolute >= 1 ? 4 : 8;
   const rendered = row.value.toLocaleString(undefined, { maximumFractionDigits });
