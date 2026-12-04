@@ -1,12 +1,13 @@
-const assert = require('node:assert/strict');
-const test = require('node:test');
-const routes = require('../../../../backend/api/routes/index.ts');
-const {
-  CLIENT_ROUTE_CAPABILITIES,
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import routesModule from '../../../../backend/api/routes/index.ts';
+import {
   MUTATION_CAPABILITIES,
   PROTECTED_GET_CAPABILITIES,
   PUBLIC_GET_ROUTES,
-} = require('../../../../backend/api/auth/access_policy.ts');
+} from '../../../../backend/api/auth/access_policy.ts';
+
+const routes = ((routesModule as Record<string, any>).default || routesModule) as Record<string, any>;
 
 const CANONICAL_43_SOURCE_KEYS = [
   '/health',
