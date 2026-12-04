@@ -326,7 +326,7 @@ async function fetchPolymarketHistoricalPrices(eventName: string, config: AnyRec
     };
     for (const tokenId of tokenIds.slice(0, options.maxTokens || 1)) {
       const { payload, sourceUrl } = await fetchPolymarketPriceHistory(tokenId, marketOptions);
-      records.push(...polymarketPriceHistoryRecords(eventName, marketRecord, tokenId, payload, marketOptions, sourceUrl));
+      records.push(...polymarketPriceHistoryRecords(eventName, marketRecord, tokenId, payload as AnyRecord | unknown[], marketOptions, sourceUrl));
     }
   }
   return records;

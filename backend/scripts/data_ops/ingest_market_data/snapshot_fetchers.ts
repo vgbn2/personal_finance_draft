@@ -24,19 +24,26 @@ const {
 
 const { aggregateCandles } = require('./candle_utils.ts');
 
+type AnyRecord = Record<string, any>;
+type CandleRecord = AnyRecord;
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 // redactUrl/appendRecords/resolveEquityOrIndexSymbol stay in index.js (used broadly
 // beyond these snapshot fetchers — e.g. appendRecords is called from ingestMarketData
 // itself, resolveEquityOrIndexSymbol is also called directly from the FAMILIES_MANIFEST
 // dispatch loop). index.js requires this module at its own top level, so a top-level
 // require here would be circular — lazy-require on every call instead (cheap: Node
 // caches the module).
-function redactUrl(value) {
+function redactUrl(value: string): string {
   return require('./index.ts').redactUrl(value);
 }
-function appendRecords(target, records) {
+function appendRecords(target: AnyRecord[], records: AnyRecord[]): void {
   return require('./index.ts').appendRecords(target, records);
 }
-function resolveEquityOrIndexSymbol(...args) {
+function resolveEquityOrIndexSymbol(...args: unknown[]): string | null {
   return require('./index.ts').resolveEquityOrIndexSymbol(...args);
 }
 
@@ -44,7 +51,7 @@ function resolveEquityOrIndexSymbol(...args) {
 // native intraday bars — aggregation from 1d base produces only 1 synthetic bar/day.
 const INTRADAY_THRESHOLD_MS = 4 * 60 * 60 * 1000; // 4h in ms
 
-async function fetchText(url, accept = 'application/xml,text/xml') {
+async function fetchText(url: string, accept = 'application/xml,text/xml'): Promise<string> {
   const response = await cachedFetch(url, {
     headers: {
       accept,
@@ -59,23 +66,29 @@ async function fetchText(url, accept = 'application/xml,text/xml') {
   return response.text();
 }
 
-function parseStooqCsv(text) {
+function parseStooqCsv(text: string): CandleRecord[] {
   const lines = String(text || '').split(/\r?\n/).filter(Boolean);
   if (lines.length < 2) {
     throw new Error('Unable to parse Stooq CSV');
   }
-  const header = lines[0].split(',').map((value) => value.trim().toLowerCase());
+  const header = (lines[0] ?? '').split(',').map((value) => value.trim().toLowerCase());
   const cols = new Map(header.map((name, index) => [name, index]));
-  const records = [];
+  const dateIdx = cols.get('date');
+  const openIdx = cols.get('open');
+  const highIdx = cols.get('high');
+  const lowIdx = cols.get('low');
+  const closeIdx = cols.get('close');
+  const volumeIdx = cols.get('volume');
+  const records: CandleRecord[] = [];
   for (const line of lines.slice(1)) {
     const parts = line.split(',');
     if (parts.length < header.length) continue;
-    const date = parts[cols.get('date')];
-    const open = Number(parts[cols.get('open')]);
-    const high = Number(parts[cols.get('high')]);
-    const low = Number(parts[cols.get('low')]);
-    const close = Number(parts[cols.get('close')]);
-    const volume = Number(parts[cols.get('volume')]);
+    const date = dateIdx !== undefined ? parts[dateIdx] : undefined;
+    const open = openIdx !== undefined ? Number(parts[openIdx]) : NaN;
+    const high = highIdx !== undefined ? Number(parts[highIdx]) : NaN;
+    const low = lowIdx !== undefined ? Number(parts[lowIdx]) : NaN;
+    const close = closeIdx !== undefined ? Number(parts[closeIdx]) : NaN;
+    const volume = volumeIdx !== undefined ? Number(parts[volumeIdx]) : NaN;
     if (!date || [open, high, low, close].some((value) => !Number.isFinite(value))) continue;
     records.push({
       openTime: Date.parse(`${date}T00:00:00Z`),
@@ -92,7 +105,7 @@ function parseStooqCsv(text) {
   return records.sort((a, b) => a.openTime - b.openTime);
 }
 
-function resolveStooqSymbol(family, symbol) {
+function resolveStooqSymbol(family: string, symbol: string): string | null {
   if (family === 'equities') {
     return `${String(symbol).toLowerCase()}${STOOQ_EQUITY_SUFFIX}`;
   }
@@ -105,7 +118,7 @@ function resolveStooqSymbol(family, symbol) {
   return null;
 }
 
-async function fetchStooqDailyHistory(symbol) {
+async function fetchStooqDailyHistory(symbol: string): Promise<CandleRecord[]> {
   const url = new URL('https://stooq.com/q/d/l/');
   url.searchParams.set('s', symbol);
   url.searchParams.set('i', 'd');
@@ -113,7 +126,7 @@ async function fetchStooqDailyHistory(symbol) {
   return parseStooqCsv(csv);
 }
 
-function resolveCommoditySymbol(provider, symbol) {
+function resolveCommoditySymbol(provider: string, symbol: string): string | null {
   if (provider !== 'yahoo') {
     return null;
   }
@@ -121,7 +134,7 @@ function resolveCommoditySymbol(provider, symbol) {
   return YAHOO_COMMODITY_SYMBOLS[symbol] || null;
 }
 
-async function fetchEquityOrIndexSnapshot(family, provider, symbol, timeframes, config, options = {}) {
+async function fetchEquityOrIndexSnapshot(family: string, provider: string, symbol: string, timeframes: string[] = ['1d'], _config: AnyRecord = {}, options: AnyRecord = {}): Promise<AnyRecord[]> {
   timeframes = timeframes || ['1d'];
   const historyDays = options.historyDays || options.days || 5;
   const startTime = options.startTime || null;
@@ -135,7 +148,7 @@ async function fetchEquityOrIndexSnapshot(family, provider, symbol, timeframes, 
     const ms = SUPPORTED_INTERVALS[tf];
     return ms !== undefined && ms > INTRADAY_THRESHOLD_MS;
   });
-  const output = [];
+  const output: AnyRecord[] = [];
 
   if (provider === 'alpaca' && subDailyTimeframes.length > 0) {
     const providerSymbol = resolveEquityOrIndexSymbol(family, symbol, provider);
@@ -145,17 +158,17 @@ async function fetchEquityOrIndexSnapshot(family, provider, symbol, timeframes, 
 
     const ORDER = ['1m', '5m', '15m', '30m', '1h', '4h'];
     const finestSubDaily = ORDER.find(tf => subDailyTimeframes.includes(tf)) || subDailyTimeframes[0];
-    let nativeCandles = null;
+    let nativeCandles: CandleRecord[] | null = null;
     try {
       nativeCandles = await fetchPaginated(providerSymbol, finestSubDaily, historyDays, family, fetchAlpacaBaseCandles, endTime || null, {
         chunkDelayMs: options.chunkDelayMs || 0,
       });
     } catch (err) {
-      console.warn(`[INGEST] Native ${finestSubDaily} fetch failed for ${symbol} via ${provider}: ${err.message}`);
+      console.warn(`[INGEST] Native ${finestSubDaily} fetch failed for ${symbol} via ${provider}: ${errorMessage(err)}`);
     }
 
     if (nativeCandles && nativeCandles.length > 0) {
-      const nativeBarsForAgg = nativeCandles.map(c => ({
+      const nativeBarsForAgg = nativeCandles.map((c: CandleRecord) => ({
         openTime: c.openTime,
         open: c.open,
         high: c.high,
@@ -167,7 +180,7 @@ async function fetchEquityOrIndexSnapshot(family, provider, symbol, timeframes, 
       for (const tf of subDailyTimeframes) {
         if (!SUPPORTED_INTERVALS[tf]) continue;
         const aggregated = tf === finestSubDaily
-          ? nativeCandles.map(c => ({
+          ? nativeCandles.map((c: CandleRecord) => ({
               family,
               provider,
               symbol,
@@ -250,7 +263,7 @@ async function fetchEquityOrIndexSnapshot(family, provider, symbol, timeframes, 
   return output;
 }
 
-async function fetchCommoditySnapshot(family, provider, symbol, timeframes, config, options = {}) {
+async function fetchCommoditySnapshot(family: string, provider: string, symbol: string, timeframes: string[], _config: AnyRecord = {}, options: AnyRecord = {}): Promise<AnyRecord[]> {
   // Normalize Yahoo-native symbols (GC=F, BZ=F, etc.) to canonical names
   symbol = YAHOO_COMMODITY_REVERSE[symbol] || symbol;
   const historyDays = options.historyDays || options.days || 5;
@@ -288,7 +301,7 @@ async function fetchCommoditySnapshot(family, provider, symbol, timeframes, conf
     baseTimeframe = bestBase;
     baseCandles = await fetchYahooBaseCandles(providerSymbol, bestBase, effectiveDaysForFetch, startTime, endTime);
   }
-  const output = [];
+  const output: AnyRecord[] = [];
 
   for (const timeframe of timeframes) {
     if (!SUPPORTED_INTERVALS[timeframe]) {
@@ -311,7 +324,7 @@ async function fetchCommoditySnapshot(family, provider, symbol, timeframes, conf
   return output;
 }
 
-async function fetchFxSnapshot(family, provider, symbol, timeframes, config, options = {}) {
+async function fetchFxSnapshot(family: string, provider: string, symbol: string, timeframes: string[], _config: AnyRecord = {}, options: AnyRecord = {}): Promise<AnyRecord[]> {
   const historyDays = options.historyDays || options.days || 5;
   const startTime = options.startTime || null;
   const endTime = options.endTime || null;
@@ -337,7 +350,7 @@ async function fetchFxSnapshot(family, provider, symbol, timeframes, config, opt
   }
 
   const baseCandles = await fetchYahooBaseCandles(providerSymbol, baseTimeframe, effectiveDaysForFetch, startTime, endTime);
-  const output = [];
+  const output: AnyRecord[] = [];
 
   for (const timeframe of timeframes) {
     if (!SUPPORTED_INTERVALS[timeframe]) {
@@ -359,7 +372,7 @@ async function fetchFxSnapshot(family, provider, symbol, timeframes, config, opt
   return output;
 }
 
-async function fetchCryptoSnapshot(provider, symbol, timeframes, family = 'crypto', options = {}) {
+async function fetchCryptoSnapshot(provider: string, symbol: string, timeframes: string[], family = 'crypto', options: AnyRecord = {}): Promise<AnyRecord[]> {
   const historyDays = options.historyDays || options.days || 5;
   const startTime = options.startTime || null;
   const endTime = options.endTime || null;
@@ -374,7 +387,7 @@ async function fetchCryptoSnapshot(provider, symbol, timeframes, family = 'crypt
     return ms !== undefined && ms > INTRADAY_THRESHOLD_MS;
   });
 
-  const output = [];
+  const output: AnyRecord[] = [];
   const targetStartMs = startTime || (Date.now() - (historyDays * 24 * 60 * 60 * 1000));
 
   // --- Sub-daily branch: route to native Binance fetch via fetchPaginated ---
@@ -387,17 +400,17 @@ async function fetchCryptoSnapshot(provider, symbol, timeframes, family = 'crypt
     const finestSubDaily = ORDER.find(tf => subDailyTimeframes.includes(tf)) || subDailyTimeframes[0];
 
     const fetchBaseFn = provider === 'coinbase' ? fetchCoinbaseBaseCandles : fetchBinanceBaseCandles;
-    let nativeCandles = null;
+    let nativeCandles: CandleRecord[] | null = null;
     try {
       // fetchPaginated handles chunked pagination (3-day chunks for 5m), sequential, rate-safe.
       nativeCandles = await fetchPaginated(symbol, finestSubDaily, historyDays, 'crypto', fetchBaseFn, endTime || null);
     } catch (err) {
-      console.warn(`[INGEST] Native ${finestSubDaily} fetch failed for ${symbol} via ${provider}: ${err.message}`);
+      console.warn(`[INGEST] Native ${finestSubDaily} fetch failed for ${symbol} via ${provider}: ${errorMessage(err)}`);
     }
 
     if (nativeCandles && nativeCandles.length > 0) {
       // Convert fetchPaginated output {openTime, open, high, low, close, volume} to snapshot record shape
-      const nativeBarsForAgg = nativeCandles.map(c => ({
+      const nativeBarsForAgg = nativeCandles.map((c: CandleRecord) => ({
         openTime: c.openTime,
         open: c.open,
         high: c.high,
@@ -409,7 +422,7 @@ async function fetchCryptoSnapshot(provider, symbol, timeframes, family = 'crypt
       for (const tf of subDailyTimeframes) {
         if (!SUPPORTED_INTERVALS[tf]) continue;
         const aggregated = tf === finestSubDaily
-          ? nativeCandles.map(c => ({
+          ? nativeCandles.map((c: CandleRecord) => ({
               family,
               provider,
               symbol,
@@ -460,7 +473,7 @@ async function fetchCryptoSnapshot(provider, symbol, timeframes, family = 'crypt
       const limit = Math.max(100, Math.ceil(historyDays * 1.5));
       baseCandles = await fetchBase(symbol, limit, '1d', startTime, endTime);
     } catch (err) {
-      console.warn(`[INGEST] Primary provider ${provider} failed for ${symbol}: ${err.message}. Attempting Yahoo fallback.`);
+      console.warn(`[INGEST] Primary provider ${provider} failed for ${symbol}: ${errorMessage(err)}. Attempting Yahoo fallback.`);
     }
   }
 
@@ -472,7 +485,7 @@ async function fetchCryptoSnapshot(provider, symbol, timeframes, family = 'crypt
       baseCandles = await fetchYahooBaseCandles(yahooSymbol, bestBase, effectiveDays, startTime, endTime);
       console.log(`[INGEST] Using Yahoo fallback for ${symbol} (${bestBase}, ${effectiveDays}d)`);
     } catch (err) {
-      console.warn(`[INGEST] Yahoo fallback failed for ${symbol}: ${err.message}`);
+      console.warn(`[INGEST] Yahoo fallback failed for ${symbol}: ${errorMessage(err)}`);
     }
   }
 
@@ -491,7 +504,7 @@ async function fetchCryptoSnapshot(provider, symbol, timeframes, family = 'crypt
     }
     const aggregated = aggregateCandles(baseCandles, timeframe, symbol, provider, family, { sourceTimeframe: '1d' });
     if (aggregated.length > 0) {
-      const filtered = aggregated.filter(r => new Date(r.timestamp).getTime() >= targetStartMs);
+      const filtered = aggregated.filter((r: AnyRecord) => new Date(r.timestamp).getTime() >= targetStartMs);
       if (historyDays > 5) {
         appendRecords(output, filtered);
       } else if (filtered.length > 0) {

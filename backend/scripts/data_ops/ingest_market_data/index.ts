@@ -23,23 +23,46 @@ const {
 
 const { isFresh, readCoverage } = require('../../../../shared/lib/market/coverage.ts');
 
+type AnyRecord = Record<string, any>;
+
+interface IngestOptions extends AnyRecord {
+  family?: string | null;
+  symbol?: string | null;
+  timeframe?: string | null;
+  provider?: string | null;
+  historyDays?: number;
+  days?: number;
+  history?: boolean;
+  backfill?: boolean;
+  dryRun?: boolean;
+  force?: boolean;
+  historyForce?: boolean;
+  startTime?: number | null;
+  endTime?: number | null;
+  returnAttemptSnapshot?: boolean;
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 /**
  * Attempts to aggregate a higher timeframe (1w, 1mo) from the local 1d binary cache.
  * Returns aggregated records or null if local data is insufficient.
  */
-function deriveHighTfFromLocalDaily(family, symbol, targetTf) {
+function deriveHighTfFromLocalDaily(family: string, symbol: string, targetTf: string): AnyRecord[] | null {
   if (targetTf !== '1w' && targetTf !== '1mo') return null;
 
   try {
-    const dailyRecords = readTsIndex(TS_INDEX_PATH, symbol, '1d');
+    const dailyRecords = readTsIndex(TS_INDEX_PATH, symbol, '1d') as AnyRecord[];
     if (!dailyRecords || dailyRecords.length < 100) return null;
 
-    const candlesWithOpenTime = dailyRecords.map(r => ({
+    const candlesWithOpenTime = dailyRecords.map((r: AnyRecord) => ({
       ...r,
       openTime: new Date(r.timestamp).getTime()
     }));
 
-    const provider = dailyRecords[0].provider || 'local-aggregate';
+    const provider = dailyRecords[0]?.provider || 'local-aggregate';
     const aggregated = aggregateCandles(candlesWithOpenTime, targetTf, symbol, provider, family, { sourceTimeframe: '1d' });
 
     if (aggregated.length > 0) {
@@ -47,7 +70,7 @@ function deriveHighTfFromLocalDaily(family, symbol, targetTf) {
        return aggregated;
     }
   } catch (err) {
-    console.warn(`[INGEST] Local aggregation failed for ${symbol}:${targetTf}: ${err.message}`);
+    console.warn(`[INGEST] Local aggregation failed for ${symbol}:${targetTf}: ${errorMessage(err)}`);
   }
   return null;
 }
@@ -91,10 +114,10 @@ const SCOPED_CACHE_PATH = path.join(REPO_ROOT, 'storage', 'data', 'cache', 'last
 const HISTORY_PATH = path.join(REPO_ROOT, 'storage', 'data', 'cache');
 const TS_INDEX_PATH = path.join(REPO_ROOT, 'storage', 'data', 'ts');
 const OHLCV_INGEST_FAMILIES = new Set(['crypto', 'equities', 'indices', 'commodities', 'fx']);
-const FAMILY_BASE_TF_MAP = { crypto: '1m', equities: '1m', indices: '5m', commodities: '5m', fx: '5m' };
+const FAMILY_BASE_TF_MAP: Record<string, string> = { crypto: '1m', equities: '1m', indices: '5m', commodities: '5m', fx: '5m' };
 
-function buildDryRunFamilyPlan(manifest, config, targetFamily, options, kind) {
-  const families = [];
+function buildDryRunFamilyPlan(manifest: AnyRecord[], config: AnyRecord, targetFamily: string | null, options: IngestOptions, kind: string) {
+  const families: AnyRecord[] = [];
   let plannedFetches = 0;
 
   for (const family of manifest) {
@@ -143,7 +166,7 @@ function buildDryRunFamilyPlan(manifest, config, targetFamily, options, kind) {
   return { families, plannedFetches };
 }
 
-function buildIngestDryRunPlan(config, optionsConfig, targetFamily, options) {
+function buildIngestDryRunPlan(config: AnyRecord, optionsConfig: AnyRecord, targetFamily: string | null, options: IngestOptions) {
   const market = buildDryRunFamilyPlan(FAMILIES_MANIFEST, config, targetFamily, options, 'market');
   const optionsFamilies = buildDryRunFamilyPlan(OPTIONS_MANIFEST, optionsConfig, targetFamily, options, 'options');
   return {
@@ -229,10 +252,10 @@ const {
   loadMarketConfig
 } = require('../../../../shared/lib/runtime/config_loader.ts');
 
-async function loadOptionsConfig() {
+async function loadOptionsConfig(): Promise<AnyRecord> {
   const content = await fs.readFile(OPTIONS_CONFIG_PATH, 'utf8');
   const lines = content.split(/\r?\n/);
-  const config = {};
+  const config: AnyRecord = {};
   const families = [
     'prediction_market', 'equities_options', 'stock_options',
     'sentiment', 'macro_alt', 'onchain', 'breadth'
@@ -242,10 +265,10 @@ async function loadOptionsConfig() {
     config[f] = { enabled: false, providers: [] };
   });
 
-  let currentSection = null;
+  let currentSection: string | null = null;
 
   for (const line of lines) {
-    const indent = line.match(/^\s*/)[0].length;
+    const indent = (line.match(/^\s*/) ?? [''])[0].length;
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
 
@@ -262,13 +285,15 @@ async function loadOptionsConfig() {
     if (currentSection && indent === 2) {
       const [key, ...valParts] = trimmed.split(':');
       const val = valParts.join(':').trim();
+      const sectionObj = config[currentSection];
+      if (!sectionObj || !key) continue;
 
       if (key === 'enabled') {
-        config[currentSection].enabled = val === 'true';
+        sectionObj.enabled = val === 'true';
       } else if (key === 'provider' || key === 'providers') {
-        config[currentSection].providers = val.startsWith('[') ? parseYamlList(val) : [val];
+        sectionObj.providers = val.startsWith('[') ? parseYamlList(val) : [val];
       } else {
-        config[currentSection][key] = val.startsWith('[') ? parseYamlList(val) : [val];
+        sectionObj[key] = val.startsWith('[') ? parseYamlList(val) : [val];
       }
     }
   }
@@ -287,10 +312,10 @@ const SENSITIVE_QUERY_PARAMS = new Set([
   'cx',
 ]);
 
-let openSkyAccessToken = null;
+let openSkyAccessToken: string | null = null;
 let openSkyAccessTokenExpiresAt = 0;
 
-function redactUrl(value) {
+function redactUrl(value: unknown): string {
   try {
     const url = new URL(String(value));
     for (const key of [...url.searchParams.keys()]) {
@@ -338,8 +363,8 @@ async function openSkyAuthHeaderFromEnv() {
   return `Bearer ${openSkyAccessToken}`;
 }
 
-async function fetchOpenSkyJson(url) {
-  const headers = {
+async function fetchOpenSkyJson(url: string): Promise<unknown> {
+  const headers: Record<string, string> = {
     accept: 'application/json',
     'user-agent': 'sovereign-market-ingestor/1.0',
   };
@@ -353,7 +378,7 @@ async function fetchOpenSkyJson(url) {
   return response.json();
 }
 
-async function fetchBinary(url, accept = 'application/octet-stream,application/pdf') {
+async function fetchBinary(url: string, accept = 'application/octet-stream,application/pdf'): Promise<Buffer> {
   const response = await cachedFetch(url, {
     headers: {
       accept,
@@ -368,7 +393,7 @@ async function fetchBinary(url, accept = 'application/octet-stream,application/p
   return Buffer.from(await response.arrayBuffer());
 }
 
-function parseCsvTable(text) {
+function parseCsvTable(text: string): AnyRecord[] {
   const lines = text.split(/\r?\n/).filter(Boolean);
   const headerIndex = lines.findIndex((line) => {
     const columns = line.split(',').map((value) => value.trim().toUpperCase());
@@ -378,8 +403,8 @@ function parseCsvTable(text) {
     throw new Error('Unable to locate CSV header');
   }
 
-  const headers = lines[headerIndex].split(',').map((value) => value.trim());
-  const rows = [];
+  const headers = (lines[headerIndex] ?? '').split(',').map((value) => value.trim());
+  const rows: AnyRecord[] = [];
 
   for (const line of lines.slice(headerIndex + 1)) {
     if (/^#/i.test(line)) {
@@ -389,9 +414,10 @@ function parseCsvTable(text) {
     if (values.length < headers.length) {
       continue;
     }
-    const row = {};
+    const row: AnyRecord = {};
     for (let i = 0; i < headers.length; i += 1) {
-      row[headers[i]] = values[i].trim();
+      const h = headers[i];
+      if (h !== undefined) row[h] = (values[i] ?? '').trim();
     }
     rows.push(row);
   }
@@ -405,36 +431,36 @@ function parseCsvTable(text) {
 // that RangeError as a generic provider failure (the symbol silently yields
 // zero bars). Every push of a fetched/aggregated record array must go through
 // this loop instead.
-function appendRecords(target, records) {
+function appendRecords(target: AnyRecord[], records: AnyRecord[] | null | undefined): AnyRecord[] {
   for (const record of records || []) target.push(record);
   return target;
 }
 
-function providerErrorIsResolvedBySource(error, sources) {
+function providerErrorIsResolvedBySource(error: AnyRecord | null | undefined, sources: AnyRecord[]): boolean {
   if (!error || !error.symbol) return false;
   const symbol = String(error.symbol).trim().toUpperCase();
   return sources.some((source) => String(source.symbol || source.location || source.region || source.country || '').trim().toUpperCase() === symbol);
 }
 
-function unresolvedProviderErrors(errors, sources) {
+function unresolvedProviderErrors(errors: AnyRecord[] | null | undefined, sources: AnyRecord[]): AnyRecord[] {
   return (errors || []).filter((error) => !providerErrorIsResolvedBySource(error, sources));
 }
 
-function removeRejectedSources(snapshot, rejectStale = true) {
+function removeRejectedSources(snapshot: AnyRecord, rejectStale = true) {
   const { report } = validateSnapshot(snapshot, { rejectStale });
   if (report.rejected_keys.length === 0) {
     return { removed_records: 0, stale_records: 0 };
   }
   const rejected = new Set(report.rejected_keys);
   const before = snapshot.sources.length;
-  snapshot.sources = snapshot.sources.filter((record, index) => !rejected.has(recordKey(record, index)));
+  snapshot.sources = snapshot.sources.filter((record: AnyRecord, index: number) => !rejected.has(recordKey(record, index)));
   return {
     removed_records: before - snapshot.sources.length,
     stale_records: report.freshness.stale_records,
   };
 }
 
-function resolveEquityOrIndexSymbol(family, symbol, provider) {
+function resolveEquityOrIndexSymbol(family: string, symbol: string, provider: string): string | null {
   if (provider === 'yahoo' && family === 'indices') {
     return YAHOO_INDEX_SYMBOLS[symbol] || null;
   }
@@ -448,7 +474,7 @@ function resolveEquityOrIndexSymbol(family, symbol, provider) {
   return symbol;
 }
 
-function quoteImportPath(provider) {
+function quoteImportPath(provider: string): string | null {
   const key = String(provider || '').toUpperCase();
   const explicit = process.env[`SOVEREIGN_${key}_QUOTES_PATH`] || process.env[`${key}_QUOTES_PATH`] || null;
   if (explicit) return explicit;
@@ -471,10 +497,10 @@ function quoteImportPath(provider) {
   return null;
 }
 
-async function loadExternalQuoteProvider(provider) {
+async function loadExternalQuoteProvider(provider: string) {
   const filePath = quoteImportPath(provider);
   if (!filePath) {
-    return { records: [], provider_check: null, error: null };
+    return { records: [] as AnyRecord[], provider_check: null as AnyRecord | null, error: null as AnyRecord | null };
   }
 
   try {
@@ -502,40 +528,40 @@ async function loadExternalQuoteProvider(provider) {
     };
   } catch (error) {
     return {
-      records: [],
+      records: [] as AnyRecord[],
       provider_check: {
         family: 'quote_feeds',
         provider,
         symbol: 'configured_quote_import',
         status: 'error',
-        message: error.message,
+        message: errorMessage(error),
         path: filePath,
       },
       error: {
         family: 'quote_feeds',
         provider,
         symbol: 'configured_quote_import',
-        message: error.message,
+        message: errorMessage(error),
       },
     };
   }
 }
 
-async function loadExternalQuoteInputs(config) {
+async function loadExternalQuoteInputs(config: AnyRecord) {
   if (!config.quote_feeds?.enabled) {
     return {
-      records: [],
-      provider_checks: [],
-      errors: [],
+      records: [] as AnyRecord[],
+      provider_checks: [] as AnyRecord[],
+      errors: [] as AnyRecord[],
     };
   }
 
   const providers = (config.quote_feeds?.providers || ['mt5', 'webull'])
     .filter(Boolean);
   const output = {
-    records: [],
-    provider_checks: [],
-    errors: [],
+    records: [] as AnyRecord[],
+    provider_checks: [] as AnyRecord[],
+    errors: [] as AnyRecord[],
   };
 
   for (const provider of providers) {
@@ -548,7 +574,7 @@ async function loadExternalQuoteInputs(config) {
   return output;
 }
 
-function ingestSkipCheck(family, reason, extra = {}) {
+function ingestSkipCheck(family: string, reason: string, extra: AnyRecord = {}) {
   return {
     family,
     provider: 'manifest',
@@ -558,12 +584,12 @@ function ingestSkipCheck(family, reason, extra = {}) {
   };
 }
 
-function familySection(config, manifestEntry) {
+function familySection(config: AnyRecord, manifestEntry: AnyRecord) {
   return config?.[manifestEntry.configKey] || null;
 }
 
-function collectIngestSkipChecks(config, optionsConfig, targetFamily = null) {
-  const checks = [];
+function collectIngestSkipChecks(config: AnyRecord, optionsConfig: AnyRecord, targetFamily: string | null = null) {
+  const checks: AnyRecord[] = [];
 
   const quoteFeeds = config?.quote_feeds || null;
   if (targetFamily && !['fx', 'quote_feeds'].includes(targetFamily)) {
@@ -606,15 +632,15 @@ function collectIngestSkipChecks(config, optionsConfig, targetFamily = null) {
   return checks;
 }
 
-function isRecordObject(record) {
+function isRecordObject(record: unknown): record is AnyRecord {
   return Boolean(record) && typeof record === 'object' && !Array.isArray(record);
 }
 
-function fetchContext(family, provider, item) {
+function fetchContext(family: string, provider: string, item: string): string {
   return String(family) + ':' + String(provider) + ':' + String(item);
 }
 
-function normalizeFetchedRecords(records, context) {
+function normalizeFetchedRecords(records: unknown, context: string): AnyRecord[] {
   const list = Array.isArray(records) ? records : [records];
   const valid = list.filter(isRecordObject);
   if (valid.length !== list.length) {
@@ -623,7 +649,7 @@ function normalizeFetchedRecords(records, context) {
   return valid;
 }
 
-function isScopedSnapshotRequest(options = {}) {
+function isScopedSnapshotRequest(options: IngestOptions = {}): boolean {
   const requestedDays = Number(options.historyDays || options.days || 0);
   return Boolean(
     options.family ||
@@ -634,16 +660,16 @@ function isScopedSnapshotRequest(options = {}) {
   );
 }
 
-function isDedupableQuoteRecord(record) {
+function isDedupableQuoteRecord(record: unknown): record is AnyRecord {
   return isRecordObject(record) && ['equities', 'indices', 'commodities', 'crypto', 'fx'].includes(record.family) &&
     Boolean(record.symbol) &&
     Boolean(record.timestamp) &&
     ['open', 'high', 'low', 'close', 'bid', 'ask', 'last'].some((field) => Object.prototype.hasOwnProperty.call(record, field));
 }
 
-function dedupePreferredMarketQuotes(records) {
-  const quoteRecords = [];
-  const otherRecords = [];
+function dedupePreferredMarketQuotes(records: AnyRecord[]) {
+  const quoteRecords: AnyRecord[] = [];
+  const otherRecords: AnyRecord[] = [];
   for (const record of records) {
     if (isDedupableQuoteRecord(record)) {
       quoteRecords.push(record);
@@ -663,7 +689,7 @@ function dedupePreferredMarketQuotes(records) {
   };
 }
 
-function selectNearestOptions(contracts, spot, count = 1) {
+function selectNearestOptions(contracts: AnyRecord[], spot: number, count = 1): AnyRecord[] {
   return [...contracts]
     .filter((contract) => Number.isFinite(Number(contract.strike)))
     .sort((a, b) => {
@@ -674,13 +700,13 @@ function selectNearestOptions(contracts, spot, count = 1) {
     .slice(0, count);
 }
 
-function parseCboeOptionSymbol(symbol) {
+function parseCboeOptionSymbol(symbol: string) {
   const match = String(symbol || '').match(/(\d{6})([CP])(\d{8})$/);
   if (!match) {
     return null;
   }
 
-  const [, datePart, type, strikePart] = match;
+  const [, datePart = '', type = '', strikePart = ''] = match;
   const year = 2000 + Number(datePart.slice(0, 2));
   const month = Number(datePart.slice(2, 4));
   const day = Number(datePart.slice(4, 6));
@@ -692,7 +718,7 @@ function parseCboeOptionSymbol(symbol) {
   };
 }
 
-function selectCboeContracts(contracts, optionType, count = 1) {
+function selectCboeContracts(contracts: AnyRecord[], optionType: string, count = 1) {
   const targetDelta = optionType === 'call' ? 0.5 : -0.5;
   return [...contracts]
     .map((contract) => ({
@@ -717,18 +743,18 @@ function selectCboeContracts(contracts, optionType, count = 1) {
     .slice(0, count);
 }
 
-function resolveFredSeries(family, symbol, config) {
+function resolveFredSeries(family: string, symbol: string, config: AnyRecord): string | null {
   const mappings = config.fred_mappings || {};
   const familyMappings = mappings[family] || {};
   return familyMappings[symbol] || null;
 }
 
-function resolveWorldBankIndicator(metric, config) {
+function resolveWorldBankIndicator(metric: string, config: AnyRecord): string {
   const mappings = config.world_bank_mappings || {};
   return mappings[metric] || metric;
 }
 
-async function fetchYahooOptionsSnapshot(family, provider, underlying) {
+async function fetchYahooOptionsSnapshot(family: string, provider: string, underlying: string): Promise<AnyRecord[]> {
   if (provider === 'cboe') {
     const url = new URL(`https://cdn.cboe.com/api/global/delayed_quotes/options/${encodeURIComponent(underlying)}.json`);
     const payload = await fetchJson(url.toString());
@@ -746,10 +772,10 @@ async function fetchYahooOptionsSnapshot(family, provider, underlying) {
       provider: 'cboe',
       family,
       underlying,
-      option_type: parsed.option_type,
-      expiration: parsed.expiration,
+      option_type: parsed!.option_type,
+      expiration: parsed!.expiration,
       contract_symbol: contract.option,
-      strike: parsed.strike,
+      strike: parsed!.strike,
       implied_volatility: contract.iv != null ? Number(contract.iv) : null,
       open_interest: contract.open_interest != null ? Number(contract.open_interest) : null,
       volume: contract.volume != null ? Number(contract.volume) : null,
@@ -796,7 +822,7 @@ async function fetchYahooOptionsSnapshot(family, provider, underlying) {
   const expiration = expirationDate ? new Date(Number(expirationDate) * 1000).toISOString() : new Date().toISOString();
   const calls = selectNearestOptions(chain.calls || [], spot, 1);
   const puts = selectNearestOptions(chain.puts || [], spot, 1);
-  const records = [];
+  const records: AnyRecord[] = [];
 
   for (const contract of calls) {
     records.push({
@@ -850,27 +876,27 @@ async function fetchYahooOptionsSnapshot(family, provider, underlying) {
 /**
  * Parses the universe_matrix structure and returns a map of symbol -> tags + coordinate_id.
  */
-function parseUniverseMatrix(matrix) {
-    const symbolMap = new Map();
+function parseUniverseMatrix(matrix: AnyRecord | null | undefined) {
+    const symbolMap = new Map<string, AnyRecord>();
     if (!matrix || !matrix.grid) return symbolMap;
 
-    const markets = new Set((matrix.x_axis_markets || []).map(m => m.toLowerCase()));
-    const sectors = new Set((matrix.y_axis_sectors || []).map(s => s.toLowerCase()));
+    const markets = new Set((matrix.x_axis_markets || []).map((m: string) => m.toLowerCase()));
+    const sectors = new Set((matrix.y_axis_sectors || []).map((s: string) => s.toLowerCase()));
 
-    for (const [marketKey, sectorGrid] of Object.entries(matrix.grid)) {
+    for (const [marketKey, sectorGrid] of Object.entries(matrix.grid as Record<string, Record<string, unknown>>)) {
         const mKey = marketKey.toLowerCase();
         if (!markets.has(mKey)) {
             throw new Error(`[MATRIX] Market '${marketKey}' in grid is not defined in x_axis_markets.`);
         }
 
-        for (const [sectorKey, symbols] of Object.entries(sectorGrid)) {
+        for (const [sectorKey, symbols] of Object.entries(sectorGrid || {})) {
             const sKey = sectorKey.toLowerCase();
             if (!sectors.has(sKey)) {
                 throw new Error(`[MATRIX] Sector '${sectorKey}' for market '${marketKey}' is not defined in y_axis_sectors.`);
             }
 
             if (Array.isArray(symbols)) {
-                symbols.forEach(symbol => {
+                symbols.forEach((symbol: string) => {
                     const ticker = symbol.includes(':') ? symbol.split(':').pop() : symbol;
                     const coordinate_id = `${marketKey}-${sectorKey}-${ticker}`.toUpperCase();
                     
@@ -890,14 +916,14 @@ function parseUniverseMatrix(matrix) {
  * Recursively parses the categories structure and returns a map of symbol -> tags.
  * Tags are accumulated from the path in the hierarchy.
  */
-function parseHierarchicalTags(categories, pathTags = {}) {
-    const symbolMap = new Map();
+function parseHierarchicalTags(categories: AnyRecord, pathTags: AnyRecord = {}) {
+    const symbolMap = new Map<string, AnyRecord>();
     
     for (const [key, value] of Object.entries(categories)) {
         if (Array.isArray(value)) {
-            value.forEach(symbol => {
+            value.forEach((symbol: string) => {
                 if (!symbolMap.has(symbol)) symbolMap.set(symbol, { ...pathTags });
-                const existing = symbolMap.get(symbol);
+                const existing = symbolMap.get(symbol)!;
                 if (['technology', 'financials', 'energy', 'healthcare', 'mining', 'automotive', 
                      'industrials', 'real_estate', 'consumer', 'layer1', 'defi', 'ai', 'memes',
                      'communication_services', 'consumer_discretionary'].includes(key)) {
@@ -908,23 +934,23 @@ function parseHierarchicalTags(categories, pathTags = {}) {
             });
         } 
         else if (typeof value === 'object' && value !== null) {
-            const newTags = { ...pathTags };
+            const newTags: AnyRecord = { ...pathTags };
             if (['vietnam', 'india', 'uk', 'germany', 'usa', 'global'].includes(key)) {
                 newTags.config_market = key;
             } else if (key !== 'international' && key !== 'categories' && key !== 'grid') {
                 newTags.config_sector = key;
             }
-            const subMap = parseHierarchicalTags(value, newTags);
+            const subMap = parseHierarchicalTags(value as AnyRecord, newTags);
             for (const [s, t] of subMap.entries()) {
                 if (!symbolMap.has(s)) symbolMap.set(s, { ...t });
-                else Object.assign(symbolMap.get(s), t);
+                else Object.assign(symbolMap.get(s)!, t);
             }
         }
     }
     return symbolMap;
 }
 
-async function ingestMarketData(options = {}) {
+async function ingestMarketData(options: IngestOptions = {}): Promise<AnyRecord> {
   try {
     const targetFamily = options.family || null;
     const scopedSnapshot = isScopedSnapshotRequest(options);
@@ -987,12 +1013,12 @@ async function ingestMarketData(options = {}) {
       }
     }
 
-    const snapshot = {
+    const snapshot: AnyRecord = {
       mode: dryRun ? 'dry_run' : (requestedDays > 5 ? 'provider_history' : 'live'),
       dry_run: dryRun,
       fetched_at: new Date().toISOString(),
-      sources: [],
-      errors: [],
+      sources: [] as AnyRecord[],
+      errors: [] as AnyRecord[],
       provider_checks: collectIngestSkipChecks(config, optionsConfig, targetFamily),
       snapshot_scope: {
         kind: scopedSnapshot ? 'scoped' : 'global',
@@ -1022,10 +1048,10 @@ async function ingestMarketData(options = {}) {
     }
 
     // 2. Standard Families (Market Data)
-    const ingestSingleFamily = async (family) => {
-      const familySources = [];
-      const familyErrors = [];
-      const familyProviderChecks = [];
+    const ingestSingleFamily = async (family: AnyRecord) => {
+      const familySources: AnyRecord[] = [];
+      const familyErrors: AnyRecord[] = [];
+      const familyProviderChecks: AnyRecord[] = [];
 
       if (family.availability?.status === 'not_implemented') {
         return { sources: familySources, errors: familyErrors, provider_checks: familyProviderChecks };
@@ -1054,14 +1080,14 @@ async function ingestMarketData(options = {}) {
               familyProviderChecks.push({ family: family.id, provider, symbol: sampleItem, status: 'skipped', reason: 'no_records' });
             }
           } catch (error) {
-            familyProviderChecks.push({ family: family.id, provider, symbol: sampleItem, status: 'error', message: error.message });
+            familyProviderChecks.push({ family: family.id, provider, symbol: sampleItem, status: 'error', message: errorMessage(error) });
           }
         }
       }
 
       // B. Full Data Sync
       if (items) {
-        const allSymbols = new Set(items);
+        const allSymbols = new Set<string>(items);
         const tagsMap = categoryTags.get(family.id);
         if (tagsMap) {
           for (const s of tagsMap.keys()) allSymbols.add(s);
@@ -1120,18 +1146,18 @@ async function ingestMarketData(options = {}) {
             }
           }
 
-          let fetchOptions = { ...options };
+          let fetchOptions: IngestOptions = { ...options };
           if (!skipItem && latestInCache > 0 && earliestInCache <= targetStart && (now - latestInCache) > 0) {
             const buffer = 1000 * 60 * 5;
             fetchOptions.startTime = latestInCache - buffer;
-            if (!global.suppressLogs) console.log(`[INGEST] ${family.id}:${item} identifies forward gap. Fetching from ${new Date(fetchOptions.startTime).toISOString()} to fill.`);
+            if (!(global as AnyRecord).suppressLogs) console.log(`[INGEST] ${family.id}:${item} identifies forward gap. Fetching from ${new Date(fetchOptions.startTime).toISOString()} to fill.`);
           }
 
-          if (!global.suppressLogs) console.log('[INGEST] Fetching ' + family.id + ':' + item);
+          if (!(global as AnyRecord).suppressLogs) console.log('[INGEST] Fetching ' + family.id + ':' + item);
           let resolved = false;
 
-          const localDerived = [];
-          const remoteTimeframes = [];
+          const localDerived: AnyRecord[] = [];
+          const remoteTimeframes: string[] = [];
           for (const tf of syncTimeframes) {
             const derived = deriveHighTfFromLocalDaily(family.id, item, tf);
             if (derived) {
@@ -1173,7 +1199,7 @@ async function ingestMarketData(options = {}) {
                 resolved = true;
                 break;
               } catch (error) {
-                familyErrors.push({ provider, symbol: item, family: family.id, message: error.message });
+                familyErrors.push({ provider, symbol: item, family: family.id, message: errorMessage(error) });
               }
             }
           }
@@ -1188,7 +1214,7 @@ async function ingestMarketData(options = {}) {
 
     // Concurrency control: family-level parallelization via Promise.allSettled with sequential per-symbol ingestion to respect rate limits
     if (targetFamily) {
-      const family = FAMILIES_MANIFEST.find(f => f.id === targetFamily);
+      const family = FAMILIES_MANIFEST.find((f: AnyRecord) => f.id === targetFamily);
       if (family) {
         const res = await ingestSingleFamily(family);
         appendRecords(snapshot.sources, res.sources);
@@ -1197,19 +1223,20 @@ async function ingestMarketData(options = {}) {
       }
     } else {
       const results = await Promise.allSettled(
-        FAMILIES_MANIFEST.map(f => ingestSingleFamily(f))
+        FAMILIES_MANIFEST.map((f: AnyRecord) => ingestSingleFamily(f))
       );
       for (let i = 0; i < results.length; i++) {
-        const res = results[i];
+        const res = results[i]!;
         if (res.status === 'fulfilled') {
           appendRecords(snapshot.sources, res.value.sources);
           snapshot.errors.push(...res.value.errors);
           snapshot.provider_checks.push(...res.value.provider_checks);
         } else {
+          const familyEntry = FAMILIES_MANIFEST[i]!;
           snapshot.errors.push({
-            provider: FAMILIES_MANIFEST[i].id,
+            provider: familyEntry.id,
             symbol: 'all',
-            family: FAMILIES_MANIFEST[i].id,
+            family: familyEntry.id,
             message: res.reason?.message || String(res.reason),
           });
         }
@@ -1227,10 +1254,10 @@ async function ingestMarketData(options = {}) {
       if (items) {
        
         const filteredItems = options.symbol 
-          ? items.filter(i => i === options.symbol)
+          ? items.filter((i: string) => i === options.symbol)
           : items;
 
-        for (const item of filteredItems) { if (!global.suppressLogs) console.log('[INGEST] Fetching ' + family.id + ':' + item);
+        for (const item of filteredItems) { if (!(global as AnyRecord).suppressLogs) console.log('[INGEST] Fetching ' + family.id + ':' + item);
           let resolved = false;
           for (const provider of section.providers) {
             if (!provider) continue;
@@ -1240,7 +1267,7 @@ async function ingestMarketData(options = {}) {
               resolved = true;
               break;
             } catch (error) {
-              snapshot.errors.push({ provider, symbol: item, family: family.id, message: error.message });
+              snapshot.errors.push({ provider, symbol: item, family: family.id, message: errorMessage(error) });
             }
           }
           if (!resolved) {
@@ -1293,9 +1320,9 @@ async function ingestMarketData(options = {}) {
           written: 0,
           records: 0,
           units: {},
-          error: err.message,
+          error: errorMessage(err),
         };
-        console.warn(`[SUPABASE] Macro observation write failed: ${err.message}`);
+        console.warn(`[SUPABASE] Macro observation write failed: ${errorMessage(err)}`);
       }
     } else {
       preservedSnapshot.macro_store = {
@@ -1309,7 +1336,7 @@ async function ingestMarketData(options = {}) {
       };
     }
 
-    if (!global.suppressLogs) console.log('[INGEST] Saving to local filesystem cache...');
+    if (!(global as AnyRecord).suppressLogs) console.log('[INGEST] Saving to local filesystem cache...');
     await fs.mkdir(path.dirname(CACHE_PATH), { recursive: true });
     const latestSnapshotPath = scopedSnapshot ? SCOPED_CACHE_PATH : CACHE_PATH;
     const lockPath = `${latestSnapshotPath}.lock`;
@@ -1337,22 +1364,26 @@ async function ingestMarketData(options = {}) {
 }
 
 if (require.main === module) {
-  const options = {};
+  const options: IngestOptions = {};
   const daysIdx = process.argv.indexOf('--days');
-  if (daysIdx !== -1 && process.argv[daysIdx + 1]) {
-    options.historyDays = parseInt(process.argv[daysIdx + 1], 10);
+  const daysArg = daysIdx !== -1 ? process.argv[daysIdx + 1] : undefined;
+  if (daysArg) {
+    options.historyDays = parseInt(daysArg, 10);
   }
   const familyIdx = process.argv.indexOf('--family');
-  if (familyIdx !== -1 && process.argv[familyIdx + 1]) {
-    options.family = process.argv[familyIdx + 1];
+  const familyArg = familyIdx !== -1 ? process.argv[familyIdx + 1] : undefined;
+  if (familyArg) {
+    options.family = familyArg;
   }
   const symbolIdx = process.argv.indexOf('--symbol');
-  if (symbolIdx !== -1 && process.argv[symbolIdx + 1]) {
-    options.symbol = process.argv[symbolIdx + 1];
+  const symbolArg = symbolIdx !== -1 ? process.argv[symbolIdx + 1] : undefined;
+  if (symbolArg) {
+    options.symbol = symbolArg;
   }
   const tfIdx = process.argv.indexOf('--timeframe');
-  if (tfIdx !== -1 && process.argv[tfIdx + 1]) {
-    options.timeframe = process.argv[tfIdx + 1];
+  const tfArg = tfIdx !== -1 ? process.argv[tfIdx + 1] : undefined;
+  if (tfArg) {
+    options.timeframe = tfArg;
   }
 
   ingestMarketData(options)
@@ -1365,7 +1396,7 @@ if (require.main === module) {
 
       const sourceCount = snapshot.sources.length;
       const errorCount = snapshot.errors.length;
-      const familyCounts = snapshot.sources.reduce((acc, source) => {
+      const familyCounts = snapshot.sources.reduce((acc: Record<string, number>, source: AnyRecord) => {
         const key = source.family || 'unknown';
         acc[key] = (acc[key] || 0) + 1;
         return acc;
@@ -1400,11 +1431,11 @@ const FIVE_MIN_JSON_CAP_DAYS = 90;
  * limited to the last FIVE_MIN_JSON_CAP_DAYS. Used for JSON writes only —
  * the binary ts-index must always receive the uncapped snapshot.
  */
-function capSubDailyJsonView(snapshot) {
+function capSubDailyJsonView(snapshot: AnyRecord): AnyRecord {
   if (!snapshot || !Array.isArray(snapshot.sources)) return snapshot;
   const capMs = SUPPORTED_INTERVALS['30m'];
   const cutoff = Date.now() - FIVE_MIN_JSON_CAP_DAYS * 24 * 60 * 60 * 1000;
-  const capped = [];
+  const capped: AnyRecord[] = [];
   let dropped = 0;
   for (const r of snapshot.sources) {
     const intervalMs = SUPPORTED_INTERVALS[r.timeframe];
@@ -1462,7 +1493,6 @@ module.exports = {
   polymarketTimeframeFromOptions,
   aggregateCandles,
   dedupePreferredMarketQuotes,
-  loadExternalQuoteInputs,
   loadExternalQuoteProvider,
   parseCsvTable,
   parseStooqCsv,

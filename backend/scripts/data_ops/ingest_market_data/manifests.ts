@@ -19,34 +19,55 @@ const {
   fetchKalshiPredictionMarket,
 } = require('./providers/prediction.ts');
 
+type AnyRecord = Record<string, any>;
+type ManifestFetcher = (
+  p: string,
+  s: string,
+  t: string[],
+  cfg: AnyRecord,
+  opts?: AnyRecord,
+) => Promise<AnyRecord[]>;
+
+interface FamilyManifestEntry {
+  id: string;
+  configKey: string;
+  itemsKey: string | null;
+  availability?: { status: string; provider: string };
+  fetcher: ManifestFetcher;
+}
+
 // These cross back into index.js (the "not extractable" snapshot fetchers + the two
 // resolver helpers, which are tangled with provider-chain logic that stays put). index.js
 // requires this module at its own top level, so a top-level require here would be
 // circular — lazy-require on every call instead (cheap: Node caches the module).
-function fetchEquityOrIndexSnapshot(...args) {
+function fetchEquityOrIndexSnapshot(...args: unknown[]): Promise<AnyRecord[]> {
   return require('./index.ts').fetchEquityOrIndexSnapshot(...args);
 }
-function fetchCommoditySnapshot(...args) {
+function fetchCommoditySnapshot(...args: unknown[]): Promise<AnyRecord[]> {
   return require('./index.ts').fetchCommoditySnapshot(...args);
 }
-function fetchFxSnapshot(...args) {
+function fetchFxSnapshot(...args: unknown[]): Promise<AnyRecord[]> {
   return require('./index.ts').fetchFxSnapshot(...args);
 }
-function fetchCryptoSnapshot(...args) {
+function fetchCryptoSnapshot(...args: unknown[]): Promise<AnyRecord[]> {
   return require('./index.ts').fetchCryptoSnapshot(...args);
 }
-function fetchYahooOptionsSnapshot(...args) {
+function fetchYahooOptionsSnapshot(...args: unknown[]): Promise<AnyRecord[]> {
   return require('./index.ts').fetchYahooOptionsSnapshot(...args);
 }
-function resolveFredSeries(...args) {
+function resolveFredSeries(...args: unknown[]): string | null {
   return require('./index.ts').resolveFredSeries(...args);
 }
-function resolveWorldBankIndicator(...args) {
+function resolveWorldBankIndicator(...args: unknown[]): string | null {
   return require('./index.ts').resolveWorldBankIndicator(...args);
 }
 
-function notImplementedProvider(provider, family) {
-  const err = new Error(`${provider} ${family} provider is not implemented`);
+function notImplementedProvider(provider: string, family: string): never {
+  const err = new Error(`${provider} ${family} provider is not implemented`) as Error & {
+    code?: string;
+    provider?: string;
+    family?: string;
+  };
   err.code = 'not_implemented';
   err.provider = provider;
   err.family = family;
@@ -54,15 +75,15 @@ function notImplementedProvider(provider, family) {
 }
 
 // Provider adapters that still need full extraction share this narrow boundary.
-async function fetchOpenSkyRegion() { return notImplementedProvider('opensky', 'flight'); }
-async function fetchBlockchairStats() { return notImplementedProvider('blockchair', 'crypto_tx'); }
-async function fetchBlockchairOnchain() { return notImplementedProvider('blockchair', 'onchain'); }
-async function fetchSecHoldingsSnapshot() { return notImplementedProvider('sec', 'holdings'); }
-async function fetchSpGlobalFlashPmi() { return notImplementedProvider('spglobal', 'pmi'); }
-async function fetchFxApiFx() { return notImplementedProvider('fxapi', 'fx'); }
-async function fetchYahooBreadthProxy() { return notImplementedProvider('yahoo', 'breadth'); }
+async function fetchOpenSkyRegion(_region?: string): Promise<never> { return notImplementedProvider('opensky', 'flight'); }
+async function fetchBlockchairStats(_chain?: string): Promise<never> { return notImplementedProvider('blockchair', 'crypto_tx'); }
+async function fetchBlockchairOnchain(_chain?: string): Promise<never> { return notImplementedProvider('blockchair', 'onchain'); }
+async function fetchSecHoldingsSnapshot(_symbol?: string, _cfg?: AnyRecord): Promise<never> { return notImplementedProvider('sec', 'holdings'); }
+async function fetchSpGlobalFlashPmi(): Promise<never> { return notImplementedProvider('spglobal', 'pmi'); }
+async function fetchFxApiFx(_symbol?: string): Promise<never> { return notImplementedProvider('fxapi', 'fx'); }
+async function fetchYahooBreadthProxy(_metric?: string, _cfg?: AnyRecord): Promise<never> { return notImplementedProvider('yahoo', 'breadth'); }
 
-const FAMILIES_MANIFEST = [
+const FAMILIES_MANIFEST: FamilyManifestEntry[] = [
   { id: 'equities', configKey: 'equities', itemsKey: 'symbols', fetcher: async (p, s, t, cfg, opts) => {
         if (p === 'tradingview') {
           const { fetchTradingViewQuotes } = require('../../../../shared/lib/providers/tradingview.ts');
@@ -84,7 +105,7 @@ const FAMILIES_MANIFEST = [
           if (!id) throw new Error(`No FRED series mapping for ${s}`);
           if (opts?.historyDays) {
               const records = await fetchFredHistory(id, opts.historyDays);
-            return records.map(r => ({ ...r, family: 'indices', symbol: s }));
+            return records.map((r: AnyRecord) => ({ ...r, family: 'indices', symbol: s }));
         }
         return [{ ...await fetchFredLatest(id), family: 'indices', symbol: s }];
       }
@@ -140,23 +161,23 @@ const FAMILIES_MANIFEST = [
       if (!id) throw new Error(`No FRED series mapping for ${s}`);
       if (opts?.historyDays) {
         const records = await fetchFredHistory(id, opts.historyDays);
-        return records.map(r => ({ ...r, family: 'macro', series: s }));
+        return records.map((r: AnyRecord) => ({ ...r, family: 'macro', series: s }));
       }
       return [{ ...await fetchFredLatest(id), family: 'macro', series: s }];
     }
   },
-  { id: 'weather', configKey: 'weather', itemsKey: 'locations', fetcher: (p, s, t, cfg) => fetchNasaPowerWeather(s).then(r => [r]) },
-  { id: 'flight', configKey: 'flight', itemsKey: 'regions', availability: { status: 'not_implemented', provider: 'opensky' }, fetcher: (p, s, t, cfg) => fetchOpenSkyRegion(s).then(r => [r]) },
-  { id: 'crypto_tx', configKey: 'crypto_tx', itemsKey: 'chains', availability: { status: 'not_implemented', provider: 'blockchair' }, fetcher: (p, s, t, cfg) => fetchBlockchairStats(s).then(r => [r]) },
-  { id: 'sentiment', configKey: 'sentiment', itemsKey: null, fetcher: (p, s, t, cfg) => fetchAlternativeMeFearGreed().then(r => [r]) },
-  { id: 'holdings', configKey: 'holdings', itemsKey: 'symbols', availability: { status: 'not_implemented', provider: 'sec' }, fetcher: (p, s, t, cfg) => fetchSecHoldingsSnapshot(s, cfg).then(r => [r]) },
+  { id: 'weather', configKey: 'weather', itemsKey: 'locations', fetcher: (_p, s, _t, _cfg) => fetchNasaPowerWeather(s).then((r: AnyRecord) => [r]) },
+  { id: 'flight', configKey: 'flight', itemsKey: 'regions', availability: { status: 'not_implemented', provider: 'opensky' }, fetcher: (_p, s, _t, _cfg) => fetchOpenSkyRegion(s).then((r: AnyRecord) => [r]) },
+  { id: 'crypto_tx', configKey: 'crypto_tx', itemsKey: 'chains', availability: { status: 'not_implemented', provider: 'blockchair' }, fetcher: (_p, s, _t, _cfg) => fetchBlockchairStats(s).then((r: AnyRecord) => [r]) },
+  { id: 'sentiment', configKey: 'sentiment', itemsKey: null, fetcher: (_p, _s, _t, _cfg) => fetchAlternativeMeFearGreed().then((r: AnyRecord) => [r]) },
+  { id: 'holdings', configKey: 'holdings', itemsKey: 'symbols', availability: { status: 'not_implemented', provider: 'sec' }, fetcher: (_p, s, _t, cfg) => fetchSecHoldingsSnapshot(s, cfg).then((r: AnyRecord) => [r]) },
   { id: 'reserves', configKey: 'reserves', itemsKey: 'countries', fetcher: async (p, s, t, cfg, opts) => {
-      const results = [];
+      const results: AnyRecord[] = [];
       for (const m of cfg.reserves.metrics) {
         const indicator = resolveWorldBankIndicator(m, cfg);
         if (opts?.historyDays) {
           const records = await fetchWorldBankHistory(s, indicator, opts.historyDays);
-          results.push(...records.map(r => ({ ...r, family: 'reserves', country: s, metric: m })));
+          results.push(...records.map((r: AnyRecord) => ({ ...r, family: 'reserves', country: s, metric: m })));
         } else {
           results.push({ ...await fetchWorldBankLatest(s, indicator, cfg), family: 'reserves', country: s, metric: m });
         }
@@ -164,8 +185,8 @@ const FAMILIES_MANIFEST = [
       return results;
     }
   },
-  { id: 'onchain', configKey: 'onchain', itemsKey: 'chains', availability: { status: 'not_implemented', provider: 'blockchair' }, fetcher: (p, s, t, cfg) => fetchBlockchairOnchain(s).then(r => [r]) },
-  { id: 'breadth', configKey: 'breadth', itemsKey: 'metrics', availability: { status: 'not_implemented', provider: 'yahoo' }, fetcher: (p, s, t, cfg) => fetchYahooBreadthProxy(s, cfg).then(r => [r]) },
+  { id: 'onchain', configKey: 'onchain', itemsKey: 'chains', availability: { status: 'not_implemented', provider: 'blockchair' }, fetcher: (_p, s, _t, _cfg) => fetchBlockchairOnchain(s).then((r: AnyRecord) => [r]) },
+  { id: 'breadth', configKey: 'breadth', itemsKey: 'metrics', availability: { status: 'not_implemented', provider: 'yahoo' }, fetcher: (_p, s, _t, cfg) => fetchYahooBreadthProxy(s, cfg).then((r: AnyRecord) => [r]) },
   { id: 'prediction_market', configKey: 'prediction_market', itemsKey: 'events', fetcher: async (p, s, t, cfg, opts) => {
       if (p === 'polymarket') {
         if (opts?.historyDays || opts?.history || opts?.backfill) {
@@ -182,12 +203,12 @@ const FAMILIES_MANIFEST = [
   },
 ];
 
-const OPTIONS_MANIFEST = [
-  { id: 'equities_options', configKey: 'equities_options', itemsKey: 'underlyings', fetcher: (p, s, t, cfg) => fetchYahooOptionsSnapshot('equities_options', p, s) },
-  { id: 'stock_options', configKey: 'stock_options', itemsKey: 'underlyings', fetcher: (p, s, t, cfg) => fetchYahooOptionsSnapshot('stock_options', p, s) },
+const OPTIONS_MANIFEST: FamilyManifestEntry[] = [
+  { id: 'equities_options', configKey: 'equities_options', itemsKey: 'underlyings', fetcher: (p, s, _t, _cfg) => fetchYahooOptionsSnapshot('equities_options', p, s) },
+  { id: 'stock_options', configKey: 'stock_options', itemsKey: 'underlyings', fetcher: (p, s, _t, _cfg) => fetchYahooOptionsSnapshot('stock_options', p, s) },
 ];
 
-function getIngestFamilyAvailability(familyId) {
+function getIngestFamilyAvailability(familyId: string) {
   const family = FAMILIES_MANIFEST.find((entry) => entry.id === familyId);
   if (!family || !family.availability) return null;
   return {
