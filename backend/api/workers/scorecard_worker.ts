@@ -1,6 +1,6 @@
 const { parentPort, workerData } = require('node:worker_threads') as typeof import('node:worker_threads');
 
-const { buildScorecard } = require('../../../frontend/cli/commands/research/scorecard') as {
+const { buildScorecard } = require('../../../frontend/cli/commands/research/scorecard.ts') as {
   buildScorecard: (args: string[]) => Promise<unknown>;
 };
 

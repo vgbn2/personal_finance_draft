@@ -1,5 +1,5 @@
 // @ts-ignore
-import { createClobClient } from './clob_factory';
+import { createClobClient } from './clob_factory.ts';
 import {
   buildPolymarketCollateralProbeSnapshot,
   buildPolymarketDebugSnapshot,
@@ -12,9 +12,9 @@ import {
   summarizePolymarketApiCredShape,
   traceCsvFile,
 } from './polymarket/index.ts';
-import { PolymarketAdapter } from './polymarket_execution';
-import type { Position } from './polymarket_execution';
-export type { Position } from './polymarket_execution';
+import { PolymarketAdapter } from './polymarket_execution.ts';
+import type { Position } from './polymarket_execution.ts';
+export type { Position } from './polymarket_execution.ts';
 // @ts-ignore
 const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.ts');
 

@@ -3,7 +3,7 @@ const test = require('node:test');
 
 const manifest = require('../../../frontend/tui/manifest.ts');
 const { backtestDataQualityError, rejectDegradedResearchInput, backtestSummaryPayload } = require('../../../frontend/cli/commands/research');
-const { ingestOptionsFromArgs } = require('../../../frontend/cli/commands/data/data');
+const { ingestOptionsFromArgs } = require('../../../frontend/cli/commands/data/data.ts');
 
 test('optimize does not expose prop-firm selection', () => {
   const optimize = manifest.commands.research.find((entry) => entry.id === 'optimize');

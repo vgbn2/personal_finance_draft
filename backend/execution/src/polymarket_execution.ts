@@ -1,5 +1,5 @@
-import { createClobClient, polymarketGet, resolveOwnerAddress } from './clob_factory';
-import { type BotExecutionOptions, type BotOrderIntent } from './cycle';
+import { createClobClient, polymarketGet, resolveOwnerAddress } from './clob_factory.ts';
+import { type BotExecutionOptions, type BotOrderIntent } from './cycle.ts';
 import {
   classifyPolymarketGatewayError,
   validateProposedOrdersPayload,
@@ -75,7 +75,7 @@ import {
   type PreparedPolymarketOrder,
   VALID_POLYMARKET_TICK_SIZES,
   buildPolymarketOrderError,
-} from './adapters/polymarket_adapter';
+} from './adapters/polymarket_adapter.ts';
 
 export {
   PolymarketAdapter,
@@ -84,7 +84,7 @@ export {
   VALID_POLYMARKET_TICK_SIZES,
   buildPolymarketOrderError,
 };
-export { type BrokerAdapter } from './adapters/types';
+export { type BrokerAdapter } from './adapters/types.ts';
 
 /**
  * Shared core for submitPolymarketOrder and preflightPolymarketOrder.

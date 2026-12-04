@@ -1,7 +1,7 @@
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 
-const { REPO_ROOT } = require('../../../../shared/lib/runtime/paths') as {
+const { REPO_ROOT } = require('../../../../shared/lib/runtime/paths.ts') as {
   REPO_ROOT: string;
 };
 

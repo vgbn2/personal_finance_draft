@@ -1,5 +1,5 @@
-import type { GatewayPosition } from '../polymarket_read_adapter';
-import { renderPolymarketSection } from './polymarket_private';
+import type { GatewayPosition } from '../polymarket_read_adapter.ts';
+import { renderPolymarketSection } from './polymarket_private.ts';
 import {
   buildAggregatedPortfolioSnapshot,
   summarizePortfolio as summarizeInternalPaperPortfolio,

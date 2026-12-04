@@ -56,5 +56,4 @@ function composeFamilyShadow({ assetDescriptor, factors, policy, now }: { assetD
   return validation.ok ? { ok: true as const, scorecard_row: row, policy } : { ok: false as const, error: { code: 'invalid_scorecard_row', message: 'family row failed v3 validation', validation_errors: validation.errors } };
 }
 
-export { composeFamilyShadow };
 module.exports = { composeFamilyShadow };

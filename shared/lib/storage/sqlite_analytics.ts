@@ -19,7 +19,7 @@ try {
 } catch {
   // node < 22.5.0: node:sqlite not built-in; guard at constructor
 }
-const { STORAGE_DATA_DIR } = require('../runtime/paths') as { STORAGE_DATA_DIR: string };
+const { STORAGE_DATA_DIR } = require('../runtime/paths.ts') as { STORAGE_DATA_DIR: string };
 
 const DEFAULT_DB_PATH = path.join(STORAGE_DATA_DIR, 'relational', 'analytics.db');
 

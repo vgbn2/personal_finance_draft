@@ -3,9 +3,9 @@
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 const crypto = require('node:crypto') as typeof import('node:crypto');
-const { REPO_ROOT } = require('../runtime/paths') as { REPO_ROOT: string };
+const { REPO_ROOT } = require('../runtime/paths.ts') as { REPO_ROOT: string };
 const { ENV_PATH } = require('../runtime/env.ts') as { ENV_PATH: string };
-const { parseEnvLine, serializeEnvValue, redactValue } = require('../brokers/common') as {
+const { parseEnvLine, serializeEnvValue, redactValue } = require('../brokers/common.ts') as {
   parseEnvLine: (line: string) => { key: string; value: string } | null;
   serializeEnvValue: (val: unknown) => string;
   redactValue: (val: string) => string;

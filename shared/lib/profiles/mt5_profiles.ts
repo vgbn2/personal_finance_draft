@@ -1,11 +1,11 @@
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 const crypto = require('node:crypto') as typeof import('node:crypto');
-const { REPO_ROOT, findTool } = require('../runtime/paths') as {
+const { REPO_ROOT, findTool } = require('../runtime/paths.ts') as {
   REPO_ROOT: string;
   findTool: (name: string, envVar?: string) => string;
 };
-const { writeJson } = require('../market/validation') as {
+const { writeJson } = require('../market/validation.ts') as {
   writeJson: (filePath: string, data: unknown) => void;
 };
 

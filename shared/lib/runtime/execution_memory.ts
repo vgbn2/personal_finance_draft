@@ -1,6 +1,6 @@
 const path = require('node:path') as typeof import('node:path');
 const fs = require('node:fs') as typeof import('node:fs');
-const { writeJson } = require('../market/validation') as { writeJson: (filePath: string, value: unknown) => void };
+const { writeJson } = require('../market/validation.ts') as { writeJson: (filePath: string, value: unknown) => void };
 const { REPO_ROOT } = require('./paths.ts') as { REPO_ROOT: string };
 
 const MEMORY_PATH = path.join(REPO_ROOT, 'storage', 'data', 'cache', 'execution_memory.json');

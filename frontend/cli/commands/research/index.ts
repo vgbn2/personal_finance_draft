@@ -1,1 +1,1 @@
-module.exports = require('./research');
+module.exports = require('./research.ts');

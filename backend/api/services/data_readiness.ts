@@ -70,7 +70,7 @@ function checkDataSeriesSufficiency(records: unknown, minBars = 1): ReadinessRes
  * Fails closed with 503 if data is missing or stale.
  */
 function checkTimeframeReadiness(symbol: unknown, timeframe?: string, _options: Record<string, unknown> = {}): ReadinessResult {
-  const { STORAGE_DATA_DIR } = require('../../../shared/lib/runtime/paths') as { STORAGE_DATA_DIR: string };
+  const { STORAGE_DATA_DIR } = require('../../../shared/lib/runtime/paths.ts') as { STORAGE_DATA_DIR: string };
   if (!symbol || typeof symbol !== 'string') {
     return { ok: false, error_code: 'invalid_symbol', status: 400, message: 'Invalid symbol specified' };
   }

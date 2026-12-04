@@ -7,7 +7,7 @@ import {
   Mt5OrderSubmitMessage,
   Mt5OrderResultMessage,
   Mt5RegistrationMessage,
-} from './types';
+} from './types.ts';
 
 // @ts-ignore
 const { MagicCodec } = require('../../../../shared/lib/runtime/mt5_magic_codec.ts');

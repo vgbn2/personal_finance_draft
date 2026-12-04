@@ -1,7 +1,7 @@
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
-const { REPO_ROOT } = require('../runtime/paths') as { REPO_ROOT: string };
-const { writeJson } = require('../market/validation') as { writeJson: (filePath: string, data: unknown) => void };
+const { REPO_ROOT } = require('../runtime/paths.ts') as { REPO_ROOT: string };
+const { writeJson } = require('../market/validation.ts') as { writeJson: (filePath: string, data: unknown) => void };
 
 export type AccountType = 'one_step' | 'two_step' | 'instant';
 

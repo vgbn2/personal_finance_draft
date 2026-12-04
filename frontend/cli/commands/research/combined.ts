@@ -3,10 +3,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadMarketConfig } = require('../../../../shared/lib/runtime/config_loader.ts');
-const { REPO_ROOT, DEFAULT_SNAPSHOT } = require('../../../../shared/lib/runtime/paths');
+const { REPO_ROOT, DEFAULT_SNAPSHOT } = require('../../../../shared/lib/runtime/paths.ts');
 const { inventoryMarketConfig } = require('../../../../shared/lib/analysis/assets/index.ts');
 const { composeCombinedExactAsset, rejectedEnvelope } = require('../../../../shared/lib/analysis/services/combined_exact_asset.ts');
-const { buildScorecard } = require('./scorecard');
+const { buildScorecard } = require('./scorecard.ts');
 const { optionValue, printPayload } = require('../../lib/utils.ts');
 
 const ENGINE_CONFIG_PATH = path.join(REPO_ROOT, 'configs', 'analysis', 'combined_assets.json');

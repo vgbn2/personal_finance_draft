@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { extractJsonPayload, invokeSovereignCli } from '../lib/bridge';
-import { ToolResponse } from '../lib/schemas';
+import { extractJsonPayload, invokeSovereignCli } from '../lib/bridge.ts';
+import { ToolResponse } from '../lib/schemas.ts';
 
 export const getMarketBiasSchema = z.object({
   symbol: z.string().optional().default('BTCUSDT').describe('Symbol to analyze from the local cache (e.g. BTCUSDT)'),

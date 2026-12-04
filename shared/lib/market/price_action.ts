@@ -1,4 +1,4 @@
-const { isFiniteNumber } = require('./validation') as {
+const { isFiniteNumber } = require('./validation.ts') as {
   isFiniteNumber: (value: unknown) => value is number;
 };
 

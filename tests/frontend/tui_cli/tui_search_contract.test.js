@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { _test, renderCorrelationHeatmap } = require('../../../frontend/tui/engine/index.ts');
-const { defaultCorrelationMethod, resolveCorrelationMethod } = require('../../../frontend/cli/commands/tools/backend');
+const { defaultCorrelationMethod, resolveCorrelationMethod } = require('../../../frontend/cli/commands/tools/backend.ts');
 
 const ESC = String.fromCharCode(27);
 const ANSI_RE = new RegExp(`${ESC}\\[[0-9;]*m`, 'g');

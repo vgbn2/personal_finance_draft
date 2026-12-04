@@ -7,7 +7,7 @@ const { spawnSync } = require('node:child_process');
 
 const CLI_PATH = path.join(__dirname, '..', '..', '..', 'backend', 'cli', 'sovereign_cli.js');
 const BACKEND_HISTORY_FIXTURE = path.join(__dirname, '..', '..', 'fixtures', 'backend_history_sample.json');
-const { buildCockpitModel, renderCockpit } = require('../../../frontend/cli/sovereign_cli');
+const { buildCockpitModel, renderCockpit } = require('../../../frontend/cli/sovereign_cli.ts');
 
 function dumpVisibility(name, data) {
   const dir = process.env.SOVEREIGN_TEST_OUTPUT_DIR ||

@@ -66,5 +66,4 @@ function buildDefiShadow() {
 }
 
 function buildAllRecordedFamilyShadows() { return [buildFxShadow(), buildIndexShadow(), buildEnergyShadow(), ...buildNativeChainShadows(), buildDefiShadow()]; }
-export { buildFxShadow, buildIndexShadow, buildEnergyShadow, buildNativeChainShadows, buildDefiShadow, buildAllRecordedFamilyShadows };
 module.exports = { buildFxShadow, buildIndexShadow, buildEnergyShadow, buildNativeChainShadows, buildDefiShadow, buildAllRecordedFamilyShadows };

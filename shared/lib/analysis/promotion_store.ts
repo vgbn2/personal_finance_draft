@@ -3,7 +3,7 @@
 const crypto = require('node:crypto') as typeof import('node:crypto');
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
-const { STORAGE_DATA_DIR } = require('../runtime/paths') as { STORAGE_DATA_DIR: string };
+const { STORAGE_DATA_DIR } = require('../runtime/paths.ts') as { STORAGE_DATA_DIR: string };
 
 const SCHEMA_VERSION = 1;
 const GENESIS = '0'.repeat(64);

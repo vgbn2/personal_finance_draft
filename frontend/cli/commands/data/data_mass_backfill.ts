@@ -4,7 +4,7 @@ const {
 } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const {
   loadHistoricalSources,
-} = require('../research/research.js');
+} = require('../research/research.ts');
 const {
   writeTsIndex,
   readTsIndex,

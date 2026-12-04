@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
-const { syncStrategyRegistry, readStrategyRegistry } = require('../../frontend/cli/commands/strategies/strategy');
+const { syncStrategyRegistry, readStrategyRegistry } = require('../../frontend/cli/commands/strategies/strategy.ts');
 
 function tempRepoLayout() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'strategy-sync-'));

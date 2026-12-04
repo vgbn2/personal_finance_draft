@@ -6,14 +6,14 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { REPO_ROOT } = require('../../../../shared/lib/runtime/paths');
-const { buildMLFeatureFrame } = require('../../../../shared/lib/ml/feature_builder');
+const { REPO_ROOT } = require('../../../../shared/lib/runtime/paths.ts');
+const { buildMLFeatureFrame } = require('../../../../shared/lib/ml/feature_builder.ts');
 const {
   loadAssetSourcesFromCache,
   cacheCloseSeriesAnchor,
   frameToCsv,
-} = require('../../../../shared/lib/ml/dataset');
-const { optionValue, numericOption, hasFlag } = require('../../lib/utils');
+} = require('../../../../shared/lib/ml/dataset.ts');
+const { optionValue, numericOption, hasFlag } = require('../../lib/utils.ts');
 
 // Cache-based cross-family anchors: anchor name -> cache symbol.
 const CACHE_ANCHORS = {

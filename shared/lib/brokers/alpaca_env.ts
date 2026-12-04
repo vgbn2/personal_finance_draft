@@ -1,4 +1,4 @@
-const { buildBrokerReport, getEnvValue } = require('./common');
+const { buildBrokerReport, getEnvValue } = require('./common.ts');
 
 const PAPER_BASE_URL = 'https://paper-api.alpaca.markets';
 const LIVE_BASE_URL = 'https://api.alpaca.markets';

@@ -1,8 +1,8 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { writeJson } = require('../market/validation');
-const { STORAGE_DATA_DIR } = require('./paths');
+const { writeJson } = require('../market/validation.ts');
+const { STORAGE_DATA_DIR } = require('./paths.ts');
 
 /**
  * Persistent Alpaca bot position tracker. Mirrors backend/execution/src/bot_state.ts's

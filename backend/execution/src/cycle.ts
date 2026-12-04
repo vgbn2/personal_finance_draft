@@ -8,10 +8,10 @@ import {
   type BotPosition,
   type BotState,
   type CycleResult,
-} from './bot_state';
-import { fetchTradingInfo } from './market';
-import { createClobClient } from './clob_factory';
-import { startPolyBoltBboMonitor } from './polymarket/polybolt_bbo_monitor';
+} from './bot_state.ts';
+import { fetchTradingInfo } from './market.ts';
+import { createClobClient } from './clob_factory.ts';
+import { startPolyBoltBboMonitor } from './polymarket/polybolt_bbo_monitor.ts';
 const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.ts');
 // @ts-ignore
 const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge.ts');

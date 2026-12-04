@@ -231,7 +231,7 @@ function getRegisteredStrategies(): SelectOptionItem[] {
     return _strategiesCache;
   }
   try {
-    const { registeredStrategyOptions } = require('../cli/commands/strategies/strategy') as StrategyModule;
+    const { registeredStrategyOptions } = require('../cli/commands/strategies/strategy.ts') as StrategyModule;
     _strategiesCache = registeredStrategyOptions();
     _strategiesCacheTime = now;
     return _strategiesCache;

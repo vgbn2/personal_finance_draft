@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { invokeSovereignCli } from '../lib/bridge';
-import { ToolResponse } from '../lib/schemas';
+import { invokeSovereignCli } from '../lib/bridge.ts';
+import { ToolResponse } from '../lib/schemas.ts';
 
 export const backfillSchema = z.object({
   symbol: z.string().describe('Symbol to backfill (e.g. AAPL)'),

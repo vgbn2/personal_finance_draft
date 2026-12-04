@@ -1,4 +1,4 @@
-const { OHLCV_FAMILIES, isFiniteNumber } = require('./validation');
+const { OHLCV_FAMILIES, isFiniteNumber } = require('./validation.ts');
 const {
   calculateSmartMoneyConceptSignals,
   calculateDivergenceSignals,
@@ -349,7 +349,7 @@ function getIndicatorManifest() {
   try {
     const fs = require('node:fs');
     const path = require('node:path');
-    const { REPO_ROOT } = require('../runtime/paths');
+    const { REPO_ROOT } = require('../runtime/paths.ts');
     const { parseYamlRecursive } = require('../runtime/config_loader.ts');
     const manifestPath = path.join(REPO_ROOT, 'configs', 'system', 'indicator_manifest.yaml');
     if (fs.existsSync(manifestPath)) {

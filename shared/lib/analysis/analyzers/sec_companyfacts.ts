@@ -285,5 +285,4 @@ function buildSecFundamentalFactor(
   return validation.ok ? { ok: true as const, factor_result: factor, diagnostics: { revenue_growth: revenueGrowth, profitability, operating_margin: operatingMargin, cash_conversion: cashConversion, leverage } } : reject('invalid_fundamental_factor', 'fundamental factor failed v3 validation', { validation_errors: validation.errors });
 }
 
-export { METRICS, availabilityAfterFiled, normalizeSecCompanyFacts, buildSecFundamentalFactor };
 module.exports = { METRICS, availabilityAfterFiled, normalizeSecCompanyFacts, buildSecFundamentalFactor };

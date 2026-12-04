@@ -650,7 +650,7 @@ async function runAlpacaExitCheck(args: string[] = [], options: ExitCheckOptions
       if (executionEnabled) {
         let pendingDispatchId: string | null = null;
         try {
-          const tradeFn = options.commandTrade || (require('../../../frontend/cli/commands/trade/trade.js') as {
+          const tradeFn = options.commandTrade || (require('../../../frontend/cli/commands/trade/trade.ts') as {
             commandTrade: (args: string[], opts: { receipt: boolean }) => Promise<TradeFnReceipt>;
           }).commandTrade;
           const clientOrderId = `bot_exit_${result.cycleId}_${symbol}_${crypto.randomBytes(3).toString('hex')}`;

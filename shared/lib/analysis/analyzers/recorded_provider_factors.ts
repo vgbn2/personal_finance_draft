@@ -164,5 +164,4 @@ function unavailableProviderQuality(fixture: ProviderFixture | null | undefined,
   return checked(quality, { fetch_status: fixture?.provenance?.fetch_status || 'missing' });
 }
 
-export { buildEiaEnergyFactor, buildDefillamaProtocolFactor, buildFxMacroFactor, unavailableProviderQuality };
 module.exports = { buildEiaEnergyFactor, buildDefillamaProtocolFactor, buildFxMacroFactor, unavailableProviderQuality };

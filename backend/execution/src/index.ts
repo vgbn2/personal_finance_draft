@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as crypto from 'node:crypto';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { createClobClient, resolveOwnerAddress, polymarketGet } from './clob_factory';
+import { createClobClient, resolveOwnerAddress, polymarketGet } from './clob_factory.ts';
 import {
   BrokerAdapter,
   Position,
@@ -19,7 +19,7 @@ import {
   DeribitAdapterOptions,
   OrderAllocation,
 } from './adapters';
-import { runAggregatePortfolioCommand } from './commands/aggregate_portfolio';
+import { runAggregatePortfolioCommand } from './commands/aggregate_portfolio.ts';
 
 export {
   BrokerAdapter,
@@ -44,14 +44,14 @@ import {
   runBotHealth,
   type BotExecutionOptions,
   type BotOrderIntent,
-} from './cycle';
-import { loadBotState, saveBotState } from './bot_state';
+} from './cycle.ts';
+import { loadBotState, saveBotState } from './bot_state.ts';
 import {
   submitPolymarketOrder as submitPolymarketOrderExt,
   preflightPolymarketOrder,
   buildPolymarketBotExecutionOptions as buildPolymarketBotExecutionOptionsExt,
   processProposedOrdersFile,
-} from './polymarket_execution';
+} from './polymarket_execution.ts';
 import {
   fetchPolymarketPortfolio,
   fetchPolymarketDebug,
@@ -75,7 +75,7 @@ import {
   type PolymarketAuthHealthSection,
   type PolymarketModeProbeResult,
   type PolymarketAuthStage,
-} from './polymarket_account_adapter';
+} from './polymarket_account_adapter.ts';
 import {
   aggregatePolymarketFilledPositions,
   buildAggregatedPortfolioSnapshot,
@@ -105,7 +105,7 @@ import {
   validateProposedOrdersPayload,
 } from './polymarket/index.ts';
 // @ts-ignore
-const { runPolymarketOrderbookLiteBackfill } = require('../../../frontend/cli/commands/trade/polymarket_backtest.js');
+const { runPolymarketOrderbookLiteBackfill } = require('../../../frontend/cli/commands/trade/polymarket_backtest.ts');
 // @ts-ignore
 const { buildAlpacaPortfolioAdapterSpecs } = require('../../../shared/lib/brokers/alpaca_portfolio_scope.ts');
 // @ts-ignore
@@ -211,7 +211,7 @@ class RiskEngineBridge {
 
     // --- NEW: Global Kill Switch Check ---
     // @ts-ignore
-    const { findBackendBinary } = require('../../../shared/lib/runtime/paths');
+    const { findBackendBinary } = require('../../../shared/lib/runtime/paths.ts');
     const binary: string | null = findBackendBinary();
 
     if (!binary) {

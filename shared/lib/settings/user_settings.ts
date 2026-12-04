@@ -3,8 +3,8 @@
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 
-const { DEFAULT_USER_SETTINGS } = require('../runtime/paths') as { DEFAULT_USER_SETTINGS: string };
-const { writeJson } = require('../market/validation') as { writeJson: (target: string, data: unknown) => void };
+const { DEFAULT_USER_SETTINGS } = require('../runtime/paths.ts') as { DEFAULT_USER_SETTINGS: string };
+const { writeJson } = require('../market/validation.ts') as { writeJson: (target: string, data: unknown) => void };
 
 export interface UserSettings {
   timezone: string;

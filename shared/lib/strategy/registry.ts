@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { REPO_ROOT, STORAGE_DATA_DIR } = require('../runtime/paths');
+const { REPO_ROOT, STORAGE_DATA_DIR } = require('../runtime/paths.ts');
 
 const STRATEGY_GRADE_INDEX_PATH = path.join(STORAGE_DATA_DIR, 'strategy_grade_index.json');
 

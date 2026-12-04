@@ -8,16 +8,16 @@ const {
   DEFAULT_MODEL_REPORT: string;
   DEFAULT_BACKTEST: string;
 };
-const { calculateRollingFeatureFrame } = require('../../../shared/lib/market/indicators') as {
+const { calculateRollingFeatureFrame } = require('../../../shared/lib/market/indicators.ts') as {
   calculateRollingFeatureFrame: (records: unknown[], window: number) => {
     features?: Array<{ key: string } & Record<string, unknown>>;
     [k: string]: unknown;
   };
 };
-const { compareModels } = require('../../../shared/lib/ml/models') as {
+const { compareModels } = require('../../../shared/lib/ml/models.ts') as {
   compareModels: (featureFrame: Record<string, unknown>, options: { horizon: number; threshold: number }) => Record<string, unknown>;
 };
-const { parseScorecardOptions } = require('../../../frontend/cli/commands/research/scorecard') as {
+const { parseScorecardOptions } = require('../../../frontend/cli/commands/research/scorecard.ts') as {
   parseScorecardOptions: (args: string[]) => { ok: boolean; tfConfigs: unknown[] };
 };
 const { buildCachedCombinedResearch } = require('../../../frontend/cli/commands/research/combined.ts') as {

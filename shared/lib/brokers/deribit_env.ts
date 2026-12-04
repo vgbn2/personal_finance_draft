@@ -1,6 +1,6 @@
 'use strict';
 
-const { buildBrokerReport, getEnvValue } = require('./common');
+const { buildBrokerReport, getEnvValue } = require('./common.ts');
 
 const TESTNET_BASE_URL = 'https://test.deribit.com';
 const LIVE_BASE_URL = 'https://www.deribit.com';

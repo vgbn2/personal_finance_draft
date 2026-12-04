@@ -121,5 +121,4 @@ function adaptTechnicalV2Row(row: TechnicalV2RowInput | null | undefined, { now 
   };
 }
 
-export { adaptTechnicalV2Row };
 module.exports = { adaptTechnicalV2Row };

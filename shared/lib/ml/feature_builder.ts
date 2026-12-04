@@ -61,7 +61,7 @@ const {
   calculateRollingFeatureFrame,
   pearsonCorrelation,
   returns: trailingReturn,
-} = require('../market/indicators') as {
+} = require('../market/indicators.ts') as {
   calculateRollingFeatureFrame: (assetSources: OhlcvBar[], minimumBars: number) => { features: TechnicalFeatureRow[] };
   pearsonCorrelation: (a: number[], b: number[]) => number;
   returns: (series: Array<number | null>, period: number) => number;

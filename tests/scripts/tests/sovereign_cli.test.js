@@ -6,17 +6,17 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const CLI_PATH = path.join(__dirname, '..', '..', '..', 'backend', 'cli', 'sovereign_cli.js');
-const { mergeSnapshots, validateSnapshot } = require('../../../shared/lib/market/validation');
+const { mergeSnapshots, validateSnapshot } = require('../../../shared/lib/market/validation.ts');
 const { classifySupabaseError } = require('../../../shared/lib/supabase/errors.ts');
-const { commandLogin } = require('../../../frontend/cli/commands/account/auth');
-const auth = require('../../../frontend/cli/lib/auth');
+const { commandLogin } = require('../../../frontend/cli/commands/account/auth.ts');
+const auth = require('../../../frontend/cli/lib/auth.ts');
 const {
   cryptoLimitForWindow,
   filterCandlesByWindow,
   historicalWindowFromArgs,
   buildTradeGatewayLaunch,
   currentPhaseLabel,
-} = require('../../../frontend/cli/sovereign_cli');
+} = require('../../../frontend/cli/sovereign_cli.ts');
 const {
   fetchGoogleCustomSearchInterest,
   fetchPredictionInterestSignal,

@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { REPO_ROOT } = require('../runtime/paths');
+const { REPO_ROOT } = require('../runtime/paths.ts');
 const { resolveRuntimePolicy, runtimeProfile } = require('../settings/runtime_policy.ts');
 
 const CAPABILITIES_PATH = path.join(REPO_ROOT, 'configs', 'system', 'broker_capabilities.json');

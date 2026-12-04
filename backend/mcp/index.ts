@@ -9,12 +9,12 @@ import {
   ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 
-import { getSystemStatus, getSystemStatusSchema } from './tools/system_status';
-import { runBacktest, runBacktestSchema } from './tools/run_backtest';
-import { getMarketUniverse, getMarketUniverseSchema } from './tools/market_universe';
-import { trade, tradeSchema } from './tools/trade';
-import { getPortfolio, portfolioSchema } from './tools/portfolio';
-import { backfill, backfillSchema, backfillFamily, backfillFamilySchema, backfillAll, backfillAllSchema } from './tools/data';
+import { getSystemStatus, getSystemStatusSchema } from './tools/system_status.ts';
+import { runBacktest, runBacktestSchema } from './tools/run_backtest.ts';
+import { getMarketUniverse, getMarketUniverseSchema } from './tools/market_universe.ts';
+import { trade, tradeSchema } from './tools/trade.ts';
+import { getPortfolio, portfolioSchema } from './tools/portfolio.ts';
+import { backfill, backfillSchema, backfillFamily, backfillFamilySchema, backfillAll, backfillAllSchema } from './tools/data.ts';
 import {
   getDataSummary, getDataSummarySchema,
   getCorrelation, getCorrelationSchema,
@@ -22,29 +22,29 @@ import {
   getSigmaBands, getSigmaBandsSchema,
   getIndicators, getIndicatorsSchema,
   getPrice, getPriceSchema,
-} from './tools/backend_inspection';
+} from './tools/backend_inspection.ts';
 import {
   getMarketBias, getMarketBiasSchema,
   getScorecard, getScorecardSchema,
   getCombinedAnalysis, getCombinedAnalysisSchema,
   getMarketSignal, getMarketSignalSchema,
-} from './tools/research';
-import { getReportResource, listReportResources } from './resources/reports';
+} from './tools/research.ts';
+import { getReportResource, listReportResources } from './resources/reports.ts';
 import {
   getPolymarketMarkets, getPolymarketMarketsSchema,
   getPolymarketPortfolio, getPolymarketPortfolioSchema,
   placePolymarketOrder, placePolymarketOrderSchema,
-} from './tools/polymarket';
-import { exploreStrategy, exploreStrategySchema } from './tools/strategy_explorer';
+} from './tools/polymarket.ts';
+import { exploreStrategy, exploreStrategySchema } from './tools/strategy_explorer.ts';
 import {
   getOptionsAnalytics, getOptionsAnalyticsSchema,
   getDeribitStatus, getDeribitStatusSchema,
-} from './tools/options_analytics';
+} from './tools/options_analytics.ts';
 import {
   authorizeMcpResource,
   authorizeMcpTool,
   resolveMcpPrincipal,
-} from './lib/access_control';
+} from './lib/access_control.ts';
 
 function requireMcpIdentity(): void {
   if (!resolveMcpPrincipal()) {

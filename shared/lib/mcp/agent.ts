@@ -6,7 +6,7 @@ const { ask } = require('../ai/ai_client.ts') as {
 const { buildChildEnvironment } = require('../runtime/environment_manifest.ts') as {
   buildChildEnvironment: (env: NodeJS.ProcessEnv, surface: string, opts: Record<string, unknown>) => NodeJS.ProcessEnv;
 };
-const { classifyMcpCliCapability } = require('../runtime/backend_bridge') as {
+const { classifyMcpCliCapability } = require('../runtime/backend_bridge.ts') as {
   classifyMcpCliCapability: (args: string[]) => string;
 };
 

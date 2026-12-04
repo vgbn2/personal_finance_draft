@@ -2,8 +2,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const A = require('../ui/ansi.ts');
-const { modelCandidates, resolveModel } = require('../ml/models');
-const { STORAGE_DATA_DIR, STORAGE_TS_DIR } = require('../runtime/paths');
+const { modelCandidates, resolveModel } = require('../ml/models.ts');
+const { STORAGE_DATA_DIR, STORAGE_TS_DIR } = require('../runtime/paths.ts');
 const {
   ACCOUNT_TYPE_DEFAULTS,
   flattenRules,
@@ -1214,7 +1214,7 @@ function withEngineProvenance<T extends { engine?: string }>(
 }
 
 function runBacktestCppNative(featureFrame: FeatureFrame, options: BacktestOptions) {
-  const bridge = require('../runtime/backend_bridge');
+  const bridge = require('../runtime/backend_bridge.ts');
   const cachePath = STORAGE_TS_DIR || path.join(STORAGE_DATA_DIR, 'cache');
   const symbols = [...new Set(
     (featureFrame.features || []).map((r) => r.symbol).filter((s): s is string => Boolean(s))
@@ -1258,8 +1258,8 @@ function runBacktestCppNative(featureFrame: FeatureFrame, options: BacktestOptio
 }
 
 function runBacktestCppFrame(featureFrame: FeatureFrame, options: BacktestOptions) {
-  const bridge = require('../runtime/backend_bridge');
-  const { resolveModel: resolveMod } = require('../ml/models');
+  const bridge = require('../runtime/backend_bridge.ts');
+  const { resolveModel: resolveMod } = require('../ml/models.ts');
   const modelName = options.model || 'cnn_window_v0';
   const model = resolveMod(modelName);
   const threshold = options.threshold || 0.55;
@@ -1347,7 +1347,7 @@ function runBacktest(featureFrame: FeatureFrame | null | undefined, options: Bac
   let fallbackReason = 'native_backend_unavailable';
   if (engine !== 'js') {
     try {
-      const bridge = require('../runtime/backend_bridge');
+      const bridge = require('../runtime/backend_bridge.ts');
       if (bridge.backendAvailable()) {
         const tf = options.timeframe || '1d';
         const isSubDaily = tf !== '1d';

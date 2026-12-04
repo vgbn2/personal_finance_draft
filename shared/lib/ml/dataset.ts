@@ -11,11 +11,11 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { REPO_ROOT, STORAGE_TS_DIR } = require('../runtime/paths') as {
+const { REPO_ROOT, STORAGE_TS_DIR } = require('../runtime/paths.ts') as {
   REPO_ROOT: string;
   STORAGE_TS_DIR: string;
 };
-const { readTsIndex } = require('../market/validation') as {
+const { readTsIndex } = require('../market/validation.ts') as {
   readTsIndex: (dir: string, symbol: string, timeframe: string) => OhlcvRecord[] | null | undefined;
 };
 const { guardEquitySessionBars } = require('../market/equity_session.ts') as {

@@ -1,4 +1,4 @@
-const { buildBrokerReport, getEnvValue } = require('./common');
+const { buildBrokerReport, getEnvValue } = require('./common.ts');
 
 const spec = {
   broker: 'gateio',

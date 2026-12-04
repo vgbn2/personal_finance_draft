@@ -5,8 +5,8 @@ const test = require('node:test');
 
 const REPO_ROOT = path.join(__dirname, '..', '..', '..', '..');
 const SCRIPT = path.join(REPO_ROOT, 'scripts', 'classify_strategy_assets.js');
-const { classifyStrategyAssetMode } = require('../../../../shared/lib/strategy/registry');
-const { inspectStrategyFile } = require('../../../../frontend/cli/commands/strategies/strategy');
+const { classifyStrategyAssetMode } = require('../../../../shared/lib/strategy/registry.ts');
+const { inspectStrategyFile } = require('../../../../frontend/cli/commands/strategies/strategy.ts');
 
 test('strategy asset mode helper separates single, multi-asset, and portfolio management', () => {
   const singleAsset = classifyStrategyAssetMode({

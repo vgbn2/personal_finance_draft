@@ -1,8 +1,8 @@
-const { spec: alpaca, buildAlpacaReport, resolveAlpacaSettings } = require('./alpaca_env');
-const { spec: gateio, buildGateIoReport, resolveGateIoSettings } = require('./gateio_env');
-const { signGateIoRequest, sha512Hex } = require('./gateio_sign');
-const { spec: mt5, buildMt5Report, resolveMt5Settings } = require('./mt5_env');
-const { spec: polymarket, buildPolymarketReport } = require('./polymarket_env');
+const { spec: alpaca, buildAlpacaReport, resolveAlpacaSettings } = require('./alpaca_env.ts');
+const { spec: gateio, buildGateIoReport, resolveGateIoSettings } = require('./gateio_env.ts');
+const { signGateIoRequest, sha512Hex } = require('./gateio_sign.ts');
+const { spec: mt5, buildMt5Report, resolveMt5Settings } = require('./mt5_env.ts');
+const { spec: polymarket, buildPolymarketReport } = require('./polymarket_env.ts');
 
 const REGISTRY: Record<string, { broker: string }> = {
   alpaca,

@@ -1,4 +1,4 @@
-const { buildBrokerReport, getEnvValue } = require('./common');
+const { buildBrokerReport, getEnvValue } = require('./common.ts');
 
 type EnvMap = Record<string, string | undefined>;
 

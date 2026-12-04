@@ -15,7 +15,7 @@ const {
   writeSecrets,
 } = require('../../../../shared/lib/settings/secrets.ts');
 const { ENV_PATH } = require('../../../../shared/lib/runtime/env.ts');
-const { redactValue } = require('../../../../shared/lib/brokers/common');
+const { redactValue } = require('../../../../shared/lib/brokers/common.ts');
 
 function paint(code: string, text: string) {
   return A.c(code, text);

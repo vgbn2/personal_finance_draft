@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { invokeSovereignCli } from '../lib/bridge';
-import { ToolResponse } from '../lib/schemas';
+import { invokeSovereignCli } from '../lib/bridge.ts';
+import { ToolResponse } from '../lib/schemas.ts';
 
 export const runBacktestSchema = z.object({
   strategy: z.string().optional().describe('Strategy file path (e.g., "configs/strategies/mean_reversion.yaml")'),

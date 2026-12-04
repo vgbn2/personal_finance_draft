@@ -1,2 +1,2 @@
 'use strict';
-module.exports = require('./settings');
+module.exports = require('./settings.ts');

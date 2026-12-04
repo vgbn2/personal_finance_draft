@@ -1,13 +1,13 @@
-import { BrokerAdapter, Position, TradeOrder } from './types';
+import { BrokerAdapter, Position, TradeOrder } from './types.ts';
 import {
   fetchPolymarketOrderBook,
   PolymarketTradePagination,
-} from '../polymarket_account_adapter';
-import { createClobClient, polymarketGet, resolveOwnerAddress } from '../clob_factory';
-import { aggregatePolymarketFilledPositions } from '../polymarket/positions';
+} from '../polymarket_account_adapter.ts';
+import { createClobClient, polymarketGet, resolveOwnerAddress } from '../clob_factory.ts';
+import { aggregatePolymarketFilledPositions } from '../polymarket/positions.ts';
 
-const { resolvePolymarketClientSettings } = require('../../../../shared/lib/brokers/polymarket_env');
-const { calculatePolymarketReferencePrice } = require('../../../../shared/lib/strategy/polymarket_clob_model');
+const { resolvePolymarketClientSettings } = require('../../../../shared/lib/brokers/polymarket_env.ts');
+const { calculatePolymarketReferencePrice } = require('../../../../shared/lib/strategy/polymarket_clob_model.ts');
 
 function toFiniteNumber(value: unknown, fallback = 0): number {
   const n = Number(value);

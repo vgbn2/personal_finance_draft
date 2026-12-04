@@ -5,10 +5,10 @@ const path = require('node:path') as typeof import('node:path');
 const crypto = require('node:crypto') as typeof import('node:crypto');
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
 
-const { REPO_ROOT, STORAGE_DATA_DIR, STORAGE_TS_DIR } = require('../runtime/paths');
-const { calculateRollingFeatureFrame, generateSampleBars } = require('../market/indicators');
-const { readTsIndex } = require('../market/validation');
-const { runBacktest } = require('./backtest');
+const { REPO_ROOT, STORAGE_DATA_DIR, STORAGE_TS_DIR } = require('../runtime/paths.ts');
+const { calculateRollingFeatureFrame, generateSampleBars } = require('../market/indicators.ts');
+const { readTsIndex } = require('../market/validation.ts');
+const { runBacktest } = require('./backtest.ts');
 const { synthesizeStrategyWithAi } = require('../ai/ai_client.ts');
 
 const DEFAULT_CANDIDATES_DIR = path.join(STORAGE_DATA_DIR, 'strategies', 'candidates');
@@ -1066,7 +1066,7 @@ async function evaluateStrategy(spec: StrategySpec, options: EvaluateOptions = {
   const fromIso = parseDdMmYy(options.from || options.startDate || null);
   const toIso = parseDdMmYy(options.to || options.endDate || null);
 
-  const bridge = require('../runtime/backend_bridge');
+  const bridge = require('../runtime/backend_bridge.ts');
   const engineChoice = options.engine || 'cpp_native';
 
   let backtestResult: Record<string, unknown> | null = null;

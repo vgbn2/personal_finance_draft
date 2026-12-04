@@ -32,7 +32,7 @@ const {
   rollupTargetsAboveBase, rollupFromBase, DEFAULT_TS_DIR,
   commandCryptoDeepBackfill, commandEquityDeepBackfill, commandFiveMinAccumulate, commandIngest,
 } = require('./data.ts');
-const { runPolymarketArchiveIngest } = require('../trade/trade_polymarket.js');
+const { runPolymarketArchiveIngest } = require('../trade/trade_polymarket.ts');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 const { isFresh, readCoverage } = require('../../../../shared/lib/market/coverage.ts');
 const {

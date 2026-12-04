@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { invokeSovereignCli } from '../lib/bridge';
-import { ToolResponse } from '../lib/schemas';
+import { invokeSovereignCli } from '../lib/bridge.ts';
+import { ToolResponse } from '../lib/schemas.ts';
 
 export const getMarketUniverseSchema = z.object({
   input: z.string().optional().describe('Path to the history JSON file'),

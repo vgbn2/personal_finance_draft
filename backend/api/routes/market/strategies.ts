@@ -28,7 +28,7 @@ let _strategyModule: StrategyModule | null = null;
 function getStrategyModule(): StrategyModule | null {
   if (!_strategyModule) {
     try {
-      _strategyModule = require('../../../../frontend/cli/commands/strategies') as StrategyModule;
+      _strategyModule = require('../../../../frontend/cli/commands/strategies/index.ts') as StrategyModule;
     } catch {
       _strategyModule = null;
     }

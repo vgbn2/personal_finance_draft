@@ -6,7 +6,7 @@ const test = require('node:test');
 
 const {
   assessPropFirmSuitability,
-} = require('../../shared/lib/strategy/backtest');
+} = require('../../shared/lib/strategy/backtest.ts');
 const {
   formatPropFirmChoiceDescription,
   formatPropFirmChoiceLabel,

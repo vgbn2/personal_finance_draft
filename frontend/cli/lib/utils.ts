@@ -22,7 +22,7 @@ const {
   DEFAULT_MODEL_REPORT,
   DEFAULT_BACKTEST,
   DEFAULT_STATE_PATH,
-} = require('../../../shared/lib/runtime/paths');
+} = require('../../../shared/lib/runtime/paths.ts');
 
 const { loadMarketConfig } = require('../../../shared/lib/runtime/config_loader.ts');
 
@@ -264,7 +264,7 @@ function hasFlag(args, name) {
 // Canonical implementation lives in shared/lib/runtime/backend_bridge.js
 // (buildTradeGatewayLaunch strips --pin unconditionally there too); re-exported
 // here so existing callers/tests in this module keep working unchanged.
-const { stripFlagValue } = require('../../../shared/lib/runtime/backend_bridge');
+const { stripFlagValue } = require('../../../shared/lib/runtime/backend_bridge.ts');
 
 function printPayload(payload, args) {
   if (hasFlag(args, '--json')) {

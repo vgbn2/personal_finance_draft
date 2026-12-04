@@ -3,7 +3,7 @@ import type {
   PolymarketReadAdapter,
   PolymarketReadAdapterFactory,
   PolymarketTradePagination,
-} from '../polymarket_read_adapter';
+} from '../polymarket_read_adapter.ts';
 
 import {
   buildPolymarketCollateralProbeSnapshot,

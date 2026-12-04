@@ -1,6 +1,6 @@
-import { BrokerAdapter, Position, TradeOrder } from './types';
+import { BrokerAdapter, Position, TradeOrder } from './types.ts';
 
-const { resolveDeribitSettings } = require('../../../../shared/lib/brokers/deribit_env');
+const { resolveDeribitSettings } = require('../../../../shared/lib/brokers/deribit_env.ts');
 const { fetchWithRetry } = require('../../../../shared/lib/runtime/fetch_retry.ts');
 
 export interface DeribitAdapterOptions {

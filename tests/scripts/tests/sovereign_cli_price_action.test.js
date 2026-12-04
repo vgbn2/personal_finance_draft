@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { historicalTailRisk, monteCarloStress, runBacktest } = require('../../../shared/lib/strategy/backtest');
+const { historicalTailRisk, monteCarloStress, runBacktest } = require('../../../shared/lib/strategy/backtest.ts');
 const {
   calculateDivergenceSignals,
   calculateRollingFeatureFrame,
@@ -12,8 +12,8 @@ const {
   calculateSessionVolumeProfile,
   generateSampleBars,
   rsi,
-} = require('../../../shared/lib/market/indicators');
-const { compareModels, modelCandidates } = require('../../../shared/lib/ml/models');
+} = require('../../../shared/lib/market/indicators.ts');
+const { compareModels, modelCandidates } = require('../../../shared/lib/ml/models.ts');
 
 function dumpVisibility(name, data) {
   const dir = process.env.SOVEREIGN_TEST_OUTPUT_DIR ||

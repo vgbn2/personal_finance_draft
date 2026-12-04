@@ -90,5 +90,4 @@ function buildRecordedAppleShadow() {
   });
 }
 
-export { AAPL_ASSET, RECORDED_AAPL_FIXTURE_ID, buildEquity3mShadow, buildRecordedAppleShadow };
 module.exports = { AAPL_ASSET, RECORDED_AAPL_FIXTURE_ID, buildEquity3mShadow, buildRecordedAppleShadow };

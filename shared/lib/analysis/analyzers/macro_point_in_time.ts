@@ -129,5 +129,4 @@ function buildPointInTimeMacroFactor({
   };
 }
 
-export { buildPointInTimeMacroFactor, latestBySeries };
 module.exports = { buildPointInTimeMacroFactor, latestBySeries };

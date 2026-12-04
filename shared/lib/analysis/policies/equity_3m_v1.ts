@@ -65,5 +65,4 @@ function composeEquity3mShadow({ assetDescriptor, factors, now = new Date().toIS
   return validation.ok ? { ok: true as const, scorecard_row: row, policy: POLICY } : reject('invalid_scorecard_row', 'composed row failed v3 validation', { validation_errors: validation.errors });
 }
 
-export { POLICY, composeEquity3mShadow };
 module.exports = { POLICY, composeEquity3mShadow };

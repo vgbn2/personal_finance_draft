@@ -1,6 +1,6 @@
 'use strict';
 
-const { resolveAlpacaSettings, PAPER_BASE_URL } = require('./alpaca_env');
+const { resolveAlpacaSettings, PAPER_BASE_URL } = require('./alpaca_env.ts');
 
 const OUTCOMES = new Set(['accepted', 'rejected', 'unavailable', 'rate_limited', 'inconclusive', 'not_configured']);
 

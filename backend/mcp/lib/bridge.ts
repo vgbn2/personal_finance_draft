@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
 // @ts-ignore
-import { REPO_ROOT, findNodeCli, CLI_CANDIDATES } from '../../../shared/lib/runtime/paths';
-import { ToolResponse } from './schemas';
+import { REPO_ROOT, findNodeCli, CLI_CANDIDATES } from '../../../shared/lib/runtime/paths.ts';
+import { ToolResponse } from './schemas.ts';
 // @ts-ignore
 import { buildChildEnvironment } from '../../../shared/lib/runtime/environment_manifest.ts';
 // @ts-ignore
-import { classifyMcpCliCapability } from '../../../shared/lib/runtime/backend_bridge';
+import { classifyMcpCliCapability } from '../../../shared/lib/runtime/backend_bridge.ts';
 
 export function extractJsonPayload(stdout: string): any | null {
   const trimmed = String(stdout || '').trim();

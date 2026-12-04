@@ -5,7 +5,7 @@ const path = require('node:path') as typeof import('node:path');
 const crypto = require('node:crypto') as typeof import('node:crypto');
 const { pipeline } = require('node:stream/promises') as typeof import('node:stream/promises');
 
-const { REPO_ROOT, STORAGE_DATA_DIR, STORAGE_TS_DIR } = require('./paths') as {
+const { REPO_ROOT, STORAGE_DATA_DIR, STORAGE_TS_DIR } = require('./paths.ts') as {
   REPO_ROOT: string;
   STORAGE_DATA_DIR: string;
   STORAGE_TS_DIR: string;

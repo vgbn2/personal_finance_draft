@@ -2,10 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-const { categoryFor } = require('../../../backend/scripts/dev/organize_test_fixture_outputs');
-const { FIXTURE_PATH } = require('../../../backend/scripts/dev/refresh_real_bars_fixture');
-const { probeParallelBackfill } = require('../../../backend/scripts/dev/parallel_backfill_probe');
-const { compareModelRegistries } = require('../../../backend/scripts/dev/model_registry_parity');
+const { categoryFor } = require('../../../backend/scripts/dev/organize_test_fixture_outputs.ts');
+const { FIXTURE_PATH } = require('../../../backend/scripts/dev/refresh_real_bars_fixture.ts');
+const { probeParallelBackfill } = require('../../../backend/scripts/dev/parallel_backfill_probe.ts');
+const { compareModelRegistries } = require('../../../backend/scripts/dev/model_registry_parity.ts');
 const { withLoadingAnimation } = require('../../../frontend/cli/lib/utils.ts');
 
 test('development utilities expose safe paths and fixture categories', () => {
