@@ -122,7 +122,7 @@ async function main() {
     ['--symbol', 'txt', undefined], ['--timeframe', 'sel', frames], ['--style', 'sel', styles],
     ['--sma', 'txt', undefined], ['--volume', 'yn', undefined], ['--bars', 'txt', undefined],
   ], 'Chart UI changed: review the fixture domains');
-  const { writeTsIndex } = createRequire(join(scope, 'package.json'))('./shared/lib/market/ts_index_storage.js');
+  const { writeTsIndex } = createRequire(join(scope, 'package.json'))('./shared/lib/market/ts_index_storage.ts');
   writeTsIndex(join(scope, 'storage/data/ts'), { sources: frames.flatMap((timeframe, offset) =>
     fixtureCloses.map((base, i) => {
       const close = base + offset * 10;

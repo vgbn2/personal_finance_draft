@@ -17,13 +17,13 @@ const {
 const { createProgress } = require('../../../tui/progress.ts');
 const {
   calculateRollingFeatureFrame,
-} = require('../../../../shared/lib/market/indicators.js');
+} = require('../../../../shared/lib/market/indicators.ts');
 const {
   filterFeatureFrame,
   splitFeatureFrame,
   runBacktest,
 } = require('../../../../shared/lib/strategy/backtest.js');
-const { writeJson } = require('../../../../shared/lib/market/validation.js');
+const { writeJson } = require('../../../../shared/lib/market/validation.ts');
 const { loadUsableSources } = require('./research_sources.js');
 const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
 const { runBackend } = require('../../../../backend/api/services/cli_executor_cache.ts');

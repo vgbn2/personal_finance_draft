@@ -14,7 +14,7 @@ function getRuntimeMode() {
   return runtimeProfile();
 }
 
-function canLiveExecute(broker, options = {}) {
+function canLiveExecute(broker: string, options: Record<string, unknown> = {}) {
   const capabilities = loadBrokerCapabilities();
   const spec = capabilities[String(broker || '').toLowerCase()];
   if (!spec) {

@@ -1,6 +1,6 @@
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
-const { familyFreshnessThresholdMs } = require('./validation.js') as {
+const { familyFreshnessThresholdMs } = require('./validation.ts') as {
   familyFreshnessThresholdMs: (input: { family: string; timeframe: string }) => number | null;
 };
 
@@ -146,7 +146,7 @@ function readCoverage(tsDir: string, symbol: string, timeframe: string, now = Da
       readManifest: (dir: string, sym: string, tf: string) => unknown;
     };
     if (readManifest(tsDir, symbol, timeframe)) {
-      const { readTsIndex } = require('./validation.js') as {
+      const { readTsIndex } = require('./validation.ts') as {
         readTsIndex: (dir: string, sym: string, tf: string) => Array<{ timestamp: string; provider?: string; derived_from_timeframe?: string }> | null;
       };
       const records = readTsIndex(tsDir, symbol, timeframe);
@@ -239,7 +239,7 @@ function readRecentTimestamps(tsDir: string, symbol: string, timeframe: string, 
       readManifest: (dir: string, sym: string, tf: string) => unknown;
     };
     if (readManifest(tsDir, symbol, timeframe)) {
-      const { readTsIndex } = require('./validation.js') as {
+      const { readTsIndex } = require('./validation.ts') as {
         readTsIndex: (dir: string, sym: string, tf: string) => Array<{ timestamp: string }> | null;
       };
       const records = readTsIndex(tsDir, symbol, timeframe) || [];

@@ -11,9 +11,9 @@ const {
 const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
 const { DEFAULT_PORTFOLIO } = require('../../../../shared/lib/runtime/paths.js');
 const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.js');
-const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.js');
+const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.ts');
 const { compareModels } = require('../../../../shared/lib/ml/models.js');
-const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.js');
+const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.ts');
 const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
 const A = require('../../../../shared/lib/ui/ansi.ts');
 const { buildTradeGatewayLaunch, runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.js');

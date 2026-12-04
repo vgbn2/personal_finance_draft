@@ -10,9 +10,9 @@ const {
 } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
 const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.js');
-const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.js');
+const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.ts');
 const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.js');
-const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson, writeTsIndex, readTsIndex, readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
+const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson, writeTsIndex, readTsIndex, readTsIndexSince } = require('../../../../shared/lib/market/validation.ts');
 const { rollupFromBase } = require('../data/data_rollup.js');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
@@ -66,7 +66,7 @@ const {
 } = require('../../../../shared/lib/runtime/sub_positions_ledger.js');
 const { STORAGE_DATA_DIR } = require('../../../../shared/lib/runtime/paths.js');
 
-const { isAlpacaTradable } = require('../../../../shared/lib/brokers/alpaca_env.js');
+const { isAlpacaTradable } = require('../../../../shared/lib/brokers/alpaca_env.ts');
 
 const DEAD_STUB_TRACKER = new Map(); // strategyName -> { consecutiveZeroSignals, lastSignalAt, deadStub, flags: [] }
 const LOW_TF_DEAD_STUB_THRESHOLDS = {

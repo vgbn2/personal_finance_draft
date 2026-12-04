@@ -5,7 +5,7 @@ const {
   bucketStartFor: (ms: number, tf: string) => number;
   parseTimeframeMs: (tf: string) => number | null;
 };
-const { writeTsIndex } = require('./ts_index_storage.js') as {
+const { writeTsIndex } = require('./ts_index_storage.ts') as {
   writeTsIndex: (tsDir: string, payload: { sources: unknown[] }) => void;
 };
 

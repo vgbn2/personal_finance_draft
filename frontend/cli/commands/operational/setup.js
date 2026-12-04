@@ -6,9 +6,9 @@ const utils = require('../../lib/utils.ts');
 const { pageText, printPayload, hasFlag, optionValue } = utils;
 const { promptSelect, promptText } = require('../../../tui/index.ts');
 const { promptPassword } = require('../../lib/auth.js');
-const { listBrokers, getBrokerSpec, buildBrokerReport } = require('../../../../shared/lib/brokers/index.js');
-const { upsertEnvFile, getEnvValue } = require('../../../../shared/lib/brokers/common.js');
-const { redactedSettings, runAlpacaPaperAuthDiagnostic } = require('../../../../shared/lib/brokers/alpaca_paper_auth_diagnostic.js');
+const { listBrokers, getBrokerSpec, buildBrokerReport } = require('../../../../shared/lib/brokers/index.ts');
+const { upsertEnvFile, getEnvValue } = require('../../../../shared/lib/brokers/common.ts');
+const { redactedSettings, runAlpacaPaperAuthDiagnostic } = require('../../../../shared/lib/brokers/alpaca_paper_auth_diagnostic.ts');
 
 function scanTrackedFilesForSecrets(values) {
   const candidates = Object.entries(values || {})
@@ -332,7 +332,7 @@ async function commandDoctor(args) {
       }
     }
     if (probeNetwork && report.host) {
-      report.reachability = await require('../../../../shared/lib/brokers/common.js').probeUrl(report.host);
+      report.reachability = await require('../../../../shared/lib/brokers/common.ts').probeUrl(report.host);
     } else {
       report.reachability = { attempted: false, ok: null, reason: 'skipped' };
     }

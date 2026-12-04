@@ -10,7 +10,7 @@ const {
   loadPredictionMarketHistory,
 } = require('../research/research.js');
 const { runMaintenance } = require('../../../../shared/lib/data/db_pruning.ts');
-const { validateSnapshot, writeJson, readSnapshot, mergeSnapshots, writePartitionedSnapshot, writeTsIndex, readTsIndex, recordKey, capSnapshotForJson } = require('../../../../shared/lib/market/validation.js');
+const { validateSnapshot, writeJson, readSnapshot, mergeSnapshots, writePartitionedSnapshot, writeTsIndex, readTsIndex, recordKey, capSnapshotForJson } = require('../../../../shared/lib/market/validation.ts');
 const utils = require('../../lib/utils.ts');
 const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
 const {
@@ -497,7 +497,7 @@ async function fetchLiveMarketQuotes() {
 }
 
 async function commandWatchGrid(args = []) {
-  const { readTsIndex } = require('../../../../shared/lib/market/ts_index_storage.js');
+  const { readTsIndex } = require('../../../../shared/lib/market/ts_index_storage.ts');
   const A = require('../../../../shared/lib/ui/ansi.ts');
   const intervalSecs = numericOption(args, '--interval-secs', Math.round(numericOption(args, '--interval', 0.5) * 60));
   const once = hasFlag(args, '--once');

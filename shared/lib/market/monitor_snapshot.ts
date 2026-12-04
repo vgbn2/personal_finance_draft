@@ -1,7 +1,7 @@
 const {
   familyFreshnessThresholdMs,
   readLatestTsRecord,
-} = require('./validation.js') as {
+} = require('./validation.ts') as {
   familyFreshnessThresholdMs: (input: { family: string; timeframe: string }) => number;
   readLatestTsRecord: (tsDir: string, symbol: string, timeframe: string) => LatestRecordResult | null;
 };

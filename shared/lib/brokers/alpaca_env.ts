@@ -39,11 +39,21 @@ const spec = {
   },
 };
 
-function buildAlpacaReport(env = process.env, options = {}) {
+function buildAlpacaReport(
+  env: Record<string, string | undefined> = process.env,
+  options: { includeReachability?: boolean } = {},
+) {
   return buildBrokerReport(spec, env, options);
 }
 
-function resolveAlpacaSettings(env = process.env, options = {}) {
+interface AlpacaSettingsOptions {
+  paper?: boolean;
+  baseUrl?: string;
+  keyId?: string | null;
+  secretKey?: string | null;
+}
+
+function resolveAlpacaSettings(env: Record<string, string | undefined> = process.env, options: AlpacaSettingsOptions = {}) {
   const legacyBaseUrl = getEnvValue(env, ['ALPACA_BASE_URL', 'ALPACA_URL']);
   const hasPaperSettings = Boolean(getEnvValue(env, [
     'ALPACA_PAPER_API_KEY',
@@ -105,7 +115,7 @@ const ALPACA_SUPPORTED_CRYPTO_PAIRS = Object.freeze(new Set([
   'DOTUSDT', 'TRXUSDT', 'NEARUSDT', 'POLUSDT', 'MATICUSDT',
 ]));
 
-function isAlpacaTradable(symbol) {
+function isAlpacaTradable(symbol: unknown): boolean {
   const sym = String(symbol || '').trim().toUpperCase();
   if (!sym) return false;
   // If crypto pattern, verify against supported crypto pairs
@@ -117,7 +127,7 @@ function isAlpacaTradable(symbol) {
   return /^[A-Z]{1,5}$/.test(sym);
 }
 
-function toAlpacaTradeSymbol(symbol) {
+function toAlpacaTradeSymbol(symbol: unknown): string {
   const sym = String(symbol || '').trim().toUpperCase();
   if (!sym) return '';
   if (sym.includes('/')) return sym;
@@ -129,7 +139,21 @@ function toAlpacaTradeSymbol(symbol) {
   return sym;
 }
 
-function normalizeAlpacaPosition(position, order = null) {
+interface AlpacaPositionInput {
+  symbol?: unknown;
+  qty?: unknown;
+  qty_available?: unknown;
+  avg_entry_price?: unknown;
+  market_value?: unknown;
+  unrealized_pl?: unknown;
+}
+
+interface AlpacaOrderInput {
+  submitted_at?: unknown;
+  filled_at?: unknown;
+}
+
+function normalizeAlpacaPosition(position: AlpacaPositionInput, order: AlpacaOrderInput | null = null) {
   const quantity = Number(position.qty);
   const available = Number(position.qty_available);
   return {

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const { ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const utils = require('../../lib/utils.ts');
-const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/brokers/capabilities.js');
+const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/brokers/capabilities.ts');
 const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
 const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../shared/lib/runtime/backend_bridge.js');
 const { requireAuth, verifyPin } = require('../../lib/auth.js');
@@ -69,8 +69,8 @@ function allOptionValues(args = [], name) {
 }
 
 async function runPolymarketArchiveIngest(args, deps = {}) {
-  const history = deps.history || require('../../../../shared/lib/market/polymarket_history.js');
-  const tsStorage = deps.tsStorage || require('../../../../shared/lib/market/ts_index_storage.js');
+  const history = deps.history || require('../../../../shared/lib/market/polymarket_history.ts');
+  const tsStorage = deps.tsStorage || require('../../../../shared/lib/market/ts_index_storage.ts');
   
   const allDefaults = hasFlag(args, '--all-defaults');
   const symbols = allOptionValues(args, '--symbol');

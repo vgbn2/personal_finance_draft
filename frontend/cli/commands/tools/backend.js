@@ -27,7 +27,7 @@ const {
   readSnapshot,
   readTsIndex,
   validateSnapshot,
-} = require('../../../../shared/lib/market/validation.js');
+} = require('../../../../shared/lib/market/validation.ts');
 const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
 const DEFAULT_TS_INDEX = path.join(utils.REPO_ROOT, 'storage', 'data', 'ts');
 

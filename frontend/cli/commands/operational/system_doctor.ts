@@ -10,7 +10,7 @@ const paths = require('../../../../shared/lib/runtime/paths.ts') as {
 const bridge = require('../../../../shared/lib/runtime/backend_bridge.ts') as {
   backendAvailable: () => boolean;
 };
-const brokers = require('../../../../shared/lib/brokers/index.js') as {
+const brokers = require('../../../../shared/lib/brokers/index.ts') as {
   listBrokers: () => string[];
   buildBrokerReport: (name: string, env: NodeJS.ProcessEnv) => {
     ok: boolean;

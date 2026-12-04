@@ -19,12 +19,12 @@ const { upsertStrategyGradeRecord, inferStrategyTaxonomy, normalizeStrategyPath 
 const { filterFeatureFrame, runBacktest, splitFeatureFrame, rollingWalkForward } = require('../../../../shared/lib/strategy/backtest.js');
 
 const { calculateFeatureFrame, calculateRollingFeatureFrame,
-        DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.js');
+        DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.ts');
 
 const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.js');
 
 const { mergeSnapshots, readSnapshot,
-        validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.js');
+        validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.ts');
 
 const { runInteractiveMenu, handleIntersection, promptSelect,
         promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');

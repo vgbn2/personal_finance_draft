@@ -7,7 +7,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { guardEquitySessionBars } = require('../../../../shared/lib/market/equity_session.ts');
 
-const { readSnapshot, validateSnapshot, readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
+const { readSnapshot, validateSnapshot, readTsIndexSince } = require('../../../../shared/lib/market/validation.ts');
 
 const { loadResearchConfig } = require('../../lib/research_config.js');
 
@@ -116,7 +116,7 @@ function validatedSnapshot(snapshot) {
 }
 
 function loadSampleSources(args, symbols = []) {
-  const { generateSampleBars } = require('../../../../shared/lib/market/indicators.js');
+  const { generateSampleBars } = require('../../../../shared/lib/market/indicators.ts');
   const timeframe = optionValue(args, '--timeframe', '1d');
   const sampleSize = Math.max(96, Math.floor(numericOption(args, '--sample-size', 120)));
   const targetSymbols = [...new Set(symbols.length > 0 ? symbols : ['SPY', 'BTCUSDT'])];

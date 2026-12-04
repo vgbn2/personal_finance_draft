@@ -107,9 +107,9 @@ import {
 // @ts-ignore
 const { runPolymarketOrderbookLiteBackfill } = require('../../../frontend/cli/commands/trade/polymarket_backtest.js');
 // @ts-ignore
-const { buildAlpacaPortfolioAdapterSpecs } = require('../../../shared/lib/brokers/alpaca_portfolio_scope.js');
+const { buildAlpacaPortfolioAdapterSpecs } = require('../../../shared/lib/brokers/alpaca_portfolio_scope.ts');
 // @ts-ignore
-const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.js');
+const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.ts');
 // @ts-ignore
 const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge');
 // @ts-ignore
@@ -1254,7 +1254,7 @@ export async function main() {
 
       const subArgs = args.slice(3);
       if (historySub === 'backfill') {
-        const history = require('../../../shared/lib/market/polymarket_history.js');
+        const history = require('../../../shared/lib/market/polymarket_history.ts');
         const toNumber = (value: string | undefined, fallback: number): number => {
           const parsed = Number(value);
           return Number.isFinite(parsed) ? parsed : fallback;

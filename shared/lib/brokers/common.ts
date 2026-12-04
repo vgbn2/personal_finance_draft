@@ -2,7 +2,52 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ENV_PATH } = require('../runtime/env.ts');
 
-function parseEnvLine(line) {
+export type EnvMap = Record<string, string | undefined>;
+
+export interface BrokerFieldSpec {
+  key: string;
+  label?: string;
+  required?: boolean;
+  secret?: boolean;
+  aliases?: string[];
+}
+
+export interface BrokerSpec {
+  broker: string;
+  displayName?: string;
+  defaultHost?: string | null;
+  hostKeys?: string[];
+  fields: BrokerFieldSpec[];
+  notes?: string[];
+  resolveMode?: (env: EnvMap) => unknown;
+  setupDefaults?: (env: EnvMap, values: Record<string, unknown>) => Record<string, unknown>;
+}
+
+export interface BrokerFieldReport {
+  key: string;
+  label: string;
+  required: boolean;
+  secret: boolean;
+  present: boolean;
+  value: string | null;
+  source: string | null;
+}
+
+export interface BrokerReport {
+  broker: string;
+  display_name: string;
+  ok: boolean;
+  env_path: string;
+  host: string | null;
+  fields: BrokerFieldReport[];
+  missing: string[];
+  validation_errors: string[];
+  notes: string[];
+  mode?: unknown;
+  reachability?: { attempted: boolean; ok: boolean | null; url: string | null; reason: string };
+}
+
+function parseEnvLine(line: unknown): { key: string; value: string } | null {
   const trimmed = String(line || '').trim();
   if (!trimmed || trimmed.startsWith('#')) return null;
   const equalsIndex = trimmed.indexOf('=');
@@ -32,7 +77,7 @@ function parseEnvLine(line) {
   return { key, value };
 }
 
-function serializeEnvValue(value) {
+function serializeEnvValue(value: unknown): string {
   const text = String(value ?? '');
   if (text === '') return '';
   if (/[\s#"'=$`\\]/.test(text) || text.includes('\n') || text.includes('\r')) {
@@ -42,7 +87,7 @@ function serializeEnvValue(value) {
   return text;
 }
 
-function upsertEnvFile(updates, envPath = ENV_PATH) {
+function upsertEnvFile(updates: Record<string, unknown> | null | undefined, envPath: string = ENV_PATH) {
   const entries = Object.entries(updates || {})
     .filter(([, value]) => value !== undefined && value !== null);
   const wanted = new Map(entries.map(([key, value]) => [key, String(value)]));
@@ -51,14 +96,14 @@ function upsertEnvFile(updates, envPath = ENV_PATH) {
     : [];
   const seen = new Set();
 
-  const rewritten = existing.map((line) => {
+  const rewritten = existing.map((line: string) => {
     const parsed = parseEnvLine(line);
     if (!parsed || !wanted.has(parsed.key)) return line;
     seen.add(parsed.key);
     return `${parsed.key}=${serializeEnvValue(wanted.get(parsed.key))}`;
   });
 
-  const additions = [];
+  const additions: string[] = [];
   for (const [key, value] of wanted.entries()) {
     if (seen.has(key)) continue;
     additions.push(`${key}=${serializeEnvValue(value)}`);
@@ -78,11 +123,11 @@ function upsertEnvFile(updates, envPath = ENV_PATH) {
   return {
     env_path: envPath,
     updated: [...seen],
-    added: additions.map((line) => line.split('=')[0]),
+    added: additions.map((line) => line.split('=')[0] ?? ''),
   };
 }
 
-function getEnvValue(env, keys) {
+function getEnvValue(env: EnvMap, keys?: readonly string[] | null): string | null {
   for (const key of keys || []) {
     if (env[key] !== undefined && env[key] !== null && String(env[key]).trim() !== '') {
       return String(env[key]).trim();
@@ -91,12 +136,12 @@ function getEnvValue(env, keys) {
   return null;
 }
 
-function redactValue(value) {
+function redactValue(value: unknown): string | null {
   if (value === undefined || value === null || String(value).trim() === '') return null;
   return '[redacted]';
 }
 
-async function probeUrl(url, timeoutMs = 4000) {
+async function probeUrl(url: string | null | undefined, timeoutMs: number = 4000) {
   if (!url) return { attempted: false, ok: false, reason: 'missing-url' };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -109,19 +154,20 @@ async function probeUrl(url, timeoutMs = 4000) {
       status_text: response.statusText,
       url,
     };
-  } catch (error) {
+  } catch (error: unknown) {
+    const err = error as { name?: string; message?: string } | null;
     return {
       attempted: true,
       ok: false,
       url,
-      error: error?.name === 'AbortError' ? 'timeout' : (error?.message || 'request failed'),
+      error: err?.name === 'AbortError' ? 'timeout' : (err?.message || 'request failed'),
     };
   } finally {
     clearTimeout(timer);
   }
 }
 
-function buildFieldReport(field, env, value) {
+function buildFieldReport(field: BrokerFieldSpec, env: EnvMap, value: string | null): BrokerFieldReport {
   return {
     key: field.key,
     label: field.label || field.key,
@@ -135,12 +181,16 @@ function buildFieldReport(field, env, value) {
   };
 }
 
-function buildBrokerReport(spec, env = process.env, options = {}) {
+function buildBrokerReport(
+  spec: BrokerSpec,
+  env: EnvMap = process.env,
+  options: { includeReachability?: boolean } = {},
+): BrokerReport {
   const fieldReports = spec.fields.map((field) => buildFieldReport(field, env, getEnvValue(env, [field.key, ...(field.aliases || [])])));
   const missing = fieldReports.filter((field) => field.required && !field.present).map((field) => field.key);
   const host = getEnvValue(env, spec.hostKeys || []);
   const resolvedHost = host || spec.defaultHost || null;
-  const report = {
+  const report: BrokerReport = {
     broker: spec.broker,
     display_name: spec.displayName || spec.broker,
     ok: missing.length === 0,
@@ -163,8 +213,12 @@ function buildBrokerReport(spec, env = process.env, options = {}) {
   return report;
 }
 
-function brokerSetupEntries(spec, env = process.env, values = {}) {
-  const updates = {};
+function brokerSetupEntries(
+  spec: BrokerSpec,
+  env: EnvMap = process.env,
+  values: Record<string, unknown> = {},
+): Record<string, string> {
+  const updates: Record<string, string> = {};
   for (const field of spec.fields) {
     const provided = values[field.key];
     const current = getEnvValue(env, [field.key, ...(field.aliases || [])]);

@@ -1,7 +1,7 @@
 'use strict';
 const utils = require('../../lib/utils.ts');
 const { optionValue, hasFlag, DEFAULT_HISTORY } = utils;
-const { readSnapshot, readTsIndex } = require('../../../../shared/lib/market/validation.js');
+const { readSnapshot, readTsIndex } = require('../../../../shared/lib/market/validation.ts');
 const { DEFAULT_TS_DIR } = require('../data/data_rollup.js');
 
 function sigmaPrediction(sigmas, bandwidth, currentPrice) {

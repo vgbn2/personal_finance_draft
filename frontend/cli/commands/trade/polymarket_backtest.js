@@ -11,7 +11,7 @@ const {
   inferWinner,
   gammaFinalPrice,
   buildPriceSeries,
-} = require('../../../../shared/lib/market/polymarket_history.js');
+} = require('../../../../shared/lib/market/polymarket_history.ts');
 const {
   estimatePolymarketExecutionCost,
   rollingWindowBars,

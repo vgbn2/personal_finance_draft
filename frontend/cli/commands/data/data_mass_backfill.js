@@ -12,7 +12,7 @@ const {
   writePartitionedSnapshot,
   writeJson,
   validateSnapshot,
-} = require('../../../../shared/lib/market/validation.js');
+} = require('../../../../shared/lib/market/validation.ts');
 const {
   STORAGE_TS_DIR,
 } = require('../../../../shared/lib/runtime/paths.js');

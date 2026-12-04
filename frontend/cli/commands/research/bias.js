@@ -5,7 +5,7 @@ const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
 const {
   familyFreshnessThresholdMs,
   readTsIndexSince,
-} = require('../../../../shared/lib/market/validation.js');
+} = require('../../../../shared/lib/market/validation.ts');
 const { fitHmm, permutationEntropy } = require('../../../../shared/lib/ml/hmm.js');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 const { assessGrainIntegrity } = require('../../../../shared/lib/market/coverage.ts');

@@ -3,7 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const utils = require('../../lib/utils.ts');
 const { hasFlag } = utils;
-const { readSnapshot, validateSnapshot } = require('../../../../shared/lib/market/validation.js');
+const { readSnapshot, validateSnapshot } = require('../../../../shared/lib/market/validation.ts');
 
 const TS_DIR = path.join(utils.REPO_ROOT, 'storage', 'data', 'ts');
 const CONFIG_PATH = path.join(utils.REPO_ROOT, 'configs', 'markets', 'data_sources.yaml');

@@ -20,8 +20,49 @@ const TS_HEADER_BYTES = 8;     // 4 magic + 4 count
 const TS_LATEST_READ_RETRIES = 3;
 const TS_META_MAX_BYTES = 1024 * 1024;
 
+export interface TsIndexMeta {
+  symbol: string;
+  timeframe: string;
+  family: string;
+  provider?: string;
+  coordinate_id?: string;
+  config_market?: string;
+  config_sector?: string;
+  derived_from?: string;
+  count?: number;
+  last_checked?: number;
+}
+
+export interface TsOhlcvInput {
+  family?: string;
+  provider?: string;
+  symbol?: string;
+  timeframe?: string;
+  timestamp: string;
+  open?: number | string | null;
+  high?: number | string | null;
+  low?: number | string | null;
+  close?: number | string | null;
+  volume?: number | string | null;
+  coordinate_id?: string;
+  config_market?: string;
+  config_sector?: string;
+  derived_from_timeframe?: string;
+}
+
+export interface EncodedTsRecord {
+  ms: number;
+  r: TsOhlcvInput;
+}
+
+export interface TsIndexLockHandle {
+  path?: string;
+}
+
 class TsIndexIntegrityError extends Error {
-  constructor(reason) {
+  reason: string;
+  code?: string;
+  constructor(reason: string) {
     super(`ts_index_integrity_error:${reason}`);
     this.name = 'TsIndexIntegrityError';
     this.reason = reason;
@@ -29,7 +70,8 @@ class TsIndexIntegrityError extends Error {
 }
 
 class TsIndexRetryError extends Error {
-  constructor(reason) {
+  reason: string;
+  constructor(reason: string) {
     super(reason);
     this.name = 'TsIndexRetryError';
     this.reason = reason;
@@ -42,26 +84,27 @@ function latestReadOpenFlags() {
     | (fs.constants.O_NONBLOCK || 0);
 }
 
-function openLatestReadFile(filePath, kind) {
-  let fd;
+function openLatestReadFile(filePath: string, kind: string): number | null {
+  let fd: number;
   try {
     fd = fs.openSync(filePath, latestReadOpenFlags());
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return null;
-    if (error && error.code === 'ELOOP') throw new TsIndexIntegrityError(`${kind}_symlink_rejected`);
+  } catch (error: unknown) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === 'ENOENT') return null;
+    if (code === 'ELOOP') throw new TsIndexIntegrityError(`${kind}_symlink_rejected`);
     throw new TsIndexIntegrityError(`${kind}_open_failed`);
   }
   try {
     if (!fs.fstatSync(fd).isFile()) throw new TsIndexIntegrityError(`${kind}_not_regular_file`);
     return fd;
-  } catch (error) {
+  } catch (error: unknown) {
     try { fs.closeSync(fd); } catch (_) { /* best effort */ }
     if (error instanceof TsIndexIntegrityError) throw error;
     throw new TsIndexIntegrityError(`${kind}_stat_failed`);
   }
 }
 
-function readExactLatest(fd, buffer, position, reason) {
+function readExactLatest(fd: number, buffer: Buffer, position: number, reason: string): void {
   let offset = 0;
   while (offset < buffer.length) {
     const bytesRead = fs.readSync(fd, buffer, offset, buffer.length - offset, position + offset);
@@ -70,7 +113,7 @@ function readExactLatest(fd, buffer, position, reason) {
   }
 }
 
-function readLatestMeta(fd) {
+function readLatestMeta(fd: number): TsIndexMeta {
   const stat = fs.fstatSync(fd);
   if (stat.size <= 0 || stat.size > TS_META_MAX_BYTES) {
     throw new TsIndexIntegrityError('invalid_metadata_size');
@@ -78,7 +121,7 @@ function readLatestMeta(fd) {
   const buffer = Buffer.allocUnsafe(stat.size);
   readExactLatest(fd, buffer, 0, 'metadata_short_read');
   try {
-    const meta = JSON.parse(buffer.toString('utf8'));
+    const meta = JSON.parse(buffer.toString('utf8')) as TsIndexMeta;
     if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
       throw new Error('metadata must be an object');
     }
@@ -88,7 +131,7 @@ function readLatestMeta(fd) {
   }
 }
 
-function assertLatestReadRequest(tsDir, symbol, timeframe) {
+function assertLatestReadRequest(tsDir: unknown, symbol: unknown, timeframe: unknown): void {
   if (typeof tsDir !== 'string' || tsDir.length === 0
     || typeof symbol !== 'string' || symbol.length === 0 || symbol.length > 128
     || typeof timeframe !== 'string' || !/^[a-zA-Z0-9_]{1,32}$/.test(timeframe)) {
@@ -96,12 +139,12 @@ function assertLatestReadRequest(tsDir, symbol, timeframe) {
   }
 }
 
-function decodeLatestRecord(buffer, offset, meta) {
-  const values = [];
+function decodeLatestRecord(buffer: Buffer, offset: number, meta: TsIndexMeta) {
+  const values: number[] = [];
   for (let index = 0; index < 6; index += 1) values.push(buffer.readDoubleLE(offset + index * 8));
   if (!values.every(Number.isFinite)) throw new TsIndexIntegrityError('invalid_record_values');
-  const [ms, open, high, low, close, volume] = values;
-  let timestamp;
+  const [ms, open, high, low, close, volume] = values as [number, number, number, number, number, number];
+  let timestamp: string;
   try {
     timestamp = new Date(ms).toISOString();
   } catch (_) {
@@ -127,7 +170,7 @@ function decodeLatestRecord(buffer, offset, meta) {
 
 // [Security] Path Traversal Shielding: Both symbol and timeframe are sanitized
 // to prevent escaping the time-series storage root directory via '../' traversal.
-function tsIndexPath(tsDir, symbol, timeframe) {
+function tsIndexPath(tsDir: string, symbol: unknown, timeframe: unknown) {
   const safeSymbol = String(symbol || '').replace(/[^a-zA-Z0-9_]/g, '_');
   const safeTimeframe = String(timeframe || '').replace(/[^a-zA-Z0-9_]/g, '_');
   return {
@@ -136,19 +179,19 @@ function tsIndexPath(tsDir, symbol, timeframe) {
   };
 }
 
-function atomicTempPath(targetPath) {
+function atomicTempPath(targetPath: string): string {
   const suffix = `${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}`;
   return `${targetPath}.${suffix}.tmp`;
 }
 
-function renameWithRetry(src, dest, retries = 5, delayMs = 50) {
+function renameWithRetry(src: string, dest: string, retries: number = 5, delayMs: number = 50): void {
   for (let attempt = 0; attempt < retries; attempt += 1) {
     try {
       fs.renameSync(src, dest);
       return;
-    } catch (error) {
+    } catch (error: unknown) {
       if (attempt === retries - 1) throw error;
-      if (error.code === 'ENOENT') {
+      if ((error as { code?: string } | null)?.code === 'ENOENT') {
         try { fs.mkdirSync(path.dirname(dest), { recursive: true }); } catch (_) { /* retry below */ }
       }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
@@ -156,7 +199,7 @@ function renameWithRetry(src, dest, retries = 5, delayMs = 50) {
   }
 }
 
-function tsWriteLockPath(tsDir, symbol, timeframe) {
+function tsWriteLockPath(tsDir: string, symbol: unknown, timeframe: unknown): string {
   return `${tsIndexPath(tsDir, symbol, timeframe).bin}.write.lock`;
 }
 
@@ -167,17 +210,19 @@ function tsWriteLockOptions() {
   };
 }
 
-function requireTsWriteLock(lockHandle) {
+function requireTsWriteLock(lockHandle: TsIndexLockHandle | null | undefined): void {
   if (refreshFileLockSync(lockHandle)) return;
-  const error = new Error(`Lost ownership of time-series write lock: ${lockHandle?.path || 'unknown'}`);
+  const error = new Error(`Lost ownership of time-series write lock: ${lockHandle?.path || 'unknown'}`) as Error & { code?: string };
   error.code = 'ELOCKLOST';
   throw error;
 }
 
-function encodeTsRecords(records) {
+function encodeTsRecords(records: EncodedTsRecord[]): Buffer {
   const buffer = Buffer.allocUnsafe(records.length * TS_RECORD_BYTES);
   for (let index = 0; index < records.length; index += 1) {
-    const { ms, r } = records[index];
+    const item = records[index];
+    if (!item) continue;
+    const { ms, r } = item;
     const offset = index * TS_RECORD_BYTES;
     buffer.writeDoubleLE(ms, offset);
     buffer.writeDoubleLE(Number(r.open) || 0, offset + 8);
@@ -189,7 +234,7 @@ function encodeTsRecords(records) {
   return buffer;
 }
 
-function tryAppendBin(bin, metaPath, meta, incoming) {
+function tryAppendBin(bin: string, metaPath: string, meta: TsIndexMeta, incoming: EncodedTsRecord[]): boolean {
   if (incoming.length === 0 || !fs.existsSync(bin) || !fs.existsSync(metaPath)) return false;
 
   try {
@@ -198,7 +243,7 @@ function tryAppendBin(bin, metaPath, meta, incoming) {
     return false;
   }
 
-  let fd;
+  let fd: number | undefined;
   try {
     fd = fs.openSync(bin, 'r+');
     const header = Buffer.allocUnsafe(TS_HEADER_BYTES);
@@ -213,7 +258,8 @@ function tryAppendBin(bin, metaPath, meta, incoming) {
       const lastTimestamp = Buffer.allocUnsafe(8);
       const lastOffset = TS_HEADER_BYTES + (existingCount - 1) * TS_RECORD_BYTES;
       if (fs.readSync(fd, lastTimestamp, 0, 8, lastOffset) !== 8) return false;
-      if (incoming[0].ms <= lastTimestamp.readDoubleLE(0)) return false;
+      const firstIncoming = incoming[0];
+      if (!firstIncoming || firstIncoming.ms <= lastTimestamp.readDoubleLE(0)) return false;
     }
 
     const encoded = encodeTsRecords(incoming);
@@ -240,10 +286,14 @@ function tryAppendBin(bin, metaPath, meta, incoming) {
   }
 }
 
-function classifyTailOverlap(bin, metaPath, incoming) {
+function classifyTailOverlap(
+  bin: string,
+  metaPath: string,
+  incoming: EncodedTsRecord[],
+): { kind: 'append' | 'duplicate'; records: EncodedTsRecord[] } | null {
   if (incoming.length === 0 || !fs.existsSync(bin) || !fs.existsSync(metaPath)) return null;
 
-  let fd;
+  let fd: number | undefined;
   try {
     JSON.parse(fs.readFileSync(metaPath, 'utf8'));
     fd = fs.openSync(bin, 'r');
@@ -254,17 +304,17 @@ function classifyTailOverlap(bin, metaPath, incoming) {
     const expectedBytes = TS_HEADER_BYTES + count * TS_RECORD_BYTES;
     if (fs.fstatSync(fd).size < expectedBytes || count === 0) return null;
 
-    const recordAt = (index) => {
+    const recordAt = (index: number): Buffer | null => {
       const record = Buffer.allocUnsafe(TS_RECORD_BYTES);
       const offset = TS_HEADER_BYTES + index * TS_RECORD_BYTES;
-      if (fs.readSync(fd, record, 0, record.length, offset) !== record.length) return null;
+      if (fs.readSync(fd!, record, 0, record.length, offset) !== record.length) return null;
       return record;
     };
-    const timestampAt = (index) => {
+    const timestampAt = (index: number): number | null => {
       const record = recordAt(index);
       return record ? record.readDoubleLE(0) : null;
     };
-    const findTimestamp = (timestamp) => {
+    const findTimestamp = (timestamp: number): number => {
       let low = 0;
       let high = count - 1;
       while (low <= high) {
@@ -278,7 +328,7 @@ function classifyTailOverlap(bin, metaPath, incoming) {
       return -1;
     };
 
-    const appendable = [];
+    const appendable: EncodedTsRecord[] = [];
     const lastTimestamp = timestampAt(count - 1);
     if (lastTimestamp === null) return null;
     for (const item of incoming) {
@@ -302,28 +352,34 @@ function classifyTailOverlap(bin, metaPath, incoming) {
   }
 }
 
-function isValidOhlcvRecord(r) {
+function isValidOhlcvRecord(r: unknown): r is TsOhlcvInput {
   if (!r || typeof r !== 'object') return false;
-  const c = Number(r.close);
+  const rec = r as TsOhlcvInput;
+  const c = Number(rec.close);
   if (!Number.isFinite(c) || c < 0) return false;
-  const o = r.open !== undefined && r.open !== null ? Number(r.open) : c;
-  const h = r.high !== undefined && r.high !== null ? Number(r.high) : Math.max(o, c);
-  const l = r.low !== undefined && r.low !== null ? Number(r.low) : Math.min(o, c);
-  const v = r.volume !== undefined && r.volume !== null ? Number(r.volume) : 0;
+  const o = rec.open !== undefined && rec.open !== null ? Number(rec.open) : c;
+  const h = rec.high !== undefined && rec.high !== null ? Number(rec.high) : Math.max(o, c);
+  const l = rec.low !== undefined && rec.low !== null ? Number(rec.low) : Math.min(o, c);
+  const v = rec.volume !== undefined && rec.volume !== null ? Number(rec.volume) : 0;
   return Number.isFinite(o) && Number.isFinite(h) && Number.isFinite(l) && Number.isFinite(v)
     && o >= 0 && h >= 0 && l >= 0 && v >= 0
     && h >= l && o >= l && o <= h && c >= l && c <= h;
 }
 
-function mergeWriteBinUnlocked(tsDir, meta, incoming, lockHandle) {
-  const inc = [];
+function mergeWriteBinUnlocked(
+  tsDir: string,
+  meta: TsIndexMeta,
+  incoming: TsOhlcvInput[],
+  lockHandle: TsIndexLockHandle,
+): void {
+  const inc: EncodedTsRecord[] = [];
   for (const r of incoming) {
     const ms = Date.parse(r.timestamp);
     if (Number.isFinite(ms) && isValidOhlcvRecord(r)) inc.push({ ms, r });
   }
   inc.sort((a, b) => a.ms - b.ms);
-  const incDedup = [];
-  let prevMs = null;
+  const incDedup: EncodedTsRecord[] = [];
+  let prevMs: number | null = null;
   for (const x of inc) {
     if (x.ms !== prevMs) { incDedup.push(x); prevMs = x.ms; }
   }
@@ -341,7 +397,7 @@ function mergeWriteBinUnlocked(tsDir, meta, incoming, lockHandle) {
   }
 
   const existingPriority = PROVIDER_PRIORITY[existProvider] ?? 0;
-  const incomingPriority = PROVIDER_PRIORITY[meta.provider] ?? 0;
+  const incomingPriority = PROVIDER_PRIORITY[meta.provider || ''] ?? 0;
   const existingWinsOnTie = existingPriority > incomingPriority;
 
   // Fail-closed C++ streaming merger path.
@@ -394,8 +450,8 @@ function mergeWriteBinUnlocked(tsDir, meta, incoming, lockHandle) {
     if (res.status !== 0) {
       throw new TsIndexIntegrityError(`native_ts_merge_exit_${String(res.status)}`);
     }
-    let payload;
-    try { payload = JSON.parse((res.stdout || '').trim()); } catch (_) { payload = null; }
+    let payload: { ok?: boolean; count?: number } | null;
+    try { payload = JSON.parse((res.stdout || '').trim()) as { ok?: boolean; count?: number }; } catch (_) { payload = null; }
     if (!payload || !payload.ok) {
       throw new TsIndexIntegrityError('native_ts_merge_invalid_payload');
     }
@@ -410,26 +466,29 @@ function mergeWriteBinUnlocked(tsDir, meta, incoming, lockHandle) {
   }
 }
 
-function mergeWriteBin(tsDir, meta, incoming) {
+function mergeWriteBin(tsDir: string, meta: TsIndexMeta, incoming: TsOhlcvInput[]) {
   const lockPath = tsWriteLockPath(tsDir, meta.symbol, meta.timeframe);
   return withFileLockSync(
     lockPath,
-    (lockHandle) => mergeWriteBinUnlocked(tsDir, meta, incoming, lockHandle),
+    (lockHandle: TsIndexLockHandle) => mergeWriteBinUnlocked(tsDir, meta, incoming, lockHandle),
     tsWriteLockOptions(),
   );
 }
 
-function writeTsIndex(tsDir, snapshot) {
+function writeTsIndex(tsDir: string, snapshot: { sources?: TsOhlcvInput[] } | null | undefined): void {
   if (!snapshot || !Array.isArray(snapshot.sources)) return;
   fs.mkdirSync(tsDir, { recursive: true });
 
-  const groups = new Map();
+  const groups = new Map<string, { records: TsOhlcvInput[]; meta: TsIndexMeta | null }>();
   for (const s of snapshot.sources) {
-    if (!OHLCV_FAMILIES.has(s.family)) continue;
+    if (!s.family || !OHLCV_FAMILIES.has(s.family)) continue;
     if (!s.symbol || !s.timeframe || !s.timestamp) continue;
     const key = `${s.symbol}\0${s.timeframe}`;
-    if (!groups.has(key)) groups.set(key, { records: [], meta: null });
-    const g = groups.get(key);
+    let g = groups.get(key);
+    if (!g) {
+      g = { records: [], meta: null };
+      groups.set(key, g);
+    }
     g.records.push(s);
     if (!g.meta) {
       g.meta = {
@@ -460,7 +519,7 @@ function writeTsIndex(tsDir, snapshot) {
   }
 }
 
-function readCanonicalTsIndex(tsDir, symbol, timeframe) {
+function readCanonicalTsIndex(tsDir: string, symbol: string, timeframe: string) {
   const { bin, meta: metaPath } = tsIndexPath(tsDir, symbol, timeframe);
   if (!fs.existsSync(bin) || !fs.existsSync(metaPath)) return null;
 
@@ -471,8 +530,8 @@ function readCanonicalTsIndex(tsDir, symbol, timeframe) {
   const count = buf.readUInt32LE(4);
   if (buf.length < TS_HEADER_BYTES + count * TS_RECORD_BYTES) return null;
 
-  let meta;
-  try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')); } catch (_) { return null; }
+  let meta: TsIndexMeta;
+  try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as TsIndexMeta; } catch (_) { return null; }
 
   const records = [];
   for (let i = 0; i < count; i++) {
@@ -498,24 +557,24 @@ function readCanonicalTsIndex(tsDir, symbol, timeframe) {
   return records;
 }
 
-function mergeCanonicalAndSegments(canonical, segments) {
+function mergeCanonicalAndSegments(canonical: unknown[] | null, segments: unknown[] | null) {
   if (!canonical) return segments;
   if (!segments) return canonical;
   const { mergeRecords } = require('./append_only_segments.ts');
   return mergeRecords([canonical, segments]);
 }
 
-function readTsIndex(tsDir, symbol, timeframe) {
+function readTsIndex(tsDir: string, symbol: string, timeframe: string) {
   const canonical = readCanonicalTsIndex(tsDir, symbol, timeframe);
   const { readSegments } = require('./append_only_segments.ts');
   const segments = readSegments(tsDir, symbol, timeframe);
   return mergeCanonicalAndSegments(canonical, segments);
 }
 
-function readLatestCanonicalOnce(tsDir, symbol, timeframe) {
+function readLatestCanonicalOnce(tsDir: string, symbol: string, timeframe: string) {
   const { bin, meta: metaPath } = tsIndexPath(tsDir, symbol, timeframe);
-  let binFd;
-  let metaFd;
+  let binFd: number | null | undefined;
+  let metaFd: number | null | undefined;
   try {
     binFd = openLatestReadFile(bin, 'canonical_bin');
     metaFd = openLatestReadFile(metaPath, 'canonical_meta');
@@ -586,12 +645,12 @@ function readLatestCanonicalOnce(tsDir, symbol, timeframe) {
   }
 }
 
-function readLatestCanonical(tsDir, symbol, timeframe) {
-  let retryReason = null;
+function readLatestCanonical(tsDir: string, symbol: string, timeframe: string) {
+  let retryReason: string | null = null;
   for (let attempt = 0; attempt < TS_LATEST_READ_RETRIES; attempt += 1) {
     try {
       return readLatestCanonicalOnce(tsDir, symbol, timeframe);
-    } catch (error) {
+    } catch (error: unknown) {
       if (!(error instanceof TsIndexRetryError)) throw error;
       retryReason = error.reason;
     }
@@ -599,7 +658,7 @@ function readLatestCanonical(tsDir, symbol, timeframe) {
   throw new TsIndexIntegrityError(retryReason || 'canonical_unstable');
 }
 
-function readLatestTsRecord(tsDir, symbol, timeframe) {
+function readLatestTsRecord(tsDir: string, symbol: string, timeframe: string) {
   assertLatestReadRequest(tsDir, symbol, timeframe);
   const canonical = readLatestCanonical(tsDir, symbol, timeframe);
   const { readLatestSegmentsWithMetadata } = require('./append_only_segments.ts');
@@ -621,7 +680,7 @@ function readLatestTsRecord(tsDir, symbol, timeframe) {
   return { record, recordCount: null, sourceMode: 'merged' };
 }
 
-function readCanonicalTsIndexSince(tsDir, symbol, timeframe, sinceMs) {
+function readCanonicalTsIndexSince(tsDir: string, symbol: string, timeframe: string, sinceMs: number) {
   if (!Number.isFinite(sinceMs)) return readTsIndex(tsDir, symbol, timeframe);
   const { bin, meta: metaPath } = tsIndexPath(tsDir, symbol, timeframe);
   if (!fs.existsSync(bin) || !fs.existsSync(metaPath)) return null;
@@ -633,8 +692,8 @@ function readCanonicalTsIndexSince(tsDir, symbol, timeframe, sinceMs) {
   const count = buf.readUInt32LE(4);
   if (buf.length < TS_HEADER_BYTES + count * TS_RECORD_BYTES) return null;
 
-  let meta;
-  try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')); } catch (_) { return null; }
+  let meta: TsIndexMeta;
+  try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as TsIndexMeta; } catch (_) { return null; }
 
   let lo = 0;
   let hi = count;
@@ -668,7 +727,7 @@ function readCanonicalTsIndexSince(tsDir, symbol, timeframe, sinceMs) {
   return records;
 }
 
-function readTsIndexSince(tsDir, symbol, timeframe, sinceMs) {
+function readTsIndexSince(tsDir: string, symbol: string, timeframe: string, sinceMs: number) {
   if (!Number.isFinite(sinceMs)) return readTsIndex(tsDir, symbol, timeframe);
   const canonical = readCanonicalTsIndexSince(tsDir, symbol, timeframe, sinceMs);
   const { readSegments } = require('./append_only_segments.ts');

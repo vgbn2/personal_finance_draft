@@ -1,6 +1,8 @@
 const { buildBrokerReport, getEnvValue } = require('./common');
 
-function resolveSignatureType(env) {
+type EnvMap = Record<string, string | undefined>;
+
+function resolveSignatureType(env: EnvMap): number {
   const explicit = String(env.POLYMARKET_SIGNATURE_TYPE || '').trim();
   if (explicit !== '' && Number.isFinite(Number(explicit))) return Number(explicit);
   const funderAddress = resolveWalletAddress(env);
@@ -13,7 +15,7 @@ function resolveSignatureType(env) {
   return 0;
 }
 
-function resolveWalletAddress(env) {
+function resolveWalletAddress(env: EnvMap): string | undefined {
   return String(
     env.POLYMARKET_FUNDER_ADDRESS
     || env.DEPOSIT_ADDRESS
@@ -44,20 +46,30 @@ const spec = {
     'The canonical deposit-wallet signature type is 2 when a funder address is present.',
   ],
   resolveMode: resolveSignatureType,
-  setupDefaults(env, values) {
+  setupDefaults(env: EnvMap, values: Record<string, unknown>) {
     const host = String(values.POLYMARKET_CLOB_HOST || env.POLYMARKET_CLOB_HOST || '').trim();
     return host ? { POLYMARKET_CLOB_HOST: host } : {};
   },
 };
 
-function buildPolymarketReport(env = process.env, options = {}) {
-  const report = buildBrokerReport(spec, env, options);
+function buildPolymarketReport(env: EnvMap = process.env, options: { includeReachability?: boolean } = {}) {
+  const report = buildBrokerReport(spec, env, options) as Record<string, unknown>;
   report.wallet_address = resolveWalletAddress(env) || null;
   report.signature_type = resolveSignatureType(env);
   return report;
 }
 
-function resolvePolymarketClientSettings(env = process.env, options = {}) {
+interface PolymarketClientOptions {
+  host?: string;
+  privateKey?: string | null;
+  apiKey?: string | null;
+  apiSecret?: string | null;
+  apiPassphrase?: string | null;
+  funderAddress?: string;
+  signatureType?: number;
+}
+
+function resolvePolymarketClientSettings(env: EnvMap = process.env, options: PolymarketClientOptions = {}) {
   const host = options.host
     || getEnvValue(env, ['POLYMARKET_CLOB_HOST'])
     || spec.defaultHost;

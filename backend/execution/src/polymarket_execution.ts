@@ -6,7 +6,7 @@ import {
 } from './polymarket/index.ts';
 import { fetchPolymarketOrderBook as fetchOrderBook } from './polymarket_account_adapter.ts';
 // @ts-ignore
-const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.js');
+const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.ts');
 // @ts-ignore
 const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge');
 import * as fs from 'node:fs/promises';

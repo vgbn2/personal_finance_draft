@@ -8,7 +8,7 @@ const {
   hasFlag,
   DEFAULT_HISTORY,
 } = utils;
-const { readTsIndex } = require('../../../../shared/lib/market/validation.js');
+const { readTsIndex } = require('../../../../shared/lib/market/validation.ts');
 const DEFAULT_TS_INDEX = path.join(utils.REPO_ROOT, 'storage', 'data', 'ts');
 
 // Session-scoped timing record: last actual correlation duration per symbol count.

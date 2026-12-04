@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { writeJson } = require('../market/validation.js');
+const { writeJson } = require('../market/validation.ts');
 const { errorCode, writeServiceHeartbeat } = require('./service_heartbeat.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');

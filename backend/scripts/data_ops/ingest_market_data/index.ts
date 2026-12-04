@@ -19,7 +19,7 @@ const {
   mergeSnapshots,
   writePartitionedSnapshot,
   writeTsIndex,
-} = require('../../../../shared/lib/market/validation.js');
+} = require('../../../../shared/lib/market/validation.ts');
 
 const { isFresh, readCoverage } = require('../../../../shared/lib/market/coverage.ts');
 
