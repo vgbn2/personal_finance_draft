@@ -11,7 +11,7 @@ const {
   loadEnvironmentManifest,
   projectEnvironmentForComposeService,
   validateComposeServiceEnvironment,
-} = require('../../../shared/lib/runtime/environment_manifest.js') as {
+} = require('../../../shared/lib/runtime/environment_manifest.ts') as {
   EXPECTED_COMPOSE_SERVICES: string[];
   aliasesForCentralCopy: () => Record<string, string[]>;
   loadEnvironmentManifest: () => {

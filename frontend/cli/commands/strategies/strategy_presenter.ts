@@ -1,6 +1,6 @@
 const path = require('node:path') as typeof import('node:path');
 const fs = require('node:fs') as typeof import('node:fs');
-const { inferStrategyTaxonomy, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.js') as {
+const { inferStrategyTaxonomy, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.ts') as {
   inferStrategyTaxonomy: (input: Record<string, unknown>) => { family: string; lane: string; role: string };
   decorateStrategyRecord: (input: Record<string, unknown>) => {
     family: string;
@@ -23,7 +23,7 @@ const { DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.js
     bollinger: number;
   };
 };
-const { parseYamlRecursive } = require('../../../../shared/lib/runtime/config_loader.js') as {
+const { parseYamlRecursive } = require('../../../../shared/lib/runtime/config_loader.ts') as {
   parseYamlRecursive: (lines: string[]) => [Record<string, unknown>, number];
 };
 const { normalizeSizingIntent } = require('../../../../shared/lib/trading/position_sizing.ts') as {

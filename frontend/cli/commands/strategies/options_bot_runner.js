@@ -10,7 +10,7 @@ const { DeribitAdapter } = require('../../../../backend/execution/src/adapters/d
 const {
   calculateWhalleyWilmottBand,
   calculateInverseHedgeContracts,
-} = require('../../../../shared/lib/strategy/options_smile_model.js');
+} = require('../../../../shared/lib/strategy/options_smile_model.ts');
 const {
   validateOptionsGreeks,
 } = require('../../../../shared/lib/risk/options_greek_risk.ts');

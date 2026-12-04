@@ -1,3 +1,105 @@
+export interface OnnxPredictionLike {
+  direction?: string;
+  confidence?: number;
+  class_probs?: number[];
+}
+
+export interface ModelFeatureRow {
+  key?: string;
+  symbol?: string;
+  as_of?: string;
+  close?: number;
+  return_fast?: number;
+  close_return_1?: number;
+  return_slow?: number;
+  close_return_5?: number;
+  volatility?: number;
+  realized_volatility_20?: number;
+  rsi?: number;
+  rsi_14?: number;
+  macd?: number;
+  atr?: number;
+  atr_14?: number;
+  smc_score?: number;
+  divergence_score?: number;
+  session_volume_profile_position?: number;
+  session_volume_profile_imbalance?: number;
+  gamma?: number;
+  theta?: number;
+  vega?: number;
+  kalman?: number;
+  _onnxPred?: OnnxPredictionLike;
+  [key: string]: unknown;
+}
+
+export interface ModelPrediction {
+  direction: 'long' | 'flat';
+  confidence: number;
+  raw_score: number;
+  bull_bear_score: number;
+  probabilities?: {
+    down: number | undefined;
+    neutral: number | undefined;
+    up: number | undefined;
+  } | null;
+}
+
+export interface ModelCandidate {
+  name: string;
+  family: string;
+  status: string;
+  description: string;
+  trained?: boolean;
+  decision_ready?: boolean;
+  decision_scope?: string;
+  predict(feature: ModelFeatureRow): ModelPrediction;
+}
+
+export interface ScoredTrade {
+  model: string;
+  symbol: string;
+  entry_time: string;
+  exit_time: string;
+  entry: number;
+  exit: number;
+  return: number;
+  confidence: number;
+  raw_score: number;
+}
+
+export interface SymbolScoreSummary {
+  symbol: string;
+  trades: number;
+  hit_rate: number;
+  expectancy: number;
+  sharpe_like: number;
+  total_return: number;
+}
+
+export interface ModelScoreSummary {
+  name: string;
+  family: string;
+  status: string;
+  description: string;
+  trained?: boolean;
+  decision_ready?: boolean;
+  decision_scope?: string;
+  feature_names: string[];
+  trades: number;
+  robustness_score: number;
+  hit_rate: number;
+  expectancy: number;
+  sharpe_like: number;
+  total_return: number;
+  by_symbol: SymbolScoreSummary[];
+  sample_trades: ScoredTrade[];
+}
+
+export interface CompareModelsOptions {
+  horizon?: number | undefined;
+  threshold?: number | undefined;
+}
+
 const FEATURE_NAMES = [
   'return_fast',
   'return_slow',
@@ -13,19 +115,19 @@ const FEATURE_NAMES = [
   'kalman',
 ];
 
-function clamp(value, min, max) {
+function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function valueOrZero(value) {
+function valueOrZero(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-function logistic(value) {
+function logistic(value: number): number {
   return 1 / (1 + Math.exp(-value));
 }
 
-function signalParts(feature) {
+function signalParts(feature: ModelFeatureRow) {
   const close = Math.max(valueOrZero(feature.close), 1);
   const return1 = valueOrZero(feature.return_fast ?? feature.close_return_1);
   const return5 = valueOrZero(feature.return_slow ?? feature.close_return_5);
@@ -71,7 +173,7 @@ function signalParts(feature) {
   };
 }
 
-function predictionFromScore(score, confidenceScale = 1) {
+function predictionFromScore(score: number, confidenceScale = 1): ModelPrediction {
   const normalizedMargin = clamp(score * confidenceScale, -1.0, 1.0);
   const bullBearScore = Math.round(clamp(50.0 + 50.0 * normalizedMargin, 1.0, 100.0) * 10) / 10;
   return {
@@ -82,13 +184,13 @@ function predictionFromScore(score, confidenceScale = 1) {
   };
 }
 
-const modelCandidates = [
+const modelCandidates: ModelCandidate[] = ([
   {
     name: 'cnn_window_v0',
     family: 'neural',
     status: 'handcrafted_heuristic',
     description: 'convolution-style scorer over latest technical feature row',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       // confidenceScale=3 calibrates for real daily return magnitudes (~0.01–0.03 range)
       return predictionFromScore(p.trend + p.meanReversion * 0.25 - p.riskPenalty, 3);
@@ -99,7 +201,7 @@ const modelCandidates = [
     family: 'boosting',
     status: 'handcrafted_heuristic',
     description: 'XGBoost-style boosted-tree ranker using nonlinear feature interactions',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       const score = (p.return5 > 0 ? 0.08 : -0.03) +
         (p.rsi < 45 ? 0.05 : 0) +
@@ -114,7 +216,7 @@ const modelCandidates = [
     family: 'boosting',
     status: 'handcrafted_heuristic',
     description: 'gradient-boosted decision tree style ensemble over momentum, RSI, and risk',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       const score = (p.trend > 0 ? 0.07 : -0.04) +
         (p.rsi >= 45 && p.rsi <= 65 ? 0.04 : -0.02) +
@@ -128,7 +230,7 @@ const modelCandidates = [
     family: 'trees',
     status: 'handcrafted_heuristic',
     description: 'random-forest style majority vote across simple technical regimes',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       const votes = [
         p.return5 > 0,
@@ -147,7 +249,7 @@ const modelCandidates = [
     family: 'trees',
     status: 'handcrafted_heuristic',
     description: 'single decision tree stump for fast sanity checks',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       const score = p.return5 > 0 && p.rsi < 68 ? 0.12 : -0.08;
       return predictionFromScore(score, 1.5);
@@ -158,7 +260,7 @@ const modelCandidates = [
     family: 'linear',
     status: 'handcrafted_heuristic',
     description: 'logistic linear margin over normalized technical features',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       const margin = p.return5 * 18 + p.return1 * 4 + p.macdNorm * 30 - p.volatility * 5 + (50 - Math.abs(p.rsi - 55)) / 150;
       const probability = logistic(margin);
@@ -177,7 +279,7 @@ const modelCandidates = [
     family: 'linear',
     status: 'handcrafted_heuristic',
     description: 'support-vector style margin around trend and volatility boundaries',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       const margin = p.trend * 1.4 - p.volatility * 3 + (p.rsi < 72 ? 0.04 : -0.08);
       return predictionFromScore(margin, 1.4);
@@ -188,7 +290,7 @@ const modelCandidates = [
     family: 'instance_based',
     status: 'handcrafted_heuristic',
     description: 'nearest-neighbor style pattern proxy using return and RSI similarity bands',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       const calmTrend = p.return5 > 0 && p.volatility < 0.03;
       const oversoldBounce = p.rsi < 42 && p.return1 > -0.015;
@@ -201,7 +303,7 @@ const modelCandidates = [
     family: 'probabilistic',
     status: 'handcrafted_heuristic',
     description: 'naive-Bayes style regime score from independent technical likelihood buckets',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       const trendLikelihood = p.return5 > 0 ? 0.62 : 0.42;
       const rsiLikelihood = p.rsi < 65 ? 0.58 : 0.35;
@@ -223,7 +325,7 @@ const modelCandidates = [
     family: 'neural',
     status: 'handcrafted_heuristic',
     description: 'sequence-model proxy emphasizing persistent multi-bar momentum',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       const persistence = Math.sign(p.return1) === Math.sign(p.return5) ? Math.abs(p.return5) : -Math.abs(p.return1);
       return predictionFromScore(persistence * 10 + p.macdNorm * 20 - p.volatility, 1.2);
@@ -234,7 +336,7 @@ const modelCandidates = [
     family: 'neural',
     status: 'handcrafted_heuristic',
     description: 'attention-style scorer weighting trend, volatility, and mean-reversion context',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       const trendWeight = p.volatility < 0.025 ? 0.65 : 0.35;
       const reversionWeight = 1 - trendWeight;
@@ -247,7 +349,7 @@ const modelCandidates = [
   family: 'baseline',
   status: 'handcrafted_heuristic',
   description: 'long when 5-period return is positive',
-  predict(feature) {
+  predict(feature: ModelFeatureRow): ModelPrediction {
     const score = valueOrZero(feature.close_return_5 ?? feature.return_slow);
     return predictionFromScore(score, 10);
   },
@@ -257,7 +359,7 @@ const modelCandidates = [
   family: 'baseline',
   status: 'handcrafted_heuristic',
   description: 'long when RSI is washed out, flat when overbought',
-  predict(feature) {
+  predict(feature: ModelFeatureRow): ModelPrediction {
     const rsi = typeof feature.rsi_14 === 'number' && Number.isFinite(feature.rsi_14)
       ? feature.rsi_14
       : typeof feature.rsi === 'number' && Number.isFinite(feature.rsi)
@@ -278,12 +380,12 @@ const modelCandidates = [
     family: 'baseline',
     status: 'handcrafted_heuristic',
     description: 'long when trend is positive and realized volatility is not elevated',
-    predict(feature) {
+    predict(feature: ModelFeatureRow): ModelPrediction {
       const p = signalParts(feature);
       return predictionFromScore(p.breakout, 1);
     },
   },
-].map((candidate) => ({
+] as ModelCandidate[]).map((candidate): ModelCandidate => ({
   ...candidate,
   trained: false,
   decision_ready: false,
@@ -291,7 +393,7 @@ const modelCandidates = [
   description: `Handcrafted heuristic; not a trained model. ${candidate.description}`,
 }));
 
-function summarizeReturns(returns) {
+function summarizeReturns(returns: number[]) {
   const wins = returns.filter((value) => value > 0).length;
   const avg = returns.length ? returns.reduce((sum, value) => sum + value, 0) / returns.length : 0;
   const variance = returns.length > 1 ? returns.reduce((sum, value) => sum + (value - avg) ** 2, 0) / (returns.length - 1) : 0;
@@ -303,29 +405,39 @@ function summarizeReturns(returns) {
   };
 }
 
-function scoreModel(features, model, horizon = 5, threshold = 0.55) {
-  const bySymbol = new Map();
+function scoreModel(
+  features: ModelFeatureRow[],
+  model: ModelCandidate,
+  horizon = 5,
+  threshold = 0.55,
+): ModelScoreSummary {
+  const bySymbol = new Map<string, ModelFeatureRow[]>();
   for (const feature of features) {
-    if (!bySymbol.has(feature.key)) bySymbol.set(feature.key, []);
-    bySymbol.get(feature.key).push(feature);
+    const key = feature.key ?? '';
+    const list = bySymbol.get(key);
+    if (list) list.push(feature);
+    else bySymbol.set(key, [feature]);
   }
 
-  const trades = [];
+  const trades: ScoredTrade[] = [];
   for (const rows of bySymbol.values()) {
-    rows.sort((a, b) => Date.parse(a.as_of) - Date.parse(b.as_of));
+    rows.sort((a, b) => Date.parse(a.as_of ?? '') - Date.parse(b.as_of ?? ''));
     for (let i = 0; i + horizon < rows.length; i += 1) {
-      const prediction = model.predict(rows[i]);
+      const rowI = rows[i];
+      const rowNext = rows[i + horizon];
+      if (!rowI || !rowNext) continue;
+      const prediction = model.predict(rowI);
       if (prediction.direction !== 'long' || prediction.confidence < threshold) {
         continue;
       }
-      const entry = rows[i].close;
-      const exit = rows[i + horizon].close;
+      const entry = rowI.close;
+      const exit = rowNext.close;
       if (!entry || !exit) continue;
       trades.push({
         model: model.name,
-        symbol: rows[i].symbol,
-        entry_time: rows[i].as_of,
-        exit_time: rows[i + horizon].as_of,
+        symbol: rowI.symbol ?? '',
+        entry_time: rowI.as_of ?? '',
+        exit_time: rowNext.as_of ?? '',
         entry,
         exit,
         return: exit / entry - 1,
@@ -338,11 +450,11 @@ function scoreModel(features, model, horizon = 5, threshold = 0.55) {
   return summarizeTrades(model, trades);
 }
 
-function summarizeTrades(model, trades) {
+function summarizeTrades(model: ModelCandidate, trades: ScoredTrade[]): ModelScoreSummary {
   const returns = trades.map((trade) => trade.return);
   const overall = summarizeReturns(returns);
   const symbols = [...new Set(trades.map((trade) => trade.symbol))].sort();
-  const by_symbol = symbols.map((symbol) => {
+  const by_symbol: SymbolScoreSummary[] = symbols.map((symbol) => {
     const symbolTrades = trades.filter((trade) => trade.symbol === symbol);
     return {
       symbol,
@@ -365,8 +477,8 @@ function summarizeTrades(model, trades) {
   };
 }
 
-function perSymbolWinners(models) {
-  const symbols = new Set();
+function perSymbolWinners(models: ModelScoreSummary[]) {
+  const symbols = new Set<string>();
   for (const model of models) {
     for (const row of model.by_symbol || []) symbols.add(row.symbol);
   }
@@ -384,7 +496,7 @@ function perSymbolWinners(models) {
           ...metrics,
         } : null;
       })
-      .filter(Boolean)
+      .filter((c): c is NonNullable<typeof c> => Boolean(c))
       .sort((a, b) => b.sharpe_like - a.sharpe_like || b.total_return - a.total_return);
     return {
       symbol,
@@ -396,14 +508,14 @@ function perSymbolWinners(models) {
 
 // Real trained ONNX models — predictions precomputed onto feature._onnxPred before backtest runs.
 // predict() reads _onnxPred synchronously so the existing sync backtest loop is unchanged.
-const onnxModelCandidates = ['xgboost_v1', 'logistic_v1', 'regime_classifier'].map((name) => ({
+const onnxModelCandidates: ModelCandidate[] = ['xgboost_v1', 'logistic_v1', 'regime_classifier'].map((name): ModelCandidate => ({
   name,
   family: 'onnx',
   status: 'onnx_model',
   description: `Trained ONNX model (${name}) — use precomputeForFeatures() before runBacktestJs`,
-  predict(feature) {
+  predict(feature: ModelFeatureRow): ModelPrediction {
     if (feature._onnxPred) {
-      const { direction, confidence, class_probs } = feature._onnxPred;
+      const { direction, confidence = 0, class_probs } = feature._onnxPred;
       // class_probs: [p_down, p_neutral, p_up]
       const pDown = Array.isArray(class_probs) ? (class_probs[0] || 0) : (direction === 'down' ? confidence : 0);
       const pUp = Array.isArray(class_probs) ? (class_probs[2] || 0) : (direction === 'up' ? confidence : 0);
@@ -422,7 +534,7 @@ const onnxModelCandidates = ['xgboost_v1', 'logistic_v1', 'regime_classifier'].m
 }));
 
 // Short and unversioned names used in strategy YAMLs → canonical model names
-const MODEL_ALIASES = {
+const MODEL_ALIASES: Record<string, string> = {
   xgboost:             'xgboost_v1',
   cnn_v3:              'cnn_window_v0',
   lstm_v1:             'lstm_sequence_v0',
@@ -449,17 +561,18 @@ const MODEL_ALIASES = {
 
 const ONNX_MODEL_NAMES = new Set(['xgboost_v1', 'logistic_v1', 'regime_classifier']);
 
-function resolveModel(name) {
+function resolveModel(name: string): ModelCandidate {
   const canonical = MODEL_ALIASES[name] || name;
   const found = onnxModelCandidates.find((c) => c.name === canonical) ||
     modelCandidates.find((c) => c.name === canonical);
   if (found) return found;
   const fallback = modelCandidates[0];
+  if (!fallback) throw new Error('No model candidates configured');
   console.warn(`[models] Unknown model "${name}" (canonical: "${canonical}") — falling back to ${fallback.name}`);
   return fallback;
 }
 
-function compareModels(featureFrame, options = {}) {
+function compareModels(featureFrame: { features?: ModelFeatureRow[] }, options: CompareModelsOptions = {}) {
   const horizon = options.horizon || 5;
   const threshold = options.threshold || 0.55;
   const results = modelCandidates

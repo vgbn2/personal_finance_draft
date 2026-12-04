@@ -14,14 +14,14 @@ const {
 
 const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
 const { guardEquitySessionBars } = require('../../../../shared/lib/market/equity_session.ts');
-const { upsertStrategyGradeRecord, inferStrategyTaxonomy, normalizeStrategyPath } = require('../../../../shared/lib/strategy/registry.js');
+const { upsertStrategyGradeRecord, inferStrategyTaxonomy, normalizeStrategyPath } = require('../../../../shared/lib/strategy/registry.ts');
 
-const { filterFeatureFrame, runBacktest, splitFeatureFrame, rollingWalkForward } = require('../../../../shared/lib/strategy/backtest.js');
+const { filterFeatureFrame, runBacktest, splitFeatureFrame, rollingWalkForward } = require('../../../../shared/lib/strategy/backtest.ts');
 
 const { calculateFeatureFrame, calculateRollingFeatureFrame,
         DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.js');
 
-const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.js');
+const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.ts');
 
 const { mergeSnapshots, readSnapshot,
         validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.js');
@@ -30,7 +30,7 @@ const { runInteractiveMenu, handleIntersection, promptSelect,
         promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
 const { createProgress } = require('../../../tui/progress.ts');
 const { resolvePropFirmProfile } = require('../../../../shared/lib/profiles/prop_firms.ts');
-const { classifyStrategyAssetMode, formatStrategyAssetModeLabel } = require('../../../../shared/lib/strategy/registry.js');
+const { classifyStrategyAssetMode, formatStrategyAssetModeLabel } = require('../../../../shared/lib/strategy/registry.ts');
 
 const { loadResearchConfig } = require('../../lib/research_config.js');
 
@@ -614,7 +614,7 @@ async function commandBacktest(args) {
   const isOnnxCandidate = resolvedModelObj && (resolvedModelObj.family === 'onnx' || resolvedModelObj.status === 'onnx_model');
   if (isOnnxCandidate && featureFrame && Array.isArray(featureFrame.features)) {
     try {
-      const { precomputeForFeatures } = require('../../../../shared/lib/ml/onnx_runner.js');
+      const { precomputeForFeatures } = require('../../../../shared/lib/ml/onnx_runner.ts');
       await precomputeForFeatures(resolvedModelObj.name, featureFrame.features);
     } catch (e) {
       console.warn(`[research] ONNX precompute skipped: ${e.message}`);

@@ -3,7 +3,7 @@ const path = require('node:path') as typeof import('node:path');
 const { ask } = require('../ai/ai_client.ts') as {
   ask: (prompt: string, systemPrompt?: string) => Promise<{ text: string; source: string } | null>;
 };
-const { buildChildEnvironment } = require('../runtime/environment_manifest') as {
+const { buildChildEnvironment } = require('../runtime/environment_manifest.ts') as {
   buildChildEnvironment: (env: NodeJS.ProcessEnv, surface: string, opts: Record<string, unknown>) => NodeJS.ProcessEnv;
 };
 const { classifyMcpCliCapability } = require('../runtime/backend_bridge') as {

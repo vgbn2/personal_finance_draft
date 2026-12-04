@@ -99,7 +99,7 @@ function renderMassBtMatrix(payload) {
 async function commandMassBt(args) {
   const startedAt = Date.now();
   const { readStrategyRegistry, inspectStrategyFile } = require('../strategies/strategy.js');
-  const { runBacktest } = require('../../../../shared/lib/strategy/backtest.js');
+  const { runBacktest } = require('../../../../shared/lib/strategy/backtest.ts');
   const bridge = require('../../../../shared/lib/runtime/backend_bridge.js');
   const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
 

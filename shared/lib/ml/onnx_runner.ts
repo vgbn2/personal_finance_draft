@@ -31,7 +31,7 @@ const FEATURE_COLUMNS_CROSS_FAMILY = [
   'xf_corr_USDCAD','xf_corr_USDJPY','xf_corr_USD_BROAD',
 ];
 
-const MEDIANS = {
+const MEDIANS: Record<string, number> = {
   atr:0.002948214286,bollinger_lower:100.8696501,bollinger_middle:121.71875,bollinger_upper:131.106297,
   close:114.26,divergence_score:0,macd:0.003189549228,
   regime_AUDUSD_mom:-0.0002538033174,regime_COPPER_mom:0.006695975341,regime_CPI_mom:0.00213333673,
@@ -47,82 +47,125 @@ const MEDIANS = {
   xf_corr_USD_BROAD:-0.1537964857,
 };
 
+export type OnnxDirection = 'down' | 'flat' | 'up';
+
+export interface OnnxPrediction {
+  direction: OnnxDirection;
+  confidence: number;
+  class_probs: number[];
+}
+
+export interface OnnxModelMeta {
+  file: string;
+  columns: string[];
+  n: number;
+}
+
+interface OnnxTensor {
+  dims?: readonly number[];
+  data: Iterable<number | bigint>;
+}
+
+interface OnnxSession {
+  inputNames: readonly string[];
+  outputNames: readonly string[];
+  run(feeds: Record<string, unknown>): Promise<Record<string, OnnxTensor | undefined>>;
+}
+
+interface OnnxRuntimeModule {
+  InferenceSession: {
+    create(modelPath: string): Promise<OnnxSession>;
+  };
+  Tensor: new (type: string, data: Float32Array, dims: number[]) => unknown;
+}
+
 // Model registry (from metadata.json)
-const MODEL_META = {
+const MODEL_META: Record<string, OnnxModelMeta> = {
   xgboost_v1:       { file: 'xgboost_v1.onnx',       columns: FEATURE_COLUMNS_ALL,          n: 38 },
   logistic_v1:      { file: 'logistic_v1.onnx',       columns: FEATURE_COLUMNS_ALL,          n: 38 },
   regime_classifier:{ file: 'regime_classifier.onnx', columns: FEATURE_COLUMNS_CROSS_FAMILY, n: 26 },
 };
 
 // Label classes: 0=down, 1=flat, 2=up
-const LABEL_NAMES = ['down', 'flat', 'up'];
+const LABEL_NAMES: readonly OnnxDirection[] = ['down', 'flat', 'up'];
 
-const sessions = {};
+const sessions: Record<string, OnnxSession> = {};
 
-async function getSession(modelName) {
-  if (sessions[modelName]) return sessions[modelName];
-  let ort;
-  try { ort = require('onnxruntime-node'); } catch {
+async function getSession(modelName: string): Promise<OnnxSession> {
+  const existing = sessions[modelName];
+  if (existing) return existing;
+  let ort: OnnxRuntimeModule;
+  try { ort = require('onnxruntime-node') as OnnxRuntimeModule; } catch {
     throw new Error('onnxruntime-node not installed — run: npm install onnxruntime-node');
   }
   const meta = MODEL_META[modelName];
   if (!meta) throw new Error(`Unknown ONNX model: ${modelName}`);
   const modelPath = path.join(MODELS_DIR, meta.file);
   if (!fs.existsSync(modelPath)) throw new Error(`Model file not found: ${modelPath}`);
-  sessions[modelName] = await ort.InferenceSession.create(modelPath);
-  return sessions[modelName];
+  const created = await ort.InferenceSession.create(modelPath);
+  sessions[modelName] = created;
+  return created;
 }
 
-function buildTensor(modelName, featureObj, ort) {
+function buildTensor(modelName: string, featureObj: Record<string, unknown>, ort: OnnxRuntimeModule): unknown {
   const meta = MODEL_META[modelName];
+  if (!meta) throw new Error(`Unknown ONNX model: ${modelName}`);
   const cols = meta.columns;
   const data = new Float32Array(cols.length);
   for (let i = 0; i < cols.length; i++) {
-    const v = featureObj[cols[i]];
-    data[i] = (v != null && Number.isFinite(v)) ? v : (MEDIANS[cols[i]] ?? 0);
+    const col = cols[i];
+    if (!col) continue;
+    const v = featureObj[col];
+    data[i] = (typeof v === 'number' && Number.isFinite(v)) ? v : (MEDIANS[col] ?? 0);
   }
   return new ort.Tensor('float32', data, [1, cols.length]);
 }
 
 // Returns { direction: 'up'|'flat'|'down', confidence: 0–1, class_probs: [p_down,p_flat,p_up] }
-async function predict(modelName, featureObj) {
-  let ort;
-  try { ort = require('onnxruntime-node'); } catch {
+async function predict(modelName: string, featureObj: Record<string, unknown>): Promise<OnnxPrediction> {
+  let ort: OnnxRuntimeModule;
+  try { ort = require('onnxruntime-node') as OnnxRuntimeModule; } catch {
     return { direction: 'flat', confidence: 0, class_probs: [0, 1, 0] };
   }
   const session = await getSession(modelName);
   const tensor = buildTensor(modelName, featureObj, ort);
   const inputName = session.inputNames[0];
+  if (!inputName) throw new Error(`ONNX model ${modelName} has no inputs`);
   const results = await session.run({ [inputName]: tensor });
 
   // Outputs vary by model type: probabilities tensor or label + probabilities
   const outputNames = session.outputNames;
-  let probs;
+  let probs: number[] | undefined;
   // Try to find a probabilities output (shape [1,3])
   for (const name of outputNames) {
     const t = results[name];
     if (t && t.dims && t.dims[t.dims.length - 1] === 3) {
-      probs = Array.from(t.data);
+      probs = Array.from(t.data, Number);
       break;
     }
   }
   if (!probs) {
     // Fallback: use the label output to construct a hard prediction
-    const labelTensor = results[outputNames[0]];
-    const label = Number(Array.from(labelTensor.data)[0]);
+    const firstOutput = outputNames[0];
+    const labelTensor = firstOutput ? results[firstOutput] : undefined;
+    const firstVal = labelTensor ? Array.from(labelTensor.data)[0] : 0;
+    const label = Number(firstVal ?? 0);
     probs = [0, 0, 0];
-    probs[label] = 1;
+    if (label >= 0 && label < 3) probs[label] = 1;
   }
 
   const predictedClass = probs.indexOf(Math.max(...probs));
-  const direction = LABEL_NAMES[predictedClass];
-  const confidence = probs[predictedClass];
+  const direction: OnnxDirection = LABEL_NAMES[predictedClass] ?? 'flat';
+  const confidence = probs[predictedClass] ?? 0;
   return { direction, confidence: +confidence.toFixed(4), class_probs: probs.map(p => +p.toFixed(4)) };
 }
 
 // Precompute predictions for all rows in a feature array, attaching _onnxPred to each.
 // Call this BEFORE a sync runBacktestJs loop so the sync model.predict() can read _onnxPred.
-async function precomputeForFeatures(modelName, features) {
+async function precomputeForFeatures(
+  modelName: string,
+  features: Array<Record<string, unknown> & { _onnxPred?: OnnxPrediction }> | null | undefined,
+): Promise<void> {
   if (!features || features.length === 0) return;
   for (const f of features) {
     f._onnxPred = await predict(modelName, f);

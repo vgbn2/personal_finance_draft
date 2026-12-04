@@ -1,7 +1,7 @@
 const crypto = require('node:crypto') as typeof import('node:crypto');
 const fs = require('node:fs') as typeof import('node:fs');
 
-const { loadMarketConfig } = require('../runtime/config_loader.js') as {
+const { loadMarketConfig } = require('../runtime/config_loader.ts') as {
   loadMarketConfig: (path: string) => Promise<MarketConfig>;
 };
 const { REPO_ROOT, STORAGE_TS_DIR } = require('../runtime/paths.js') as {
@@ -22,7 +22,7 @@ const { readManifest } = require('./append_only_segments.ts') as {
 const { tsIndexPath } = require('./ts_index_storage.js') as {
   tsIndexPath: (tsDir: string, symbol: string, timeframe: string) => { bin: string };
 };
-const { DATASET_CATALOG_VERSION } = require('../strategy/sweep_contracts.js') as {
+const { DATASET_CATALOG_VERSION } = require('../strategy/sweep_contracts.ts') as {
   DATASET_CATALOG_VERSION: string | number;
 };
 

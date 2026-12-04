@@ -1,8 +1,8 @@
-const { runAlpacaExitCheck, canOpenPosition } = require('../../../../shared/lib/runtime/alpaca_bot_cycle.js') as {
+const { runAlpacaExitCheck, canOpenPosition } = require('../../../../shared/lib/runtime/alpaca_bot_cycle.ts') as {
   runAlpacaExitCheck: (args: string[]) => Promise<AutomationExitResult>;
   canOpenPosition: (...args: unknown[]) => boolean;
 };
-const { loadState: loadAlpacaBotState } = require('../../../../shared/lib/runtime/alpaca_bot_state.js') as {
+const { loadState: loadAlpacaBotState } = require('../../../../shared/lib/runtime/alpaca_bot_state.ts') as {
   loadState: () => { positions: unknown[]; config: { maxPositions: number } };
 };
 const { optionValue } = require('../../lib/utils.ts') as {

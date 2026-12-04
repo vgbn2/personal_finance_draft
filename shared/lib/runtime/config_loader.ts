@@ -1,24 +1,25 @@
 const fs = require('node:fs/promises');
-const path = require('node:path');
+
+type ConfigObject = Record<string, unknown>;
 
 /**
  * Robust recursive YAML parser for Sovereign configuration files.
  * Handles nested objects and [a, b, c] lists.
  */
-function parseYamlList(raw) {
+function parseYamlList(raw: string): string[] {
   const match = raw.match(/\[(.*)\]/);
   if (!match) return [];
-  return match[1]
+  return (match[1] ?? '')
     .split(',')
     .map((item) => item.trim().replace(/^"|"$/g, ''))
     .filter(Boolean);
 }
 
-function parseYamlRecursive(lines, startLine = 0, targetIndent = 0) {
-  const result = {};
+function parseYamlRecursive(lines: string[], startLine = 0, targetIndent = 0): [ConfigObject, number] {
+  const result: ConfigObject = {};
   let i = startLine;
   while (i < lines.length) {
-    const line = lines[i];
+    const line = lines[i] ?? '';
     const indent = line.match(/^\s*/)?.[0].length || 0;
     const trimmed = line.trim();
 
@@ -28,30 +29,30 @@ function parseYamlRecursive(lines, startLine = 0, targetIndent = 0) {
     if (indent === targetIndent) {
       const [key, ...valParts] = trimmed.split(':');
       const val = valParts.join(':').trim();
-      const cleanKey = key.trim();
+      const cleanKey = (key ?? '').trim();
 
       if (val === '') {
         // Look ahead past blank/comment lines to determine if child is list or object
         let la = i + 1;
-        while (la < lines.length && (!lines[la].trim() || lines[la].trim().startsWith('#'))) la++;
+        while (la < lines.length && (!(lines[la] ?? '').trim() || (lines[la] ?? '').trim().startsWith('#'))) la++;
 
-        const laLine = la < lines.length ? lines[la] : '';
+        const laLine = la < lines.length ? (lines[la] ?? '') : '';
         const laIndent = laLine.match(/^\s*/)?.[0].length || 0;
         const laTrimmed = laLine.trim();
 
         if (la < lines.length && laIndent > indent && (laTrimmed.startsWith('- ') || laTrimmed === '-')) {
           // Block list: collect all `- item` lines at the child indent level
           const listIndent = laIndent;
-          const items = [];
+          const items: string[] = [];
           let c = i + 1;
           while (c < lines.length) {
-            const ct = lines[c].trim();
+            const ct = (lines[c] ?? '').trim();
             if (!ct || ct.startsWith('#')) { c++; continue; }
-            const ci = lines[c].match(/^\s*/)?.[0].length || 0;
+            const ci = (lines[c] ?? '').match(/^\s*/)?.[0].length || 0;
             if (ci < listIndent) break;
             if (ci === listIndent) {
               const m = ct.match(/^-\s*(.*)$/);
-              if (m) items.push(m[1].replace(/^["']|["']$/g, '').trim());
+              if (m) items.push((m[1] ?? '').replace(/^["']|["']$/g, '').trim());
             }
             c++;
           }
@@ -68,7 +69,7 @@ function parseYamlRecursive(lines, startLine = 0, targetIndent = 0) {
         }
       } else {
         const cleanVal = val.replace(/^["']|["']$/g, '');
-        let finalVal;
+        let finalVal: string | number | boolean;
         if (cleanVal === 'true') finalVal = true;
         else if (cleanVal === 'false') finalVal = false;
         else if (cleanVal !== '' && !Number.isNaN(Number(cleanVal))) finalVal = Number(cleanVal);
@@ -86,12 +87,14 @@ function parseYamlRecursive(lines, startLine = 0, targetIndent = 0) {
 /**
  * Loads the main market data configuration.
  */
-async function loadMarketConfig(configPath) {
+async function loadMarketConfig(configPath: string): Promise<ConfigObject> {
   const content = await fs.readFile(configPath, 'utf8');
   const lines = content.split(/\r?\n/);
   const [fullConfig] = parseYamlRecursive(lines);
   
-  const sources = fullConfig.sources || {};
+  const sources = (fullConfig.sources && typeof fullConfig.sources === 'object' && !Array.isArray(fullConfig.sources)
+    ? fullConfig.sources
+    : {}) as ConfigObject;
   const families = [
     'equities', 'indices', 'commodities', 'fx', 'quote_feeds', 'crypto',
     'pmi', 'macro', 'macro_alt', 'breadth', 'sentiment', 'onchain',

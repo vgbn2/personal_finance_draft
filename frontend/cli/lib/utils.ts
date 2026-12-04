@@ -24,7 +24,7 @@ const {
   DEFAULT_STATE_PATH,
 } = require('../../../shared/lib/runtime/paths');
 
-const { loadMarketConfig } = require('../../../shared/lib/runtime/config_loader');
+const { loadMarketConfig } = require('../../../shared/lib/runtime/config_loader.ts');
 
 // Cache directory (not a file) — local to CLI, not shared with API layer
 const DEFAULT_HISTORY = path.join(REPO_ROOT, 'storage', 'data', 'cache');

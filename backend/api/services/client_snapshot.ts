@@ -21,7 +21,7 @@ const {
 } = require('../../../shared/lib/market/validation') as {
   familyFreshnessThresholdMs: (record: Record<string, unknown>) => number;
 };
-const { errorCode } = require('../../../shared/lib/runtime/service_heartbeat') as {
+const { errorCode } = require('../../../shared/lib/runtime/service_heartbeat.ts') as {
   errorCode: (value: unknown) => string | null;
 };
 const {

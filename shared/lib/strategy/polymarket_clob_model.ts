@@ -19,7 +19,55 @@
  *
  * Pricing invariant: piecewise evaluation switching from midpoint to last trade when spread exceeds threshold.
  */
-function calculatePolymarketReferencePrice(bestBid, bestAsk, lastTradePrice = null) {
+interface OrderbookLevel {
+  price?: number | string | undefined;
+  size?: number | string | undefined;
+  quantity?: number | string | undefined;
+}
+
+interface DepthImbalanceOptions {
+  lastTradePrice?: number | string | null | undefined;
+}
+
+interface ForecastWeights {
+  b1?: number | undefined;
+  b2?: number | undefined;
+}
+
+interface SumToOneOutcome {
+  outcomeId?: string | undefined;
+  id?: string | undefined;
+  name?: string | undefined;
+  tokenId?: string | undefined;
+  asset_id?: string | undefined;
+  asks?: OrderbookLevel[] | undefined;
+  bestAsk?: number | string | undefined;
+  price?: number | string | undefined;
+}
+
+interface SumToOneOptions {
+  targetShares?: number | undefined;
+  takerFeeRate?: number | undefined;
+  slippageReserve?: number | undefined;
+  minEdge?: number | undefined;
+}
+
+interface SumToOneLeg {
+  outcomeId: string;
+  tokenId: string | undefined;
+  name: string;
+  vwap: number;
+  totalCost: number;
+  filledShares: number;
+  fullyFilled: boolean;
+  levelsUsed: number;
+}
+
+function calculatePolymarketReferencePrice(
+  bestBid?: number | string | null,
+  bestAsk?: number | string | null,
+  lastTradePrice: number | string | null = null,
+) {
   const bid = Number(bestBid || 0);
   const ask = Number(bestAsk || 0);
   const last = Number(lastTradePrice);
@@ -59,7 +107,12 @@ function calculatePolymarketReferencePrice(bestBid, bestAsk, lastTradePrice = nu
   return { referencePrice: 0.5, source: 'default', spread: 0, midpoint: 0.5 };
 }
 
-function calculateDepthImbalance(bids = [], asks = [], depth = 5, options = {}) {
+function calculateDepthImbalance(
+  bids: OrderbookLevel[] = [],
+  asks: OrderbookLevel[] = [],
+  depth = 5,
+  options: DepthImbalanceOptions = {},
+) {
   if (!Array.isArray(bids)) bids = [];
   if (!Array.isArray(asks)) asks = [];
 
@@ -69,14 +122,16 @@ function calculateDepthImbalance(bids = [], asks = [], depth = 5, options = {}) 
 
   for (let i = 0; i < maxLevels; i++) {
     const weight = 1 / (i + 1); // harmonic decay: 1, 1/2, 1/3, 1/4, 1/5
-    if (bids[i]) {
-      const bSize = Number(bids[i].size || bids[i].quantity || 0);
+    const bidLevel = bids[i];
+    if (bidLevel) {
+      const bSize = Number(bidLevel.size || bidLevel.quantity || 0);
       if (Number.isFinite(bSize) && bSize > 0) {
         weightedBidSize += weight * bSize;
       }
     }
-    if (asks[i]) {
-      const aSize = Number(asks[i].size || asks[i].quantity || 0);
+    const askLevel = asks[i];
+    if (askLevel) {
+      const aSize = Number(askLevel.size || askLevel.quantity || 0);
       if (Number.isFinite(aSize) && aSize > 0) {
         weightedAskSize += weight * aSize;
       }
@@ -120,11 +175,16 @@ function calculateDepthImbalance(bids = [], asks = [], depth = 5, options = {}) 
   };
 }
 
-function clamp(value, min, max) {
+function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function forecastBinaryProbability(pMid, dir5, ofiZ = 0, weights = { b1: 0.15, b2: 0.25 }) {
+function forecastBinaryProbability(
+  pMid: number | string | null | undefined,
+  dir5: number | string | null | undefined,
+  ofiZ: number | string | null | undefined = 0,
+  weights: ForecastWeights = { b1: 0.15, b2: 0.25 },
+) {
   const p = clamp(Number(pMid || 0.5), 0.001, 0.999);
   const b1 = Number(weights?.b1 ?? 0.15);
   const b2 = Number(weights?.b2 ?? 0.25);
@@ -160,7 +220,7 @@ function forecastBinaryProbability(pMid, dir5, ofiZ = 0, weights = { b1: 0.15, b
  *
  * Complexity: discrete price-level traversal with cumulative volume-weighted average price (VWAP).
  */
-function calculateMarketFillCost(asks = [], targetShares = 1) {
+function calculateMarketFillCost(asks: OrderbookLevel[] = [], targetShares = 1) {
   const target = Math.max(0, Number(targetShares) || 0);
   if (target <= 0 || !Array.isArray(asks) || asks.length === 0) {
     return {
@@ -218,7 +278,7 @@ function calculateMarketFillCost(asks = [], targetShares = 1) {
  *
  * Cost model: constant proportional taker fee and slippage haircut applied to aggregate basket notional.
  */
-function detectSumToOneArbitrage(outcomes = [], options = {}) {
+function detectSumToOneArbitrage(outcomes: SumToOneOutcome[] = [], options: SumToOneOptions = {}) {
   if (!Array.isArray(outcomes) || outcomes.length < 2) {
     return {
       hasArbitrage: false,
@@ -228,7 +288,7 @@ function detectSumToOneArbitrage(outcomes = [], options = {}) {
       totalCost: 0,
       expectedProfit: 0,
       targetShares: Number(options.targetShares ?? 1),
-      legs: [],
+      legs: [] as SumToOneLeg[],
       valid: false,
       reason: 'Insufficient outcomes (minimum 2 required for categorical market)',
     };
@@ -239,7 +299,7 @@ function detectSumToOneArbitrage(outcomes = [], options = {}) {
   const slippageReserve = Number(options.slippageReserve ?? 0.002); // 20 bps buffer
   const minEdge = Number(options.minEdge ?? 0.003); // 30 bps min profit threshold
 
-  const legs = [];
+  const legs: SumToOneLeg[] = [];
   let grossCostPerShare = 0;
   let allLegsFilled = true;
 
@@ -307,9 +367,12 @@ function detectSumToOneArbitrage(outcomes = [], options = {}) {
  *
  * Arbitrage evaluation: deterministic payoff parity comparison between direct NO holding and synthetic YES basket.
  */
-function evaluateNegRiskConversion(noPrice, alternativeYesPrices = []) {
+function evaluateNegRiskConversion(
+  noPrice: number | string | null | undefined,
+  alternativeYesPrices: Array<number | string | null | undefined> = [],
+) {
   const pNo = Number(noPrice ?? 0);
-  const sumOtherYes = alternativeYesPrices.reduce((acc, p) => acc + (Number(p) || 0), 0);
+  const sumOtherYes = alternativeYesPrices.reduce<number>((acc, p) => acc + (Number(p) || 0), 0);
 
   // Parity: In NegRisk, NO_A == sum(YES_B, YES_C, ...)
   const conversionCost = sumOtherYes;

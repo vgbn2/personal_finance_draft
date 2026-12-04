@@ -22,7 +22,7 @@ const {
   filterFeatureFrame,
   splitFeatureFrame,
   runBacktest,
-} = require('../../../../shared/lib/strategy/backtest.js');
+} = require('../../../../shared/lib/strategy/backtest.ts');
 const { writeJson } = require('../../../../shared/lib/market/validation.js');
 const { loadUsableSources } = require('./research_sources.js');
 const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');

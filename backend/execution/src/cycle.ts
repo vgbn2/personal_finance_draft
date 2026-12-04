@@ -14,7 +14,7 @@ import { createClobClient } from './clob_factory';
 import { startPolyBoltBboMonitor } from './polymarket/polybolt_bbo_monitor';
 const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.js');
 // @ts-ignore
-const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge');
+const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge.ts');
 // @ts-ignore
 const { fetchWithRetry } = require('../../../shared/lib/runtime/fetch_retry.ts');
 // @ts-ignore

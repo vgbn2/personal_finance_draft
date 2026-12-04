@@ -17,7 +17,7 @@ interface ConfigLoaderModule {
   parseYamlRecursive: (lines: string[]) => [ToolsConfig];
 }
 
-const { parseYamlRecursive } = require('./config_loader.js') as ConfigLoaderModule;
+const { parseYamlRecursive } = require('./config_loader.ts') as ConfigLoaderModule;
 
 const REPO_ROOT: string = path.resolve(__dirname, '..', '..', '..');
 const STORAGE_DATA_DIR: string = path.join(REPO_ROOT, 'storage', 'data');

@@ -23,7 +23,7 @@ type ClusterCoordinator = {
   stepDown(): unknown;
 };
 
-const { getDefaultClusterCoordinator } = require('../../../../shared/lib/runtime/cluster_coordinator.js') as {
+const { getDefaultClusterCoordinator } = require('../../../../shared/lib/runtime/cluster_coordinator.ts') as {
   getDefaultClusterCoordinator: () => ClusterCoordinator;
 };
 

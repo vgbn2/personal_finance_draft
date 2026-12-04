@@ -9,32 +9,88 @@
 // (and only the label) looks forward by `horizon` bars; rows without a full forward
 // window are dropped so no partial-future label leaks in.
 
+export interface AnchorPoint {
+  date: string;
+  value: number;
+}
+
+export interface OhlcvBar {
+  symbol: string;
+  family?: string;
+  timeframe?: string;
+  timestamp: string | number;
+  open?: number;
+  high?: number;
+  low?: number;
+  close: number;
+  volume?: number;
+  [key: string]: unknown;
+}
+
+export interface TechnicalFeatureRow {
+  key: string;
+  as_of: string | number;
+  [key: string]: unknown;
+}
+
+export interface BuildMLFeatureFrameOptions {
+  assetSources?: OhlcvBar[] | undefined;
+  anchors?: Record<string, AnchorPoint[]> | undefined;
+  horizon?: number | undefined;
+  corrPeriod?: number | undefined;
+  deadzone?: number | undefined;
+  minimumBars?: number | undefined;
+}
+
+export interface MLFeatureFrame {
+  generated_at: string;
+  features: TechnicalFeatureRow[];
+  feature_names: string[];
+  meta: {
+    assets: number;
+    rows: number;
+    dropped_no_label: number;
+    anchors: string[];
+    horizon: number;
+    corr_period: number;
+    deadzone: number;
+  };
+}
+
 const {
   calculateRollingFeatureFrame,
   pearsonCorrelation,
   returns: trailingReturn,
-} = require('../market/indicators');
+} = require('../market/indicators') as {
+  calculateRollingFeatureFrame: (assetSources: OhlcvBar[], minimumBars: number) => { features: TechnicalFeatureRow[] };
+  pearsonCorrelation: (a: number[], b: number[]) => number;
+  returns: (series: Array<number | null>, period: number) => number;
+};
 
-function isNum(v) {
+function isNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
-function dayKey(ts) {
+function dayKey(ts: string | number): string {
   return String(ts).slice(0, 10);
 }
 
 // Forward-fill an anchor's [{date,value}] onto a target sorted date axis: for each target
 // date, carry the most recent anchor value with date <= target (no lookahead).
-function forwardFillOnto(targetDates, series) {
+function forwardFillOnto(targetDates: string[], series: AnchorPoint[]): Array<number | null> {
   const sorted = [...series]
     .filter((p) => p && p.date && isNum(p.value))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  const out = new Array(targetDates.length).fill(null);
+  const out: Array<number | null> = new Array(targetDates.length).fill(null);
   let j = 0;
-  let last = null;
+  let last: number | null = null;
   for (let i = 0; i < targetDates.length; i += 1) {
-    while (j < sorted.length && sorted[j].date <= targetDates[i]) {
-      last = sorted[j].value;
+    const target = targetDates[i];
+    if (target === undefined) continue;
+    while (j < sorted.length) {
+      const pt = sorted[j];
+      if (!pt || pt.date > target) break;
+      last = pt.value;
       j += 1;
     }
     out[i] = last; // null until the first anchor observation on/!before this date
@@ -43,25 +99,34 @@ function forwardFillOnto(targetDates, series) {
 }
 
 // Simple-return series from a level series (ret[i] = v[i]/v[i-1]-1; ret[0]=null).
-function toReturns(levels) {
-  const out = new Array(levels.length).fill(null);
+function toReturns(levels: Array<number | null>): Array<number | null> {
+  const out: Array<number | null> = new Array(levels.length).fill(null);
   for (let i = 1; i < levels.length; i += 1) {
-    if (isNum(levels[i]) && isNum(levels[i - 1]) && levels[i - 1] !== 0) {
-      out[i] = levels[i] / levels[i - 1] - 1;
+    const cur = levels[i];
+    const prev = levels[i - 1];
+    if (isNum(cur) && isNum(prev) && prev !== 0) {
+      out[i] = cur / prev - 1;
     }
   }
   return out;
 }
 
 // Pearson over the last `period` aligned (asset, anchor) return pairs ending at index i.
-function rollingPairCorr(aRet, bRet, i, period) {
+function rollingPairCorr(
+  aRet: Array<number | null>,
+  bRet: Array<number | null>,
+  i: number,
+  period: number,
+): number | null {
   if (i + 1 < period) return null;
-  const a = [];
-  const b = [];
+  const a: number[] = [];
+  const b: number[] = [];
   for (let k = i - period + 1; k <= i; k += 1) {
-    if (isNum(aRet[k]) && isNum(bRet[k])) {
-      a.push(aRet[k]);
-      b.push(bRet[k]);
+    const av = aRet[k];
+    const bv = bRet[k];
+    if (isNum(av) && isNum(bv)) {
+      a.push(av);
+      b.push(bv);
     }
   }
   if (a.length < Math.max(3, Math.floor(period / 2))) return null;
@@ -84,7 +149,7 @@ function rollingPairCorr(aRet, bRet, i, period) {
  * @param {number} [opts.minimumBars]    min bars before emitting a technical row
  * @returns {{features:Array, feature_names:string[], meta:object}}
  */
-function buildMLFeatureFrame(opts = {}) {
+function buildMLFeatureFrame(opts: BuildMLFeatureFrameOptions = {}): MLFeatureFrame {
   const assetSources = opts.assetSources || [];
   const anchors = opts.anchors || {};
   const horizon = opts.horizon || 5;
@@ -94,23 +159,24 @@ function buildMLFeatureFrame(opts = {}) {
 
   // 1) Per-asset technical rows (point-in-time, expanding window). Index by key+date.
   const tech = calculateRollingFeatureFrame(assetSources, minimumBars);
-  const techByKeyDate = new Map();
+  const techByKeyDate = new Map<string, TechnicalFeatureRow>();
   for (const row of tech.features) {
     techByKeyDate.set(`${row.key}|${dayKey(row.as_of)}`, row);
   }
 
   // 2) Group bars per key -> sorted daily closes (for label + asset returns).
   // Key must match indicators.groupOhlcv ("symbol:timeframe") so techByKeyDate lookups hit.
-  const barsByKey = new Map();
+  const barsByKey = new Map<string, OhlcvBar[]>();
   for (const bar of assetSources) {
     const key = `${bar.symbol}:${bar.timeframe || ''}`;
-    if (!barsByKey.has(key)) barsByKey.set(key, []);
-    barsByKey.get(key).push(bar);
+    const list = barsByKey.get(key);
+    if (list) list.push(bar);
+    else barsByKey.set(key, [bar]);
   }
 
   const anchorNames = Object.keys(anchors).sort();
-  const featureNames = new Set();
-  const features = [];
+  const featureNames = new Set<string>();
+  const features: TechnicalFeatureRow[] = [];
   let droppedNoLabel = 0;
 
   for (const [key, barsRaw] of barsByKey) {
@@ -124,33 +190,40 @@ function buildMLFeatureFrame(opts = {}) {
     // point-in-time). Both are computed once per (symbol, anchor) pair outside the row loop;
     // the aligned level array is reused inside the loop via .slice(0, i+1) for trailingReturn,
     // eliminating O(n) redundant forwardFillOnto calls per anchor per row.
-    const anchorRet = {};
-    const anchorAligned = {}; // full forward-filled level series, pre-computed once per anchor
+    const anchorRet: Record<string, Array<number | null>> = {};
+    const anchorAligned: Record<string, Array<number | null>> = {}; // full forward-filled level series, pre-computed once per anchor
     for (const name of anchorNames) {
-      anchorAligned[name] = forwardFillOnto(dates, anchors[name]);
-      anchorRet[name] = toReturns(anchorAligned[name]);
+      const aligned = forwardFillOnto(dates, anchors[name] ?? []);
+      anchorAligned[name] = aligned;
+      anchorRet[name] = toReturns(aligned);
     }
 
     for (let i = 0; i < bars.length; i += 1) {
-      const techRow = techByKeyDate.get(`${key}|${dates[i]}`);
+      const dateI = dates[i];
+      if (dateI === undefined) continue;
+      const techRow = techByKeyDate.get(`${key}|${dateI}`);
       if (!techRow) continue; // below minimumBars
 
       // Label: forward N-bar direction. Drop rows without a full forward window.
       const fwdIdx = i + horizon;
-      if (fwdIdx >= closes.length || !isNum(closes[fwdIdx]) || !isNum(closes[i]) || closes[i] === 0) {
+      const closeI = closes[i];
+      const closeFwd = closes[fwdIdx];
+      if (fwdIdx >= closes.length || !isNum(closeFwd) || !isNum(closeI) || closeI === 0) {
         droppedNoLabel += 1;
         continue;
       }
-      const fwdReturn = closes[fwdIdx] / closes[i] - 1;
+      const fwdReturn = closeFwd / closeI - 1;
       const labelClass = fwdReturn > deadzone ? 2 : fwdReturn < -deadzone ? 0 : 1;
 
-      const out = { ...techRow };
+      const out: TechnicalFeatureRow = { ...techRow };
       // Cross-family features (corr + anchor momentum/regime input), all <= date i.
       for (const name of anchorNames) {
-        const corr = rollingPairCorr(assetRet, anchorRet[name], i, corrPeriod);
+        const retSeries = anchorRet[name] ?? [];
+        const alignedSeries = anchorAligned[name] ?? [];
+        const corr = rollingPairCorr(assetRet, retSeries, i, corrPeriod);
         // Use the pre-computed aligned level array; only slice to the current row window.
         const mom = i + 1 >= corrPeriod
-          ? trailingReturn(anchorAligned[name].slice(0, i + 1), corrPeriod)
+          ? trailingReturn(alignedSeries.slice(0, i + 1), corrPeriod)
           : null;
         out[`xf_corr_${name}`] = isNum(corr) ? corr : null;
         out[`regime_${name}_mom`] = isNum(mom) ? mom : null;

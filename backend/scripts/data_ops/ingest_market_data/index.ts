@@ -227,7 +227,7 @@ const {
   parseYamlList,
   parseYamlRecursive,
   loadMarketConfig
-} = require('../../../../shared/lib/runtime/config_loader.js');
+} = require('../../../../shared/lib/runtime/config_loader.ts');
 
 async function loadOptionsConfig() {
   const content = await fs.readFile(OPTIONS_CONFIG_PATH, 'utf8');

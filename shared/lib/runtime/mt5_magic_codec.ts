@@ -13,7 +13,7 @@
 
 const SYSTEM_SOVEREIGN_ID = 0x534F; // "SO"
 
-function crc16(str) {
+function crc16(str: string) {
   let crc = 0xFFFF;
   const s = String(str || '');
   for (let i = 0; i < s.length; i++) {
@@ -32,7 +32,7 @@ function crc16(str) {
 const MagicCodec = {
   SYSTEM_ID: SYSTEM_SOVEREIGN_ID,
 
-  encode({ systemId = SYSTEM_SOVEREIGN_ID, strategyId = 'manual', timeframeMinutes = 1, instanceId = 0 } = {}) {
+  encode({ systemId = SYSTEM_SOVEREIGN_ID, strategyId = 'manual', timeframeMinutes = 1, instanceId = 0 }: { systemId?: number; strategyId?: string | number; timeframeMinutes?: number; instanceId?: number } = {}) {
     const sys = BigInt(Number(systemId) & 0xFFFF) << 48n;
     const stratHash = typeof strategyId === 'number' ? strategyId : crc16(strategyId);
     const strat = BigInt(Number(stratHash) & 0xFFFF) << 32n;
@@ -41,7 +41,7 @@ const MagicCodec = {
     return (sys | strat | tf | inst).toString();
   },
 
-  decode(magicValue) {
+  decode(magicValue: number | string) {
     const m = BigInt(String(magicValue || '0'));
     return {
       systemId: Number((m >> 48n) & 0xFFFFn),

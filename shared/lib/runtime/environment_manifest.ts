@@ -1,11 +1,80 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { REPO_ROOT } = require('./paths');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
+const { REPO_ROOT } = require('./paths.ts') as { REPO_ROOT: string };
 
-const MANIFEST_PATH = path.join(REPO_ROOT, 'configs', 'system', 'environment_manifest.json');
-const CHILD_RUNTIME_PASSTHROUGH = Object.freeze([
+export interface ManifestEntry {
+  name: string;
+  aliases: string[];
+  scope: string;
+  sensitivity: string;
+  environment_class: string;
+  frontend_exposure: boolean;
+  frontend_names: readonly string[];
+  profiles: readonly string[];
+  allowed_surfaces: readonly string[];
+  default: string | null;
+  central_copy: boolean;
+}
+
+export interface ComposeServiceRow {
+  surface: string;
+  profile: string;
+  compose_profile: string | null;
+  command_identity: string;
+  required_keys: readonly string[];
+  optional_keys: readonly string[];
+  defaulted_keys: readonly string[];
+  fixed_overrides: Readonly<Record<string, string>>;
+  mounts: readonly string[];
+  forbidden_environment_classes: readonly string[];
+}
+
+export interface EnvironmentManifest {
+  schema_version: 3;
+  environment_classes: readonly string[];
+  profiles: readonly string[];
+  surfaces: readonly string[];
+  entries: readonly ManifestEntry[];
+  names: Set<string>;
+  compose_services: Readonly<Record<string, ComposeServiceRow>>;
+}
+
+export interface ManifestLoadOptions {
+  path?: string | undefined;
+  readFileSync?: ((filePath: string, encoding: 'utf8') => string) | undefined;
+}
+
+export interface ProjectSurfaceOptions extends ManifestLoadOptions {
+  profile?: string | undefined;
+  preserveUnknown?: boolean | undefined;
+}
+
+export interface BuildChildEnvironmentOptions extends ProjectSurfaceOptions {
+  overrides?: Record<string, string | number | boolean | undefined> | undefined;
+}
+
+export interface ComposeValidationResult {
+  ok: boolean;
+  type: 'compose_service_environment_contract';
+  service: string;
+  surface: string;
+  missing_required_keys: readonly string[];
+  forbidden_keys: readonly string[];
+  unknown_keys: readonly string[];
+}
+
+interface ManifestValidationContext {
+  entries: ManifestEntry[];
+  index: Map<string, ManifestEntry>;
+  knownClasses: Set<string>;
+  knownProfiles: Set<string>;
+  knownSurfaces: Set<string>;
+}
+
+const MANIFEST_PATH: string = path.join(REPO_ROOT, 'configs', 'system', 'environment_manifest.json');
+const CHILD_RUNTIME_PASSTHROUGH: readonly string[] = Object.freeze([
   'APPDATA',
   'CI',
   'COLORTERM',
@@ -32,7 +101,7 @@ const CHILD_RUNTIME_PASSTHROUGH = Object.freeze([
   'USERPROFILE',
   'WINDIR',
 ]);
-const EXPECTED_COMPOSE_SERVICES = Object.freeze([
+const EXPECTED_COMPOSE_SERVICES: readonly string[] = Object.freeze([
   'backfill',
   'bot',
   'bot-alpaca-paper',
@@ -44,17 +113,17 @@ const EXPECTED_COMPOSE_SERVICES = Object.freeze([
   'strategy-explorer',
   'web',
 ]);
-const REQUIRED_SAFE_COMPOSE_OVERRIDES = Object.freeze({
+const REQUIRED_SAFE_COMPOSE_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({
   LIVE_TRADING: 'false',
   SOVEREIGN_DEPLOYMENT_PROFILE: 'central-host',
   SOVEREIGN_EXECUTION_AUTHORIZED: 'false',
   SOVEREIGN_RUNTIME_MODE: 'cloud-compute',
 });
-const EXECUTION_DENYLIST = Object.freeze([
+const EXECUTION_DENYLIST: readonly string[] = Object.freeze([
   'SOVEREIGN_MOCK',
 ]);
 
-function uniqueStringList(value, label, options = {}) {
+function uniqueStringList(value: unknown, label: string, options: { allowEmpty?: boolean } = {}): string[] {
   if (!Array.isArray(value) || (!options.allowEmpty && value.length === 0)) {
     throw new Error(`invalid ${label}`);
   }
@@ -65,29 +134,34 @@ function uniqueStringList(value, label, options = {}) {
   return result;
 }
 
-function assertKnownList(values, known, label) {
+function assertKnownList(values: readonly string[], known: Set<string>, label: string): void {
   for (const value of values) {
     if (!known.has(value)) throw new Error(`unknown ${label}: ${value}`);
   }
 }
 
-function validateComposeServices(parsed, context) {
+function validateComposeServices(
+  parsed: Record<string, unknown>,
+  context: ManifestValidationContext,
+): Readonly<Record<string, ComposeServiceRow>> {
   const rawServices = parsed.compose_services;
   if (!rawServices || typeof rawServices !== 'object' || Array.isArray(rawServices)) {
     throw new Error('invalid compose services');
   }
-  const serviceNames = Object.keys(rawServices).sort();
+  const rawServiceMap = rawServices as Record<string, unknown>;
+  const serviceNames = Object.keys(rawServiceMap).sort();
   if (JSON.stringify(serviceNames) !== JSON.stringify(EXPECTED_COMPOSE_SERVICES)) {
     throw new Error(`invalid compose service inventory: ${serviceNames.join(',')}`);
   }
 
-  const rows = {};
-  const usedSurfaces = new Set();
+  const rows: Record<string, ComposeServiceRow> = {};
+  const usedSurfaces = new Set<string>();
   for (const serviceName of EXPECTED_COMPOSE_SERVICES) {
-    const raw = rawServices[serviceName];
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    const rawVal = rawServiceMap[serviceName];
+    if (!rawVal || typeof rawVal !== 'object' || Array.isArray(rawVal)) {
       throw new Error(`invalid compose service: ${serviceName}`);
     }
+    const raw = rawVal as Record<string, unknown>;
     const surface = String(raw.surface || '');
     const expectedSurface = `compose_${serviceName.replace(/-/g, '_').replace(/^bot$/, 'paper_bot')}`;
     const profile = String(raw.profile || '');
@@ -136,13 +210,15 @@ function validateComposeServices(parsed, context) {
       throw new Error(`compose service key inventory mismatch: ${serviceName}`);
     }
 
-    const fixedOverrides = raw.fixed_overrides;
-    if (!fixedOverrides || typeof fixedOverrides !== 'object' || Array.isArray(fixedOverrides)) {
+    const fixedOverridesRaw = raw.fixed_overrides;
+    if (!fixedOverridesRaw || typeof fixedOverridesRaw !== 'object' || Array.isArray(fixedOverridesRaw)) {
       throw new Error(`invalid compose fixed overrides: ${serviceName}`);
     }
-    for (const [name, value] of Object.entries(fixedOverrides)) {
+    const fixedOverrides: Record<string, string> = {};
+    for (const [name, value] of Object.entries(fixedOverridesRaw as Record<string, unknown>)) {
       if (!context.index.has(name)) throw new Error(`unknown compose fixed override: ${name}`);
       if (typeof value !== 'string') throw new Error(`invalid compose fixed override: ${name}`);
+      fixedOverrides[name] = value;
     }
     for (const [name, value] of Object.entries(REQUIRED_SAFE_COMPOSE_OVERRIDES)) {
       if (fixedOverrides[name] !== value) throw new Error(`unsafe compose fixed override: ${name}`);
@@ -170,9 +246,11 @@ function validateComposeServices(parsed, context) {
   return Object.freeze(rows);
 }
 
-function loadEnvironmentManifest(options = {}) {
+function loadEnvironmentManifest(options: ManifestLoadOptions = {}): EnvironmentManifest {
   const manifestPath = path.resolve(options.path || MANIFEST_PATH);
-  const parsed = JSON.parse((options.readFileSync || fs.readFileSync)(manifestPath, 'utf8'));
+  const readFn = options.readFileSync || ((filePath: string, encoding: 'utf8') => fs.readFileSync(filePath, encoding));
+  const parsedRaw: unknown = JSON.parse(readFn(manifestPath, 'utf8'));
+  const parsed = parsedRaw && typeof parsedRaw === 'object' ? (parsedRaw as Record<string, unknown>) : null;
   if (!parsed || parsed.schema_version !== 3 || !Array.isArray(parsed.groups)) {
     throw new Error('unsupported_environment_manifest');
   }
@@ -182,17 +260,21 @@ function loadEnvironmentManifest(options = {}) {
   const knownClasses = new Set(environmentClasses);
   const knownProfiles = new Set(profiles);
   const knownSurfaces = new Set(surfaces);
-  const entries = [];
-  const names = new Set();
-  for (const group of parsed.groups) {
+  const entries: ManifestEntry[] = [];
+  const names = new Set<string>();
+  for (const rawGroup of parsed.groups) {
+    const group = (rawGroup && typeof rawGroup === 'object' ? rawGroup : {}) as Record<string, unknown>;
     const groupClass = String(group.environment_class || '');
     const groupProfiles = uniqueStringList(group.profiles, 'group profiles', { allowEmpty: true });
     const groupSurfaces = uniqueStringList(group.allowed_surfaces, 'group surfaces');
     if (!knownClasses.has(groupClass)) throw new Error(`unknown environment class: ${groupClass}`);
     assertKnownList(groupProfiles, knownProfiles, 'environment profile');
     assertKnownList(groupSurfaces, knownSurfaces, 'environment surface');
-    for (const rawMember of group.members || []) {
-      const member = typeof rawMember === 'string' ? { name: rawMember } : rawMember;
+    const rawMembers = Array.isArray(group.members) ? group.members : [];
+    for (const rawMember of rawMembers) {
+      const member: Record<string, unknown> = typeof rawMember === 'string'
+        ? { name: rawMember }
+        : ((rawMember && typeof rawMember === 'object' ? rawMember : {}) as Record<string, unknown>);
       const entryClass = String(member.environment_class || groupClass);
       const entryProfiles = member.profiles === undefined
         ? groupProfiles
@@ -206,7 +288,7 @@ function loadEnvironmentManifest(options = {}) {
       if (!knownClasses.has(entryClass)) throw new Error(`unknown environment class: ${entryClass}`);
       assertKnownList(entryProfiles, knownProfiles, 'environment profile');
       assertKnownList(entrySurfaces, knownSurfaces, 'environment surface');
-      const entry = {
+      const entry: ManifestEntry = {
         name: String(member.name || ''),
         aliases: Array.isArray(member.aliases) ? member.aliases.map(String) : [],
         scope: String(group.scope || ''),
@@ -250,7 +332,7 @@ function loadEnvironmentManifest(options = {}) {
       entries.push(Object.freeze(entry));
     }
   }
-  const index = new Map();
+  const index = new Map<string, ManifestEntry>();
   for (const entry of entries) {
     for (const name of [entry.name, ...entry.aliases]) index.set(name, entry);
   }
@@ -272,7 +354,7 @@ function loadEnvironmentManifest(options = {}) {
   });
 }
 
-function aliasesForCentralCopy(options = {}) {
+function aliasesForCentralCopy(options: ManifestLoadOptions = {}): Readonly<Record<string, readonly string[]>> {
   return Object.freeze(Object.fromEntries(
     loadEnvironmentManifest(options).entries
       .filter((entry) => entry.central_copy)
@@ -280,28 +362,32 @@ function aliasesForCentralCopy(options = {}) {
   ));
 }
 
-function environmentNameIndex(options = {}) {
-  const index = new Map();
+function environmentNameIndex(options: ManifestLoadOptions = {}): Map<string, ManifestEntry> {
+  const index = new Map<string, ManifestEntry>();
   for (const entry of loadEnvironmentManifest(options).entries) {
     for (const name of [entry.name, ...entry.aliases]) index.set(name, entry);
   }
   return index;
 }
 
-function entryAllowsName(entry, name, surface, profile) {
+function entryAllowsName(entry: ManifestEntry, name: string, surface: string, profile: string): boolean {
   if (!entry.allowed_surfaces.includes(surface)) return false;
   if (entry.profiles.length > 0 && !entry.profiles.includes(profile)) return false;
   if (surface === 'public_client' && !entry.frontend_names.includes(name)) return false;
   return true;
 }
 
-function projectEnvironmentForSurface(environment, surface, options = {}) {
+function projectEnvironmentForSurface(
+  environment: Record<string, string | undefined>,
+  surface: string,
+  options: ProjectSurfaceOptions = {},
+): Record<string, string | undefined> {
   const manifest = loadEnvironmentManifest(options);
   const profile = String(options.profile || environment.SOVEREIGN_DEPLOYMENT_PROFILE || 'developer');
   if (!manifest.surfaces.includes(surface)) throw new Error(`unknown environment surface: ${surface}`);
   if (!manifest.profiles.includes(profile)) throw new Error(`unknown environment profile: ${profile}`);
   const index = environmentNameIndex(options);
-  const projected = {};
+  const projected: Record<string, string | undefined> = {};
   for (const [name, value] of Object.entries(environment || {})) {
     const entry = index.get(name);
     if (entry && entryAllowsName(entry, name, surface, profile)) {
@@ -313,7 +399,11 @@ function projectEnvironmentForSurface(environment, surface, options = {}) {
   return projected;
 }
 
-function forbiddenEnvironmentNames(environment, surface, options = {}) {
+function forbiddenEnvironmentNames(
+  environment: Record<string, string | undefined>,
+  surface: string,
+  options: ProjectSurfaceOptions = {},
+): string[] {
   const projected = projectEnvironmentForSurface(environment, surface, options);
   const index = environmentNameIndex(options);
   return Object.keys(environment || {})
@@ -321,7 +411,11 @@ function forbiddenEnvironmentNames(environment, surface, options = {}) {
     .sort();
 }
 
-function buildChildEnvironment(environment, surface, options = {}) {
+function buildChildEnvironment(
+  environment: Record<string, string | undefined>,
+  surface: string,
+  options: BuildChildEnvironmentOptions = {},
+): Readonly<Record<string, string | undefined>> {
   const source = environment || {};
   const profile = String(options.profile || source.SOVEREIGN_DEPLOYMENT_PROFILE || 'developer');
   const projected = projectEnvironmentForSurface(source, surface, { ...options, profile });
@@ -351,7 +445,11 @@ function buildChildEnvironment(environment, surface, options = {}) {
   return Object.freeze(projected);
 }
 
-function validateComposeServiceEnvironment(serviceName, environment, options = {}) {
+function validateComposeServiceEnvironment(
+  serviceName: string,
+  environment: Record<string, string | undefined>,
+  options: ManifestLoadOptions = {},
+): Readonly<ComposeValidationResult> {
   const manifest = loadEnvironmentManifest(options);
   const service = manifest.compose_services[serviceName];
   if (!service) throw new Error(`unknown compose service: ${serviceName}`);
@@ -362,10 +460,13 @@ function validateComposeServiceEnvironment(serviceName, environment, options = {
     ...service.defaulted_keys,
   ]);
   const missingRequiredKeys = service.required_keys
-    .filter((name) => typeof environment[name] !== 'string' || environment[name].trim() === '')
+    .filter((name) => {
+      const value = environment[name];
+      return typeof value !== 'string' || value.trim() === '';
+    })
     .sort();
-  const forbiddenKeys = [];
-  const unknownKeys = [];
+  const forbiddenKeys: string[] = [];
+  const unknownKeys: string[] = [];
   for (const name of Object.keys(environment || {})) {
     const entry = index.get(name);
     if (!entry) {
@@ -390,7 +491,11 @@ function validateComposeServiceEnvironment(serviceName, environment, options = {
   });
 }
 
-function projectEnvironmentForComposeService(environment, serviceName, options = {}) {
+function projectEnvironmentForComposeService(
+  environment: Record<string, string | undefined>,
+  serviceName: string,
+  options: ManifestLoadOptions = {},
+): Readonly<Record<string, string | undefined>> {
   const manifest = loadEnvironmentManifest(options);
   const service = manifest.compose_services[serviceName];
   if (!service) throw new Error(`unknown compose service: ${serviceName}`);

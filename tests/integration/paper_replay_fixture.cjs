@@ -92,8 +92,8 @@ function crashReplay() {
 
 function lookahead(futureChange) {
   const { calculateRollingFeatureFrame } = load('shared/lib/market/indicators.ts', 'shared/lib/market/indicators.js');
-  const { resolveModel } = load('shared/lib/ml/models.ts', 'shared/lib/ml/models.js');
-  const { runBacktest } = load('shared/lib/strategy/backtest.ts', 'shared/lib/strategy/backtest.js');
+  const { resolveModel } = load('shared/lib/ml/models.ts', 'shared/lib/ml/models.ts');
+  const { runBacktest } = load('shared/lib/strategy/backtest.ts', 'shared/lib/strategy/backtest.ts');
   const model = 'cnn_window_v0';
   const bars = Array.from({ length: 52 }, (_, i) => {
     const close = 100 + i * 2 + (futureChange && i > 38 ? (i - 38) * 10 : 0);

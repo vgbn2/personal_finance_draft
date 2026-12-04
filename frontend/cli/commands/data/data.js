@@ -416,7 +416,7 @@ async function commandPrune(args) {
 }
 
 async function loadWatchGridFromConfig() {
-  const { loadMarketConfig } = require('../../../../shared/lib/runtime/config_loader.js');
+  const { loadMarketConfig } = require('../../../../shared/lib/runtime/config_loader.ts');
   const yamlPath = path.join(utils.REPO_ROOT, 'configs', 'markets', 'data_sources.yaml');
   try {
     const config = await loadMarketConfig(yamlPath);

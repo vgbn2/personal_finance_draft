@@ -1,91 +1,249 @@
 'use strict';
 const crypto = require('node:crypto');
-const { acquireLock, releaseLock } = require('./process_lock');
-const { runGatewayCommand } = require('./backend_bridge');
-const botState = require('./alpaca_bot_state');
+const { acquireLock, releaseLock } = require('./process_lock.ts');
+const { runGatewayCommand } = require('./backend_bridge.ts');
+const botState = require('./alpaca_bot_state.ts');
 
-let parseTimeframeMs;
+type AlpacaExitReason = 'target' | 'stop' | 'age';
+
+type AlpacaExitAllocation = {
+  strategyId: string;
+  quantity: number;
+};
+
+type AlpacaExitPlanItem = {
+  positionId: string;
+  strategyId: string;
+  quantity: number;
+};
+
+type AlpacaBotPosition = {
+  positionId: string;
+  symbol: string;
+  qty: number;
+  strategyName: string;
+  strategy?: string;
+  timeframe?: string;
+  accountNamespace?: string;
+  brokerOrderId?: string;
+  brokerClientOrderId?: string;
+  entryPrice: number;
+  fillPrice: number;
+  entryTimestamp: string;
+  stopPrice: number;
+  targetPrice: number;
+  maxHoldingDays: number;
+  maxHoldingBars?: number | null;
+  brokerReconciliation?: string;
+  exit_pending?: boolean;
+  exitOrderId?: string | null;
+  exitClientOrderId?: string;
+  exitPlan?: AlpacaExitPlanItem[];
+  exitAllocations?: AlpacaExitAllocation[];
+  exitFilledQty?: number;
+  exitFilledNotional?: number;
+  exitPositionFilledQty?: number;
+  exitPendingAt?: string;
+  exitReason?: AlpacaExitReason;
+  exitPrice?: number;
+};
+
+type AlpacaBotState = {
+  version: number;
+  config: {
+    enabled: boolean;
+    defaultStopLossPct: number;
+    defaultTakeProfitPct: number;
+    maxPositions: number;
+  };
+  positions: AlpacaBotPosition[];
+  cycleHistory: Array<Record<string, unknown>>;
+  entryIntents: Array<Record<string, unknown>>;
+  lastCycleAt: string | null;
+};
+
+type AlpacaStateStore = {
+  LOCK_PATH: string;
+  loadState: () => AlpacaBotState;
+  saveState: (state: AlpacaBotState) => void;
+};
+
+type AlpacaBrokerPosition = {
+  symbol: string;
+  quantity: number | string;
+  qty_available?: number | string | null;
+  marketValue?: number | string;
+};
+
+type FetchPositionsResult = {
+  status: 'unavailable' | 'incomplete' | 'confirmed_empty' | 'confirmed';
+  positions: AlpacaBrokerPosition[];
+  reason: string | null;
+  accountNamespace?: string;
+};
+
+type FetchPositionsOptions = {
+  runGatewayCommand?: (args: string[]) => Record<string, unknown> | null | undefined;
+  paperProvider?: boolean;
+};
+
+type RecordEntryOptions = FetchPositionsOptions & {
+  stateStore?: AlpacaStateStore;
+  acquireLock?: (lockPath: string) => boolean;
+  releaseLock?: (lockPath: string) => void;
+  ledgerPath?: string;
+};
+
+type EntryStrategy = {
+  name?: string;
+  horizon?: number;
+  timeframe?: string;
+  market?: { timeframe?: string };
+  risk?: {
+    stop_loss_pct?: number;
+    take_profit_pct?: number;
+    max_holding_days?: number;
+    max_holding_bars?: number;
+  };
+};
+
+type OrderReceipt = {
+  accountNamespace?: string;
+  orderId?: string;
+  clientOrderId?: string;
+  symbol?: string;
+  side?: string;
+  filledQty?: number | string;
+  filledAvgPrice?: number | string;
+};
+
+type RecordEntryInput = {
+  symbol: string;
+  qty: number;
+  strategy?: EntryStrategy;
+  requestedPrice: number;
+  live?: boolean;
+  timeframe?: string;
+  orderReceipt?: OrderReceipt;
+};
+
+type TradeFnReceipt = number | {
+  ok?: boolean;
+  error?: string;
+  order?: {
+    orderId?: string;
+    accountNamespace?: string;
+    clientOrderId?: string;
+  };
+};
+
+type ExitOrderReceipt = {
+  ok?: boolean;
+  order?: {
+    orderId?: string;
+    accountNamespace?: string;
+    symbol?: string;
+    side?: string;
+    status?: string;
+    quantity?: number;
+    filledQty?: number | string;
+    filledAvgPrice?: number | string;
+  };
+  pending?: {
+    account_namespace?: string;
+    client_id?: string;
+    order_id?: string;
+    symbol?: string;
+    side?: string;
+    quantity?: number;
+    filled_qty?: number;
+    filled_notional?: number;
+    terminal?: boolean;
+    allocations?: Array<{
+      strategyId: string;
+      quantity: number;
+      filled_qty: number;
+    }>;
+  };
+};
+
+type ExitCheckOptions = {
+  stateStore?: AlpacaStateStore;
+  acquireLock?: (lockPath: string) => boolean;
+  releaseLock?: (lockPath: string) => void;
+  fetchPositions?: (live: boolean, opts?: FetchPositionsOptions) => FetchPositionsResult;
+  fetchOrder?: (orderId: string) => Promise<ExitOrderReceipt> | ExitOrderReceipt;
+  commandTrade?: (args: string[], opts: { receipt: boolean }) => Promise<TradeFnReceipt>;
+};
+
+type ExitCheckResult = {
+  cycleId: string;
+  sellsExecuted: number;
+  sellsSubmitted?: number;
+  errors: string[];
+  blocked: boolean;
+  inventoryStatus: string | null;
+};
+
+let parseTimeframeMs: (tf: unknown) => number | null;
 try {
-  ({ parseTimeframeMs } = require('../../../backend/scripts/data_ops/ingest_market_data/constants.ts'));
+  ({ parseTimeframeMs } = require('../../../backend/scripts/data_ops/ingest_market_data/constants.ts') as {
+    parseTimeframeMs: (tf: unknown) => number | null;
+  });
 } catch {
-  parseTimeframeMs = (tf) => {
+  parseTimeframeMs = (tf: unknown): number | null => {
     const match = /^(\d+)(m|h|d|w)$/.exec(String(tf || ''));
     if (!match) return null;
-    const mult = { m: 60000, h: 3600000, d: 86400000, w: 604800000 }[match[2]] || 0;
-    return parseInt(match[1], 10) * mult;
+    const count = match[1];
+    const unit = match[2] as 'm' | 'h' | 'd' | 'w' | undefined;
+    if (!count || !unit) return null;
+    const mult = { m: 60000, h: 3600000, d: 86400000, w: 604800000 }[unit] || 0;
+    return parseInt(count, 10) * mult;
   };
 }
 
-/**
- * Pure exit decision -- no I/O, so it's trivially unit-testable.
- * @param {import('./alpaca_bot_state').AlpacaBotPosition} position
- * @param {number} currentPrice
- * @param {number} ageDays
- * @param {number|null} [elapsedBars]
- * @returns {'target'|'stop'|'age'|null}
- */
-function decideExit(position, currentPrice, ageDays, elapsedBars = null) {
+function decideExit(
+  position: AlpacaBotPosition,
+  currentPrice: number,
+  ageDays: number,
+  elapsedBars: number | null = null,
+): AlpacaExitReason | null {
   if (currentPrice > 0 && currentPrice >= position.targetPrice) return 'target';
   if (currentPrice > 0 && currentPrice <= position.stopPrice) return 'stop';
-  if (Number.isFinite(elapsedBars) && Number.isFinite(position.maxHoldingBars) && elapsedBars >= position.maxHoldingBars) return 'age';
+  if (
+    elapsedBars !== null
+    && Number.isFinite(elapsedBars)
+    && position.maxHoldingBars !== null
+    && position.maxHoldingBars !== undefined
+    && Number.isFinite(position.maxHoldingBars)
+    && elapsedBars >= position.maxHoldingBars
+  ) return 'age';
   if (Number.isFinite(ageDays) && Number.isFinite(position.maxHoldingDays) && ageDays >= position.maxHoldingDays) return 'age';
   return null;
 }
 
-/**
- * Pure entry gate -- whether another live position may be opened given the
- * configured concurrency cap. Kept pure (no I/O) so the cap is unit-testable;
- * callers load the count from state and pass it in.
- * @param {number} openCount  currently-tracked open positions
- * @param {number} maxPositions  configured cap (config.maxPositions)
- * @returns {boolean}
- */
-function canOpenPosition(openCount, maxPositions) {
+function canOpenPosition(openCount: number, maxPositions: number): boolean {
   if (!Number.isFinite(maxPositions) || maxPositions <= 0) return true; // no/invalid cap = unlimited
   return openCount < maxPositions;
 }
 
-/**
- * Pure: the quantity to RECORD for a freshly-filled entry. Prefers the broker's
- * own reported position quantity (handles partial fills) over the requested qty,
- * mirroring why fillPrice is taken from the broker rather than the signal price.
- * @param {{quantity?: number|string}|undefined} brokerPos
- * @param {number|string} requestedQty
- * @returns {number}
- */
-function resolveEntryQty(brokerPos, requestedQty) {
+function resolveEntryQty(brokerPos: { quantity?: number | string } | undefined, requestedQty: number | string): number {
   const brokerQty = brokerPos ? Number(brokerPos.quantity) : NaN;
   return Number.isFinite(brokerQty) && brokerQty > 0 ? brokerQty : Number(requestedQty);
 }
 
-/**
- * Pure: the quantity to SELL on exit, clamped to what the broker actually holds
- * for that symbol. Prevents an oversell rejection when the tracked qty exceeds
- * the real holding (partial fill, manual partial sale, or two bot positions
- * stacked on the same symbol sharing one broker holding).
- * @param {number} positionQty  qty recorded for the tracked position
- * @param {number} availableQty  broker shares still available for this symbol
- * @returns {number}
- */
-function resolveExitQty(positionQty, availableQty) {
+function resolveExitQty(positionQty: number, availableQty: number): number {
   return Math.max(0, Math.min(Number(positionQty), Number(availableQty)));
 }
 
-/**
- * Pure: what to record/keep-tracking after exiting sellQty shares of a position.
- * sellQty may be less than position.qty (resolveExitQty clamped it to the
- * broker's available holding -- e.g. two tracked positions stacked on one
- * symbol sharing a single broker balance). realizedPnl reflects only the
- * shares actually sold, and the unsold remainder is returned as a still-open
- * position instead of being silently dropped from tracking.
- * @param {import('./alpaca_bot_state').AlpacaBotPosition} position
- * @param {'target'|'stop'|'age'} exitReason
- * @param {number} currentPrice
- * @param {number} sellQty
- * @param {string} cycleId
- * @param {boolean} isLive
- */
-function buildExitOutcome(position, exitReason, currentPrice, sellQty, cycleId, isLive) {
+function buildExitOutcome(
+  position: AlpacaBotPosition,
+  exitReason: AlpacaExitReason,
+  currentPrice: number | null,
+  sellQty: number,
+  cycleId: string,
+  isLive: boolean,
+) {
   const soldQty = Math.max(0, Math.min(Number(sellQty), Number(position.qty)));
   const remainingQty = position.qty - soldQty;
   const historyEntry = {
@@ -95,60 +253,58 @@ function buildExitOutcome(position, exitReason, currentPrice, sellQty, cycleId, 
     symbol: position.symbol,
     exitReason,
     exitPrice: currentPrice,
-    realizedPnl: (currentPrice - position.fillPrice) * soldQty,
+    realizedPnl: (Number(currentPrice) - position.fillPrice) * soldQty,
     soldQty,
     completedAt: new Date().toISOString(),
     dryRun: !isLive,
   };
-  const remainingPosition = remainingQty > 0 ? { ...position, qty: remainingQty } : null;
+  const remainingPosition: AlpacaBotPosition | null = remainingQty > 0 ? { ...position, qty: remainingQty } : null;
   return { historyEntry, remainingPosition };
 }
 
-function fetchAlpacaPositions(live, options = {}) {
+function fetchAlpacaPositions(live: boolean, options: FetchPositionsOptions = {}): FetchPositionsResult {
   const runGateway = options.runGatewayCommand || runGatewayCommand;
-  let payload;
+  let payload: Record<string, unknown> | null | undefined;
   try {
     payload = runGateway([
       'positions',
       ...(live ? ['--live'] : (options.paperProvider ? ['--paper-provider'] : [])),
       '--json',
     ]);
-  } catch (error) {
-    return { status: 'unavailable', positions: [], reason: error.message };
+  } catch (error: unknown) {
+    return { status: 'unavailable', positions: [], reason: error instanceof Error ? error.message : String(error) };
   }
   if (!payload || payload.ok !== true) {
     return {
       status: 'unavailable',
       positions: [],
-      reason: payload?.error || payload?.reason || 'alpaca_positions_unavailable',
+      reason: String(payload?.error || payload?.reason || 'alpaca_positions_unavailable'),
     };
   }
   if (!Array.isArray(payload.positions)) {
     return { status: 'unavailable', positions: [], reason: 'alpaca_positions_invalid_payload' };
   }
+  const pagination = payload.pagination as Record<string, unknown> | undefined;
   if (
     payload.complete === false
     || payload.truncated === true
-    || payload.pagination?.complete === false
+    || pagination?.complete === false
   ) {
-    return { status: 'incomplete', positions: payload.positions, reason: 'alpaca_positions_incomplete' };
+    return { status: 'incomplete', positions: payload.positions as AlpacaBrokerPosition[], reason: 'alpaca_positions_incomplete' };
   }
   return {
     status: payload.positions.length === 0 ? 'confirmed_empty' : 'confirmed',
-    positions: payload.positions,
-    ...(payload.accountNamespace ? { accountNamespace: payload.accountNamespace } : {}),
+    positions: payload.positions as AlpacaBrokerPosition[],
+    ...(typeof payload.accountNamespace === 'string' && payload.accountNamespace ? { accountNamespace: payload.accountNamespace } : {}),
     reason: null,
   };
 }
 
-/**
- * Records a freshly-filled live entry into the Alpaca bot's position tracker.
- * Re-reads the broker's own position for the symbol to get the real average
- * fill price (handles partial fills / pre-existing manual holdings) instead of
- * trusting the requested signal price.
- */
-function recordAlpacaEntry({ symbol, qty, strategy, requestedPrice, live = true, timeframe, orderReceipt }, options = {}) {
-  const stateStore = options.stateStore || botState;
+function recordAlpacaEntry(
+  { symbol, qty: _qty, strategy, requestedPrice, live = true, timeframe, orderReceipt }: RecordEntryInput,
+  options: RecordEntryOptions = {},
+): AlpacaBotPosition {
+  const stateStore = options.stateStore || (botState as AlpacaStateStore);
   const acquire = options.acquireLock || acquireLock;
   const release = options.releaseLock || releaseLock;
   if (!acquire(stateStore.LOCK_PATH)) throw new Error('Alpaca bot cycle lock held');
@@ -158,7 +314,7 @@ function recordAlpacaEntry({ symbol, qty, strategy, requestedPrice, live = true,
     ...options,
     paperProvider: options.paperProvider ?? !live,
   });
-  let accountNamespace;
+  let accountNamespace: string;
   if (inventory.status !== 'confirmed' || typeof inventory.accountNamespace !== 'string') {
     throw new Error('Alpaca entry requires confirmed authenticated inventory namespace');
   }
@@ -171,12 +327,16 @@ function recordAlpacaEntry({ symbol, qty, strategy, requestedPrice, live = true,
       || Number(orderReceipt.filledAvgPrice) <= 0) {
     throw new Error('Alpaca entry requires a matching order-specific fill receipt');
   }
-  const { loadAccountLedger } = require('./sub_positions_ledger');
+  const { loadAccountLedger } = require('./sub_positions_ledger.ts') as {
+    loadAccountLedger: (ledgerPath: string | undefined, accountNamespace: string) => {
+      positions: Record<string, Array<{ order_id?: string; strategy_id?: string; status?: string; quantity?: number | string; entry_price?: number | string }>>;
+    };
+  };
   const ledger = loadAccountLedger(options.ledgerPath, accountNamespace);
   const rows = (ledger.positions[symbol] || []).filter((row) => row.order_id === orderReceipt.orderId
     && row.strategy_id === strategy?.name && row.status === 'open');
   if (rows.length !== 1) throw new Error('Alpaca entry receipt has no unique ledger allocation');
-  const ledgerRow = rows[0];
+  const ledgerRow = rows[0]!;
   const filledQty = Number(ledgerRow.quantity);
   const fillPrice = Number(ledgerRow.entry_price);
   if (Math.abs(filledQty - Number(orderReceipt.filledQty)) > 1e-9
@@ -188,18 +348,18 @@ function recordAlpacaEntry({ symbol, qty, strategy, requestedPrice, live = true,
   }
 
   const risk = strategy?.risk || {};
-  const stopLossPct = Number.isFinite(risk.stop_loss_pct) ? risk.stop_loss_pct : state.config.defaultStopLossPct;
-  const takeProfitPct = Number.isFinite(risk.take_profit_pct) ? risk.take_profit_pct : state.config.defaultTakeProfitPct;
-  const maxHoldingDays = Number.isFinite(risk.max_holding_days) ? risk.max_holding_days : 30;
-  const maxHoldingBars = Number.isFinite(risk.max_holding_bars)
+  const stopLossPct = typeof risk.stop_loss_pct === 'number' && Number.isFinite(risk.stop_loss_pct) ? risk.stop_loss_pct : state.config.defaultStopLossPct;
+  const takeProfitPct = typeof risk.take_profit_pct === 'number' && Number.isFinite(risk.take_profit_pct) ? risk.take_profit_pct : state.config.defaultTakeProfitPct;
+  const maxHoldingDays = typeof risk.max_holding_days === 'number' && Number.isFinite(risk.max_holding_days) ? risk.max_holding_days : 30;
+  const maxHoldingBars = typeof risk.max_holding_bars === 'number' && Number.isFinite(risk.max_holding_bars)
     ? risk.max_holding_bars
-    : (Number.isFinite(strategy?.horizon) ? strategy.horizon : null);
+    : (typeof strategy?.horizon === 'number' && Number.isFinite(strategy.horizon) ? strategy.horizon : null);
   const positionTimeframe = timeframe || strategy?.timeframe || strategy?.market?.timeframe || '1d';
 
   const existing = state.positions.find((row) => row.accountNamespace === accountNamespace
     && row.symbol === symbol && row.strategyName === (strategy?.name || 'unknown')
     && row.brokerOrderId === orderReceipt.orderId);
-  const position = {
+  const position: AlpacaBotPosition = {
     positionId: `${symbol}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
     symbol,
     accountNamespace,
@@ -244,15 +404,15 @@ function recordAlpacaEntry({ symbol, qty, strategy, requestedPrice, live = true,
  * in strategy.js's runAutomationPass, mirroring the Polymarket cycle's
  * review-then-buy ordering.
  */
-async function runAlpacaExitCheck(args = [], options = {}) {
+async function runAlpacaExitCheck(args: string[] = [], options: ExitCheckOptions = {}): Promise<ExitCheckResult> {
   const isLive = args.includes('--live');
   const providerPaper = args.includes('--paper-provider');
   const executionEnabled = isLive || providerPaper;
-  const stateStore = options.stateStore || botState;
+  const stateStore = options.stateStore || (botState as AlpacaStateStore);
   const acquire = options.acquireLock || acquireLock;
   const release = options.releaseLock || releaseLock;
   const fetchPositions = options.fetchPositions || fetchAlpacaPositions;
-  const result = {
+  const result: ExitCheckResult = {
     cycleId: `acycle_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
     sellsExecuted: 0,
     errors: [],
@@ -284,46 +444,46 @@ async function runAlpacaExitCheck(args = [], options = {}) {
       return result;
     }
     const brokerPositions = inventory.positions;
-    const brokerBySymbol = new Map(brokerPositions.map((p) => [p.symbol, p]));
+    const brokerBySymbol = new Map<string, AlpacaBrokerPosition>(brokerPositions.map((p) => [p.symbol, p]));
     // Broker shares still sellable per symbol, decremented as we exit -- so two
     // bot positions stacked on one symbol can't together oversell the holding.
     // Liquidity constraint: prioritize broker qty_available; fallback to gross quantity for backward compatibility
-    const availableBySymbol = new Map(brokerPositions.map((p) => [
+    const availableBySymbol = new Map<string, number>(brokerPositions.map((p) => [
       p.symbol,
       p.qty_available !== undefined && p.qty_available !== null && Number.isFinite(Number(p.qty_available))
         ? Math.max(0, Number(p.qty_available))
         : Math.max(0, Number(p.quantity))
     ]));
-    const remaining = [];
-    const exitingBySymbol = new Map();
-    const pendingBySymbol = new Map();
+    const remaining: AlpacaBotPosition[] = [];
+    const exitingBySymbol = new Map<string, Array<{ position: AlpacaBotPosition; exitReason: AlpacaExitReason; currentPrice: number }>>();
+    const pendingBySymbol = new Map<string, AlpacaBotPosition[]>();
 
     // Inventory changes cannot identify which order filled.
     for (const position of state.positions) {
       if (position.exit_pending) {
         const key = `${position.accountNamespace}:${position.exitClientOrderId || position.exitOrderId || `legacy:${position.symbol}`}`;
-        if (!pendingBySymbol.has(key)) {
-          pendingBySymbol.set(key, []);
-        }
-        pendingBySymbol.get(key).push(position);
+        const list = pendingBySymbol.get(key) ?? [];
+        list.push(position);
+        pendingBySymbol.set(key, list);
       }
     }
 
     for (const pendingList of pendingBySymbol.values()) {
       const first = pendingList[0];
+      if (!first) continue;
       try {
         if (!first.exitOrderId) throw new Error('legacy pending exit needs order reconciliation');
         if (first.accountNamespace !== inventory.accountNamespace || !Array.isArray(first.exitPlan)
           || !Array.isArray(first.exitAllocations) || !first.exitClientOrderId) {
           throw new Error('Pending exit account or persisted allocation plan unavailable');
         }
-        const fetchOrder = options.fetchOrder || ((orderId) => runGatewayCommand([
+        const fetchOrder = options.fetchOrder || ((orderId: string) => runGatewayCommand([
           'order',
           orderId,
           ...(isLive ? ['--live'] : []),
           ...(providerPaper ? ['--paper-provider'] : []),
           '--json',
-        ]));
+        ]) as ExitOrderReceipt);
         const receipt = await fetchOrder(first.exitOrderId);
         const order = receipt?.order;
         const pending = receipt?.pending;
@@ -332,16 +492,20 @@ async function runAlpacaExitCheck(args = [], options = {}) {
         const filledQty = Number(order?.filledQty);
         const notional = filledQty === 0 ? 0 : filledQty * Number(order?.filledAvgPrice);
         const pendingQty = pendingList.reduce((sum, position) => sum + Number(position.qty), 0);
-        if (receipt?.ok !== true || order?.orderId !== first.exitOrderId ||
-            order.accountNamespace !== first.accountNamespace || pending?.account_namespace !== first.accountNamespace ||
+        if (receipt?.ok !== true || !order || !pending || order.orderId !== first.exitOrderId ||
+            order.accountNamespace !== first.accountNamespace || pending.account_namespace !== first.accountNamespace ||
             pending.client_id !== first.exitClientOrderId || pending.order_id !== first.exitOrderId ||
             pending.symbol !== first.symbol || pending.side !== 'sell' ||
             pending.quantity !== first.exitAllocations.reduce((sum, item) => sum + item.quantity, 0) ||
             order.quantity !== pending.quantity || pending.filled_qty !== filledQty || pending.filled_notional !== notional ||
             !Array.isArray(pending.allocations) || pending.allocations.length !== first.exitAllocations.length ||
-            pending.allocations.some((allocation, index) => allocation.strategyId !== first.exitAllocations[index].strategyId
-              || allocation.quantity !== first.exitAllocations[index].quantity
-              || !Number.isFinite(allocation.filled_qty) || allocation.filled_qty < 0 || allocation.filled_qty > allocation.quantity) ||
+            pending.allocations.some((allocation, index) => {
+              const expectedAlloc = first.exitAllocations?.[index];
+              return !expectedAlloc
+                || allocation.strategyId !== expectedAlloc.strategyId
+                || allocation.quantity !== expectedAlloc.quantity
+                || !Number.isFinite(allocation.filled_qty) || allocation.filled_qty < 0 || allocation.filled_qty > allocation.quantity;
+            }) ||
             Math.abs(pending.allocations.reduce((sum, item) => sum + item.filled_qty, 0) - filledQty) > 1e-9 ||
             order.symbol !== first.symbol || order.side !== 'sell' ||
             typeof order.status !== 'string' || !order.status ||
@@ -367,7 +531,7 @@ async function runAlpacaExitCheck(args = [], options = {}) {
         const exitPrice = filledToAllocate > 0 ? (notional - previousNotional) / filledToAllocate : null;
         const terminal = ['filled', 'canceled', 'expired', 'rejected'].includes(order.status);
         if (pending.terminal !== terminal) throw new Error('Invalid terminal order watermark');
-        const fills = new Map();
+        const fills = new Map<string, number>();
         for (const allocation of pending.allocations) {
           let offset = 0;
           for (const item of first.exitPlan.filter((row) => row.strategyId === allocation.strategyId)) {
@@ -379,14 +543,17 @@ async function runAlpacaExitCheck(args = [], options = {}) {
         let delta = 0;
         for (const position of pendingList) {
           const applied = Number(position.exitPositionFilledQty || 0);
-          const sold = fills.get(position.positionId) - applied;
+          const fillVal = fills.get(position.positionId);
+          if (fillVal === undefined) throw new Error('Invalid position fill watermark');
+          const sold = fillVal - applied;
           if (!Number.isFinite(sold) || sold < 0 || sold > Number(position.qty)) throw new Error('Invalid position fill watermark');
           delta += sold;
         }
         if (Math.abs(delta - filledToAllocate) > 1e-9) throw new Error('Position allocation fill mismatch');
         for (const position of pendingList) {
-          const soldQty = fills.get(position.positionId) - Number(position.exitPositionFilledQty || 0);
-          let retained = position;
+          const fillVal = fills.get(position.positionId) ?? 0;
+          const soldQty = fillVal - Number(position.exitPositionFilledQty || 0);
+          let retained: AlpacaBotPosition | null = position;
           if (soldQty > 0) {
             const outcome = buildExitOutcome(
               position,
@@ -407,13 +574,13 @@ async function runAlpacaExitCheck(args = [], options = {}) {
               exitOrderId: terminal ? null : first.exitOrderId,
               exitFilledQty: terminal ? 0 : filledQty,
               exitFilledNotional: terminal ? 0 : notional,
-              exitPositionFilledQty: terminal ? 0 : fills.get(position.positionId),
+              exitPositionFilledQty: terminal ? 0 : fillVal,
             });
           }
         }
-      } catch (error) {
+      } catch (error: unknown) {
         remaining.push(...pendingList);
-        result.errors.push(`${first.symbol}: ${error.message}`);
+        result.errors.push(`${first.symbol}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
 
@@ -445,16 +612,17 @@ async function runAlpacaExitCheck(args = [], options = {}) {
       }
 
       const key = `${position.accountNamespace || 'dry'}:${position.symbol}`;
-      if (!exitingBySymbol.has(key)) {
-        exitingBySymbol.set(key, []);
-      }
-      exitingBySymbol.get(key).push({ position, exitReason, currentPrice });
+      const list = exitingBySymbol.get(key) ?? [];
+      list.push({ position, exitReason, currentPrice });
+      exitingBySymbol.set(key, list);
     }
 
     for (const exitingItems of exitingBySymbol.values()) {
-      const symbol = exitingItems[0].position.symbol;
+      const firstExit = exitingItems[0];
+      if (!firstExit) continue;
+      const symbol = firstExit.position.symbol;
       if (remaining.some((position) => position.symbol === symbol && position.exit_pending
-        && position.accountNamespace === exitingItems[0].position.accountNamespace)) {
+        && position.accountNamespace === firstExit.position.accountNamespace)) {
         remaining.push(...exitingItems.map((item) => item.position));
         result.errors.push(`Pending exit for ${symbol} requires reconciliation; skipping duplicate exit.`);
         continue;
@@ -480,13 +648,15 @@ async function runAlpacaExitCheck(args = [], options = {}) {
       }
 
       if (executionEnabled) {
-        let pendingDispatchId = null;
+        let pendingDispatchId: string | null = null;
         try {
-          const tradeFn = options.commandTrade || require('../../../frontend/cli/commands/trade/trade.js').commandTrade;
+          const tradeFn = options.commandTrade || (require('../../../frontend/cli/commands/trade/trade.js') as {
+            commandTrade: (args: string[], opts: { receipt: boolean }) => Promise<TradeFnReceipt>;
+          }).commandTrade;
           const clientOrderId = `bot_exit_${result.cycleId}_${symbol}_${crypto.randomBytes(3).toString('hex')}`;
           pendingDispatchId = clientOrderId;
-          const exitPlan = [];
-          const allocationByStrategy = new Map();
+          const exitPlan: AlpacaExitPlanItem[] = [];
+          const allocationByStrategy = new Map<string, number>();
           let remainingToPlan = aggregateSellQty;
           for (const item of exitingItems) {
             const allocatedQty = Math.min(Number(item.position.qty), remainingToPlan);
@@ -496,12 +666,12 @@ async function runAlpacaExitCheck(args = [], options = {}) {
             exitPlan.push({ positionId: item.position.positionId, strategyId, quantity: allocatedQty });
             allocationByStrategy.set(strategyId, (allocationByStrategy.get(strategyId) || 0) + allocatedQty);
           }
-          const exitAllocations = [...allocationByStrategy].map(([strategyId, quantity]) => ({ strategyId, quantity }));
-          const pendingExitPositions = [];
-          const pendingPositions = exitingItems.flatMap((item) => {
+          const exitAllocations: AlpacaExitAllocation[] = [...allocationByStrategy].map(([strategyId, quantity]) => ({ strategyId, quantity }));
+          const pendingExitPositions: AlpacaBotPosition[] = [];
+          const pendingPositions = exitingItems.flatMap((item): AlpacaBotPosition[] => {
             const plan = exitPlan.find((row) => row.positionId === item.position.positionId);
             if (!plan) return [item.position];
-            const pending = {
+            const pending: AlpacaBotPosition = {
               ...item.position,
               qty: plan.quantity,
               exit_pending: true,
@@ -531,7 +701,7 @@ async function runAlpacaExitCheck(args = [], options = {}) {
             'market',
             ...(providerPaper ? ['--paper-provider'] : ['--live']),
             '--strategy',
-            exitingItems[0].position.strategyName || 'alpaca_paper',
+            firstExit.position.strategyName || 'alpaca_paper',
             '--client-order-id',
             clientOrderId,
             '--allocations',
@@ -542,10 +712,10 @@ async function runAlpacaExitCheck(args = [], options = {}) {
           ];
           if (process.env.SOVEREIGN_TRADE_PIN) sellArgs.push('--pin', process.env.SOVEREIGN_TRADE_PIN);
           const receipt = await tradeFn(sellArgs, { receipt: true });
-          if (receipt?.ok !== true || typeof receipt.order?.orderId !== 'string' || !receipt.order.orderId) {
+          if (typeof receipt === 'number' || receipt?.ok !== true || typeof receipt.order?.orderId !== 'string' || !receipt.order.orderId) {
             result.errors.push(typeof receipt === 'number' && receipt !== 0
               ? `Exit sell failed for ${symbol}: non-zero exit ${receipt}`
-              : `Exit sell for ${symbol}: ${receipt?.error || 'order receipt unavailable'}; reconciliation required`);
+              : `Exit sell for ${symbol}: ${(typeof receipt === 'object' ? receipt?.error : undefined) || 'order receipt unavailable'}; reconciliation required`);
             if (typeof receipt !== 'number' || receipt === 0) {
               for (const position of pendingExitPositions) position.exit_pending = true;
               continue;
@@ -560,8 +730,8 @@ async function runAlpacaExitCheck(args = [], options = {}) {
           for (const position of pendingExitPositions) position.exitOrderId = receipt.order.orderId;
           result.sellsSubmitted = (result.sellsSubmitted || 0) + pendingExitPositions.length;
           continue;
-        } catch (err) {
-          result.errors.push(`Exit sell failed for ${symbol}: ${err.message}`);
+        } catch (err: unknown) {
+          result.errors.push(`Exit sell failed for ${symbol}: ${err instanceof Error ? err.message : String(err)}`);
           // Submission may have reached the broker before a transport/parser failure.
           if (!remaining.some((position) => position.exitClientOrderId === pendingDispatchId)) {
             for (const item of exitingItems) remaining.push({ ...item.position, exit_pending: true });

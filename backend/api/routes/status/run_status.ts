@@ -1,4 +1,4 @@
-const { getStatus } = require('../../../../shared/lib/runtime/run_loop.js') as {
+const { getStatus } = require('../../../../shared/lib/runtime/run_loop.ts') as {
   getStatus: () => Record<string, unknown>;
 };
 

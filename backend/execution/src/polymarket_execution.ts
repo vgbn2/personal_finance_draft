@@ -8,7 +8,7 @@ import { fetchPolymarketOrderBook as fetchOrderBook } from './polymarket_account
 // @ts-ignore
 const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.js');
 // @ts-ignore
-const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge');
+const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge.ts');
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
