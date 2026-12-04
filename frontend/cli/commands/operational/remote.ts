@@ -1,9 +1,9 @@
 'use strict';
 
 const { hasFlag, optionValue, printPayload } = require('../../lib/utils.ts');
-const { loadRemoteConfig, requestRemote } = require('../../lib/remote_client.js');
+const { loadRemoteConfig, requestRemote } = require('../../lib/remote_client.ts');
 
-const ENDPOINTS = {
+const ENDPOINTS: Record<string, string> = {
   status: '/api/client/status',
   data: '/api/data/summary',
   universe: '/api/universe',
@@ -12,7 +12,26 @@ const ENDPOINTS = {
   bot: '/api/bot/status',
 };
 
-function endpointFor(args) {
+interface RemoteConfig {
+  baseUrl?: string | null;
+  refreshSeconds: number;
+  [key: string]: unknown;
+}
+
+interface RemoteResult {
+  ok: boolean;
+  state: string;
+  status: number;
+  error?: string;
+  payload?: Record<string, any>;
+}
+
+interface RemoteRequestOptions {
+  config?: RemoteConfig;
+  [key: string]: unknown;
+}
+
+function endpointFor(args: string[]) {
   const view = String(args[0] || 'status').toLowerCase();
   if (view === 'bias') {
     const symbol = String(args[1] || optionValue(args, '--symbol', 'BTCUSDT')).toUpperCase();
@@ -21,7 +40,7 @@ function endpointFor(args) {
   return { view, endpoint: ENDPOINTS[view] || null };
 }
 
-function renderRemoteResult(view, result) {
+function renderRemoteResult(view: string, result: RemoteResult) {
   const payload = result.payload || {};
   console.log(`Remote ${view}: ${result.state}`);
   if (result.error) console.log(`error: ${result.error}`);
@@ -51,7 +70,7 @@ function renderRemoteResult(view, result) {
   }
 }
 
-async function requestView(args, options = {}) {
+async function requestView(args: string[], options: RemoteRequestOptions = {}) {
   const selected = endpointFor(args);
   if (!selected.endpoint) {
     return {
@@ -76,15 +95,16 @@ async function requestView(args, options = {}) {
   return { view: selected.view, result, config };
 }
 
-async function commandRemote(args = [], options = {}) {
+async function commandRemote(args: string[] = [], options: RemoteRequestOptions = {}) {
   const json = hasFlag(args, '--json');
   const watch = hasFlag(args, '--watch');
-  let previousState = null;
+  let previousState: string | null = null;
   const once = async () => {
     const response = await requestView(args, options);
     if (
       watch
       && response.result.state === 'host_unavailable'
+      && previousState !== null
       && ['connected', 'stale', 'reconnecting'].includes(previousState)
     ) {
       response.result.state = 'reconnecting';

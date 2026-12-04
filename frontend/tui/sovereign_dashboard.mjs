@@ -9,7 +9,7 @@ import { CommandInput } from './command_input.mjs';
 
 const h = React.createElement;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CLI_ENTRY = path.resolve(__dirname, '../cli/sovereign_cli.js');
+const CLI_ENTRY = path.resolve(__dirname, '../cli/sovereign_cli.ts');
 const require = createRequire(import.meta.url);
 require('../../shared/lib/runtime/env.ts');
 const {
@@ -18,7 +18,7 @@ const {
   loadFullSymbolUniverse, buildSymbolPickerRows, groupValuesFor, toggleSet, firstSelectableIndex,
   readDaemonStatus, renderProgressBar,
 } = require('./dashboard_exec.ts');
-const { DAEMON_STATUS_PATH } = require('../cli/commands/data/backfill_daemon.js');
+const { DAEMON_STATUS_PATH } = require('../cli/commands/data/backfill_daemon.ts');
 const { parseChatInput, suggestCommands } = require('./chat_parser.ts');
 const { resolveWithLLM } = require('./chat_llm_fallback.ts');
 const { dashboardLayout, windowedRange } = require('./dashboard_layout.ts');
@@ -49,7 +49,7 @@ function appendCappedOutput(current, chunk) {
   return combined;
 }
 
-// Resolved once at module load (mirrors tui/manifest.js's static-per-process
+// Resolved once at module load (mirrors tui/manifest.ts's static-per-process
 // registry read); falls back to the manual-text-entry placeholder if the
 // registry is empty or unreadable.
 const STRATEGY_OPTIONS = loadStrategyOptions();
@@ -703,8 +703,8 @@ const App = ({ initialCatI = 0, initialCmdI = -1, onRun = () => {}, executeInPan
     // "settings layout --preset legacy" just persisted to disk (the spawned
     // child above ran and exited) -- that's not a display preference inside
     // THIS dashboard, it's a request for the actual pre-Ink prompt-based menu
-    // (tui/engine.js's runInteractiveMenu, the real "legacy TUI"). Log out of
-    // this dashboard now so sovereign_cli.js's boot loop re-reads the setting
+    // (tui/engine.ts's runInteractiveMenu, the real "legacy TUI"). Log out of
+    // this dashboard now so sovereign_cli.ts's boot loop re-reads the setting
     // and launches the real legacy menu next, instead of leaving the user
     // looking at an unchanged grid.
     if (argv[0] === 'settings' && argv[1] === 'layout' && argv.includes('legacy')) {

@@ -57,7 +57,7 @@ function cycleOption(meta, current, dir) {
 // are stripped rather than reproduced.
 function loadStrategyOptions() {
   try {
-    const { registeredStrategyOptions } = require('../cli/commands/strategies/strategy.js');
+    const { registeredStrategyOptions } = require('../cli/commands/strategies/strategy.ts');
     return registeredStrategyOptions().map((opt) => ({ label: stripAnsi(opt.label), value: opt.value }));
   } catch {
     return [];
@@ -102,7 +102,7 @@ let _buildCockpitModel = null;
 function loadDashboardHealth() {
   try {
     if (!_buildCockpitModel) {
-      _buildCockpitModel = require('../cli/commands/operational/status.js').buildCockpitModel;
+      _buildCockpitModel = require('../cli/commands/operational/status.ts').buildCockpitModel;
     }
     const model = _buildCockpitModel();
     return { backend: model.status.backend, cache: model.status.cache, quote_provider: model.status.quote_provider };

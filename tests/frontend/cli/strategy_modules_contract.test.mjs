@@ -47,8 +47,8 @@ test('prop_firm_profiles formatPropFirmRuleValue and summarizePropFirmProfile ha
 });
 
 test('CLI callers strategy.js and research_sweep.js resolve migrated .ts modules', () => {
-  const strategyCli = require('../../../frontend/cli/commands/strategies/strategy.js');
-  const sweepCli = require('../../../frontend/cli/commands/research/research_sweep.js');
+  const strategyCli = require('../../../frontend/cli/commands/strategies/strategy.ts');
+  const sweepCli = require('../../../frontend/cli/commands/research/research_sweep.ts');
   assert.equal(typeof strategyCli, 'object');
   assert.equal(typeof sweepCli, 'object');
 });

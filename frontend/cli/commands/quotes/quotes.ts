@@ -9,10 +9,10 @@ const {
   resolveCommoditySymbol, resolveEquityOrIndexSymbol, resolveStooqSymbol
 } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
-const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.js');
-const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.js');
-const { compareModels } = require('../../../../shared/lib/ml/models.js');
-const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.js');
+const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.ts');
+const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.ts');
+const { compareModels } = require('../../../../shared/lib/ml/models.ts');
+const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.ts');
 const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
 
 const utils = require('../../lib/utils.ts');
@@ -21,19 +21,83 @@ const { REPO_ROOT, DEFAULT_SNAPSHOT, DEFAULT_QUALITY_REPORT, DEFAULT_HISTORY, DE
 
 
 
-function quoteProviderEnvConfigured(provider) {
+interface QuoteProviderSummary {
+  provider: string;
+  enabled: boolean;
+  configured: boolean;
+  env: string | null;
+  priority: number;
+  status: string;
+  records: number;
+  stale_records: number;
+  freshness_issues: number;
+  message: string | null;
+}
+
+interface QuoteSymbolSample {
+  family: string;
+  symbol: string;
+  provider: string;
+  timeframe: string;
+  timestamp: string;
+  close: number | null;
+  bid: number | null;
+  ask: number | null;
+}
+
+interface QuotesPayload {
+  ok: boolean;
+  type: string;
+  schema_version: number;
+  enabled: boolean;
+  providers: QuoteProviderSummary[];
+  records: number;
+  stale_records: number;
+  freshness_issues: number;
+  selected_records: number;
+  deduplication: {
+    input_records: number;
+    quote_records: number;
+    output_records: number;
+    removed_records: number;
+    policy: string;
+  };
+  symbols: QuoteSymbolSample[];
+  errors: string[];
+}
+
+interface QuoteRecord {
+  family: string;
+  symbol: string;
+  provider: string;
+  timeframe?: string;
+  quote_type?: string;
+  timestamp: string;
+  close?: number | null;
+  last?: number | null;
+  bid?: number | null;
+  ask?: number | null;
+}
+
+interface ProviderCheck {
+  provider: string;
+  status: string;
+  message?: string | null;
+}
+
+function quoteProviderEnvConfigured(provider: string) {
   const normalized = String(provider || '').trim().toUpperCase();
   return Boolean(process.env[`SOVEREIGN_${normalized}_QUOTES_PATH`] || process.env[`${normalized}_QUOTES_PATH`]);
 }
 
-function quoteProviderPathLabel(provider) {
+function quoteProviderPathLabel(provider: string) {
   const normalized = String(provider || '').trim().toUpperCase();
   if (process.env[`SOVEREIGN_${normalized}_QUOTES_PATH`]) return `SOVEREIGN_${normalized}_QUOTES_PATH`;
   if (process.env[`${normalized}_QUOTES_PATH`]) return `${normalized}_QUOTES_PATH`;
   return null;
 }
 
-function renderQuotes(payload) {
+function renderQuotes(payload: QuotesPayload) {
   const line = '-'.repeat(72);
   const lines = [`\n=== QUOTE PROVIDERS STATUS ===`];
 
@@ -70,7 +134,7 @@ function renderQuotes(payload) {
   return lines.join('\n');
 }
 
-async function commandQuotes(args) {
+async function commandQuotes(args: string[]) {
   const subcommand = args[0] || 'status';
   if (subcommand !== 'status') {
     printPayload({ ok: false, error: `Unsupported quotes command: ${subcommand}` }, args);
@@ -79,19 +143,28 @@ async function commandQuotes(args) {
 
   const config = await loadConfig();
   const quoteConfig = config.quote_feeds || {};
-  const configuredProviders = (quoteConfig.providers || ['headway_mt5', 'mt5', 'webull'])
-    .filter((provider) => typeof provider === 'string' && provider.trim().length > 0)
+  const configuredProviders = ((quoteConfig.providers || ['headway_mt5', 'mt5', 'webull']) as unknown[])
+    .filter((provider): provider is string => typeof provider === 'string' && provider.trim().length > 0)
     .map((provider) => String(provider).trim().toLowerCase())
     .filter(Boolean);
-  const imported = await loadExternalQuoteInputs(config);
-  const deduped = dedupePreferredMarketQuotes(imported.records);
+  const imported = (await loadExternalQuoteInputs(config)) as {
+    records: QuoteRecord[];
+    errors: string[];
+    provider_checks?: ProviderCheck[];
+  };
+  const deduped = dedupePreferredMarketQuotes(imported.records) as {
+    records: QuoteRecord[];
+    input_records: number;
+    quote_records: number;
+    removed_records: number;
+  };
   const quoteQuality = validateSnapshot({
     mode: 'live',
     fetched_at: new Date().toISOString(),
     sources: imported.records,
     errors: imported.errors,
   }, { rejectStale: true }).report;
-  const providerFreshness = new Map();
+  const providerFreshness = new Map<string, { stale_records: number; freshness_issues: number }>();
   for (const issue of quoteQuality.issues) {
     const provider = String(issue.key || '').split(':')[1] || 'unknown';
     const summary = providerFreshness.get(provider) || { stale_records: 0, freshness_issues: 0 };
@@ -99,7 +172,7 @@ async function commandQuotes(args) {
     if (issue.code === 'stale_record') summary.freshness_issues += 1;
     providerFreshness.set(provider, summary);
   }
-  const providerChecks = new Map((imported.provider_checks || []).map((check) => [check.provider, check]));
+  const providerChecks = new Map<string, ProviderCheck>((imported.provider_checks || []).map((check) => [check.provider, check]));
   const providers = configuredProviders.map((provider) => {
     const check = providerChecks.get(provider);
     const records = imported.records.filter((record) => record.provider === provider).length;

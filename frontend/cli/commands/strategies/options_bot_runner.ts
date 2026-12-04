@@ -10,7 +10,7 @@ const { DeribitAdapter } = require('../../../../backend/execution/src/adapters/d
 const {
   calculateWhalleyWilmottBand,
   calculateInverseHedgeContracts,
-} = require('../../../../shared/lib/strategy/options_smile_model.js');
+} = require('../../../../shared/lib/strategy/options_smile_model.ts');
 const {
   validateOptionsGreeks,
 } = require('../../../../shared/lib/risk/options_greek_risk.ts');
@@ -22,6 +22,39 @@ const {
   hasFlag,
 } = utils;
 
+interface OptionsBotAdapter {
+  getOptionsGreeks(currency: string): Promise<{ delta: number; gamma: number; vega: number; theta: number }>;
+  getTickerPrice(instrumentId: string): Promise<number>;
+  placeOrder(order: {
+    instrumentId: string;
+    side: string;
+    quantity: number;
+    type: string;
+    strategyId: string;
+  }): Promise<{ orderId: string; status: string }>;
+}
+
+interface OptionsBotCycleOptions {
+  currency?: string;
+  txCost?: number;
+  riskAversion?: number;
+  maxGamma?: number;
+  maxVega?: number;
+  maxDelta?: number;
+  dryRun?: boolean;
+  testnet?: boolean;
+  adapter?: OptionsBotAdapter;
+}
+
+interface HedgeOrderIntent {
+  instrumentId: string;
+  side: string;
+  quantity: number;
+  type: string;
+  netDeltaUsd: number;
+  contracts: number;
+}
+
 /**
  * Options Delta-Neutral Bot Runner Cycle
  *
@@ -32,7 +65,7 @@ const {
  *
  * Execution cycle: discrete options delta calculation with inverse perpetual futures hedging on boundary breaches.
  */
-async function runOptionsBotCycle(options = {}) {
+async function runOptionsBotCycle(options: OptionsBotCycleOptions = {}) {
   const currency = String(options.currency || 'BTC').toUpperCase();
   const txCost = options.txCost != null ? Number(options.txCost) : 0.0005;
   const riskAversion = options.riskAversion != null ? Number(options.riskAversion) : 0.1;
@@ -90,8 +123,8 @@ async function runOptionsBotCycle(options = {}) {
   });
 
   // 4. Calculate Sizing & Execute Hedge
-  let hedgeOrder = null;
-  let executionResult = null;
+  let hedgeOrder: HedgeOrderIntent | null = null;
+  let executionResult: { orderId: string; status: string } | null = null;
 
   if (band.needsRebalance) {
     const sizing = calculateInverseHedgeContracts(band.excessDelta, spotPrice, 10);
@@ -131,7 +164,7 @@ async function runOptionsBotCycle(options = {}) {
   };
 }
 
-async function commandOptionsBotRunner(args = []) {
+async function commandOptionsBotRunner(args: string[] = []) {
   const currency = optionValue(args, '--currency', 'BTC');
   const maxGamma = numericOption(args, '--max-gamma', 50.0);
   const maxVega = numericOption(args, '--max-vega', 10000.0);

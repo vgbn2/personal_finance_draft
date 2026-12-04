@@ -6,21 +6,21 @@ const {
   printPayload,
   REPO_ROOT,
 } = require('../../lib/utils.ts');
-const { readStrategyRegistry } = require('../strategies/strategy.js');
+const { readStrategyRegistry } = require('../strategies/strategy.ts');
 const { inspectStrategyFile } = require('../strategies/strategy_presenter.ts');
 const { runBackend } = require('../../../../backend/api/services/cli_executor_cache.ts');
-const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
-const { backendAvailable } = require('../../../../shared/lib/runtime/backend_bridge.js');
+const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.ts');
+const { backendAvailable } = require('../../../../shared/lib/runtime/backend_bridge.ts');
 const {
   buildResearchRunSpec,
   buildStrategyCapabilityRegistry,
   selectInternalEvaluators,
-} = require('../../../../shared/lib/strategy/sweep_contracts.js');
+} = require('../../../../shared/lib/strategy/sweep_contracts.ts');
 const {
   buildResearchDatasetCatalog,
 } = require('../../../../shared/lib/market/research_dataset_catalog.ts');
 
-function errorPayload(error, details = {}) {
+function errorPayload(error: string, details: Record<string, unknown> = {}) {
   return {
     type: 'global_sweep_result',
     schema_version: 2,
@@ -32,37 +32,37 @@ function errorPayload(error, details = {}) {
   };
 }
 
-function strictNumericValue(args, name, fallback) {
+function strictNumericValue(args: string[], name: string, fallback: number | null): number | null {
   const raw = optionValue(args, name, null);
   if (raw === null) return fallback;
   const value = Number(raw);
   return Number.isFinite(value) ? value : null;
 }
 
-function parsePositiveInteger(args, name, fallback) {
+function parsePositiveInteger(args: string[], name: string, fallback: number | null): number | null {
   const value = strictNumericValue(args, name, fallback);
-  return Number.isSafeInteger(value) && value > 0 ? value : null;
+  return value !== null && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
-function parseFiniteNumber(args, name, fallback) {
+function parseFiniteNumber(args: string[], name: string, fallback: number | null): number | null {
   return strictNumericValue(args, name, fallback);
 }
 
 function inspectConfiguredStrategies() {
-  return readStrategyRegistry().map((filePath) => inspectStrategyFile(filePath));
+  return readStrategyRegistry().map((filePath: string) => inspectStrategyFile(filePath));
 }
 
-function nativeDatasetArg(datasets) {
+function nativeDatasetArg(datasets: Array<{ family: string; symbol: string; timeframe: string; fingerprint: string }>) {
   return datasets
-    .map((row) => `${row.family}:${row.symbol}@${row.timeframe}#${row.fingerprint}`)
+    .map((row: { family: string; symbol: string; timeframe: string; fingerprint: string }) => `${row.family}:${row.symbol}@${row.timeframe}#${row.fingerprint}`)
     .join(',');
 }
 
-function nativeEvaluatorArg(evaluators) {
-  return evaluators.map((row) => row.native_archetype).join(',');
+function nativeEvaluatorArg(evaluators: Array<{ native_archetype: string }>) {
+  return evaluators.map((row: { native_archetype: string }) => row.native_archetype).join(',');
 }
 
-function renderSweep(payload) {
+function renderSweep(payload: Record<string, any>) {
   const lines = [
     '',
     '=== RESEARCH-ONLY GLOBAL PROXY SWEEP ===',
@@ -92,7 +92,7 @@ function renderSweep(payload) {
   return lines.join('\n');
 }
 
-async function compileSweepPreflight(args) {
+async function compileSweepPreflight(args: string[]) {
   const evaluators = selectInternalEvaluators(optionValue(args, '--evaluators', 'proxy'));
   const capabilityRegistry = buildStrategyCapabilityRegistry(inspectConfiguredStrategies());
   const maxBars = parsePositiveInteger(args, '--max-bars', 50000);
@@ -142,7 +142,7 @@ async function compileSweepPreflight(args) {
   };
 }
 
-async function commandSweep(args) {
+async function commandSweep(args: string[]) {
   if (!backendAvailable() && !findBackendBinary({ repoRoot: REPO_ROOT })) {
     const payload = errorPayload('native_backend_binary_not_found', {
       hint: 'Build native C++ core via npm run native:build',

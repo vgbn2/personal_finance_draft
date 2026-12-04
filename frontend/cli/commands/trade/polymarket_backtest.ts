@@ -11,13 +11,116 @@ const {
   inferWinner,
   gammaFinalPrice,
   buildPriceSeries,
-} = require('../../../../shared/lib/market/polymarket_history.js');
+} = require('../../../../shared/lib/market/polymarket_history.ts');
 const {
   estimatePolymarketExecutionCost,
   rollingWindowBars,
 } = require('../../../../shared/lib/market/polymarket_features.ts');
 
-function resolveOutcome(market) {
+interface PricePoint {
+  timestamp: string | number;
+  price: number;
+}
+
+interface SignalEntry {
+  price: number;
+  timestamp: string | number;
+}
+
+interface PolymarketMarket {
+  id?: string;
+  market_id?: string;
+  question?: string;
+  title?: string;
+  resolution_price?: number;
+  end_date?: string;
+  endDate?: string;
+  close_time?: string;
+  created_at?: string;
+  createdAt?: string;
+  start_date?: string;
+  startDate?: string;
+  volume?: number | string;
+  conditionId?: string;
+  condition_id?: string;
+  [key: string]: unknown;
+}
+
+interface BacktestTotals {
+  totalPnl: number;
+  grossPnl: number;
+  totalExecutionCost: number;
+  wins: number;
+  trades: number;
+  gammaFallbacks: number;
+  gammaSkipped: number;
+  fallbackOnlyCount: number;
+  archivePriceHits: number;
+  repairedMissing: number;
+  equity: number;
+  peakEquity: number;
+  maxDrawdown: number;
+  totalHoldHours: number;
+  holdCount: number;
+  orderbookLiteCaptured: number;
+  orderbookLiteFailures: number;
+}
+
+interface BacktestOptions {
+  tagId: number;
+  daysBack: number;
+  strategy: string;
+  maxMarkets: number;
+  entryThreshold: number;
+  interval: string;
+  archiveRoot: string | undefined;
+  fromArchive: boolean;
+  repairMissing: boolean;
+  fee: number;
+  halfSpreadEstimate: number;
+  impactY: number;
+  orderNotional: number;
+  rollingMarketVolume: number | undefined;
+  noCache: boolean;
+}
+
+interface BacktestLoaders {
+  fetchMarkets: (params: Record<string, unknown>) => Promise<{ ok: boolean; source?: string; data: PolymarketMarket[]; error?: string }>;
+  fetchHistory: (tokenId: string, interval: string, noCache: boolean, extra?: Record<string, unknown>) => Promise<{ ok: boolean; source?: string; data: unknown[] }>;
+  loadMarkets: (opts: Record<string, unknown>) => PolymarketMarket[];
+  loadPrices: (tokenId: string, opts: Record<string, unknown>) => unknown[];
+  summarizeArchive: (root: string | undefined) => unknown;
+}
+
+interface BacktestCaptureConfig {
+  enabled: boolean;
+  capture: (market: PolymarketMarket, tokenId: string, opts: Record<string, unknown>) => Promise<{ ok: boolean; rows?: Record<string, unknown>[] }>;
+  archiveRoot: string | undefined;
+  pmxtApiKey: string;
+  pmxtBaseUrl: string;
+  throttleMs: number;
+}
+
+interface MarketHistory {
+  series: PricePoint[];
+  historySource: string;
+  skipMarket?: boolean;
+}
+
+interface OrderbookPair {
+  entry: Record<string, unknown> | null;
+  exit: Record<string, unknown> | null;
+}
+
+interface EvaluatedTrade {
+  grossPnl: number;
+  executionCost: number;
+  pnl: number;
+  hold: number | null;
+  result: Record<string, unknown>;
+}
+
+function resolveOutcome(market: PolymarketMarket): { yesWon: boolean; resolutionPrice: number } {
   if (Number.isFinite(Number(market && market.resolution_price))) {
     const resolutionPrice = Number(market.resolution_price);
     return { yesWon: resolutionPrice >= 0.5, resolutionPrice };
@@ -25,7 +128,7 @@ function resolveOutcome(market) {
   return inferWinner(market);
 }
 
-function holdHours(entryTimestamp, market) {
+function holdHours(entryTimestamp: string | number | undefined, market: PolymarketMarket): number | null {
   const start = entryTimestamp ? new Date(entryTimestamp).getTime() : NaN;
   const rawEnd = market && (market.end_date || market.endDate || market.close_time);
   const end = rawEnd ? new Date(rawEnd).getTime() : NaN;
@@ -33,18 +136,18 @@ function holdHours(entryTimestamp, market) {
   return Math.round(((end - start) / 3600000) * 100) / 100;
 }
 
-function round4(value) {
+function round4(value: unknown): number {
   return Math.round(Number(value || 0) * 10000) / 10000;
 }
 
-function sleep(ms) {
+function sleep(ms: unknown): Promise<void> {
   const delay = Number(ms);
   if (!Number.isFinite(delay) || delay <= 0) return Promise.resolve();
   return new Promise((resolve) => setTimeout(resolve, delay));
 }
 
-function rollingVolatilityAtEntry(series, entry, interval) {
-  const index = series.findIndex((point) => (
+function rollingVolatilityAtEntry(series: PricePoint[], entry: SignalEntry, interval: string): number {
+  const index = series.findIndex((point: PricePoint) => (
     point.timestamp === entry.timestamp && point.price === entry.price
   ));
   if (index < 0) return 0;
@@ -56,15 +159,15 @@ function rollingVolatilityAtEntry(series, entry, interval) {
   }
   const prices = series
     .slice(Math.max(0, index - windowBars + 1), index + 1)
-    .map((point) => Number(point.price))
+    .map((point: PricePoint) => Number(point.price))
     .filter(Number.isFinite);
   if (prices.length < 2) return 0;
-  const avg = prices.reduce((sum, price) => sum + price, 0) / prices.length;
-  const variance = prices.reduce((sum, price) => sum + (price - avg) ** 2, 0) / prices.length;
+  const avg = prices.reduce((sum: number, price: number) => sum + price, 0) / prices.length;
+  const variance = prices.reduce((sum: number, price: number) => sum + (price - avg) ** 2, 0) / prices.length;
   return Math.sqrt(variance);
 }
 
-function volumeForCostModel(market, fallback) {
+function volumeForCostModel(market: PolymarketMarket, fallback: unknown): number {
   const override = Number(fallback);
   if (Number.isFinite(override) && override > 0) return override;
   const volume = Number(market && market.volume);
@@ -75,33 +178,33 @@ function volumeForCostModel(market, fallback) {
  * Apply low_prob_dip strategy: enter when earliest price ≤ entryThreshold,
  * exit at resolution (yesWon → 1.0, else 0.0).
  */
-function signalLowProbDip(series, opts) {
+function signalLowProbDip(series: PricePoint[], opts: { entryThreshold?: number }): SignalEntry | null {
   const threshold = opts.entryThreshold || 0.15;
   const early = series.slice(0, Math.min(5, series.length));
-  const candidate = early.find((pt) => pt.price <= threshold);
+  const candidate = early.find((pt: PricePoint) => pt.price <= threshold);
   return candidate ? { price: candidate.price, timestamp: candidate.timestamp } : null;
 }
 
 /**
  * Apply mean_revert strategy: enter when price dips below MA − 1 std dev.
  */
-function signalMeanRevert(series) {
+function signalMeanRevert(series: PricePoint[]): SignalEntry | null {
   if (series.length < 5) return null;
   for (let i = 4; i < series.length; i += 1) {
-    const window = series.slice(0, i + 1).map((point) => Number(point.price)).filter(Number.isFinite);
+    const window = series.slice(0, i + 1).map((point: PricePoint) => Number(point.price)).filter(Number.isFinite);
     if (window.length < 5) continue;
-    const ma = window.reduce((s, p) => s + p, 0) / window.length;
-    const variance = window.reduce((s, p) => s + (p - ma) ** 2, 0) / window.length;
+    const ma = window.reduce((s: number, p: number) => s + p, 0) / window.length;
+    const variance = window.reduce((s: number, p: number) => s + (p - ma) ** 2, 0) / window.length;
     const trigger = ma - Math.sqrt(variance);
     const point = series[i];
-    if (point.price < trigger) return { price: point.price, timestamp: point.timestamp };
+    if (point && point.price < trigger) return { price: point.price, timestamp: point.timestamp };
   }
   return null;
 }
 
 const FALLBACK_CAPTURE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
-function createBacktestTotals() {
+function createBacktestTotals(): BacktestTotals {
   return {
     totalPnl: 0,
     grossPnl: 0,
@@ -123,7 +226,7 @@ function createBacktestTotals() {
   };
 }
 
-async function loadBacktestMarkets(opts, options, loaders) {
+async function loadBacktestMarkets(opts: Record<string, unknown>, options: BacktestOptions, loaders: BacktestLoaders) {
   if (options.fromArchive && opts._fetchMarkets === undefined) {
     const archived = loaders.loadMarkets({ root: options.archiveRoot });
     if (archived.length > 0) {
@@ -142,7 +245,14 @@ async function loadBacktestMarkets(opts, options, loaders) {
   return { marketsResult, archiveCoverage: null };
 }
 
-async function loadMarketHistory(market, tokenId, marketSource, options, loaders, totals) {
+async function loadMarketHistory(
+  market: PolymarketMarket,
+  tokenId: string,
+  marketSource: string | undefined,
+  options: BacktestOptions,
+  loaders: BacktestLoaders,
+  totals: BacktestTotals,
+): Promise<MarketHistory | null> {
   let rawHistory = [];
   let historySource = marketSource || 'api';
   const conditionId = market && (market.conditionId || market.condition_id);
@@ -167,7 +277,7 @@ async function loadMarketHistory(market, tokenId, marketSource, options, loaders
   return { series: buildPriceSeries(rawHistory), historySource };
 }
 
-function applyGammaFallback(market, marketHistory, totals) {
+function applyGammaFallback(market: PolymarketMarket, marketHistory: MarketHistory, totals: BacktestTotals): MarketHistory {
   if (marketHistory.series.length > 0) return { ...marketHistory, skipMarket: false };
 
   const finalPrice = gammaFinalPrice(market);
@@ -187,7 +297,7 @@ function applyGammaFallback(market, marketHistory, totals) {
   };
 }
 
-function fallbackCaptureWindow(market) {
+function fallbackCaptureWindow(market: PolymarketMarket): { openSince: number; endSince: number } {
   const endRaw = market.end_date || market.endDate || market.close_time || null;
   const createdRaw = market.created_at || market.createdAt || market.start_date || market.startDate || null;
   const endSince = endRaw ? new Date(endRaw).getTime() : NaN;
@@ -198,7 +308,12 @@ function fallbackCaptureWindow(market) {
   return { openSince, endSince };
 }
 
-async function captureOrderbookSnapshot(market, tokenId, request, options) {
+async function captureOrderbookSnapshot(
+  market: PolymarketMarket,
+  tokenId: string,
+  request: Record<string, unknown>,
+  options: BacktestCaptureConfig,
+): Promise<{ captured: number; failures: number; first: Record<string, unknown> | null }> {
   const captured = await options.capture(market, tokenId, {
     root: options.archiveRoot,
     ...request,
@@ -215,12 +330,12 @@ async function captureOrderbookSnapshot(market, tokenId, request, options) {
   };
 }
 
-function recordCaptureTotals(totals, captureResult) {
+function recordCaptureTotals(totals: BacktestTotals, captureResult: { captured: number; failures: number }): void {
   totals.orderbookLiteCaptured += captureResult.captured;
   totals.orderbookLiteFailures += captureResult.failures;
 }
 
-async function captureFallbackOrderbooks(market, tokenId, options, totals) {
+async function captureFallbackOrderbooks(market: PolymarketMarket, tokenId: string, options: BacktestCaptureConfig, totals: BacktestTotals): Promise<void> {
   const { openSince, endSince } = fallbackCaptureWindow(market);
   if (Number.isFinite(openSince)) {
     const openBook = await captureOrderbookSnapshot(market, tokenId, {
@@ -241,7 +356,7 @@ async function captureFallbackOrderbooks(market, tokenId, options, totals) {
   }
 }
 
-async function captureTradeOrderbooks(market, tokenId, entry, options, totals) {
+async function captureTradeOrderbooks(market: PolymarketMarket, tokenId: string, entry: SignalEntry, options: BacktestCaptureConfig, totals: BacktestTotals): Promise<OrderbookPair> {
   const entrySince = new Date(entry.timestamp).getTime();
   const entryBook = await captureOrderbookSnapshot(market, tokenId, {
     role: 'entry',
@@ -266,13 +381,20 @@ async function captureTradeOrderbooks(market, tokenId, entry, options, totals) {
   };
 }
 
-function selectStrategyEntry(series, strategy, entryThreshold) {
+function selectStrategyEntry(series: PricePoint[], strategy: string, entryThreshold: number): SignalEntry | { error: string } | null {
   if (strategy === 'low_prob_dip') return signalLowProbDip(series, { entryThreshold });
   if (strategy === 'mean_revert') return signalMeanRevert(series);
   return { error: `Unknown strategy '${strategy}'. Use: low_prob_dip | mean_revert` };
 }
 
-function evaluateTrade(market, tokenId, marketHistory, entry, orderbooks, options) {
+function evaluateTrade(
+  market: PolymarketMarket,
+  tokenId: string,
+  marketHistory: MarketHistory,
+  entry: SignalEntry,
+  orderbooks: OrderbookPair,
+  options: BacktestOptions,
+): EvaluatedTrade {
   const { yesWon, resolutionPrice } = resolveOutcome(market);
   const entryOrderbook = orderbooks.entry;
   const executionCost = estimatePolymarketExecutionCost({
@@ -317,7 +439,7 @@ function evaluateTrade(market, tokenId, marketHistory, entry, orderbooks, option
   };
 }
 
-function recordTrade(totals, trade) {
+function recordTrade(totals: BacktestTotals, trade: EvaluatedTrade): void {
   totals.trades += 1;
   totals.grossPnl += trade.grossPnl;
   totals.totalExecutionCost += trade.executionCost;
@@ -326,13 +448,20 @@ function recordTrade(totals, trade) {
   totals.equity += trade.pnl;
   totals.peakEquity = Math.max(totals.peakEquity, totals.equity);
   totals.maxDrawdown = Math.max(totals.maxDrawdown, totals.peakEquity - totals.equity);
-  if (Number.isFinite(trade.hold)) {
+  if (trade.hold !== null && Number.isFinite(trade.hold)) {
     totals.totalHoldHours += trade.hold;
     totals.holdCount += 1;
   }
 }
 
-function buildBacktestReport(options, marketsResult, archiveCoverage, markets, totals, results) {
+function buildBacktestReport(
+  options: BacktestOptions,
+  marketsResult: { source?: string },
+  archiveCoverage: unknown,
+  markets: PolymarketMarket[],
+  totals: BacktestTotals,
+  results: Record<string, unknown>[],
+) {
   return {
     ok: true,
     strategy: options.strategy,
@@ -375,28 +504,28 @@ function buildBacktestReport(options, marketsResult, archiveCoverage, markets, t
   };
 }
 
-function resolveBacktestConfiguration(opts) {
-  const valueOrDefault = (name, fallback) => (
-    opts[name] === undefined ? fallback : opts[name]
+function resolveBacktestConfiguration(opts: Record<string, unknown>): { options: BacktestOptions; loaders: BacktestLoaders; capture: BacktestCaptureConfig } {
+  const valueOrDefault = <T>(name: string, fallback: T): T => (
+    opts[name] === undefined ? fallback : (opts[name] as T)
   );
-  const options = {
+  const options: BacktestOptions = {
     tagId: valueOrDefault('tagId', 21),
     daysBack: valueOrDefault('daysBack', 365),
     strategy: valueOrDefault('strategy', 'low_prob_dip'),
     maxMarkets: valueOrDefault('maxMarkets', 20),
     entryThreshold: valueOrDefault('entryThreshold', 0.15),
     interval: valueOrDefault('interval', '1d'),
-    archiveRoot: opts.archiveRoot,
+    archiveRoot: opts.archiveRoot as string | undefined,
     fromArchive: valueOrDefault('fromArchive', true),
     repairMissing: valueOrDefault('repairMissing', false),
     fee: valueOrDefault('fee', 0),
     halfSpreadEstimate: valueOrDefault('halfSpreadEstimate', 0.01),
     impactY: valueOrDefault('impactY', 1),
     orderNotional: valueOrDefault('orderNotional', 10),
-    rollingMarketVolume: opts.rollingMarketVolume,
+    rollingMarketVolume: opts.rollingMarketVolume as number | undefined,
     noCache: valueOrDefault('noCache', false),
   };
-  const loaders = {
+  const loaders: BacktestLoaders = {
     fetchMarkets: valueOrDefault('_fetchMarkets', fetchResolvedGammaMarkets),
     fetchHistory: valueOrDefault('_fetchHistory', fetchClobPriceHistory),
     loadMarkets: valueOrDefault('_loadMarkets', loadArchivedMarketIndex),
@@ -424,13 +553,13 @@ function resolveBacktestConfiguration(opts) {
  *   opts._fetchMarkets  — replaces fetchResolvedGammaMarkets
  *   opts._fetchHistory  — replaces fetchClobPriceHistory
  */
-async function runPolymarketBacktest(opts = {}) {
+async function runPolymarketBacktest(opts: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
   const { options, loaders, capture } = resolveBacktestConfiguration(opts);
   const { marketsResult, archiveCoverage } = await loadBacktestMarkets(opts, options, loaders);
-  if (!marketsResult.ok) return { ok: false, error: marketsResult.error };
+  if (!marketsResult.ok) return { ok: false, error: 'error' in marketsResult ? marketsResult.error : 'Failed to load markets' };
 
   const markets = marketsResult.data.slice(0, options.maxMarkets);
-  const results = [];
+  const results: Record<string, unknown>[] = [];
   const totals = createBacktestTotals();
 
   for (const market of markets) {
@@ -460,7 +589,7 @@ async function runPolymarketBacktest(opts = {}) {
       options.strategy,
       options.entryThreshold,
     );
-    if (entry && entry.error) return { ok: false, error: entry.error };
+    if (entry && 'error' in entry) return { ok: false, error: entry.error };
 
     if (!entry) {
       if (capture.enabled) {
@@ -480,7 +609,7 @@ async function runPolymarketBacktest(opts = {}) {
   return buildBacktestReport(options, marketsResult, archiveCoverage, markets, totals, results);
 }
 
-async function runPolymarketOrderbookLiteBackfill(opts = {}) {
+async function runPolymarketOrderbookLiteBackfill(opts: Record<string, unknown> = {}) {
   const result = await runPolymarketBacktest({
     ...opts,
     captureOrderbookLite: true,

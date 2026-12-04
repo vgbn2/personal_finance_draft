@@ -14,18 +14,18 @@ const {
 
 const DEFAULT_TIMEFRAMES = Object.freeze(['5m', '15m', '30m', '1h', '4h', '1d']);
 
-function padCell(text, width, alignRight = false) {
+function padCell(text: unknown, width: number, alignRight = false): string {
   const str = String(text || '');
   if (str.length >= width) return str.slice(0, width);
   return alignRight ? str.padStart(width) : str.padEnd(width);
 }
 
-function formatReturnPct(value) {
+function formatReturnPct(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return A.muted(padCell('N/A', 9, true));
   }
   const pct = value * 100;
-  let text;
+  let text: string;
   const absVal = Math.abs(value);
   if (absVal >= 1000000) {
     text = (value >= 0 ? '+' : '') + (value / 1000000).toFixed(1) + 'M';
@@ -42,12 +42,12 @@ function formatReturnPct(value) {
   return A.muted(padded);
 }
 
-function pruneStrategyName(name) {
+function pruneStrategyName(name: unknown): string {
   if (!name) return '';
   return String(name).replace(/_(?=[a-z0-9]*\d)[a-z0-9]{6,12}$/i, '');
 }
 
-function renderMassBtMatrix(payload) {
+function renderMassBtMatrix(payload: Record<string, any>): string {
   const timeframes = payload.timeframes || DEFAULT_TIMEFRAMES;
   const strategies = payload.matrix || [];
   const lineDivider = '+' + '-'.repeat(27) + timeframes.map(() => '+' + '-'.repeat(15)).join('') + '+' + '-'.repeat(11) + '+';
@@ -96,12 +96,12 @@ function renderMassBtMatrix(payload) {
   return lines.join('\n');
 }
 
-async function commandMassBt(args) {
+async function commandMassBt(args: string[]): Promise<number> {
   const startedAt = Date.now();
-  const { readStrategyRegistry, inspectStrategyFile } = require('../strategies/strategy.js');
-  const { runBacktest } = require('../../../../shared/lib/strategy/backtest.js');
-  const bridge = require('../../../../shared/lib/runtime/backend_bridge.js');
-  const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
+  const { readStrategyRegistry, inspectStrategyFile } = require('../strategies/strategy.ts');
+  const { runBacktest } = require('../../../../shared/lib/strategy/backtest.ts');
+  const bridge = require('../../../../shared/lib/runtime/backend_bridge.ts');
+  const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.ts');
 
   const sampleMode = hasFlag(args, '--sample');
   const engineInfo = sampleMode
@@ -116,18 +116,18 @@ async function commandMassBt(args) {
   }
 
   const rawTfs = optionValue(args, '--timeframes', null);
-  const timeframes = rawTfs ? rawTfs.split(',').map(s => s.trim()).filter(Boolean) : [...DEFAULT_TIMEFRAMES];
+  const timeframes: string[] = rawTfs ? rawTfs.split(',').map((s: string) => s.trim()).filter(Boolean) : [...DEFAULT_TIMEFRAMES];
   const positionSizePct = numericOption(args, '--position-size-pct', 0.1);
   const requestedDays = Math.max(0, Math.floor(numericOption(args, '--days', 0)));
   const maxBars = numericOption(args, '--max-bars', requestedDays > 0 ? 0 : 5000);
 
-  const matrix = [];
+  const matrix: any[] = [];
   let totalEvaluated = 0;
 
   if (engineInfo.useNative) {
-    let cppRes;
-    const metaList = files.map(inspectStrategyFile).filter(m => m && m.ok);
-    const specsPayload = metaList.map(m => ({
+    let cppRes: any;
+    const metaList: any[] = files.map(inspectStrategyFile).filter((m: any) => m && m.ok);
+    const specsPayload = metaList.map((m: any) => ({
       name: m.name,
       symbols: m.universe || [],
       threshold: m.signalThreshold || 0.65,
@@ -147,11 +147,11 @@ async function commandMassBt(args) {
     }, args);
 
     if (cppRes && cppRes.ok && Array.isArray(cppRes.results)) {
-      const byStrategy = new Map();
+      const byStrategy = new Map<string, any>();
 
       for (const r of cppRes.results) {
         if (!byStrategy.has(r.strategy)) {
-          const meta = metaList.find(m => m.name === r.strategy) || {};
+          const meta = metaList.find((m: any) => m.name === r.strategy) || {};
           byStrategy.set(r.strategy, {
             name: r.strategy,
             kind: meta.kind || 'momentum',
@@ -215,7 +215,15 @@ async function commandMassBt(args) {
       const meta = inspectStrategyFile(file);
       if (!meta || !meta.ok) continue;
 
-      const strategyResult = {
+      const strategyResult: {
+        name: any;
+        kind: any;
+        family: any;
+        universe: any;
+        timeframes: Record<string, any>;
+        best_tf: string | null | undefined;
+        best_return: number;
+      } = {
         name: meta.name,
         kind: meta.kind,
         family: meta.family,
@@ -242,7 +250,7 @@ async function commandMassBt(args) {
           };
 
           const featureFrame = {
-            features: (meta.universe || ['SPY']).map(s => ({ symbol: s, timeframe: tf }))
+            features: (meta.universe || ['SPY']).map((s: string) => ({ symbol: s, timeframe: tf }))
           };
 
           const res = runBacktest(featureFrame, btOptions);

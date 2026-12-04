@@ -9,15 +9,15 @@ const {
   resolveCommoditySymbol, resolveEquityOrIndexSymbol, resolveStooqSymbol
 } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
-const { DEFAULT_PORTFOLIO } = require('../../../../shared/lib/runtime/paths.js');
-const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.js');
-const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.js');
-const { compareModels } = require('../../../../shared/lib/ml/models.js');
-const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.js');
+const { DEFAULT_PORTFOLIO } = require('../../../../shared/lib/runtime/paths.ts');
+const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.ts');
+const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.ts');
+const { compareModels } = require('../../../../shared/lib/ml/models.ts');
+const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.ts');
 const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
 const A = require('../../../../shared/lib/ui/ansi.ts');
-const { buildTradeGatewayLaunch, runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.js');
-const { parseGatewayJsonOutput } = require('../trade/trade_polymarket.js');
+const { buildTradeGatewayLaunch, runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.ts');
+const { parseGatewayJsonOutput } = require('../trade/trade_polymarket.ts');
 const { buildAggregatedPortfolioSnapshot } = require('../../../../backend/execution/src/polymarket/index.ts');
 const { resolveRuntimePolicy } = require('../../../../shared/lib/settings/runtime_policy.ts');
 
@@ -25,11 +25,11 @@ const utils = require('../../lib/utils.ts');
 const { usage, helpText, pageText, optionValue, hasFlag, printPayload, currentPhaseLabel, formatHumanNumber, formatHumanPayload, renderHumanValue, safeReadJson, labelState, numericOption } = utils;
 const { REPO_ROOT, DEFAULT_SNAPSHOT, DEFAULT_QUALITY_REPORT, DEFAULT_HISTORY, DEFAULT_FEATURES, DEFAULT_MODEL_REPORT, DEFAULT_BACKTEST, DEFAULT_STATE_PATH, BACKEND_CANDIDATES, HELP_TOPICS } = utils;
 
-const { backendAvailability, runBackendStatus } = require('../tools/backend.js');
+const { backendAvailability, runBackendStatus } = require('../tools/backend.ts');
 
 
 
-function summarizeModelCard(report) {
+function summarizeModelCard(report: Record<string, any> | null | undefined) {
   const winner = report && report.winner ? report.winner : null;
   const top = winner || (report && Array.isArray(report.models) && report.models[0]) || null;
   return {
@@ -48,7 +48,7 @@ function summarizeModelCard(report) {
   };
 }
 
-function summarizeBacktestCard(report) {
+function summarizeBacktestCard(report: Record<string, any> | null | undefined) {
   let backtestState = 'warn';
   if (report) {
     const negativeEv = Boolean(report.metrics && report.metrics.expected_value < 0);
@@ -73,7 +73,7 @@ function summarizeBacktestCard(report) {
   };
 }
 
-function summarizeStatusCard(snapshot, quality) {
+function summarizeStatusCard(snapshot: Record<string, any> | null | undefined, quality: Record<string, any> | null | undefined) {
   const report = quality || {};
   const ok = Boolean(report.ok);
   const state = ok ? 'ok' : 'warn';
@@ -94,7 +94,7 @@ function summarizeStatusCard(snapshot, quality) {
   };
 }
 
-function summarizeFeaturesCard(features) {
+function summarizeFeaturesCard(features: Record<string, any> | null | undefined) {
   const featureFrame = features || {};
   const count = featureFrame.feature_count ?? (Array.isArray(featureFrame.features) ? featureFrame.features.length : 0);
   return {
@@ -149,7 +149,7 @@ function summarizeOptionsCard() {
 // portfolio.json (mode/cash/positions/open_orders/last_mark_at -- no equity
 // field at all today, so the card always showed "portfolio unavailable")
 // and never touched Polymarket. Reuses the exact spawnSync+parse pattern
-// already proven in trade_polymarket.js's own portfolio fetch (timeout:
+// already proven in trade_polymarket.ts's own portfolio fetch (timeout:
 // 10000) -- returns null on any failure (not configured, unreachable,
 // timeout) so the cockpit degrades the same way it always has rather than
 // crashing or hanging the cockpit render.
@@ -174,13 +174,13 @@ function fetchPolymarketPortfolioForCockpit() {
 // full multi-broker aggregation). summarizePortfolioCard's own field
 // contract ({equity, exposure, drawdown, readiness, generated_at}) is left
 // unchanged; only the equity number gains Polymarket's contribution.
-function mergePolymarketIntoPortfolio(portfolio, polymarket) {
+function mergePolymarketIntoPortfolio(portfolio: Record<string, any> | null | undefined, polymarket: unknown) {
   const base = portfolio && typeof portfolio === 'object' ? portfolio : {};
   const aggregated = buildAggregatedPortfolioSnapshot([], polymarket);
-  const pmEntry = aggregated.brokers.find((b) => b.name === 'Polymarket') || null;
+  const pmEntry = aggregated.brokers.find((b: { name?: string }) => b.name === 'Polymarket') || null;
   const baseEquity = Number.isFinite(Number(base.equity)) ? Number(base.equity) : null;
   const pmEquity = pmEntry && pmEntry.status === 'connected' ? aggregated.total_equity : 0;
-  const merged = { ...base, polymarket: pmEntry };
+  const merged: Record<string, unknown> = { ...base, polymarket: pmEntry };
   // Omit the key entirely (rather than setting it to null) when neither side
   // has a value -- summarizePortfolioCard does Number.isFinite(Number(x)),
   // and Number(null) is 0 (finite!), so an explicit null would be
@@ -193,7 +193,7 @@ function mergePolymarketIntoPortfolio(portfolio, polymarket) {
   return merged;
 }
 
-function summarizePortfolioCard(portfolio) {
+function summarizePortfolioCard(portfolio: Record<string, any> | null | undefined) {
   const equity = portfolio && Number.isFinite(Number(portfolio.equity)) ? Number(portfolio.equity) : null;
   const exposure = portfolio && Number.isFinite(Number(portfolio.exposure)) ? Number(portfolio.exposure) : null;
   const credentialedPolymarketRead = Boolean(
@@ -220,7 +220,7 @@ function summarizePortfolioCard(portfolio) {
   };
 }
 
-function latestSeriesKey(record = {}) {
+function latestSeriesKey(record: Record<string, any> = {}) {
   return [
     record.family || 'unknown',
     record.symbol || record.underlying || record.series || record.location || record.region || record.country || record.chain || record.metric || 'unknown',
@@ -228,7 +228,7 @@ function latestSeriesKey(record = {}) {
   ].join(':');
 }
 
-function buildRecoveredSnapshotFromHistory(historySnapshot) {
+function buildRecoveredSnapshotFromHistory(historySnapshot: Record<string, any> | null | undefined) {
   const sourceSnapshot = historySnapshot && Array.isArray(historySnapshot.sources) ? historySnapshot : { sources: [], errors: [] };
   const latestBySeries = new Map();
 
@@ -259,7 +259,7 @@ function buildRecoveredSnapshotFromHistory(historySnapshot) {
   };
 }
 
-function detectScopedSnapshot(snapshot, report) {
+function detectScopedSnapshot(snapshot: Record<string, any> | null | undefined, report: Record<string, any> | null | undefined) {
   const sourceSnapshot = snapshot && typeof snapshot === 'object' ? snapshot : {};
   const scope = sourceSnapshot.snapshot_scope && typeof sourceSnapshot.snapshot_scope === 'object'
     ? sourceSnapshot.snapshot_scope
@@ -280,8 +280,8 @@ function detectScopedSnapshot(snapshot, report) {
     ? String(sourceSnapshot.macro_store.target_family)
     : null;
   const providerChecks = Array.isArray(sourceSnapshot.provider_checks) ? sourceSnapshot.provider_checks : [];
-  const targetFamilyFilter = providerChecks.find((check) => check && check.reason === 'target_family_filter' && check.target_family);
-  const families = new Set((Array.isArray(sourceSnapshot.sources) ? sourceSnapshot.sources : []).map((row) => row && row.family).filter(Boolean));
+  const targetFamilyFilter = providerChecks.find((check: any) => check && check.reason === 'target_family_filter' && check.target_family);
+  const families = new Set((Array.isArray(sourceSnapshot.sources) ? sourceSnapshot.sources : []).map((row: any) => row && row.family).filter(Boolean));
   const historicalPolicy = String(sourceSnapshot.quality_filter && sourceSnapshot.quality_filter.policy || '').includes('preserve_historical_records');
 
   if (macroStoreTargetFamily || targetFamilyFilter || (historicalPolicy && families.size === 1 && report && report.total_records > 0)) {
@@ -394,7 +394,7 @@ function loadSystemDoctorSummary() {
       json_cache_size_mb: storage.json_cache.total_size_mb,
       anti_oom: storage.anti_oom_gate.passed ? 'PASS' : 'WARN',
       anti_oom_passed: storage.anti_oom_gate.passed,
-      active_mocks: mocks.active_mocks.map((m) => m.env),
+      active_mocks: mocks.active_mocks.map((m: { env: string }) => m.env),
       live_trading: mocks.live_trading,
     };
   } catch (_) {
@@ -406,12 +406,12 @@ function loadStatusPortfolio() {
   try {
     const agg = runGatewayCommand(['aggregate_portfolio', '--json']);
     if (agg && agg.ok) {
-      const alpaca = agg.live_paper?.brokers?.find((b) => b.name?.includes('Alpaca'));
-      const polymarket = agg.live?.brokers?.find((b) => b.name?.includes('Polymarket'));
-      const deribit = agg.live_paper?.brokers?.find((b) => b.name?.includes('Deribit'))
-        || agg.live?.brokers?.find((b) => b.name?.includes('Deribit'));
+      const alpaca = agg.live_paper?.brokers?.find((b: any) => b.name?.includes('Alpaca'));
+      const polymarket = agg.live?.brokers?.find((b: any) => b.name?.includes('Polymarket'));
+      const deribit = agg.live_paper?.brokers?.find((b: any) => b.name?.includes('Deribit'))
+        || agg.live?.brokers?.find((b: any) => b.name?.includes('Deribit'));
       const paperBot = agg.paper;
-      const positions = (agg.live_paper?.positions || []).map((p) => ({
+      const positions = (agg.live_paper?.positions || []).map((p: any) => ({
         symbol: p.symbol,
         quantity: p.quantity,
         averagePrice: p.averagePrice,
@@ -464,7 +464,7 @@ function loadStatusPortfolio() {
         greeks: greeksInfo,
       };
 
-      const mt5Broker = agg.live?.brokers?.find((b) => b.name?.includes('MetaTrader') || b.name?.includes('MT5'));
+      const mt5Broker = agg.live?.brokers?.find((b: any) => b.name?.includes('MetaTrader') || b.name?.includes('MT5'));
       let mt5Info = null;
       if (mt5Broker && (mt5Broker.status === 'connected' || mt5Broker.ok)) {
         const bal = mt5Broker.balance || {};
@@ -508,11 +508,11 @@ function loadStatusPortfolio() {
   return null;
 }
 
-function loadStatusRisk(portfolio) {
+function loadStatusRisk(portfolio: Record<string, any> | null) {
   if (!portfolio) return null;
   const equity = portfolio.alpaca_paper?.equity ?? 100000;
-  const positions = portfolio.open_positions || [];
-  const grossExposure = positions.reduce((sum, p) => sum + Math.abs(p.marketValue || 0), 0);
+  const positions = (portfolio.open_positions || []) as Array<{ marketValue?: number }>;
+  const grossExposure = positions.reduce((sum: number, p) => sum + Math.abs(p.marketValue || 0), 0);
   const peakEquity = Math.max(100000, equity);
   const drawdown = peakEquity > 0 ? Math.max(0, (peakEquity - equity) / peakEquity) : 0;
   return {
@@ -524,7 +524,7 @@ function loadStatusRisk(portfolio) {
   };
 }
 
-function buildStatusPayload(snapshot, report, backend) {
+function buildStatusPayload(snapshot: Record<string, any> | null, report: Record<string, any>, backend: Record<string, any>) {
   const scoped = detectScopedSnapshot(snapshot, report);
   const freshnessScope = scoped.active ? 'last_fetch_snapshot_scoped' : 'last_fetch_snapshot';
   const quality = scoped.active ? 'scoped snapshot only' : (report.ok ? 'ok' : 'needs attention');
@@ -567,7 +567,7 @@ function buildStatusPayload(snapshot, report, backend) {
   };
 }
 
-function buildCockpitModel(opts = {}) {
+function buildCockpitModel(opts: { includePolymarket?: boolean; quoteState?: string } = {}) {
   // Use the recovering loader (not a raw file read) so a fresh checkout with no
   // last_fetch.json still presents a representative recovered_live snapshot.
   const snapshot = loadStatusSnapshot().snapshot;
@@ -629,7 +629,7 @@ async function quoteProviderHeaderState() {
   }
 }
 
-function renderCockpit(model) {
+function renderCockpit(model: ReturnType<typeof buildCockpitModel>) {
   // Rich-gated rule character: ═ when Unicode is available, = otherwise.
   const dline = A.richGlyph('dline', isRichTerminal);
   // Rich-gated status indicator: ■ when Unicode is available, * otherwise.
@@ -666,9 +666,9 @@ function renderCockpit(model) {
   return lines.join('\n');
 }
 
-function cockpitInspectPayload(name) {
+function cockpitInspectPayload(name: string) {
   const model = buildCockpitModel();
-  const lookup = {
+  const lookup: Record<string, unknown> = {
     status: model.cards[0],
     features: model.cards[1],
     model: model.cards[2],
@@ -679,7 +679,7 @@ function cockpitInspectPayload(name) {
   return lookup[name] || null;
 }
 
-function renderStatus(payload) {
+function renderStatus(payload: Record<string, any>) {
   const line = '-'.repeat(72);
   const lines = [`\n=== SYSTEM STATUS & HEALTH ===`];
   if (payload.doctor) {
@@ -767,7 +767,7 @@ function renderStatus(payload) {
   return lines.join('\n');
 }
 
-function commandStatus(args) {
+function commandStatus(args: string[]) {
   const loaded = loadStatusSnapshot();
   const snapshot = loaded.snapshot;
   const report = loaded.report;
@@ -783,7 +783,7 @@ function commandStatus(args) {
   return 0;
 }
 
-async function commandCockpit(args) {
+async function commandCockpit(args: string[]) {
   const quoteState = await quoteProviderHeaderState();
   const model = buildCockpitModel({ quoteState, includePolymarket: true });
   if (hasFlag(args, '--json')) {

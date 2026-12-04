@@ -2,8 +2,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 
-const { withProviderLogFilter, candlesToSources, recordBackfillSummary, loadUsableSources, validatedSnapshot, loadSampleSources, loadHistoricalSources, loadPredictionMarketHistory } = require('./research_sources.js');
-const { formatPercent, formatDecimal, formatBacktestLine, formatPanelLine, formatCompactPercent, ANSI_STRIP_RE, visibleLength, padVisibleRight, clipVisible, splitLines, shortTimestamp, shortDate, sampleSeries, drawBar, renderReturnTape, renderStressShape, renderSideBySide, renderVerdictBlock, renderFramedBlock, annualizedReturn, timeSpanYears, compactBenchmark, compactBenchmarks, buildTrustAssessment, backtestSummaryPayload, renderBacktestSummary } = require('./research_render.js');
+const { withProviderLogFilter, candlesToSources, recordBackfillSummary, loadUsableSources, validatedSnapshot, loadSampleSources, loadHistoricalSources, loadPredictionMarketHistory } = require('./research_sources.ts');
+const { formatPercent, formatDecimal, formatBacktestLine, formatPanelLine, formatCompactPercent, ANSI_STRIP_RE, visibleLength, padVisibleRight, clipVisible, splitLines, shortTimestamp, shortDate, sampleSeries, drawBar, renderReturnTape, renderStressShape, renderSideBySide, renderVerdictBlock, renderFramedBlock, annualizedReturn, timeSpanYears, compactBenchmark, compactBenchmarks, buildTrustAssessment, backtestSummaryPayload, renderBacktestSummary } = require('./research_render.ts');
 const {
   fetchBinanceBaseCandles, fetchCoinbaseBaseCandles,
   fetchStooqDailyHistory, fetchPolymarketHistoricalPrices,
@@ -14,25 +14,25 @@ const {
 
 const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
 const { guardEquitySessionBars } = require('../../../../shared/lib/market/equity_session.ts');
-const { upsertStrategyGradeRecord, inferStrategyTaxonomy, normalizeStrategyPath } = require('../../../../shared/lib/strategy/registry.js');
+const { upsertStrategyGradeRecord, inferStrategyTaxonomy, normalizeStrategyPath } = require('../../../../shared/lib/strategy/registry.ts');
 
-const { filterFeatureFrame, runBacktest, splitFeatureFrame, rollingWalkForward } = require('../../../../shared/lib/strategy/backtest.js');
+const { filterFeatureFrame, runBacktest, splitFeatureFrame, rollingWalkForward } = require('../../../../shared/lib/strategy/backtest.ts');
 
 const { calculateFeatureFrame, calculateRollingFeatureFrame,
-        DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.js');
+        DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.ts');
 
-const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.js');
+const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.ts');
 
 const { mergeSnapshots, readSnapshot,
-        validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.js');
+        validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.ts');
 
 const { runInteractiveMenu, handleIntersection, promptSelect,
         promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
 const { createProgress } = require('../../../tui/progress.ts');
 const { resolvePropFirmProfile } = require('../../../../shared/lib/profiles/prop_firms.ts');
-const { classifyStrategyAssetMode, formatStrategyAssetModeLabel } = require('../../../../shared/lib/strategy/registry.js');
+const { classifyStrategyAssetMode, formatStrategyAssetModeLabel } = require('../../../../shared/lib/strategy/registry.ts');
 
-const { loadResearchConfig } = require('../../lib/research_config.js');
+const { loadResearchConfig } = require('../../lib/research_config.ts');
 
 const utils = require('../../lib/utils.ts');
 
@@ -53,11 +53,11 @@ const {
   commandOptimize: rawCommandOptimize,
   commandEdgeDecay: rawCommandEdgeDecay,
   commandSweep: rawCommandSweep,
-} = require('./research_optimization.js');
+} = require('./research_optimization.ts');
 
 const researchConfig = loadResearchConfig();
 //dev suggest, what if i want to add more indicators?, then we have to manually add this to here
-function periodOptionsFromArgs(args) {
+function periodOptionsFromArgs(args: string[]) {
   const periods = researchConfig.indicator_periods || {};
   return {
     returnFast: numericOption(args, '--return-fast', periods.return_fast || DEFAULT_PERIODS.returnFast),
@@ -69,7 +69,7 @@ function periodOptionsFromArgs(args) {
   };
 }
 
-function periodOptionsFromStrategy(strategyMeta, args) {
+function periodOptionsFromStrategy(strategyMeta: Record<string, any> | null, args: string[]) {
   const cliPeriods = periodOptionsFromArgs(args);
   const strategyPeriods = strategyMeta?.indicator_periods || {};
   return {
@@ -82,7 +82,7 @@ function periodOptionsFromStrategy(strategyMeta, args) {
   };
 }
 
-function normalizeIndicatorFlags(strategyMeta) {
+function normalizeIndicatorFlags(strategyMeta: Record<string, any> | null) {
   const indicators = strategyMeta?.indicators || {};
   return {
     return_fast: indicators.return_fast !== false,
@@ -94,11 +94,11 @@ function normalizeIndicatorFlags(strategyMeta) {
   };
 }
 
-function buildOptimizationGrid(strategyMeta, args) {
+function buildOptimizationGrid(strategyMeta: Record<string, any> | null, args: string[]) {
   return rawBuildOptimizationGrid(strategyMeta, args, periodOptionsFromStrategy, normalizeIndicatorFlags);
 }
 
-function commandOptimize(args) {
+function commandOptimize(args: string[]) {
   return rawCommandOptimize(args, {
     periodOptionsFromStrategy,
     normalizeIndicatorFlags,
@@ -108,7 +108,7 @@ function commandOptimize(args) {
   });
 }
 
-function commandEdgeDecay(args) {
+function commandEdgeDecay(args: string[]) {
   return rawCommandEdgeDecay(args, {
     resolveStrategyBacktestDefaults,
     resolveStrategyPathInput,
@@ -119,7 +119,7 @@ function commandEdgeDecay(args) {
   });
 }
 
-function historicalWindowFromArgs(args, fallbackDays) {
+function historicalWindowFromArgs(args: string[], fallbackDays?: number) {
   const defaults = researchConfig.historical_defaults || {};
   const actualFallback = fallbackDays || defaults.fallback_days || 365;
   const days = Math.max(1, Math.floor(numericOption(args, '--days', actualFallback)));
@@ -131,30 +131,30 @@ function historicalWindowFromArgs(args, fallbackDays) {
   };
 }
 
-function filterCandlesByWindow(candles, window) {
+function filterCandlesByWindow(candles: any[], window: { startTs: number; endTs: number }) {
   const startMs = window.startTs * 1000;
   const endMs = window.endTs * 1000;
-  return candles.filter((candle) => {
+  return candles.filter((candle: any) => {
     const timestamp = Number(candle.openTime);
     return Number.isFinite(timestamp) && timestamp >= startMs && timestamp <= endMs;
   });
 }
 
-function cryptoLimitForWindow(timeframe, days, provider) {
-  const barsPerDay = {
+function cryptoLimitForWindow(timeframe: string, days: number, provider: string) {
+  const barsPerDay = ({
     '5m': 288,
     '15m': 96,
     '30m': 48,
     '1h': 24,
     '4h': 6,
     '1d': 1,
-  }[timeframe] || 1;
+  } as Record<string, number>)[timeframe] || 1;
   const requested = Math.max(1, Math.ceil(days * barsPerDay));
   const maxLimit = provider === 'coinbase' ? 300 : 1000;
   return Math.min(requested, maxLimit);
 }
 
-function inferSnapshotFamily(args, strategyMeta = null) {
+function inferSnapshotFamily(args: string[], strategyMeta: Record<string, any> | null = null) {
   const explicitFamily = optionValue(args, '--snapshot-family', null) || optionValue(args, '--family', null);
   if (explicitFamily) return explicitFamily;
 
@@ -162,11 +162,11 @@ function inferSnapshotFamily(args, strategyMeta = null) {
   const universe = symbols.length > 0 ? symbols : (Array.isArray(strategyMeta?.universe) ? strategyMeta.universe : []);
   if (!universe.length) return null;
 
-  const cryptoLike = universe.every((symbol) => /(?:USDT|USD|BTC|ETH)$/i.test(String(symbol || '')));
+  const cryptoLike = universe.every((symbol: unknown) => /(?:USDT|USD|BTC|ETH)$/i.test(String(symbol || '')));
   return cryptoLike ? 'crypto' : null;
 }
 
-function dateFilterOptionsFromArgs(args) {
+function dateFilterOptionsFromArgs(args: string[]) {
   return {
     timeframe: optionValue(args, '--timeframe', null),
     from: optionValue(args, '--from', null),
@@ -174,7 +174,7 @@ function dateFilterOptionsFromArgs(args) {
   };
 }
 
-function rejectDegradedResearchInput(quality, args, label) {
+function rejectDegradedResearchInput(quality: Record<string, any> | null, args: string[], label: string) {
   const message = backtestDataQualityError(quality, args);
   if (!message) return false;
   const error = `${label} input failed data-quality validation. ${message.replace(/^Data-quality validation failed[:.]?\s*/, '')}`;
@@ -186,7 +186,7 @@ function rejectDegradedResearchInput(quality, args, label) {
   return true;
 }
 
-function dataQualityIssueSummary(quality) {
+function dataQualityIssueSummary(quality: Record<string, any> | null) {
   if (!quality) return 'no blocking issues';
   const details = [];
   const errors = quality.counts?.error || 0;
@@ -200,7 +200,7 @@ function dataQualityIssueSummary(quality) {
   return details.length > 0 ? details.join(', ') : 'no blocking issues';
 }
 
-function backtestDataQualityError(quality, args) {
+function backtestDataQualityError(quality: Record<string, any> | null, args: string[]) {
   if (!quality || quality.ok || hasFlag(args, '--allow-degraded')) return null;
   return [
     `Data-quality validation failed: ${dataQualityIssueSummary(quality)}.`,
@@ -208,15 +208,15 @@ function backtestDataQualityError(quality, args) {
   ].join(' ');
 }
 
-function dataQualitySummary(quality) {
+function dataQualitySummary(quality: Record<string, any> | null) {
   if (!quality) return null;
   const issues = quality.issues || [];
-  const nonFreshnessIssues = issues.filter((issue) => issue.code !== 'stale_record');
+  const nonFreshnessIssues = issues.filter((issue: any) => issue.code !== 'stale_record');
   const displayIssues = nonFreshnessIssues.length ? nonFreshnessIssues : issues;
   const issueCodes = displayIssues
-    .map((issue) => issue.code)
+    .map((issue: any) => issue.code)
     .filter(Boolean);
-  const displayWarnings = nonFreshnessIssues.filter((issue) => issue.severity === 'warning').length;
+  const displayWarnings = nonFreshnessIssues.filter((issue: any) => issue.severity === 'warning').length;
   const topCodes = [...new Set(issueCodes)].slice(0, 4);
   const errors = quality.counts?.error || 0;
   const warnings = displayWarnings;
@@ -234,7 +234,7 @@ function dataQualitySummary(quality) {
   };
 }
 
-function backtestModeNote(sampleMode, quality) {
+function backtestModeNote(sampleMode: boolean, quality: Record<string, any> | null) {
   const base = sampleMode
     ? 'Sample mode - deterministic generated bars used; --days is ignored. Drop --sample to run on real historical bars.'
     : 'Live data mode - real historical bars used. Sharpe/Sortino on real data is typically 0.1-1.5; above 2.0 warrants skepticism.';
@@ -245,10 +245,10 @@ function backtestModeNote(sampleMode, quality) {
   return `${base} Data quality: ${summary.rejected_records} rejected, ${summary.warnings} warnings${freshness}${codes}; see data_quality_report.`;
 }
 
-function featureFrameDateRange(featureFrame) {
+function featureFrameDateRange(featureFrame: Record<string, any>): { start: string | null; end: string | null; bars: number } {
   const stamps = (featureFrame.features || [])
-    .map((feature) => Date.parse(feature.as_of))
-    .filter((stamp) => Number.isFinite(stamp));
+    .map((feature: any) => Date.parse(feature.as_of))
+    .filter((stamp: number) => Number.isFinite(stamp));
   if (stamps.length === 0) return { start: null, end: null, bars: 0 };
   return {
     start: new Date(Math.min(...stamps)).toISOString(),
@@ -257,42 +257,42 @@ function featureFrameDateRange(featureFrame) {
   };
 }
 
-function hasValueFlag(args, name) {
+function hasValueFlag(args: string[], name: string) {
   const index = args.indexOf(name);
   return index !== -1 && index + 1 < args.length;
 }
 
-function resolvePropFirmProfileFromArgs(args) {
+function resolvePropFirmProfileFromArgs(args: string[]) {
   const ref = optionValue(args, '--prop-firm', optionValue(args, '--prop-firm-profile', null));
   return resolvePropFirmProfile(ref);
 }
 
-function optionValues(args, name) {
-  const values = [];
+function optionValues(args: string[], name: string): string[] {
+  const values: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === name && index + 1 < args.length) {
-      values.push(args[index + 1]);
+      values.push(args[index + 1]!);
       index += 1;
     }
   }
   return values;
 }
 
-function symbolsFromArgs(args) {
+function symbolsFromArgs(args: string[]): string[] {
   return optionValues(args, '--symbol')
     .flatMap((value) => String(value || '').split(','))
     .map((symbol) => symbol.trim())
     .filter(Boolean);
 }
 
-function filterFeatureFrameBySymbols(featureFrame, symbols) {
+function filterFeatureFrameBySymbols(featureFrame: Record<string, any>, symbols: string[]) {
   const target = new Set((symbols || []).map((symbol) => String(symbol).toUpperCase()));
   if (target.size === 0) return featureFrame;
-  const features = (featureFrame.features || []).filter((feature) => target.has(String(feature.symbol || '').toUpperCase()));
+  const features = (featureFrame.features || []).filter((feature: any) => target.has(String(feature.symbol || '').toUpperCase()));
   return { ...featureFrame, features, feature_count: features.length };
 }
 
-function resolveStrategyPathInput(strategyPath) {
+function resolveStrategyPathInput(strategyPath: string | null): string | null {
   if (!strategyPath) return strategyPath;
   const raw = String(strategyPath).trim();
   if (!raw || path.isAbsolute(raw)) return raw;
@@ -317,8 +317,8 @@ function resolveStrategyPathInput(strategyPath) {
   return raw;
 }
 
-async function resolveStrategyBacktestDefaults(args) {
-  const { inspectStrategyFile, registeredStrategyOptions } = require('../strategies/strategy.js');
+async function resolveStrategyBacktestDefaults(args: string[]) {
+  const { inspectStrategyFile, registeredStrategyOptions } = require('../strategies/strategy.ts');
   let strategyPath = resolveStrategyPathInput(optionValue(args, '--strategy', null));
 
   if (!strategyPath && isRichTerminal() && !hasFlag(args, '--json')) {
@@ -354,7 +354,7 @@ async function resolveStrategyBacktestDefaults(args) {
   return { args: effectiveArgs, strategy };
 }
 
-function commandIndicators(args) {
+function commandIndicators(args: string[]) {
   const output = optionValue(args, '--output', DEFAULT_FEATURES);
   const { snapshot, quality } = loadUsableSources(args);
   if (quality) writeJson(DEFAULT_QUALITY_REPORT, quality);
@@ -377,14 +377,14 @@ function commandIndicators(args) {
   return 0;
 }
 
-function commandModelCompare(args) {
+function commandModelCompare(args: string[]) {
   const output = optionValue(args, '--output', DEFAULT_MODEL_REPORT);
   const { snapshot, quality } = loadUsableSources(args);
   if (quality) writeJson(DEFAULT_QUALITY_REPORT, quality);
   if (rejectDegradedResearchInput(quality, args, 'Model comparison')) return 1;
   const defaults = researchConfig.backtest_defaults || {};
   const featureFrame = filterFeatureFrame(calculateRollingFeatureFrame(snapshot.sources, 2, periodOptionsFromArgs(args)), dateFilterOptionsFromArgs(args));
-  const report = {
+  const report: Record<string, any> = {
     source_mode: snapshot.mode,
     data_quality_ok: quality ? quality.ok : true,
     data_quality_report: quality ? DEFAULT_QUALITY_REPORT : null,
@@ -405,7 +405,7 @@ function commandModelCompare(args) {
   return 0;
 }
 
-async function pickBacktestSymbols(preSelected = [], assetMode = 'single_asset') {
+async function pickBacktestSymbols(preSelected: string[] = [], assetMode = 'single_asset') {
   const { pickAssets } = require('../../../tui/asset_picker.ts');
   const assetModeLabel = formatStrategyAssetModeLabel(assetMode);
   const prompt = assetMode === 'portfolio_management'
@@ -416,14 +416,14 @@ async function pickBacktestSymbols(preSelected = [], assetMode = 'single_asset')
   return picked;
 }
 
-async function commandBacktest(args) {
+async function commandBacktest(args: string[]) {
   const backtestStartedAt = Date.now();
   const requestedDays = Math.max(0, Math.floor(numericOption(args, '--days', 0)));
-  let resolved;
+  let resolved: any;
   try {
     resolved = await resolveStrategyBacktestDefaults(args);
   } catch (error) {
-    printPayload({ error: error.message }, args);
+    printPayload({ error: error instanceof Error ? error.message : String(error) }, args);
     return 1;
   }
   args = resolved.args;
@@ -436,13 +436,13 @@ async function commandBacktest(args) {
 
 
   if (!strategyPath && isRichTerminal() && !hasFlag(args, '--json') && !hasFlag(args, '--sample')) {
-    const { readStrategyRegistry, inspectStrategyFile } = require('../strategies/strategy.js');
+    const { readStrategyRegistry, inspectStrategyFile } = require('../strategies/strategy.ts');
     const files = readStrategyRegistry();
     const strategies = files.map(inspectStrategyFile);
 
     if (strategies.length > 0) {
       console.log(`\n\x1b[1;36mSelect Strategy for Backtest\x1b[0m`);
-      strategyPath = await promptSelect('Select registered strategy:', strategies.map(s => ({
+      strategyPath = await promptSelect('Select registered strategy:', strategies.map((s: any) => ({
         label: `${s.name} (${s.kind})`,
         value: s.path
       })));
@@ -450,7 +450,7 @@ async function commandBacktest(args) {
   }
 
   if (strategyPath) {
-    const { inspectStrategyFile } = require('../strategies/strategy.js');
+    const { inspectStrategyFile } = require('../strategies/strategy.ts');
     strategyMeta = inspectStrategyFile(strategyPath);
     if (!strategyMeta.exists) {
       console.warn(`\x1b[1;33m[WARNING]\x1b[0m Strategy file not found: ${strategyPath}. Using defaults.`);
@@ -509,7 +509,7 @@ async function commandBacktest(args) {
       quality = historical.quality;
       if (quality) writeJson(DEFAULT_QUALITY_REPORT, quality);
     } catch (error) {
-      const message = `Unable to fetch provider history for ${requestedDays} days: ${error.message}. Refresh the live cache with 'backfill' or check network access.`;
+      const message = `Unable to fetch provider history for ${requestedDays} days: ${error instanceof Error ? error.message : String(error)}. Refresh the live cache with 'backfill' or check network access.`;
       if (hasFlag(args, '--json')) {
         console.log(JSON.stringify({ error: message }, null, 2));
       } else {
@@ -527,7 +527,7 @@ async function commandBacktest(args) {
     }
     return 1;
   }
-  const bridge = require('../../../../shared/lib/runtime/backend_bridge.js');
+  const bridge = require('../../../../shared/lib/runtime/backend_bridge.ts');
   const nativeEngine = sampleMode ? null : bridge.resolveEngineExecution('research', { silent: hasFlag(args, '--json') });
   if (!sampleMode && selectedSymbols.length === 0) {
     const message = 'NATIVE_CPP_REQUIRED: select at least one symbol for native research computation.';
@@ -539,17 +539,17 @@ async function commandBacktest(args) {
 
   const signalOnly = hasFlag(args, '--signal-only') || hasFlag(args, '--fast-signal');
 
-  let featureFrame;
+  let featureFrame: any;
   if (!useDirectCppNative) {
     await withLoadingAnimation('Computing indicators', async () => {
       let sources = snapshot.sources;
       if (signalOnly && Array.isArray(sources) && sources.length > 200) {
         // In signal-only mode, only recent bars (up to 200 per symbol) are needed to calculate indicators and derive the latest entry signal.
-        const bySym = new Map();
+        const bySym = new Map<string, any[]>();
         for (const s of sources) {
           const sym = s.symbol || s.key;
           if (!bySym.has(sym)) bySym.set(sym, []);
-          bySym.get(sym).push(s);
+          bySym.get(sym)!.push(s);
         }
         sources = [];
         for (const list of bySym.values()) {
@@ -577,11 +577,11 @@ async function commandBacktest(args) {
   let oosRange = featureFrameDateRange(split.test);
 
   if (useDirectCppNative && (!dataRange.start || !dataRange.end)) {
-    const allDates = (snapshot.sources || []).map((s) => s.timestamp).filter(Boolean).sort();
+    const allDates = (snapshot.sources || []).map((s: any) => s.timestamp).filter(Boolean).sort();
     if (allDates.length > 0) {
-      dataRange = { start: allDates[0], end: allDates[allDates.length - 1] };
+      dataRange = { start: allDates[0], end: allDates[allDates.length - 1], bars: allDates.length };
       const splitIdx = Math.floor(allDates.length * trainRatio);
-      oosRange = { start: allDates[splitIdx] || allDates[0], end: allDates[allDates.length - 1] };
+      oosRange = { start: allDates[splitIdx] || allDates[0], end: allDates[allDates.length - 1], bars: allDates.length - splitIdx };
     }
   }
 
@@ -604,20 +604,20 @@ async function commandBacktest(args) {
     timeframe: timeframe || '1d',
   };
   const sampleWindowNote = backtestModeNote(sampleMode, quality);
-  let inSample;
-  let outOfSample;
-  let fullBacktest;
-  let wfResult;
+  let inSample: any;
+  let outOfSample: any;
+  let fullBacktest: any;
+  let wfResult: any;
 
   // Precompute ONNX predictions if an ONNX model candidate or alias was selected
   const resolvedModelObj = resolveModel(model);
   const isOnnxCandidate = resolvedModelObj && (resolvedModelObj.family === 'onnx' || resolvedModelObj.status === 'onnx_model');
   if (isOnnxCandidate && featureFrame && Array.isArray(featureFrame.features)) {
     try {
-      const { precomputeForFeatures } = require('../../../../shared/lib/ml/onnx_runner.js');
+      const { precomputeForFeatures } = require('../../../../shared/lib/ml/onnx_runner.ts');
       await precomputeForFeatures(resolvedModelObj.name, featureFrame.features);
     } catch (e) {
-      console.warn(`[research] ONNX precompute skipped: ${e.message}`);
+      console.warn(`[research] ONNX precompute skipped: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
@@ -668,7 +668,7 @@ async function commandBacktest(args) {
     role: strategyMeta?.role || strategyConfig?.role || null,
   });
   const strategySource = strategyMeta?.path || strategyConfig?.path || null;
-  const report = {
+  const report: Record<string, any> = {
     generated_at: new Date().toISOString(),
     source_mode: snapshot.mode,
     data_quality_ok: quality ? quality.ok : true,
@@ -736,7 +736,7 @@ async function commandBacktest(args) {
     });
   }
   writeJson(output, report);
-  if (!global.suppressLogs) {
+  if (!(global as Record<string, any>).suppressLogs) {
     if (hasFlag(args, '--json')) {
       printPayload(backtestSummaryPayload(report, outOfSample, output, sampleWindowNote), args);
     } else {
@@ -746,7 +746,7 @@ async function commandBacktest(args) {
   return report;
 }
 
-async function commandDemo(args) {
+async function commandDemo(args: string[]) {
   commandIndicators(args);
   commandModelCompare(args);
   await commandBacktest(args);
@@ -782,8 +782,6 @@ module.exports = {
   commandEdgeDecay,
   commandSweep: rawCommandSweep,
   commandDemo,
-  commandMassBt: require('./research_mass_bt.js').commandMassBt,
+  commandMassBt: require('./research_mass_bt.ts').commandMassBt,
   inferSnapshotFamily,
-  filterFeatureFrameBySymbols,
-  periodOptionsFromArgs,
 };

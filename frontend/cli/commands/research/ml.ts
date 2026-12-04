@@ -26,20 +26,20 @@ const FRED_ANCHORS = {
   CPI: 'CPIAUCSL', US10Y: 'DGS10', USD_BROAD: 'DTWEXBGS',
 };
 
-function fredRecordsToSeries(records) {
+function fredRecordsToSeries(records: any[]) {
   return records
-    .filter((r) => Number.isFinite(r.value))
-    .map((r) => ({ date: String(r.timestamp).slice(0, 10), value: r.value }))
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    .filter((r: any) => Number.isFinite(r.value))
+    .map((r: any) => ({ date: String(r.timestamp).slice(0, 10), value: r.value }))
+    .sort((a: { date: string }, b: { date: string }) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 // Load reconstructed crypto aggregates from the cache file (written by a refresh job).
-function loadCryptoAggregateAnchors(cacheRoot) {
+function loadCryptoAggregateAnchors(cacheRoot?: string): Record<string, any> {
   const file = path.join(cacheRoot || path.join(REPO_ROOT, 'storage', 'data', 'cache'), 'crypto_aggregates.json');
   if (!fs.existsSync(file)) return {};
   try {
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const out = {};
+    const out: Record<string, any> = {};
     if (Array.isArray(d.total_mcap)) out.CRYPTO_TOTAL_MCAP = d.total_mcap;
     if (Array.isArray(d.btc_dominance)) out.BTC_DOMINANCE = d.btc_dominance;
     if (Array.isArray(d.stablecoin_mcap)) out.STABLECOIN_MCAP = d.stablecoin_mcap;
@@ -49,9 +49,9 @@ function loadCryptoAggregateAnchors(cacheRoot) {
   }
 }
 
-async function commandFeaturesDump(args) {
+async function commandFeaturesDump(args: string[]) {
   const symbolsArg = optionValue(args, '--symbols', '');
-  const symbols = symbolsArg ? symbolsArg.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  const symbols = symbolsArg ? symbolsArg.split(',').map((s: string) => s.trim()).filter(Boolean) : [];
   const timeframe = optionValue(args, '--timeframe', '1d');
   const horizon = numericOption(args, '--horizon', 5);
   const corrPeriod = numericOption(args, '--corr-period', 20);
@@ -89,8 +89,8 @@ async function commandFeaturesDump(args) {
   }
 
   // Assemble cross-family anchors.
-  const anchors = {};
-  const anchorReport = {};
+  const anchors: Record<string, any> = {};
+  const anchorReport: Record<string, any> = {};
   for (const [name, sym] of Object.entries(CACHE_ANCHORS)) {
     const series = cacheCloseSeriesAnchor(sym, timeframe, { includeExperimentalSynthetic5m });
     if (series.length > 0) { anchors[name] = series; anchorReport[name] = series.length; }
@@ -141,7 +141,15 @@ async function commandFeaturesDump(args) {
 // Build + persist crypto aggregates (total mcap / BTC dominance / stablecoin mcap) to the
 // cache file that `loadCryptoAggregateAnchors` reads. Separated from the CLI wrapper so the
 // write path is unit-testable with an injected fetcher (no network).
-async function refreshCryptoAggregates(opts = {}) {
+async function refreshCryptoAggregates(opts: {
+  cacheRoot?: string;
+  out?: string;
+  days?: number;
+  throttleMs?: number;
+  universe?: string[];
+  stablecoins?: string[];
+  fetchMcapSeries?: any;
+} = {}) {
   const { buildCryptoAggregateSeries } = require('../../../../shared/lib/data/crypto_aggregates.ts');
   const cacheRoot = opts.cacheRoot || path.join(REPO_ROOT, 'storage', 'data', 'cache');
   const outPath = opts.out || path.join(cacheRoot, 'crypto_aggregates.json');
@@ -165,11 +173,11 @@ async function refreshCryptoAggregates(opts = {}) {
   return { out: outPath, ...payload.meta, days_emitted: series.total_mcap.length };
 }
 
-async function commandAggregatesRefresh(args) {
+async function commandAggregatesRefresh(args: string[]) {
   const days = numericOption(args, '--days', 365);
   const throttleMs = numericOption(args, '--throttle-ms', 1500);
   const universeArg = optionValue(args, '--universe', '');
-  const universe = universeArg ? universeArg.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+  const universe = universeArg ? universeArg.split(',').map((s: string) => s.trim()).filter(Boolean) : undefined;
   const outPath = optionValue(args, '--out', '');
   const json = hasFlag(args, '--json');
 
@@ -183,18 +191,19 @@ async function commandAggregatesRefresh(args) {
       console.log(`Crypto aggregates written: ${result.out}`);
       console.log(`  days_emitted: ${result.days_emitted} | coins_fetched: ${result.coins_fetched}`);
       if (Array.isArray(result.errors) && result.errors.length) {
-        console.log(`  fetch errors: ${result.errors.map((e) => e.symbol).join(', ')}`);
+        console.log(`  fetch errors: ${result.errors.map((e: any) => e.symbol).join(', ')}`);
       }
     }
     return 0;
   } catch (err) {
-    const msg = { ok: false, error: 'aggregates_refresh_failed', detail: err.message };
-    console.log(json ? JSON.stringify(msg, null, 2) : `Aggregates refresh failed: ${err.message}`);
+    const detail = err instanceof Error ? err.message : String(err);
+    const msg = { ok: false, error: 'aggregates_refresh_failed', detail };
+    console.log(json ? JSON.stringify(msg, null, 2) : `Aggregates refresh failed: ${detail}`);
     return 1;
   }
 }
 
-async function commandMl(args) {
+async function commandMl(args: string[]) {
   const sub = args[0];
   if (sub === 'dump') return commandFeaturesDump(args.slice(1));
   if (sub === 'aggregates' && args[1] === 'refresh') return commandAggregatesRefresh(args.slice(2));

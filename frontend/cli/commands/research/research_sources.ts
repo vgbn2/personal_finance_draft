@@ -7,22 +7,22 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { guardEquitySessionBars } = require('../../../../shared/lib/market/equity_session.ts');
 
-const { readSnapshot, validateSnapshot, readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
+const { readSnapshot, validateSnapshot, readTsIndexSince } = require('../../../../shared/lib/market/validation.ts');
 
-const { loadResearchConfig } = require('../../lib/research_config.js');
+const { loadResearchConfig } = require('../../lib/research_config.ts');
 
 const utils = require('../../lib/utils.ts');
 
 const { optionValue, hasFlag, numericOption } = utils;
 
 const { DEFAULT_SNAPSHOT } = utils;
-const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
+const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.ts');
 
-function symbolsFromArgs(args) {
-  const values = [];
+function symbolsFromArgs(args: string[]): string[] {
+  const values: string[] = [];
   for (let i = 0; i < (args || []).length; i += 1) {
     if (args[i] === '--symbol' && i + 1 < args.length) {
-      values.push(args[i + 1]);
+      values.push(args[i + 1]!);
       i += 1;
     }
   }
@@ -31,11 +31,11 @@ function symbolsFromArgs(args) {
 
 const MIN_BACKTEST_BARS = 50;
 
-function loadSourcesFromTsIndex(family, days = 400, timeframe = '1d', targetSymbols = []) {
+function loadSourcesFromTsIndex(family: string | null, days = 400, timeframe = '1d', targetSymbols: string[] = []) {
   if (!STORAGE_TS_DIR || !fs.existsSync(STORAGE_TS_DIR)) return [];
   const sinceMs = Date.now() - days * 24 * 60 * 60 * 1000;
-  const sources = [];
-  let files;
+  const sources: any[] = [];
+  let files: string[];
   try { files = fs.readdirSync(STORAGE_TS_DIR); } catch (_) { return []; }
   const suffix = `_${timeframe}.meta.json`;
   const fallbackSuffix = '_1d.meta.json';
@@ -67,7 +67,7 @@ const researchConfig = loadResearchConfig();
 // Internal helper — mirrors historicalWindowFromArgs in research.js so that
 // sources child has no circular dependency on the parent.
 // ---------------------------------------------------------------------------
-function _historicalWindowFromArgs(args, fallbackDays) {
+function _historicalWindowFromArgs(args: string[], fallbackDays?: number) {
   const defaults = researchConfig.historical_defaults || {};
   const actualFallback = fallbackDays || defaults.fallback_days || 365;
   const days = Math.max(1, Math.floor(numericOption(args, '--days', actualFallback)));
@@ -83,7 +83,7 @@ function _historicalWindowFromArgs(args, fallbackDays) {
 // Exported functions
 // ---------------------------------------------------------------------------
 
-function loadUsableSources(args, options = {}) {
+function loadUsableSources(args: string[], options: { symbols?: string[]; family?: string | null; timeframe?: string } = {}) {
   const input = optionValue(args, '--input', DEFAULT_SNAPSHOT);
   const symbols = options.symbols || symbolsFromArgs(args);
   const family = options.family || optionValue(args, '--family', null);
@@ -110,13 +110,13 @@ function loadUsableSources(args, options = {}) {
   return { snapshot: { ...snapshot, sources: usableSources }, quality: report, loaded_family: snapshot?.loaded_family || null };
 }
 
-function validatedSnapshot(snapshot) {
+function validatedSnapshot(snapshot: any) {
   const { report, usableSources } = validateSnapshot(snapshot);
   return { snapshot: { ...snapshot, sources: usableSources }, quality: report };
 }
 
-function loadSampleSources(args, symbols = []) {
-  const { generateSampleBars } = require('../../../../shared/lib/market/indicators.js');
+function loadSampleSources(args: string[], symbols: string[] = []) {
+  const { generateSampleBars } = require('../../../../shared/lib/market/indicators.ts');
   const timeframe = optionValue(args, '--timeframe', '1d');
   const sampleSize = Math.max(96, Math.floor(numericOption(args, '--sample-size', 120)));
   const targetSymbols = [...new Set(symbols.length > 0 ? symbols : ['SPY', 'BTCUSDT'])];
@@ -130,16 +130,16 @@ function loadSampleSources(args, symbols = []) {
   };
 }
 
-async function withProviderLogFilter(args, fn) {
+async function withProviderLogFilter<T>(args: string[], fn: () => Promise<T>): Promise<T> {
   if (hasFlag(args, '--debug')) return fn();
   const originalLog = console.log;
   const originalWarn = console.warn;
-  const shouldHide = (value) => /^\[(DEBUG|INGEST)\]/.test(String(value || ''));
-  console.log = (...items) => {
+  const shouldHide = (value: unknown) => /^\[(DEBUG|INGEST)\]/.test(String(value || ''));
+  console.log = (...items: unknown[]) => {
     if (shouldHide(items[0])) return;
     originalLog(...items);
   };
-  console.warn = (...items) => {
+  console.warn = (...items: unknown[]) => {
     if (shouldHide(items[0])) return;
     originalWarn(...items);
   };
@@ -151,7 +151,7 @@ async function withProviderLogFilter(args, fn) {
   }
 }
 
-function candlesToSources(candles, family, provider, symbol, timeframe) {
+function candlesToSources(candles: any[], family: string, provider: string, symbol: string, timeframe: string) {
   return candles.map((candle) => ({
     family,
     provider,
@@ -167,7 +167,7 @@ function candlesToSources(candles, family, provider, symbol, timeframe) {
   }));
 }
 
-function recordBackfillSummary(summaries, candles, family, provider, symbol, timeframe) {
+function recordBackfillSummary(summaries: any[], candles: any, family: string, provider: string, symbol: string, timeframe: string) {
   const meta = candles && candles.backfillMeta;
   if (!meta) return;
   summaries.push({
@@ -182,7 +182,7 @@ function recordBackfillSummary(summaries, candles, family, provider, symbol, tim
     workers: meta.workers || null,
     chunks: Array.isArray(meta.chunks) ? meta.chunks.length : null,
     worker_windows: Array.isArray(meta.worker_windows)
-      ? meta.worker_windows.map((worker) => ({
+      ? meta.worker_windows.map((worker: any) => ({
         worker: worker.worker,
         requested_window: worker.requested_window,
         actual_window: worker.actual_window,
@@ -194,24 +194,34 @@ function recordBackfillSummary(summaries, candles, family, provider, symbol, tim
   });
 }
 
-async function ingestSymbolTimeframe(family, symbol, tf, window, force, args) {
+async function ingestSymbolTimeframe(family: string, symbol: string, tf: string, window: { days: number }, force: boolean, args: string[]) {
   const { ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   if (hasFlag(args, '--debug')) console.log(`[DEBUG] Calling ingestMarketData for ${family}:${symbol}:${tf}`);
-  const snapshot = await withProviderLogFilter(args, () => ingestMarketData({
+  const snapshot: any = await withProviderLogFilter(args, () => ingestMarketData({
     family,
     symbol,
     timeframe: tf,
     historyDays: window.days,
     force,
   }));
-  const candles = snapshot.sources.filter((s) =>
+  const candles = snapshot.sources.filter((s: any) =>
     (s.symbol === symbol || s.series === symbol || s.series_id === symbol || s.underlying === symbol) &&
     (s.timeframe === tf || s.timeframe === 'point' || !s.timeframe)
   );
   return { snapshot, candles };
 }
 
-async function backfillSymbol(family, symbol, chosenTimeframe, config, window, force, args, sources, backfillWindows) {
+async function backfillSymbol(
+  family: string,
+  symbol: string,
+  chosenTimeframe: string | null,
+  config: Record<string, any>,
+  window: { days: number },
+  force: boolean,
+  args: string[],
+  sources: any[],
+  backfillWindows: any[],
+) {
   try {
     const familyTfs = config[family]?.timeframes;
     const syncTimeframes = chosenTimeframe ? [chosenTimeframe] : (Array.isArray(familyTfs) && familyTfs.length > 0 ? familyTfs : ['1d']);
@@ -230,28 +240,28 @@ async function backfillSymbol(family, symbol, chosenTimeframe, config, window, f
       }
     }
   } catch (err) {
-    console.warn(`[BACKFILL] Failed to load ${family}:${symbol}: ${err.message}`);
+    console.warn(`[BACKFILL] Failed to load ${family}:${symbol}: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
-async function loadHistoricalSources(args) {
+async function loadHistoricalSources(args: string[] & { historyForce?: boolean }) {
   const { ingestMarketData, loadConfig } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   const timeframe = optionValue(args, '--timeframe', null);
   const targetSymbol = optionValue(args, '--symbol', null);
   const targetFamily = optionValue(args, '--family', null);
-  const force = args.historyForce || hasFlag(args, '--force');
+  const force = Boolean(args.historyForce) || hasFlag(args, '--force');
   const window = _historicalWindowFromArgs(args);
   const config = await loadConfig();
-  const sources = [];
-  const backfillWindows = [];
+  const sources: any[] = [];
+  const backfillWindows: any[] = [];
   const chosenTimeframe = timeframe;
 
-  const targetSymbols = targetSymbol ? new Set(targetSymbol.split(',').map(s => s.trim())) : null;
+  const targetSymbols = targetSymbol ? new Set(targetSymbol.split(',').map((s: string) => s.trim())) : null;
 
 
-  const filterSymbolsForFamily = (symbols, family) => {
+  const filterSymbolsForFamily = (symbols: string[] | undefined, family: string) => {
     if (targetSymbols) {
-        return (symbols || []).filter(s => targetSymbols.has(s));
+        return (symbols || []).filter((s: string) => targetSymbols.has(s));
     }
     if (targetFamily === family) {
         return (symbols || []); // Return all symbols for the target family
@@ -263,7 +273,7 @@ async function loadHistoricalSources(args) {
         return (symbols || []).slice(0, 2);
   };
 
-  const symbolsByFamily = {
+  const symbolsByFamily: Record<string, string[]> = {
     equities: filterSymbolsForFamily(config.equities.symbols, 'equities'),
     indices: filterSymbolsForFamily(config.indices.symbols, 'indices'),
     commodities: filterSymbolsForFamily(config.commodities.symbols, 'commodities'),
@@ -310,16 +320,16 @@ async function loadHistoricalSources(args) {
   return validatedSnapshot(snapshot);
 }
 
-async function fetchPolymarketEventSources(eventName, options) {
+async function fetchPolymarketEventSources(eventName: string, options: Record<string, unknown>) {
   const { fetchPolymarketHistoricalPrices } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
   try {
     return await fetchPolymarketHistoricalPrices(eventName, options);
   } catch (error) {
-    return [{ error: { family: 'prediction_market', provider: 'polymarket', symbol: eventName, message: error.message } }];
+    return [{ error: { family: 'prediction_market', provider: 'polymarket', symbol: eventName, message: error instanceof Error ? error.message : String(error) } }];
   }
 }
 
-async function loadPredictionMarketHistory(args) {
+async function loadPredictionMarketHistory(args: string[]) {
   const {
     fetchPredictionInterestSignal,
     loadConfig,
@@ -330,8 +340,8 @@ async function loadPredictionMarketHistory(args) {
   const marketLimit = Math.max(1, Math.floor(numericOption(args, '--prediction-market-limit', defaults.market_limit || 3)));
   const periodInterval = Math.floor(numericOption(args, '--prediction-period-minutes', defaults.period_minutes || 1440));
   const { startTs, endTs } = _historicalWindowFromArgs(args);
-  const sources = [];
-  const errors = [];
+  const sources: any[] = [];
+  const errors: any[] = [];
   const includePolymarket = provider === 'all' || provider === 'polymarket';
   const polyOpts = {
     marketLimit,
@@ -354,7 +364,7 @@ async function loadPredictionMarketHistory(args) {
     try {
       sources.push(await fetchPredictionInterestSignal(eventName));
     } catch (error) {
-      errors.push({ family: 'sentiment', provider: 'google_custom_search', symbol: eventName, message: error.message });
+      errors.push({ family: 'sentiment', provider: 'google_custom_search', symbol: eventName, message: error instanceof Error ? error.message : String(error) });
     }
   }
 

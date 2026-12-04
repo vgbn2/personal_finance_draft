@@ -10,9 +10,23 @@
 const A = require('../../../../shared/lib/ui/ansi.ts');
 const utils = require('../../lib/utils.ts');
 const { printPayload, pageText } = utils;
-const { getDefaultClusterCoordinator } = require('../../../../shared/lib/runtime/cluster_coordinator.js');
+const { getDefaultClusterCoordinator } = require('../../../../shared/lib/runtime/cluster_coordinator.ts');
 
-async function commandCluster(args) {
+interface ClusterNode {
+  node_id: string;
+  priority: number;
+  role: string;
+  status: string;
+}
+
+interface RemotePeerResult {
+  peer: string;
+  ok: boolean;
+  latency_ms: number;
+  error?: string | null;
+}
+
+async function commandCluster(args: string[]) {
   const sub = String(args[0] || 'status').toLowerCase();
   const coordinator = getDefaultClusterCoordinator();
 
@@ -76,10 +90,10 @@ async function commandCluster(args) {
   }
 
   if (sub === 'doctor') {
-    const nodes = coordinator.getClusterNodes();
+    const nodes = coordinator.getClusterNodes() as ClusterNode[];
     const leader = coordinator.getLeader();
-    const remote = await coordinator.pollRemotePeers(2000);
-    const issues = [];
+    const remote = (await coordinator.pollRemotePeers(1500)) as RemotePeerResult[];
+    const issues: string[] = [];
 
     if (!leader) issues.push('No active leader lease found in cluster');
     if (nodes.filter((n) => n.status === 'healthy').length < 1) {

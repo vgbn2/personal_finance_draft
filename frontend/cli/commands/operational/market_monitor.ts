@@ -16,20 +16,58 @@ const WATCH_DEFAULT_INTERVAL_SECS = 10;
 const WATCH_MAX_ITERATIONS = 3600;
 const WATCH_DEFAULT_ITERATIONS = 60;
 
-let defaultService = null;
+interface MarketMonitorRow {
+  symbol: string;
+  family: string;
+  value: unknown;
+  age_ms: number;
+  freshness_state: string;
+  provider: string;
+  update_state: string;
+}
 
-function getDefaultService() {
-  if (!defaultService) defaultService = createDefaultMarketMonitorService();
+interface MarketMonitorPayload {
+  ok: boolean;
+  error_code?: string;
+  error?: string;
+  generated_at?: string;
+  degraded?: boolean;
+  degradation_reasons: string[];
+  counts?: {
+    price_bearing_total?: number;
+    freshness?: Record<string, number>;
+  };
+  rows: MarketMonitorRow[];
+  pagination: {
+    returned: number;
+    offset: number;
+    filtered_total: number;
+  };
+}
+
+interface MarketMonitorService {
+  query(query: Record<string, string>): Promise<MarketMonitorPayload>;
+}
+
+interface MarketMonitorCommandOptions {
+  service?: MarketMonitorService;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+let defaultService: MarketMonitorService | null = null;
+
+function getDefaultService(): MarketMonitorService {
+  if (!defaultService) defaultService = createDefaultMarketMonitorService() as MarketMonitorService;
   return defaultService;
 }
 
-function optionQuery(args, flag, field, output) {
+function optionQuery(args: string[], flag: string, field: string, output: Record<string, string>) {
   const value = optionValue(args, flag, null);
   if (value !== null) output[field] = value;
 }
 
-function marketMonitorQueryFromArgs(args = []) {
-  const query = {};
+function marketMonitorQueryFromArgs(args: string[] = []) {
+  const query: Record<string, string> = {};
   optionQuery(args, '--family', 'family', query);
   optionQuery(args, '--freshness', 'freshness_state', query);
   optionQuery(args, '--provider-state', 'provider_state', query);
@@ -40,7 +78,7 @@ function marketMonitorQueryFromArgs(args = []) {
   return query;
 }
 
-function strictBoundedInteger(args, flag, fallback, min, max) {
+function strictBoundedInteger(args: string[], flag: string, fallback: number, min: number, max: number) {
   const raw = optionValue(args, flag, String(fallback));
   if (!/^\d+$/.test(String(raw))) throw new Error(`${flag} must be an integer`);
   const value = Number.parseInt(String(raw), 10);
@@ -50,7 +88,7 @@ function strictBoundedInteger(args, flag, fallback, min, max) {
   return value;
 }
 
-function formatAge(ageMs) {
+function formatAge(ageMs: number) {
   if (!Number.isFinite(ageMs)) return '-';
   if (ageMs < 60_000) return `${Math.floor(ageMs / 1000)}s`;
   if (ageMs < 3_600_000) return `${Math.floor(ageMs / 60_000)}m`;
@@ -58,7 +96,7 @@ function formatAge(ageMs) {
   return `${Math.floor(ageMs / 86_400_000)}d`;
 }
 
-function renderMarketMonitor(payload) {
+function renderMarketMonitor(payload: MarketMonitorPayload) {
   if (!payload.ok) {
     return `Market monitor unavailable: ${payload.error_code || payload.error || 'unknown error'}`;
   }
@@ -100,15 +138,15 @@ function renderMarketMonitor(payload) {
   return lines.join('\n');
 }
 
-async function runMarketMonitorQuery(args = [], service = getDefaultService()) {
+async function runMarketMonitorQuery(args: string[] = [], service: MarketMonitorService = getDefaultService()) {
   return service.query(marketMonitorQueryFromArgs(args));
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
-async function commandMarketMonitor(args = [], options = {}) {
+async function commandMarketMonitor(args: string[] = [], options: MarketMonitorCommandOptions = {}) {
   const service = options.service || getDefaultService();
   if (!hasFlag(args, '--watch')) {
     const payload = await runMarketMonitorQuery(args, service);
@@ -135,7 +173,12 @@ async function commandMarketMonitor(args = [], options = {}) {
       WATCH_MAX_ITERATIONS,
     );
   } catch (error) {
-    printPayload({ ok: false, type: 'market_monitor', error_code: 'invalid_watch_option', error: error.message }, args);
+    printPayload({
+      ok: false,
+      type: 'market_monitor',
+      error_code: 'invalid_watch_option',
+      error: error instanceof Error ? error.message : String(error),
+    }, args);
     return 1;
   }
 
@@ -152,7 +195,7 @@ async function commandMarketMonitor(args = [], options = {}) {
   return exitCode;
 }
 
-async function commandMarket(args = [], options = {}) {
+async function commandMarket(args: string[] = [], options: MarketMonitorCommandOptions = {}) {
   const subcommand = args[0] || 'monitor';
   if (subcommand !== 'monitor') {
     printPayload({

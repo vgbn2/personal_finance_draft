@@ -1,32 +1,32 @@
 'use strict';
 
-const { formatStrategyAssetModeLabel } = require('../../../../shared/lib/strategy/registry.js');
+const { formatStrategyAssetModeLabel } = require('../../../../shared/lib/strategy/registry.ts');
 
 // ---------------------------------------------------------------------------
 // Formatting helpers
 // ---------------------------------------------------------------------------
 
-function formatPercent(value, digits = 2) {
+function formatPercent(value: unknown, digits = 2): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 'n/a';
   const percent = value * 100;
   if (Math.abs(percent) > 9999) return percent > 0 ? '>9999%' : '<-9999%';
   return `${percent.toFixed(digits)}%`;
 }
 
-function formatDecimal(value, digits = 2) {
+function formatDecimal(value: unknown, digits = 2): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 'n/a';
   return value.toFixed(digits);
 }
 
-function formatBacktestLine(label, value, width = 22) {
+function formatBacktestLine(label: string, value: unknown, width = 22): string {
   return `  ${label.padEnd(width)} ${value}`;
 }
 
-function formatPanelLine(label, value) {
+function formatPanelLine(label: string, value: unknown): string {
   return formatBacktestLine(label, value, 17);
 }
 
-function formatCompactPercent(value) {
+function formatCompactPercent(value: unknown): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 'n/a';
   const percent = value * 100;
   if (Math.abs(percent) >= 1000) return `${Math.round(percent)}%`;
@@ -40,17 +40,17 @@ function formatCompactPercent(value) {
 
 const ANSI_STRIP_RE = /\[[0-9;]*m/g;
 
-function visibleLength(text) {
+function visibleLength(text: unknown): number {
   return String(text || '').replace(ANSI_STRIP_RE, '').length;
 }
 
-function padVisibleRight(text, width) {
+function padVisibleRight(text: unknown, width: number): string {
   const value = String(text || '');
   const pad = Math.max(0, width - visibleLength(value));
   return value + ' '.repeat(pad);
 }
 
-function clipVisible(text, width) {
+function clipVisible(text: unknown, width: number): string {
   const value = String(text || '');
   if (visibleLength(value) <= width) return value;
   const plain = value.replace(ANSI_STRIP_RE, '');
@@ -58,16 +58,16 @@ function clipVisible(text, width) {
   return `${plain.slice(0, width - 3)}...`;
 }
 
-function splitLines(text) {
+function splitLines(text: unknown): string[] {
   return String(text || '').split(/\r?\n/);
 }
 
-function shortTimestamp(value) {
+function shortTimestamp(value: unknown): string {
   if (!value) return 'n/a';
   return String(value).replace('T', ' ').replace('.000Z', '').replace('Z', '').slice(0, 16);
 }
 
-function shortDate(value) {
+function shortDate(value: unknown): string {
   if (!value) return 'n/a';
   return String(value).slice(0, 10);
 }
@@ -76,22 +76,24 @@ function shortDate(value) {
 // Data sampling / charting
 // ---------------------------------------------------------------------------
 
-function sampleSeries(values, width) {
+function sampleSeries(values: number[], width: number): number[] {
   if (!Array.isArray(values) || values.length === 0 || width <= 0) return [];
   if (values.length <= width) return values.slice();
-  const samples = [];
+  const samples: number[] = [];
   for (let index = 0; index < width; index += 1) {
     const ratio = width === 1 ? 0 : index / (width - 1);
     const position = ratio * (values.length - 1);
     const lower = Math.floor(position);
     const upper = Math.ceil(position);
     const weight = position - lower;
-    samples.push(lower === upper ? values[lower] : values[lower] * (1 - weight) + values[upper] * weight);
+    const lowerVal = values[lower] ?? 0;
+    const upperVal = values[upper] ?? lowerVal;
+    samples.push(lower === upper ? lowerVal : lowerVal * (1 - weight) + upperVal * weight);
   }
   return samples;
 }
 
-function drawBar(value, min, max, width, fill = '#') {
+function drawBar(value: number, min: number, max: number, width: number, fill = '#'): string {
   if (!Number.isFinite(value) || !Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
     return `[${'.'.repeat(width)}]`;
   }
@@ -104,17 +106,17 @@ function drawBar(value, min, max, width, fill = '#') {
 // Panel renderers
 // ---------------------------------------------------------------------------
 
-function renderReturnTape(points, options = {}) {
+function renderReturnTape(points: Array<{ equity: number }>, options: { width?: number; height?: number } = {}) {
   const width = Math.max(18, Math.floor(options.width || 28));
   const validPoints = (Array.isArray(points) ? points : []).filter((point) => Number.isFinite(point?.equity));
   if (validPoints.length === 0) return '  (no return path available)';
 
-  const startEquity = validPoints[0].equity || 1;
+  const startEquity = validPoints[0]!.equity || 1;
   const returns = validPoints.map((point) => Math.max(-1, (point.equity / startEquity) - 1));
-  const endReturn = returns[returns.length - 1];
+  const endReturn = returns[returns.length - 1] ?? 0;
   const minReturn = Math.min(...returns);
   const maxReturn = Math.max(...returns);
-  const finalEquity = validPoints[validPoints.length - 1].equity;
+  const finalEquity = validPoints[validPoints.length - 1]!.equity;
   let peakEquity = startEquity;
   let maxDrawdown = 0;
   for (const point of validPoints) {
@@ -127,7 +129,7 @@ function renderReturnTape(points, options = {}) {
   const ceiling = Math.max(0.05, maxReturn);
   const baseline = 0;
   const path = sampled.map((value, index) => {
-    const previous = index > 0 ? sampled[index - 1] : value;
+    const previous = index > 0 ? (sampled[index - 1] ?? value) : value;
     if (value < floor + 0.02) return '_';
     if (value < baseline) return '\\';
     if (value > previous + 0.02) return '/';
@@ -149,7 +151,7 @@ function renderReturnTape(points, options = {}) {
   return lines.join('\n');
 }
 
-function renderStressShape(stress) {
+function renderStressShape(stress: Record<string, any>) {
   const medianFinal = Number.isFinite(stress.median_final_return) ? stress.median_final_return : 0;
   const worstFinal = Number.isFinite(stress.worst_path?.final_return)
     ? stress.worst_path.final_return
@@ -175,7 +177,7 @@ function renderStressShape(stress) {
   ].join('\n');
 }
 
-function renderSideBySide(leftText, rightText, leftWidth = 48, gap = '  ') {
+function renderSideBySide(leftText: string, rightText: string, leftWidth = 48, gap = '  ') {
   const leftLines = splitLines(leftText);
   const rightLines = splitLines(rightText);
   const rows = Math.max(leftLines.length, rightLines.length);
@@ -188,7 +190,7 @@ function renderSideBySide(leftText, rightText, leftWidth = 48, gap = '  ') {
   return lines.join('\n');
 }
 
-function renderVerdictBlock(report) {
+function renderVerdictBlock(report: Record<string, any>) {
   const trust = report.trust_gate || {};
   const propFirm = report.metrics && report.metrics.prop_firm ? report.metrics.prop_firm : null;
   const oos = report.out_of_sample && report.out_of_sample.metrics ? report.out_of_sample.metrics : {};
@@ -198,7 +200,7 @@ function renderVerdictBlock(report) {
   const propFail = propFirm && propFirm.passable === false;
   const oosNegative = typeof oos.net_return === 'number' && oos.net_return < 0;
 
-  let action, actionColor, fixes;
+  let action: string, actionColor: string, fixes: string[];
 
   if (trustFail && propFail) {
     action = 'DO NOT TRADE';
@@ -248,7 +250,7 @@ function renderVerdictBlock(report) {
   return out;
 }
 
-function renderFramedBlock(title, body, width) {
+function renderFramedBlock(title: string, body: string, width: number) {
   const innerWidth = Math.max(18, width - 2);
   const lines = splitLines(body);
   const framed = [];
@@ -273,7 +275,8 @@ function renderFramedBlock(title, body, width) {
 // Return / time span calculations
 // ---------------------------------------------------------------------------
 
-function annualizedReturn(netReturn, start, end) {
+function annualizedReturn(netReturn: number, start: string | null | undefined, end: string | null | undefined) {
+  if (!start || !end) return null;
   const startMs = Date.parse(start);
   const endMs = Date.parse(end);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return null;
@@ -283,7 +286,8 @@ function annualizedReturn(netReturn, start, end) {
   return Math.pow(1 + netReturn, 1 / years) - 1;
 }
 
-function timeSpanYears(start, end) {
+function timeSpanYears(start: string | null | undefined, end: string | null | undefined) {
+  if (!start || !end) return null;
   const startMs = Date.parse(start);
   const endMs = Date.parse(end);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return null;
@@ -294,7 +298,7 @@ function timeSpanYears(start, end) {
 // Benchmark helpers
 // ---------------------------------------------------------------------------
 
-function compactBenchmark(benchmark) {
+function compactBenchmark(benchmark: Record<string, any> | null | undefined) {
   if (!benchmark) return null;
   return {
     name: benchmark.name,
@@ -315,7 +319,7 @@ function compactBenchmark(benchmark) {
   };
 }
 
-function compactBenchmarks(benchmarks) {
+function compactBenchmarks(benchmarks: Record<string, any> | null | undefined) {
   if (!benchmarks) return null;
   return {
     buy_hold_equal_weight: compactBenchmark(benchmarks.buy_hold_equal_weight),
@@ -326,11 +330,15 @@ function compactBenchmarks(benchmarks) {
 // Trust assessment
 // ---------------------------------------------------------------------------
 
-function buildTrustAssessment(report, outOfSample, options = {}) {
+function buildTrustAssessment(
+  report: Record<string, any>,
+  outOfSample: Record<string, any>,
+  options: { annualized?: number | null; oosAnnualized?: number | null; walkForward?: Record<string, any> | null } = {},
+) {
   const quality = report.data_quality_summary || {};
   const benchmark = outOfSample.benchmarks?.buy_hold_equal_weight || null;
   const oosAlpha = benchmark && Number.isFinite(benchmark.net_return)
-    ? outOfSample.metrics.net_return - benchmark.net_return
+    ? (outOfSample.metrics.net_return - benchmark.net_return) as number
     : null;
   const annualized = options.annualized;
   const oosAnnualized = options.oosAnnualized;
@@ -370,11 +378,11 @@ function buildTrustAssessment(report, outOfSample, options = {}) {
     score -= 12;
     warnings.push('large full-sample drawdown');
   }
-  if (Number.isFinite(oosAlpha) && oosAlpha < 0) {
+  if (oosAlpha !== null && Number.isFinite(oosAlpha) && oosAlpha < 0) {
     score -= 20;
     warnings.push('OOS underperforms buy-and-hold');
   }
-  if (Number.isFinite(annualized) && Number.isFinite(oosAnnualized) && annualized > 1 && oosAnnualized < annualized * 0.35) {
+  if (typeof annualized === 'number' && typeof oosAnnualized === 'number' && Number.isFinite(annualized) && Number.isFinite(oosAnnualized) && annualized > 1 && oosAnnualized < annualized * 0.35) {
     score -= 15;
     warnings.push('in-sample return far exceeds OOS');
   }
@@ -429,7 +437,7 @@ function buildTrustAssessment(report, outOfSample, options = {}) {
 // Backtest summary payload + renderer
 // ---------------------------------------------------------------------------
 
-function backtestSummaryPayload(report, outOfSample, output, note = null) {
+function backtestSummaryPayload(report: Record<string, any>, outOfSample: Record<string, any>, output: string, note: string | null = null) {
   const tailRisk = report.metrics.tail_risk || {};
   const monteCarlo = report.metrics.monte_carlo || {};
   const propFirm = report.metrics.prop_firm || null;
@@ -536,7 +544,7 @@ function backtestSummaryPayload(report, outOfSample, output, note = null) {
   };
 }
 
-function renderBacktestSummary(report, outOfSample, output, note = null) {
+function renderBacktestSummary(report: Record<string, any>, outOfSample: Record<string, any>, output: string, note: string | null = null) {
   const universe = Array.isArray(report.strategy_universe) && report.strategy_universe.length
     ? report.strategy_universe.join(', ')
     : 'all available symbols';
@@ -589,7 +597,7 @@ function renderBacktestSummary(report, outOfSample, output, note = null) {
     console.log(formatBacktestLine('Data quality', `${summary.rejected_records} rejected, ${summary.warnings} warnings${codes}`));
   }
 
-  const metricPanelBody = (title, metrics, start, end, annReturn, recovery) => [
+  const metricPanelBody = (_title: string, metrics: Record<string, any>, start: string | null | undefined, end: string | null | undefined, annReturn: number | null, recovery: number | null) => [
     formatPanelLine('Window', `${shortDate(start)}..${shortDate(end)}`),
     formatPanelLine('Net return', formatPercent(metrics.net_return)),
     formatPanelLine('Annualized', formatPercent(annReturn)),
@@ -609,7 +617,7 @@ function renderBacktestSummary(report, outOfSample, output, note = null) {
       ? [{ label: report.strategy, points: report.equity_curve, symbol: '|' }]
       : [];
   const equityChart = equitySeries.length > 0
-    ? renderReturnTape(equitySeries[0].points, { width: 42, height: 5 })
+    ? renderReturnTape(equitySeries[0]!.points, { width: 42, height: 5 })
     : '  (no return tape available)';
   const metricsPanel = renderFramedBlock('Backtest Metrics', metricPanelBody('Backtest', report.metrics, report.data_start, report.data_end, annualized, recoveryFactor), 46);
   const equityPanel = renderFramedBlock('Backtest Return Tape', equityChart, 68);
@@ -623,7 +631,7 @@ function renderBacktestSummary(report, outOfSample, output, note = null) {
     ? [{ label: `${report.strategy} OOS`, points: outOfSample.equity_curve, color: '\x1b[36m', symbol: '|' }]
     : [];
   const oosChart = oosSeries.length > 0
-    ? renderReturnTape(oosSeries[0].points, { width: 42, height: 5 })
+    ? renderReturnTape(oosSeries[0]!.points, { width: 42, height: 5 })
     : '  (no OOS return tape available)';
   const oosMetricsPanel = renderFramedBlock(
     'OOS Metrics',
@@ -729,7 +737,7 @@ function renderBacktestSummary(report, outOfSample, output, note = null) {
       formatPanelLine('Mean OOS DD', formatPercent(wfAgg.mean_oos_drawdown)),
       formatPanelLine('Profitable folds', `${wfAgg.positive_oos_folds}/${wf.folds_run} (${formatPercent(wfAgg.positive_oos_rate)})`),
     ].join('\n'), 46);
-    const foldRows = wf.folds.map((f) =>
+    const foldRows = wf.folds.map((f: Record<string, any>) =>
       formatPanelLine(`Fold ${f.fold}`, `${formatPercent(f.out_of_sample.net_return)} | ${f.out_of_sample.trades}t | Sharpe ${formatDecimal(f.out_of_sample.sharpe_ratio, 1)}`),
     ).join('\n');
     const foldPanel = renderFramedBlock('WF Fold Detail', foldRows, 68);

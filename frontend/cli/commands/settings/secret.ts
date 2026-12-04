@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const A = require('../../../../shared/lib/ui/ansi.ts');
-const utils = require('../../lib/utils');
+const utils = require('../../lib/utils.ts');
 const { printPayload } = utils;
 const {
   DEFAULT_TEMPLATE_PATH,
@@ -17,12 +17,26 @@ const {
 const { ENV_PATH } = require('../../../../shared/lib/runtime/env.ts');
 const { redactValue } = require('../../../../shared/lib/brokers/common');
 
-function paint(code, text) {
+function paint(code: string, text: string) {
   return A.c(code, text);
 }
 
-function parseFlags(args) {
-  const flags = {
+interface SecretFlags {
+  json: boolean;
+  batch: string | null;
+  envFile: string | null;
+  templateFile: string | null;
+  positionals: string[];
+}
+
+interface SecretListItem {
+  key: string;
+  value: string;
+  set: boolean;
+}
+
+function parseFlags(args: string[]): SecretFlags {
+  const flags: SecretFlags = {
     json: args.includes('--json'),
     batch: null,
     envFile: null,
@@ -31,19 +45,19 @@ function parseFlags(args) {
   };
 
   for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
+    const arg = args[i] ?? '';
     if (arg === '--json') {
       flags.json = true;
     } else if (arg === '--batch') {
-      flags.batch = args[++i];
+      flags.batch = args[++i] ?? null;
     } else if (arg.startsWith('--batch=')) {
       flags.batch = arg.slice(8);
     } else if (arg === '--env-file' || arg === '--env-path') {
-      flags.envFile = args[++i];
+      flags.envFile = args[++i] ?? null;
     } else if (arg.startsWith('--env-file=')) {
       flags.envFile = arg.slice(11);
     } else if (arg === '--template') {
-      flags.templateFile = args[++i];
+      flags.templateFile = args[++i] ?? null;
     } else if (arg.startsWith('--template=')) {
       flags.templateFile = arg.slice(11);
     } else if (!arg.startsWith('-')) {
@@ -54,7 +68,7 @@ function parseFlags(args) {
   return flags;
 }
 
-function renderListTable(items) {
+function renderListTable(items: SecretListItem[]) {
   const sep = paint(A.DIM, '─'.repeat(75));
   console.log(`\n${paint(A.B_CYAN, 'SOVEREIGN')} ${A.muted('— Stored Secrets (.env)')}\n${sep}`);
   console.log(`  ${paint(A.BOLD, 'KEY'.padEnd(42))} ${paint(A.BOLD, 'VALUE (REDACTED)'.padEnd(20))} ${paint(A.BOLD, 'STATUS')}`);
@@ -72,16 +86,16 @@ function renderListTable(items) {
   console.log(`${sep}\n`);
 }
 
-async function commandSecret(args) {
+async function commandSecret(args: string[]) {
   const flags = parseFlags(args);
   const targetEnv = flags.envFile || ENV_PATH;
   const templatePath = flags.templateFile || DEFAULT_TEMPLATE_PATH;
 
-  let schema;
+  let schema: unknown;
   try {
     schema = loadEnvSchema(templatePath);
   } catch (err) {
-    const msg = `Error loading schema: ${err.message}`;
+    const msg = `Error loading schema: ${err instanceof Error ? err.message : String(err)}`;
     if (flags.json) {
       printPayload({ ok: false, error: msg }, args);
     } else {
@@ -105,7 +119,7 @@ async function commandSecret(args) {
 
   // 2. SET SUBCOMMAND
   if (sub === 'set') {
-    let entries = [];
+    let entries: Array<[string, string]> = [];
 
     if (flags.batch !== null) {
       let rawData = '';
@@ -113,7 +127,7 @@ async function commandSecret(args) {
         try {
           rawData = fs.readFileSync(0, 'utf8');
         } catch (err) {
-          const msg = `Error reading from STDIN: ${err.message}`;
+          const msg = `Error reading from STDIN: ${err instanceof Error ? err.message : String(err)}`;
           if (flags.json) printPayload({ ok: false, error: msg }, args);
           else console.error(paint(A.RED, `✖ ${msg}`));
           return 1;
@@ -182,7 +196,7 @@ async function commandSecret(args) {
       }
       return 0;
     } catch (err) {
-      const msg = `Error persisting secrets: ${err.message}`;
+      const msg = `Error persisting secrets: ${err instanceof Error ? err.message : String(err)}`;
       if (flags.json) printPayload({ ok: false, error: msg }, args);
       else console.error(paint(A.RED, `✖ ${msg}`));
       return 1;

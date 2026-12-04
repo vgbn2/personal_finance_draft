@@ -1,27 +1,35 @@
 'use strict';
 const utils = require('../../lib/utils.ts');
 const { optionValue, DEFAULT_HISTORY, hasFlag } = utils;
-const { readSnapshot, readTsIndex } = require('../../../../shared/lib/market/validation.js');
-const { DEFAULT_TS_DIR } = require('../data/data_rollup.js');
+const { readSnapshot, readTsIndex } = require('../../../../shared/lib/market/validation.ts');
+const { DEFAULT_TS_DIR } = require('../data/data_rollup.ts');
 const { renderPriceChart, renderCandlestickChart } = require('../../../tui/visualizations.ts');
 
-// Same deep-ts-index-first, shallow-cache-fallback pattern backend_visualize.js's
+interface ChartBar {
+  symbol?: string;
+  timeframe?: string;
+  timestamp: string | number;
+  close: number;
+  [key: string]: unknown;
+}
+
+// Same deep-ts-index-first, shallow-cache-fallback pattern backend_visualize.ts's
 // computeSigmaState() uses -- deep historical bars live in the ts-index, not the
 // shallow last-fetch cache, which only ever holds whatever a recent live fetch
 // touched.
-function loadChartBars(symbol, timeframe) {
-  const tsBars = readTsIndex(DEFAULT_TS_DIR, symbol, timeframe);
+function loadChartBars(symbol: string, timeframe: string): ChartBar[] {
+  const tsBars = readTsIndex(DEFAULT_TS_DIR, symbol, timeframe) as ChartBar[] | null;
   if (tsBars && tsBars.length > 0) {
     return tsBars.filter((s) => typeof s.close === 'number' && isFinite(s.close));
   }
-  const snapshot = readSnapshot(DEFAULT_HISTORY);
+  const snapshot = readSnapshot(DEFAULT_HISTORY) as { sources?: ChartBar[] } | null;
   if (!snapshot) return [];
   return (snapshot.sources || [])
     .filter((s) => s.symbol === symbol && (!s.timeframe || s.timeframe === timeframe) && typeof s.close === 'number' && isFinite(s.close))
     .sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
 }
 
-async function runBackendChart(args = []) {
+async function runBackendChart(args: string[] = []) {
   let symbol = optionValue(args, '--symbol', null);
   const timeframe = optionValue(args, '--timeframe', '1d');
   const width = Math.max(10, parseInt(optionValue(args, '--width', '64'), 10) || 64);

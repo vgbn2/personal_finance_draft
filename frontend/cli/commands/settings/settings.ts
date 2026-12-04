@@ -10,12 +10,33 @@ const {
   normalizeFavoriteSymbols,
   persistSettings,
 } = require('../../../../shared/lib/settings/user_settings.ts');
-const utils = require('../../lib/utils');
+const utils = require('../../lib/utils.ts');
 const { printPayload } = utils;
 
-function paint(code, text) { return A.c(code, text); }
+interface UserSettingsTrading {
+  position_size: number;
+  max_drawdown?: number;
+  stop_loss: number;
+  take_profit: number;
+  min_edge: number;
+  max_positions: number;
+  polling_interval: number;
+  bot_interval_min?: number;
+  backfill_interval_min: number;
+}
 
-function renderHuman(settings) {
+interface UserSettings {
+  timezone: string;
+  layout: string;
+  favorite_symbols: string[];
+  trading: UserSettingsTrading;
+  feature_flags: Record<string, boolean>;
+  alerts: { email: boolean; push: boolean };
+}
+
+function paint(code: string, text: string) { return A.c(code, text); }
+
+function renderHuman(settings: UserSettings) {
   const sep = paint(A.DIM, '─'.repeat(50));
   console.log(`\n${paint(A.B_CYAN, 'SOVEREIGN')} ${A.muted('— User Settings')}\n${sep}`);
   console.log(`  ${paint(A.BOLD, 'Timezone')}          ${settings.timezone}`);
@@ -43,7 +64,7 @@ function renderHuman(settings) {
   console.log('');
 }
 
-async function commandSettings(args, { settingsPath } = {}) {
+async function commandSettings(args: string[], { settingsPath }: { settingsPath?: string } = {}) {
   const sub = args[0] || 'show';
   const useJson = args.includes('--json');
 
@@ -131,9 +152,9 @@ async function commandSettings(args, { settingsPath } = {}) {
   if (sub === 'params') {
     const settings = loadSettings(settingsPath);
     const t = settings.trading;
-    function numArg(flag) {
+    function numArg(flag: string) {
       const idx = args.indexOf(flag);
-      return idx !== -1 ? parseFloat(args[idx + 1]) : null;
+      return idx !== -1 ? parseFloat(String(args[idx + 1] ?? '')) : null;
     }
     const ps = numArg('--position-size'); if (ps !== null && !isNaN(ps)) t.position_size = ps;
     const dd = numArg('--max-drawdown');  if (dd !== null && !isNaN(dd)) t.max_drawdown = dd;
