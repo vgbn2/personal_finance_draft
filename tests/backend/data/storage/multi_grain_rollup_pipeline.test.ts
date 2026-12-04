@@ -9,7 +9,7 @@ const {
   sanitizeRecord,
   writeMultiGrainTsIndex,
 } = require('../../../../backend/data/storage/multi_grain_rollup.ts');
-const { readTsIndex, tsIndexPath } = require('../../../../shared/lib/market/ts_index_storage.ts');
+const { readTsIndex, tsIndexPath } = require('../../../../backend/data/storage/ts_index_storage.ts');
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join('/tmp/opencode', 'multi-grain-'));
@@ -160,7 +160,7 @@ test('writeMultiGrainTsIndex writes SOVT bins and canonical readback for base an
 });
 
 test('StreamingQuoteRouter enables rollups and dispatches multi-grain close events', async () => {
-  const { StreamingQuoteRouter } = require('../../../../shared/lib/market/streaming_quote_router.ts');
+  const { StreamingQuoteRouter } = require('../../../../backend/data/ingestion/streaming/streaming_quote_router.ts');
   const router = new StreamingQuoteRouter({
     enableRollup: true,
     rollupOptions: { baseTimeframe: '1m', targetTimeframes: ['5m'] },

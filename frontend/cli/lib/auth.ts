@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
 const SESSION_DIR  = path.join(os.homedir(), '.sovereign');
 const SESSION_PATH = path.join(SESSION_DIR, 'session.json');
 
-const A = require('../../../shared/lib/ui/ansi.ts');
+const A = require('./ansi.ts');
 const { RESET, RED, YELLOW, GREEN, CYAN, BOLD, GRAY } = A;
 
 interface AuthUser {

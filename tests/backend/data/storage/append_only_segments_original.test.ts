@@ -7,11 +7,11 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const { writeTsIndex, readTsIndex, readTsIndexSince } = require('../../../../shared/lib/market/ts_index_storage.ts');
-const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
+const { writeTsIndex, readTsIndex, readTsIndexSince } = require('../../../../backend/data/storage/ts_index_storage.ts');
+const { readCoverage } = require('../../../../backend/data/storage/coverage.ts');
 const {
   SegmentIntegrityError, appendSegment, compactSegments, readManifest, readSegments, segmentCoverage,
-} = require('../../../../shared/lib/market/append_only_segments.ts');
+} = require('../../../../backend/data/storage/append_only_segments.ts');
 type TsIndexInputRecord = Record<string, any>;
 function record(timestamp: string, close: number, provider = 'binance'): TsIndexInputRecord {
   return {

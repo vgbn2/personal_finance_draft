@@ -6,13 +6,13 @@ const net = require('node:net') as typeof import('node:net');
 const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
-const { REPO_ROOT } = require('../../../shared/lib/runtime/paths.js') as { REPO_ROOT: string };
-const { normalizeRole } = require('../../../shared/lib/auth/access_policy.ts') as {
+const { REPO_ROOT } = require('../../services/runtime/paths.js') as { REPO_ROOT: string };
+const { normalizeRole } = require('../../api/auth/access_policy.ts') as {
   normalizeRole: (role: unknown) => string | null;
 };
 const {
   validateDeploymentProfile,
-} = require('../../../shared/lib/settings/deployment_profile.ts') as {
+} = require('../../services/runtime/deployment_profile.ts') as {
   validateDeploymentProfile: (profile: string, opts?: { requireWriter?: boolean }) => { ok: boolean; [key: string]: unknown };
 };
 

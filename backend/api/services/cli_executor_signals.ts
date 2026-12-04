@@ -3,18 +3,18 @@ const {
   REPO_ROOT,
   DEFAULT_MODEL_REPORT,
   DEFAULT_BACKTEST,
-} = require('../../../shared/lib/runtime/paths.ts') as {
+} = require('../../services/runtime/paths.ts') as {
   REPO_ROOT: string;
   DEFAULT_MODEL_REPORT: string;
   DEFAULT_BACKTEST: string;
 };
-const { calculateRollingFeatureFrame } = require('../../../shared/lib/market/indicators.ts') as {
+const { calculateRollingFeatureFrame } = require('../../research/analytics/indicators/indicators.ts') as {
   calculateRollingFeatureFrame: (records: unknown[], window: number) => {
     features?: Array<{ key: string } & Record<string, unknown>>;
     [k: string]: unknown;
   };
 };
-const { compareModels } = require('../../../shared/lib/ml/models.ts') as {
+const { compareModels } = require('../../research/analytics/ML_models/models.ts') as {
   compareModels: (featureFrame: Record<string, unknown>, options: { horizon: number; threshold: number }) => Record<string, unknown>;
 };
 const { parseScorecardOptions } = require('../../../frontend/cli/commands/research/scorecard.ts') as {
@@ -23,11 +23,11 @@ const { parseScorecardOptions } = require('../../../frontend/cli/commands/resear
 const { buildCachedCombinedResearch } = require('../../../frontend/cli/commands/research/combined.ts') as {
   buildCachedCombinedResearch: (options: { assetId: string; decisionAt: string; timeframes: string }) => Promise<Record<string, unknown>>;
 };
-const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../shared/lib/analysis/services/equity_3m_shadow.ts') as {
+const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../research/analytics/analysis/services/equity_3m_shadow.ts') as {
   buildRecordedAppleShadow: () => Record<string, unknown>;
   RECORDED_AAPL_FIXTURE_ID: string;
 };
-const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../shared/lib/analysis/services/shadow_catalog.ts') as {
+const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../research/analytics/analysis/services/shadow_catalog.ts') as {
   buildAllRecordedShadowCatalog: () => unknown;
   ALL_RECORDED_FIXTURE_ID: string;
   filterShadowCatalog: (catalog: unknown, filter: { family: string; symbol: string; state: string }) => Record<string, unknown>;

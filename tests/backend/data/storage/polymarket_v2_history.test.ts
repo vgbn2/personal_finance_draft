@@ -9,7 +9,7 @@ const {
   buildPriceSeries,
   normalizePriceHistory,
   DATA_API_BASE,
-} = require('../../../../shared/lib/market/polymarket_history.ts');
+} = require('../../../../backend/data/storage/polymarket_history.ts');
 
 test('DATA_API_BASE points to Polymarket Data API v2', () => {
   assert.equal(DATA_API_BASE, 'https://data-api.polymarket.com/v2');

@@ -11,9 +11,9 @@ const {
   computePayloadHash,
   getQuarantineMetrics,
   pruneQuarantineRecords,
-} = require('../../../../../shared/lib/data/quarantine.ts');
-const { FAMILIES_MANIFEST, runIngestBatch } = require('../../../../../shared/lib/data/ingestion.ts');
-const { writeTsIndex, readTsIndex } = require('../../../../../shared/lib/market/ts_index_storage.ts');
+} = require('../../../../../backend/data/ingestion/validation/quarantine.ts');
+const { FAMILIES_MANIFEST, runIngestBatch } = require('../../../../../backend/data/ingestion/ingestion.ts');
+const { writeTsIndex, readTsIndex } = require('../../../../../backend/data/storage/ts_index_storage.ts');
 
 describe('Ingestion Staging & Quarantine Engine', () => {
   let tempQuarantineDir: string;

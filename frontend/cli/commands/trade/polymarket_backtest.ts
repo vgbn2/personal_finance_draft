@@ -11,11 +11,11 @@ const {
   inferWinner,
   gammaFinalPrice,
   buildPriceSeries,
-} = require('../../../../shared/lib/market/polymarket_history.ts');
+} = require('../../../../backend/data/storage/polymarket_history.ts');
 const {
   estimatePolymarketExecutionCost,
   rollingWindowBars,
-} = require('../../../../shared/lib/market/polymarket_features.ts');
+} = require('../../../../backend/research/analytics/data_prep/polymarket_features.ts');
 
 interface PricePoint {
   timestamp: string | number;

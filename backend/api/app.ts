@@ -104,7 +104,7 @@ const {
   PROTECTED_GET_CAPABILITIES,
   authorize,
   requiredCapabilities,
-} = require('../../shared/lib/auth/access_policy.ts') as {
+} = require('./auth/access_policy.ts') as {
   CLIENT_ROUTE_CAPABILITIES: Record<string, unknown>;
   CAPABILITIES: Record<string, string>;
   PROTECTED_GET_CAPABILITIES: Record<string, unknown>;

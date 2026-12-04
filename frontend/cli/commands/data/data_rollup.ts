@@ -1,11 +1,11 @@
 'use strict';
 const path = require('node:path');
 const fs = require('node:fs');
-const { writeTsIndex, readTsIndex, readTsIndexSince, mergeWriteBin, recordKey } = require('../../../../shared/lib/market/validation.ts');
-const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
+const { writeTsIndex, readTsIndex, readTsIndexSince, mergeWriteBin, recordKey } = require('../../../../backend/research/contracts/analysis/validation.ts');
+const { readCoverage } = require('../../../../backend/data/storage/coverage.ts');
 const {
   FAMILY_BASE_TIMEFRAME: FAMILY_BASE_TF,
-} = require('../../../../shared/lib/market/configured_universe.ts');
+} = require('../../../../backend/data/ingestion/symbols/configured_universe.ts');
 const utils = require('../../lib/utils.ts');
 const { optionValue, numericOption, hasFlag, withLoadingAnimation, printPayload } = utils;
 
@@ -351,7 +351,7 @@ const {
   deriveMultiGrainInMemory,
   MultiGrainRollupPipeline,
   writeMultiGrainTsIndex,
-} = require('../../../../shared/lib/market/multi_grain_rollup.ts');
+} = require('../../../../backend/data/storage/multi_grain_rollup.ts');
 
 module.exports = {
   DEFAULT_TS_DIR,

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { CAPABILITIES } = require('../../../shared/lib/auth/access_policy.ts');
+const { CAPABILITIES } = require('../auth/access_policy.ts');
 const {
   CLIENT_CAPABILITIES,
   humanSessionId,

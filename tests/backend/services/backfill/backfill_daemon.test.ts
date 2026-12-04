@@ -5,8 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { runBackfillCycle, createPollPacer, decideAction, groupIntoLanes, configuredRollupTargets, makeRealRollup, utcDayFloor,
   runBackfillDaemonLifecycle, stopBackfillDaemon, writeBackfillDaemonStatus } = require('../../../../frontend/cli/commands/data/backfill_daemon.ts');
-const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
-const { readTsIndex, writeTsIndex } = require('../../../../shared/lib/market/ts_index_storage.ts');
+const { readCoverage } = require('../../../../backend/data/storage/coverage.ts');
+const { readTsIndex, writeTsIndex } = require('../../../../backend/data/storage/ts_index_storage.ts');
 
 type AnyRecord = Record<string, any>;
 type TsIndexInputRecord = AnyRecord;

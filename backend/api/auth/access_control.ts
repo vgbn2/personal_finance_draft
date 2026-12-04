@@ -4,8 +4,8 @@ const {
   buildPrincipal,
   capabilitiesForRole,
   normalizeRole,
-} = require('../../../shared/lib/auth/access_policy.ts');
-const { authenticateServiceToken } = require('../../../shared/lib/auth/service_principals.ts');
+} = require('./access_policy.ts');
+const { authenticateServiceToken } = require('./service_principals.ts');
 const defaultAuthClient = require('../services/supabase_client.ts');
 
 const CLIENT_CAPABILITIES = Object.freeze([

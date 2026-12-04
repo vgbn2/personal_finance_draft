@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { writeTsIndex } = require('../../../../../shared/lib/market/ts_index_storage.ts');
+const { writeTsIndex } = require('../../../../../backend/data/storage/ts_index_storage.ts');
 const { buildCachedCombinedResearch } = require('../../../../../frontend/cli/commands/research/combined.ts');
 const { buildCachedCombinedResearch: buildBackendCombinedResearch } = require('../../../../../backend/research/analytics/analysis/services/cached_combined_research.ts');
 

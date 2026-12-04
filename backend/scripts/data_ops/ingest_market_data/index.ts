@@ -3,14 +3,14 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
 
-require('../../../../shared/lib/runtime/env.ts');
+require('../../../services/runtime/env.ts');
 
 const {
   DEFAULT_PROVIDER_PRIORITY,
   normalizeExternalQuotePayload,
   normalizeExternalQuotePayloadWithReport,
   selectPreferredQuoteRecords,
-} = require('../../../../shared/lib/market/quote_router.ts');
+} = require('../../../data/ingestion/symbols/quote_router.ts');
 const {
   readSnapshot,
   readTsIndex,
@@ -19,9 +19,9 @@ const {
   mergeSnapshots,
   writePartitionedSnapshot,
   writeTsIndex,
-} = require('../../../../shared/lib/market/validation.ts');
+} = require('../../../research/contracts/analysis/validation.ts');
 
-const { isFresh, readCoverage } = require('../../../../shared/lib/market/coverage.ts');
+const { isFresh, readCoverage } = require('../../../data/storage/coverage.ts');
 
 type AnyRecord = Record<string, any>;
 
@@ -77,7 +77,7 @@ function deriveHighTfFromLocalDaily(family: string, symbol: string, targetTf: st
 
 const {
   saveMacroObservations,
-} = require('../../../../shared/lib/data/macro_store.ts');
+} = require('../../../data/storage/macro_store.ts');
 
 const {
   fetchBinanceBaseCandles,
@@ -100,10 +100,10 @@ const {
   fetchJson,
   REPO_ROOT,
   API_CACHE_DIR
-} = require('../../../../shared/lib/providers/index.ts');
+} = require('../../../data/providers/index.ts');
 
-const { fetchPaginated, fetchParallelBackfill, BARS_PER_DAY } = require('../../../../shared/lib/data/backfill.ts');
-const { withFileLockSync } = require('../../../../shared/lib/runtime/file_lock.ts');
+const { fetchPaginated, fetchParallelBackfill, BARS_PER_DAY } = require('../../../data/ingestion/backfill.ts');
+const { withFileLockSync } = require('../../../services/runtime/file_lock.ts');
 
 const CONFIG_PATH = require('node:fs').existsSync(path.join(REPO_ROOT, 'configs', 'data_sources.yaml'))
   ? path.join(REPO_ROOT, 'configs', 'data_sources.yaml')
@@ -250,7 +250,7 @@ const {
   parseYamlList,
   parseYamlRecursive,
   loadMarketConfig
-} = require('../../../../shared/lib/runtime/config_loader.ts');
+} = require('../../../services/runtime/config_loader.ts');
 
 async function loadOptionsConfig(): Promise<AnyRecord> {
   const content = await fs.readFile(OPTIONS_CONFIG_PATH, 'utf8');

@@ -5,8 +5,8 @@ if (process.argv[2] === '--version' || process.argv[2] === '-v') {
   process.exit(0);
 }
 
-require('../../shared/lib/runtime/ts_register.ts');
-require('../../shared/lib/runtime/env.ts');
+require('../../backend/services/runtime/ts_register.ts');
+require('../../backend/services/runtime/env.ts');
 (globalThis as Record<string, unknown>).suppressLogs = false;
 const utils = require('./lib/utils.ts');
 const { pageText, helpText, printPayload, logger } = utils;
@@ -184,7 +184,7 @@ async function main() {
     return await handleCommand(args);
   }
 
-  const { loadSettings } = require('../../shared/lib/settings/user_settings.ts');
+  const { loadSettings } = require('../../backend/services/runtime/user_settings.ts');
   const isLegacyLayout = () => process.env.LEGACY_TUI === '1' || loadSettings().layout === 'legacy';
 
   if (!process.stdin.isTTY) {

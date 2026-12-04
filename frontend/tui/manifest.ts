@@ -60,7 +60,7 @@ interface BacktestHistoryData {
   sources?: BacktestHistorySource[];
 }
 
-const { VALID_FLAGS } = require('../../shared/lib/settings/user_settings.ts') as UserSettingsModule;
+const { VALID_FLAGS } = require('../../backend/services/runtime/user_settings.ts') as UserSettingsModule;
 
 const CACHE_TTL_MS = 5000;
 let _walletCache: string | null = null;

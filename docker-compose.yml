@@ -73,7 +73,7 @@ services:
       - ./storage:/app/storage
     networks:
       - internal-net
-    command: ["node", "frontend/cli/sovereign_cli.js", "run", "bot", "paper"]
+    command: ["node", "frontend/cli/sovereign_cli.ts", "run", "bot", "paper"]
     healthcheck:
       test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
       interval: 30s
@@ -104,7 +104,7 @@ services:
       - feedd-sock:/var/run/sovereign
     networks:
       - internal-net
-    command: ["node", "frontend/cli/sovereign_cli.js", "run", "bot", "alpaca-paper", "--interval", "5", "--min-trust-score", "50", "--paper-max-notional", "5", "--paper-daily-max-notional", "50", "--allowed-timeframes", "5m,15m"]
+    command: ["node", "frontend/cli/sovereign_cli.ts", "run", "bot", "alpaca-paper", "--interval", "5", "--min-trust-score", "50", "--paper-max-notional", "5", "--paper-daily-max-notional", "50", "--allowed-timeframes", "5m,15m"]
     healthcheck:
       test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
       interval: 30s
@@ -152,7 +152,7 @@ services:
       - ./storage:/app/storage
     networks:
       - internal-net
-    command: ["node", "frontend/cli/sovereign_cli.js", "backfill-daemon", "--interval-secs", "1800"]
+    command: ["node", "frontend/cli/sovereign_cli.ts", "backfill-daemon", "--interval-secs", "1800"]
     healthcheck:
       test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
       interval: 30s
@@ -176,7 +176,7 @@ services:
       - ./storage:/app/storage
     networks:
       - internal-net
-    command: ["node", "frontend/cli/sovereign_cli.js", "portfolio-monitor", "--json", "--scope", "both", "--alpaca-scope", "paper", "--interval-secs", "60", "--timeout-ms", "45000"]
+    command: ["node", "frontend/cli/sovereign_cli.ts", "portfolio-monitor", "--json", "--scope", "both", "--alpaca-scope", "paper", "--interval-secs", "60", "--timeout-ms", "45000"]
     healthcheck:
       test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
       interval: 30s

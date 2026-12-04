@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { predict, precomputeForFeatures } = require('../../../../../shared/lib/ml/onnx_runner.ts');
+const { predict, precomputeForFeatures } = require('../../../../../backend/research/analytics/ML_models/onnx_runner.ts');
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
 const MODEL_PATH = path.resolve(REPO_ROOT, 'storage/models/logistic_v1.onnx');

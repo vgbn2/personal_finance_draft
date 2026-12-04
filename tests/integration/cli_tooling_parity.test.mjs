@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const CLI_ENTRY = path.join(REPO_ROOT, 'frontend', 'cli', 'sovereign_cli.js');
+const CLI_ENTRY = path.join(REPO_ROOT, 'frontend', 'cli', 'sovereign_cli.ts');
 const PKG_VERSION = `v${JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).version}`;
 
 function stripAnsi(text) {

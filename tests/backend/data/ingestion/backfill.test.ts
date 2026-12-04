@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { fetchPaginated, providerMaxBarsFor } = require('../../../../shared/lib/data/backfill.ts');
+const { fetchPaginated, providerMaxBarsFor } = require('../../../../backend/data/ingestion/backfill.ts');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

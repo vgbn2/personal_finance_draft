@@ -3,7 +3,7 @@
 const { loadConfig } = require('../data_ops/ingest_market_data.ts') as {
   loadConfig: () => Promise<Record<string, unknown>>;
 };
-const { normalizeSymbol, inferFamily } = require('../../../shared/lib/market/quote_router.ts') as {
+const { normalizeSymbol, inferFamily } = require('../../data/ingestion/symbols/quote_router.ts') as {
   normalizeSymbol: (symbol: string, family: string) => string;
   inferFamily: (symbol: string, family: string) => string;
 };

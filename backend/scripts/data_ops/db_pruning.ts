@@ -10,7 +10,7 @@
  * Usage: node backend/scripts/data_ops/db_pruning.ts [--days 30] [--archive ./storage/data/archive]
  */
 
-const { runMaintenance } = require('../../../shared/lib/data/db_pruning.ts');
+const { runMaintenance } = require('../../data/storage/db_pruning.ts');
 
 function getArg(name: string, fallback: unknown): unknown {
   const idx = process.argv.indexOf(name);

@@ -10,7 +10,7 @@ export interface ClusterCoordinatorLike {
   stepDown: () => void;
 }
 
-const { getDefaultClusterCoordinator } = require('../../../shared/lib/runtime/cluster_coordinator.ts') as {
+const { getDefaultClusterCoordinator } = require('../../services/runtime/cluster_coordinator.ts') as {
   getDefaultClusterCoordinator: () => ClusterCoordinatorLike;
 };
 

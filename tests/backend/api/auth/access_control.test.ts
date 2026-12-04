@@ -18,7 +18,7 @@ const {
   tokenSessionId,
 } = require('../../../../backend/api/auth/access_control.ts');
 const { CAPABILITIES } = require('../../../../backend/api/auth/access_policy.ts');
-const { createServicePrincipal } = require('../../../../shared/lib/auth/service_principals.ts');
+const { createServicePrincipal } = require('../../../../backend/api/auth/service_principals.ts');
 
 const localRequest = { socket: { remoteAddress: '127.0.0.1' }, headers: {} };
 

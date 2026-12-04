@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { invokeSovereignCli } from '../lib/bridge.ts';
 import { agentTradingGate } from '../lib/agent_gate.ts';
-import { ToolResponse } from '../lib/schemas.ts';
+import type { ToolResponse } from '../lib/schemas.ts';
 
 export const getPolymarketMarketsSchema = z.object({
   category: z.string().optional().default('crypto').describe('Market category slug (e.g. crypto, politics, sports)'),

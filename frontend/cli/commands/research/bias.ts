@@ -1,14 +1,14 @@
 'use strict';
 
 const { optionValue, hasFlag, printPayload } = require('../../lib/utils.ts');
-const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.ts');
+const { STORAGE_TS_DIR } = require('../../../../backend/services/runtime/paths.ts');
 const {
   familyFreshnessThresholdMs,
   readTsIndexSince,
-} = require('../../../../shared/lib/market/validation.ts');
-const { fitHmm, permutationEntropy } = require('../../../../shared/lib/ml/hmm.ts');
+} = require('../../../../backend/research/contracts/analysis/validation.ts');
+const { fitHmm, permutationEntropy } = require('../../../../backend/research/analytics/ML_models/hmm.ts');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
-const { assessGrainIntegrity } = require('../../../../shared/lib/market/coverage.ts');
+const { assessGrainIntegrity } = require('../../../../backend/data/storage/coverage.ts');
 
 interface BiasBar {
   timestamp: string;
@@ -497,7 +497,7 @@ async function computeCachedBias(symbol = 'BTCUSDT', options: ComputeBiasOptions
   let mlSignal: BiasResult['ml'] = null;
   try {
     if (options.includeMl === false) throw new Error('ML disabled');
-    const { predict } = require('../../../../shared/lib/ml/onnx_runner.ts');
+    const { predict } = require('../../../../backend/research/analytics/ML_models/onnx_runner.ts');
     const daily = timeframes.find((t) => t.tf === '1d' && !t.error);
     if (daily) {
       const featureObj = {

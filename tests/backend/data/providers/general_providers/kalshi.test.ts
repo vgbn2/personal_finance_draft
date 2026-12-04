@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { fetchKalshiPredictionEvent } = require('../../../../../shared/lib/providers/alternative.ts');
+const { fetchKalshiPredictionEvent } = require('../../../../../backend/data/providers/macro_economics/alternative.ts');
 
 test('Kalshi event response is fetched and decoded by the shared JSON transport', async () => {
   const originalFetch = globalThis.fetch;

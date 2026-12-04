@@ -34,13 +34,13 @@ const {
 } = require('./data.ts');
 const { runPolymarketArchiveIngest } = require('../trade/trade_polymarket.ts');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
-const { isFresh, readCoverage } = require('../../../../shared/lib/market/coverage.ts');
+const { isFresh, readCoverage } = require('../../../../backend/data/storage/coverage.ts');
 const {
   buildWriterJobUniverse,
   PRICE_BEARING_FAMILIES,
   FAMILY_PROVIDER,
-} = require('../../../../shared/lib/market/configured_universe.ts');
-const { errorCode, writeServiceHeartbeat } = require('../../../../shared/lib/runtime/service_heartbeat.ts');
+} = require('../../../../backend/data/ingestion/symbols/configured_universe.ts');
+const { errorCode, writeServiceHeartbeat } = require('../../../../backend/services/runtime/service_heartbeat.ts');
 
 const ALL_FAMILIES = [...PRICE_BEARING_FAMILIES];
 
@@ -705,7 +705,7 @@ async function commandBackfillDaemon(args: string[]): Promise<number> {
   // Keep unprofiled local development backward compatible, but never allow a
   // declared developer/client host to become a canonical writer by CLI accident.
   if (process.env.SOVEREIGN_DEPLOYMENT_PROFILE) {
-    const { validateDeploymentProfile } = require('../../../../shared/lib/settings/deployment_profile.ts');
+    const { validateDeploymentProfile } = require('../../../../backend/services/runtime/deployment_profile.ts');
     const profile = validateDeploymentProfile(process.env.SOVEREIGN_DEPLOYMENT_PROFILE, { requireWriter: true });
     if (!profile.ok) {
       console.error(`[BACKFILL] Refusing writer start: ${profile.reason}`);
@@ -734,7 +734,7 @@ async function commandBackfillDaemon(args: string[]): Promise<number> {
   // Suppress verbose sub-command output — daemon owns all progress reporting.
   (globalThis as Record<string, unknown>).suppressLogs = true;
 
-  const { acquireLock, releaseLock } = require('../../../../shared/lib/runtime/process_lock.ts');
+  const { acquireLock, releaseLock } = require('../../../../backend/services/runtime/process_lock.ts');
   const locked = acquireLock(DAEMON_LOCK_PATH);
   if (!locked) {
     console.error('[BACKFILL] Error: Backfill daemon is already running (process lock held).');

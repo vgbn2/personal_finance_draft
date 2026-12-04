@@ -4,7 +4,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
-const { writeTsIndex } = require('../../../../shared/lib/market/ts_index_storage.ts');
+const { writeTsIndex } = require('../../../../backend/data/storage/ts_index_storage.ts');
 const {
   buildCachedBias,
   buildClientStatus,

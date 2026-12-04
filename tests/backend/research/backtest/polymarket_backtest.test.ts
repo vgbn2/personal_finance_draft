@@ -8,7 +8,7 @@ const {
   inferWinner,
   gammaFinalPrice,
   writePolymarketArchiveChunk,
-} = require('../../../../shared/lib/market/polymarket_history.ts');
+} = require('../../../../backend/data/storage/polymarket_history.ts');
 const {
   runPolymarketBacktest,
   runPolymarketOrderbookLiteBackfill,

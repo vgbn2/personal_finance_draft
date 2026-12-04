@@ -91,9 +91,9 @@ function crashReplay() {
 }
 
 function lookahead(futureChange) {
-  const { calculateRollingFeatureFrame } = load('shared/lib/market/indicators.ts', 'shared/lib/market/indicators.js');
-  const { resolveModel } = load('shared/lib/ml/models.ts', 'shared/lib/ml/models.ts');
-  const { runBacktest } = load('shared/lib/strategy/backtest.ts', 'shared/lib/strategy/backtest.ts');
+  const { calculateRollingFeatureFrame } = load('backend/research/analytics/indicators/indicators.ts', 'backend/research/analytics/indicators/indicators.ts');
+  const { resolveModel } = load('backend/research/analytics/ML_models/models.ts', 'backend/research/analytics/ML_models/models.ts');
+  const { runBacktest } = load('backend/research/backtest/backtest.ts', 'backend/research/backtest/backtest.ts');
   const model = 'cnn_window_v0';
   const bars = Array.from({ length: 52 }, (_, i) => {
     const close = 100 + i * 2 + (futureChange && i > 38 ? (i - 38) * 10 : 0);

@@ -8,18 +8,18 @@ const {
   dedupePreferredMarketQuotes, loadConfig, loadExternalQuoteInputs,
   resolveCommoditySymbol, resolveEquityOrIndexSymbol, resolveStooqSymbol
 } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
-const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
-const { DEFAULT_PORTFOLIO } = require('../../../../shared/lib/runtime/paths.ts');
-const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.ts');
-const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.ts');
-const { compareModels } = require('../../../../shared/lib/ml/models.ts');
-const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.ts');
+const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../backend/data/ingestion/symbols/quote_router.ts');
+const { DEFAULT_PORTFOLIO } = require('../../../../backend/services/runtime/paths.ts');
+const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../backend/research/backtest/backtest.ts');
+const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../backend/research/analytics/indicators/indicators.ts');
+const { compareModels } = require('../../../../backend/research/analytics/ML_models/models.ts');
+const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../backend/research/contracts/analysis/validation.ts');
 const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
-const A = require('../../../../shared/lib/ui/ansi.ts');
-const { buildTradeGatewayLaunch, runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.ts');
+const A = require('../../lib/ansi.ts');
+const { buildTradeGatewayLaunch, runGatewayCommand } = require('../../../../backend/services/runtime/backend_bridge.ts');
 const { parseGatewayJsonOutput } = require('../trade/trade_polymarket.ts');
 const { buildAggregatedPortfolioSnapshot } = require('../../../../backend/execution/src/polymarket/index.ts');
-const { resolveRuntimePolicy } = require('../../../../shared/lib/settings/runtime_policy.ts');
+const { resolveRuntimePolicy } = require('../../../../backend/services/runtime/runtime_policy.ts');
 
 const utils = require('../../lib/utils.ts');
 const { usage, helpText, pageText, optionValue, hasFlag, printPayload, currentPhaseLabel, formatHumanNumber, formatHumanPayload, renderHumanValue, safeReadJson, labelState, numericOption } = utils;
@@ -115,7 +115,7 @@ function summarizeOptionsCard() {
   let greeks = null;
   let smileRecords = [];
   try {
-    const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.ts');
+    const { getDefaultAnalyticsEngine } = require('../../../../backend/data/storage/sqlite_analytics.ts');
     const analytics = getDefaultAnalyticsEngine();
     greeks = analytics.getNetGreekExposure('BTC');
     smileRecords = analytics.getVolatilitySmile('BTC');
@@ -421,7 +421,7 @@ function loadStatusPortfolio() {
 
       let greeksInfo = null;
       try {
-        const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.ts');
+        const { getDefaultAnalyticsEngine } = require('../../../../backend/data/storage/sqlite_analytics.ts');
         const analytics = getDefaultAnalyticsEngine();
         const greeks = analytics.getNetGreekExposure('BTC');
         if (greeks) {

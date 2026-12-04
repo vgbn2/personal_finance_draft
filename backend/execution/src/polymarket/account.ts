@@ -1,5 +1,5 @@
 // @ts-ignore
-import polymarketEnv from '../../../../shared/lib/brokers/polymarket_env.ts';
+import polymarketEnv from '../../brokers/polymarket_env.ts';
 
 const { resolveSignatureType: resolvePolymarketSignatureType, resolveWalletAddress: resolvePolymarketWalletAddress } = polymarketEnv;
 

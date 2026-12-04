@@ -6,8 +6,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const CLI_PATH = path.join(__dirname, '..', '..', '..', 'backend', 'cli', 'sovereign_cli.js');
-const { mergeSnapshots, validateSnapshot } = require('../../../shared/lib/market/validation.ts');
-const { classifySupabaseError } = require('../../../shared/lib/supabase/errors.ts');
+const { mergeSnapshots, validateSnapshot } = require('../../../backend/research/contracts/analysis/validation.ts');
+const { classifySupabaseError } = require('../../../backend/data/storage/supabase_errors.ts');
 const { commandLogin } = require('../../../frontend/cli/commands/account/auth.ts');
 const auth = require('../../../frontend/cli/lib/auth.ts');
 const {
@@ -35,7 +35,7 @@ const {
   normalizeExternalQuotePayloadWithReport,
   normalizeSymbol,
   selectPreferredQuoteRecords,
-} = require('../../../shared/lib/market/quote_router.ts');
+} = require('../../../backend/data/ingestion/symbols/quote_router.ts');
 
 /**
  * TEST UTILS

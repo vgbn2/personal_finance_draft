@@ -8,11 +8,11 @@ const {
   dedupePreferredMarketQuotes, loadConfig, loadExternalQuoteInputs,
   resolveCommoditySymbol, resolveEquityOrIndexSymbol, resolveStooqSymbol
 } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
-const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
-const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.ts');
-const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.ts');
-const { compareModels } = require('../../../../shared/lib/ml/models.ts');
-const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.ts');
+const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../backend/data/ingestion/symbols/quote_router.ts');
+const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../backend/research/backtest/backtest.ts');
+const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../backend/research/analytics/indicators/indicators.ts');
+const { compareModels } = require('../../../../backend/research/analytics/ML_models/models.ts');
+const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../backend/research/contracts/analysis/validation.ts');
 const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
 
 const utils = require('../../lib/utils.ts');

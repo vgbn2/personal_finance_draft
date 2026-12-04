@@ -37,7 +37,7 @@ function resolveTerminalRoots(): string[] {
 
   // Discover direct terminal path from profiles or default Program Files
   try {
-    const { getDefaultMt5TerminalPath } = require(path.join(REPO_ROOT, 'shared', 'lib', 'profiles', 'mt5_profiles.ts')) as {
+    const { getDefaultMt5TerminalPath } = require(path.join(REPO_ROOT, 'backend', 'execution', 'intergrations', 'MT5', 'mt5_profiles.ts')) as {
       getDefaultMt5TerminalPath: () => string | null;
     };
     const terminal = getDefaultMt5TerminalPath();
@@ -68,7 +68,7 @@ function resolveMetaEditor(terminalRoot: string): string | null {
   if (fs.existsSync(defaultProgFiles)) return defaultProgFiles;
 
   try {
-    const { findTool } = require(path.join(REPO_ROOT, 'shared', 'lib', 'runtime', 'paths')) as {
+    const { findTool } = require(path.join(REPO_ROOT, 'backend', 'services', 'runtime', 'paths.ts')) as {
       findTool: (tool: string, envKey?: string) => string | null;
     };
     return findTool('metatrader5', 'MT5_METAEDITOR_PATH');

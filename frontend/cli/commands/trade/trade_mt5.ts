@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const utils = require('../../lib/utils.ts');
 const { requireAuth } = require('../../lib/auth.ts');
-const A = require('../../../../shared/lib/ui/ansi.ts');
+const A = require('../../lib/ansi.ts');
 const {
   pageText,
   promptSelect,
@@ -203,7 +203,7 @@ async function commandMt5(args: string[]): Promise<number> {
  */
 async function commandAddPlatform(args: string[]): Promise<number> {
   const { promptPassword } = require('../../lib/auth.ts');
-  const A = require('../../../../shared/lib/ui/ansi.ts');
+  const A = require('../../lib/ansi.ts');
 
   console.log(`\n${A.c(A.B_CYAN, 'SOVEREIGN')} ${A.muted('— Add Broker / Platform')}\n`);
 
@@ -261,7 +261,7 @@ async function commandAddPlatform(args: string[]): Promise<number> {
     setSuppressLogs(false);
 
     // Ask AI for setup guidance
-    const { ask: aiAsk, isAvailable: aiAvailable } = require('../../../../shared/lib/ai/ai_client.ts');
+    const { ask: aiAsk, isAvailable: aiAvailable } = require('../../../../backend/research/ai/ai_client.ts');
     const aiReady = await aiAvailable();
     if (aiReady) {
       process.stdout.write(A.muted('\n  Asking AI for setup guidance...\n'));
@@ -306,7 +306,7 @@ async function commandAddPlatform(args: string[]): Promise<number> {
 async function commandMt5Profile(args: string[]): Promise<number> {
   const {
     listMt5Profiles, upsertMt5Profile, deleteMt5Profile, getMt5ProfileChoices,
-  } = require('../../../../shared/lib/profiles/mt5_profiles.ts');
+  } = require('../../../../backend/execution/intergrations/MT5/mt5_profiles.ts');
   const { promptPassword } = require('../../lib/auth.ts');
   const subcommand = args[0] || 'list';
 
@@ -345,7 +345,7 @@ async function commandMt5Profile(args: string[]): Promise<number> {
     setSuppressLogs(false);
     const confirmed = await promptConfirm(`Delete MT5 profile for slot "${slot}"?`);
     if (!confirmed) return 0;
-    const { deleteMt5Profile: del } = require('../../../../shared/lib/profiles/mt5_profiles.ts');
+    const { deleteMt5Profile: del } = require('../../../../backend/execution/intergrations/MT5/mt5_profiles.ts');
     const removed = del(slot);
     printPayload({ ok: true, removed }, args);
     return 0;
@@ -360,7 +360,7 @@ async function commandMt5Doctor(args: string[]): Promise<number> {
     getMt5Profile,
     getMt5ProfileChoices,
     getDefaultMt5TerminalPath,
-  } = require('../../../../shared/lib/profiles/mt5_profiles.ts');
+  } = require('../../../../backend/execution/intergrations/MT5/mt5_profiles.ts');
 
   let slot = optionValue(args, '--slot', null);
   if (!slot) {
@@ -391,7 +391,7 @@ async function commandMt5Connect(args: string[]): Promise<number> {
   const { spawn } = require('node:child_process');
   const {
     getMt5Profile, getMt5ProfileChoices, getDefaultMt5TerminalPath,
-  } = require('../../../../shared/lib/profiles/mt5_profiles.ts');
+  } = require('../../../../backend/execution/intergrations/MT5/mt5_profiles.ts');
 
   let slot = optionValue(args, '--slot', null);
   if (!slot) {

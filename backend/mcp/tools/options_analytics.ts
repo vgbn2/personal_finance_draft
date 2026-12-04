@@ -1,13 +1,16 @@
 import { z } from 'zod';
-import { ToolResponse } from '../lib/schemas.ts';
+import type { ToolResponse } from '../lib/schemas.ts';
+import { createRequire as __createRequire } from "node:module";
+const require = __createRequire(import.meta.url);
+
 
 // CommonJS shared imports
 // @ts-ignore
-const { getDefaultAnalyticsEngine } = require('../../../shared/lib/storage/sqlite_analytics.ts');
+const { getDefaultAnalyticsEngine } = require('../../data/storage/sqlite_analytics.ts');
 // @ts-ignore
-const { calculate25DeltaSkew } = require('../../../shared/lib/strategy/options_smile_model.ts');
+const { calculate25DeltaSkew } = require('../../research/strategies/options_smile_model.ts');
 // @ts-ignore
-const { buildDeribitReport, resolveDeribitSettings } = require('../../../shared/lib/brokers/deribit_env.ts');
+const { buildDeribitReport, resolveDeribitSettings } = require('../../execution/brokers/deribit_env.ts');
 
 export const getOptionsAnalyticsSchema = z.object({
   currency: z.enum(['BTC', 'ETH', 'SOL']).optional().default('BTC').describe('Underlying crypto currency (default: BTC)'),

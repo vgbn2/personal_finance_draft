@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { AAPL_ASSET, buildEquity3mShadow } = require('../../../../../../shared/lib/analysis/services/equity_3m_shadow.ts');
+const { AAPL_ASSET, buildEquity3mShadow } = require('../../../../../../backend/research/analytics/analysis/services/equity_3m_shadow.ts');
 type FactorResult = Record<string, any>;
 
 const secArtifact: unknown = JSON.parse(readFileSync(new URL('../../../../../../backend/research/analytics/analysis/fixtures/sec_companyfacts_aapl_recorded.json', import.meta.url), 'utf8'));

@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const { mkdtempSync, rmSync } = require('node:fs');
 const { test } = require('node:test');
-const { fetchPaginated } = require('../../../../shared/lib/data/backfill.ts');
-const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
-const { readLatestTsRecord, readTsIndex, writeTsIndex } = require('../../../../shared/lib/market/ts_index_storage.ts');
+const { fetchPaginated } = require('../../../../backend/data/ingestion/backfill.ts');
+const { readCoverage } = require('../../../../backend/data/storage/coverage.ts');
+const { readLatestTsRecord, readTsIndex, writeTsIndex } = require('../../../../backend/data/storage/ts_index_storage.ts');
 
 test('backfill -> canonical SOVT -> coverage -> narrowed backfill -> locked merge retains actual rows', async () => {
   const tsDir = mkdtempSync('/tmp/opencode/finance-backfill-seam-');

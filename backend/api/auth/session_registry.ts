@@ -1,7 +1,7 @@
 const fs = require('node:fs') as typeof import('node:fs');
 const net = require('node:net') as typeof import('node:net');
 const path = require('node:path') as typeof import('node:path');
-const { REPO_ROOT } = require('../../../shared/lib/runtime/paths.ts') as { REPO_ROOT: string };
+const { REPO_ROOT } = require('../../services/runtime/paths.ts') as { REPO_ROOT: string };
 
 const VALID_IP_CHANGE_POLICIES = Object.freeze(['audit', 'reauth'] as const);
 const DEFAULT_MAX_ENTRIES = 1000;

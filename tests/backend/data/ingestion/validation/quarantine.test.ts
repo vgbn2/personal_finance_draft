@@ -11,7 +11,7 @@ const {
   QUARANTINE_REASONS,
   readQuarantineRecords,
   validateIngestRecord,
-} = require('../../../../../shared/lib/data/quarantine.ts');
+} = require('../../../../../backend/data/ingestion/validation/quarantine.ts');
 
 function withTempDir(run: (directory: string) => void): void {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencode-quarantine-'));

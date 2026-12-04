@@ -5,7 +5,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { buildScorecard, buildScorecardRefreshArgs, parseScorecardOptions, renderScorecard: routeRenderScorecard, renderShadowCatalog: routeRenderShadowCatalog, summarizeExclusions } = require('../../../../../backend/api/routes/market/scorecard.ts');
 const { renderScorecard, renderShadowCatalog } = require('../../../../../frontend/cli/commands/research/scorecard.ts');
-const { writeTsIndex } = require('../../../../../shared/lib/market/ts_index_storage.ts');
+const { writeTsIndex } = require('../../../../../backend/data/storage/ts_index_storage.ts');
 
 const NOW = Date.parse('2026-07-11T12:00:00.000Z');
 const PERIODS = { '1h': 60 * 60_000, '4h': 4 * 60 * 60_000 };

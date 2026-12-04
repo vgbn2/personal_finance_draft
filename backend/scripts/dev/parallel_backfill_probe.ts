@@ -31,7 +31,7 @@ export interface ParallelBackfillProbeResult {
   last_timestamp: string | null;
 }
 
-const { fetchParallelBackfill } = require('../../../shared/lib/data/backfill.ts') as {
+const { fetchParallelBackfill } = require('../../data/ingestion/backfill.ts') as {
   fetchParallelBackfill: BackfillFetcher;
 };
 

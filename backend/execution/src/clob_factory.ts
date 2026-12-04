@@ -1,6 +1,9 @@
 import * as crypto from 'node:crypto';
 import { assertValidPrivateKey } from './polymarket/index.ts';
-const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.ts');
+import { createRequire as __createRequire } from "node:module";
+const require = __createRequire(import.meta.url);
+
+const { resolvePolymarketClientSettings } = require('../brokers/polymarket_env.ts');
 
 export interface ClobClientOptions {
   withCreds?:      boolean;

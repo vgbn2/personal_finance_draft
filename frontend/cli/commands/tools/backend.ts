@@ -27,8 +27,8 @@ const {
   readSnapshot,
   readTsIndex,
   validateSnapshot,
-} = require('../../../../shared/lib/market/validation.ts');
-const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
+} = require('../../../../backend/research/contracts/analysis/validation.ts');
+const { readCoverage } = require('../../../../backend/data/storage/coverage.ts');
 const DEFAULT_TS_INDEX = path.join(utils.REPO_ROOT, 'storage', 'data', 'ts');
 
 // Child modules
@@ -54,8 +54,8 @@ const { reportSnapshotIntegrity, runBackendIntegrity } = require('./backend_inte
 
 const { sigmaPrediction, computeSigmaState, renderSigmaFrame, visualLineCount, runBackendVisualize } = require('./backend_visualize.ts');
 
-const { findBackendBinary } = require('../../../../shared/lib/runtime/paths.ts');
-const { backendAvailable } = require('../../../../shared/lib/runtime/backend_bridge.ts');
+const { findBackendBinary } = require('../../../../backend/services/runtime/paths.ts');
+const { backendAvailable } = require('../../../../backend/services/runtime/backend_bridge.ts');
 
 interface BackendResult {
   available?: boolean;
@@ -779,7 +779,7 @@ const { runBackendChart } = require('./backend_chart.ts');
 
 async function runBackendVolatilitySmile(args: string[] = []) {
   const currency = optionValue(args, '--currency', 'BTC');
-  const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.ts');
+  const { getDefaultAnalyticsEngine } = require('../../../../backend/data/storage/sqlite_analytics.ts');
   const db = getDefaultAnalyticsEngine();
   const records = db.getVolatilitySmile(currency);
   return {
@@ -791,7 +791,7 @@ async function runBackendVolatilitySmile(args: string[] = []) {
 
 async function runBackendNetGreeks(args: string[] = []) {
   const currency = optionValue(args, '--currency', 'BTC');
-  const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.ts');
+  const { getDefaultAnalyticsEngine } = require('../../../../backend/data/storage/sqlite_analytics.ts');
   const db = getDefaultAnalyticsEngine();
   const greeks = db.getNetGreekExposure(currency);
   return {
@@ -812,13 +812,7 @@ async function runBackendOptionsBotRunner(args: string[] = []) {
 }
 
 async function runBackendPolymarketBundle(args: string[] = []) {
-  const { detectSumToOneArbitrage } = require('../../../../shared/lib/strategy/polymarket_clob_model.ts');
-  require('ts-node').register({
-    transpileOnly: true,
-    skipProject: true,
-    experimentalResolver: true,
-    compilerOptions: { module: 'CommonJS', moduleResolution: 'node', target: 'ES2020', esModuleInterop: true },
-  });
+  const { detectSumToOneArbitrage } = require('../../../../backend/research/strategies/polymarket_clob_model.ts');
   const { PolymarketAdapter } = require('../../../../backend/execution/src/adapters/polymarket_adapter.ts');
 
   const shares = numericOption(args, '--shares', 10);

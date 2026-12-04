@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const route = require('../../../../../backend/api/routes/system/cluster_routes.ts');
-const { getDefaultClusterCoordinator } = require('../../../../../shared/lib/runtime/cluster_coordinator.ts');
+const { getDefaultClusterCoordinator } = require('../../../../../backend/services/runtime/cluster_coordinator.ts');
 
 test('cluster route status policy and unknown action response preserve source behavior', async () => {
   assert.equal(route.path, '/api/cluster/status');

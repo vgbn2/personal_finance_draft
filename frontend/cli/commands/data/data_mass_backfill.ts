@@ -13,10 +13,10 @@ const {
   writePartitionedSnapshot,
   writeJson,
   validateSnapshot,
-} = require('../../../../shared/lib/market/validation.ts');
+} = require('../../../../backend/research/contracts/analysis/validation.ts');
 const {
   STORAGE_TS_DIR,
-} = require('../../../../shared/lib/runtime/paths.js');
+} = require('../../../../backend/services/runtime/paths.js');
 const utils = require('../../lib/utils.ts');
 const {
   printPayload,

@@ -1,5 +1,5 @@
 'use strict';
-const A = require('../../../../shared/lib/ui/ansi.ts');
+const A = require('../../lib/ansi.ts');
 const {
   DEFAULTS,
   VALID_FLAGS,
@@ -9,7 +9,7 @@ const {
   loadSettings,
   normalizeFavoriteSymbols,
   persistSettings,
-} = require('../../../../shared/lib/settings/user_settings.ts');
+} = require('../../../../backend/services/runtime/user_settings.ts');
 const utils = require('../../lib/utils.ts');
 const { printPayload } = utils;
 

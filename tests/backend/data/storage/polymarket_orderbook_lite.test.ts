@@ -12,7 +12,7 @@ const {
   normalizePmxtOrderBookSnapshot,
   summarizeArchiveCoverage,
   writePolymarketArchiveChunk,
-} = require('../../../../shared/lib/market/polymarket_history.ts');
+} = require('../../../../backend/data/storage/polymarket_history.ts');
 
 function tempArchive() {
   return fs.mkdtempSync(path.join('/tmp/opencode', 'polyob-'));

@@ -5,9 +5,9 @@ const {
   fetchCoinGeckoBaseCandles,
   fetchYahooBaseCandles,
   cachedFetch,
-} = require('../../../../shared/lib/providers/index.ts');
+} = require('../../../data/providers/index.ts');
 
-const { fetchPaginated } = require('../../../../shared/lib/data/backfill.ts');
+const { fetchPaginated } = require('../../../data/ingestion/backfill.ts');
 
 const {
   SUPPORTED_INTERVALS,

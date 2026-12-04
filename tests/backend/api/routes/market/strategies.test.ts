@@ -10,7 +10,7 @@ const {
   parseStrategyYaml,
   readStrategyRegistry,
   strategySectionPresent,
-} = require('../../../../../shared/lib/strategy/registry.ts');
+} = require('../../../../../backend/research/strategies/registry.ts');
 
 test('strategies route preserves path, status mapping, and catalog shape', async () => {
   assert.equal(strategiesRoute.path, '/api/strategies');

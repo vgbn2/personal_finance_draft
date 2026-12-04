@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
-const sourceModule = new URL('../../../../../shared/lib/providers/tradingview.ts', import.meta.url);
+const sourceModule = new URL('../../../../../backend/data/providers/general_providers/tradingview.ts', import.meta.url);
 const require = createRequire(import.meta.url);
-const { fetchTradingViewQuotes } = require('../../../../../shared/lib/providers/tradingview.ts');
+const { fetchTradingViewQuotes } = require('../../../../../backend/data/providers/general_providers/tradingview.ts');
 async function importWithInstalledFixture(t: test.TestContext, apiSource: string) {
   const root = await mkdtemp('/tmp/opencode/tradingview-adapter-');
   t.after(() => rm(root, { recursive: true, force: true }));

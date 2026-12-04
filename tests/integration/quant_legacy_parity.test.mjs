@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const HARNESS_PATH = path.join(REPO_ROOT, 'backend/scripts/ops/quant_research_harness.ts');
-const { computeSpecChecksum } = require(path.join(REPO_ROOT, 'shared/lib/strategy/interval_discovery.ts'));
+const { computeSpecChecksum } = require(path.join(REPO_ROOT, 'backend/research/strategies/interval_discovery.ts'));
 const { inspectStrategyFile, isLiveEligibleStrategy } = require(path.join(REPO_ROOT, 'frontend/cli/commands/strategies/strategy.ts'));
 
 const LEGACY_GATES = Object.freeze({

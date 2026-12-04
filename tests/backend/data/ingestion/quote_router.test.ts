@@ -14,7 +14,7 @@ const {
   quoteIdentity,
   selectPreferredQuoteRecords,
   summarizeExternalQuoteRejections,
-} = require('../../../../shared/lib/market/quote_router.ts');
+} = require('../../../../backend/data/ingestion/symbols/quote_router.ts');
 
 test('normalizes provider, family, and source symbols using the original aliases and suffix rules', () => {
   assert.equal(normalizeProvider(' MT5 '), 'mt5');

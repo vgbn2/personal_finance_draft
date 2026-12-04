@@ -3,9 +3,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { readCoverage, isFresh, isGrainSuspect, classifyRecentGrainCadence, grainCadencePolicy } = require('../../../../shared/lib/market/coverage.ts');
-const { familyFreshnessThresholdMs } = require('../../../../shared/lib/market/validation.ts');
-const { appendSegment } = require('../../../../shared/lib/market/append_only_segments.ts');
+const { readCoverage, isFresh, isGrainSuspect, classifyRecentGrainCadence, grainCadencePolicy } = require('../../../../backend/data/storage/coverage.ts');
+const { familyFreshnessThresholdMs } = require('../../../../backend/research/contracts/analysis/validation.ts');
+const { appendSegment } = require('../../../../backend/data/storage/append_only_segments.ts');
 
 function fixture(callback: (directory: string) => void) {
   const tempRoot = '/tmp/opencode';

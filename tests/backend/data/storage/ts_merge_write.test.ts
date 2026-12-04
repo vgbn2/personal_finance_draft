@@ -30,16 +30,16 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { REPO_ROOT } = require('../../../../backend/data/providers/common.ts');
-const { writeTsIndex, readTsIndex, tsWriteLockPath } = require('../../../../shared/lib/market/ts_index_storage.ts');
+const { writeTsIndex, readTsIndex, tsWriteLockPath } = require('../../../../backend/data/storage/ts_index_storage.ts');
 type TsIndexInputRecord = Record<string, any>;
 type TsRecord = Record<string, any>;
 const {
   acquireFileLockSync,
   releaseFileLockSync,
-} = require('../../../../shared/lib/runtime/file_lock.ts');
+} = require('../../../../backend/services/runtime/file_lock.ts');
 
 const REPO = REPO_ROOT;
-const NEW_MODULE = fileURLToPath(new URL('../../../../shared/lib/market/ts_index_storage.ts', import.meta.url));
+const NEW_MODULE = fileURLToPath(new URL('../../../../backend/data/storage/ts_index_storage.ts', import.meta.url));
 
 type Snapshot = { sources?: TsIndexInputRecord[] };
 type ReferenceMeta = Pick<TsIndexInputRecord, 'symbol' | 'timeframe'> & {

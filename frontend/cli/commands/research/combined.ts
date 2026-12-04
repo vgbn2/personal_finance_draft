@@ -2,10 +2,10 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadMarketConfig } = require('../../../../shared/lib/runtime/config_loader.ts');
-const { REPO_ROOT, DEFAULT_SNAPSHOT } = require('../../../../shared/lib/runtime/paths.ts');
-const { inventoryMarketConfig } = require('../../../../shared/lib/analysis/assets/index.ts');
-const { composeCombinedExactAsset, rejectedEnvelope } = require('../../../../shared/lib/analysis/services/combined_exact_asset.ts');
+const { loadMarketConfig } = require('../../../../backend/services/runtime/config_loader.ts');
+const { REPO_ROOT, DEFAULT_SNAPSHOT } = require('../../../../backend/services/runtime/paths.ts');
+const { inventoryMarketConfig } = require('../../../../backend/research/analytics/analysis/assets/index.ts');
+const { composeCombinedExactAsset, rejectedEnvelope } = require('../../../../backend/research/analytics/analysis/services/combined_exact_asset.ts');
 const { buildScorecard } = require('./scorecard.ts');
 const { optionValue, printPayload } = require('../../lib/utils.ts');
 

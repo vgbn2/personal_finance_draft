@@ -13,21 +13,26 @@ async function withTemporaryProvider(
   prepareRoot?: (root: string) => Promise<void>,
 ) {
   const root = await fs.mkdtemp(path.join('/tmp/opencode', 'coingecko-'));
-  const providerDir = path.join(root, 'shared/lib/providers');
-  const runtimeDir = path.join(root, 'shared/lib/runtime');
-  await fs.mkdir(providerDir, { recursive: true });
+  const providerDir = path.join(root, 'backend/data/providers');
+  const cryptoDir = path.join(providerDir, 'crypto_exchanges');
+  const runtimeDir = path.join(root, 'backend/services/runtime');
+  await fs.mkdir(cryptoDir, { recursive: true });
   await fs.mkdir(runtimeDir, { recursive: true });
   await fs.copyFile(
-    new URL('../../../../../shared/lib/providers/coingecko.ts', import.meta.url),
-    path.join(providerDir, 'coingecko.ts'),
+    new URL('../../../../../backend/data/providers/crypto_exchanges/coingecko.ts', import.meta.url),
+    path.join(cryptoDir, 'coingecko.ts'),
   );
   await fs.copyFile(
-    new URL('../../../../../shared/lib/providers/common.ts', import.meta.url),
+    new URL('../../../../../backend/data/providers/common.ts', import.meta.url),
     path.join(providerDir, 'common.ts'),
   );
   await fs.copyFile(
-    new URL('../../../../../shared/lib/runtime/paths.ts', import.meta.url),
+    new URL('../../../../../backend/services/runtime/paths.ts', import.meta.url),
     path.join(runtimeDir, 'paths.ts'),
+  );
+  await fs.copyFile(
+    new URL('../../../../../backend/services/runtime/config_loader.ts', import.meta.url),
+    path.join(runtimeDir, 'config_loader.ts'),
   );
   await prepareRoot?.(root);
 
@@ -42,7 +47,7 @@ async function withTemporaryProvider(
     });
   };
   try {
-    const moduleUrl = pathToFileURL(path.join(providerDir, 'coingecko.ts'));
+    const moduleUrl = pathToFileURL(path.join(cryptoDir, 'coingecko.ts'));
     moduleUrl.searchParams.set('test-instance', String(Math.random()));
     const provider = await import(moduleUrl.href) as Provider;
     await run(provider);

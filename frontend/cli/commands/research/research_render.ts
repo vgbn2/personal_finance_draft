@@ -1,6 +1,6 @@
 'use strict';
 
-const { formatStrategyAssetModeLabel } = require('../../../../shared/lib/strategy/registry.ts');
+const { formatStrategyAssetModeLabel } = require('../../../../backend/research/strategies/registry.ts');
 
 // ---------------------------------------------------------------------------
 // Formatting helpers

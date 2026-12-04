@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-require('../../../shared/lib/runtime/env.ts');
+require('../../services/runtime/env.ts');
 
 function envValue(...keys: string[]): { key: string | null; value: string } {
   for (const key of keys) {

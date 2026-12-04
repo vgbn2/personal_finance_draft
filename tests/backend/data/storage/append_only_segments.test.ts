@@ -12,7 +12,7 @@ const {
   readManifest,
   readSegments,
   segmentCoverage,
-} = require('../../../../shared/lib/market/append_only_segments.ts');
+} = require('../../../../backend/data/storage/append_only_segments.ts');
 
 function record(timestamp: string, close: number, provider = 'binance') {
   return {

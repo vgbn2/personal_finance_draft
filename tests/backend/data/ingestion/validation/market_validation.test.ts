@@ -9,7 +9,7 @@ const {
   writePartitionedSnapshot,
   capSnapshotForJson,
   mergeSnapshots,
-  } = require('../../../../../shared/lib/market/validation.ts');
+  } = require('../../../../../backend/research/contracts/analysis/validation.ts');
 
 function tempDirectory(): string {
   const root = '/tmp/opencode';

@@ -157,7 +157,7 @@ export async function cachedFetch(url: string | URL, options: RequestInit = {}, 
   return response;
 }
 
-export async function fetchJson(url: string | URL, options: RequestInit = {}): Promise<unknown> {
+export async function fetchJson<T = any>(url: string | URL, options: RequestInit = {}): Promise<T> {
   const response = await cachedFetch(url, {
     ...options,
     headers: {
@@ -167,5 +167,16 @@ export async function fetchJson(url: string | URL, options: RequestInit = {}): P
     },
   });
   if (!response.ok) throw new Error(`Request to ${url} failed: ${response.status}`);
-  return response.json();
+  return response.json() as Promise<T>;
+}
+
+export interface CommonModule {
+  cachedFetch: typeof cachedFetch;
+  fetchJson: typeof fetchJson;
+  pruneApiCache: typeof pruneApiCache;
+  REPO_ROOT: string;
+  API_CACHE_DIR: string;
+  API_CACHE_TTL_MS: number;
+  API_CACHE_PRUNE_AGE_MS: number;
+  API_CACHE_MAX_ENTRIES: number;
 }

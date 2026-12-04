@@ -17,7 +17,7 @@ export interface ModelRegistryReport {
   only_in_cpp: string[];
 }
 
-const { modelCandidates } = require('../../../shared/lib/ml/models.ts') as {
+const { modelCandidates } = require('../../research/analytics/ML_models/models.ts') as {
   modelCandidates: ModelCandidate[];
 };
 

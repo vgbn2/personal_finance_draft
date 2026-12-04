@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { invokeSovereignCli } from '../lib/bridge.ts';
 import { agentTradingGate } from '../lib/agent_gate.ts';
-import { ToolResponse } from '../lib/schemas.ts';
+import type { ToolResponse } from '../lib/schemas.ts';
 
 export const tradeSchema = z.object({
   action: z.enum(['buy', 'sell']).describe('Order side'),

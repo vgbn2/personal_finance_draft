@@ -10,7 +10,7 @@ const {
   bucketTicksToOhlcv,
   timeframeToSeconds,
   backfillPolymarketArchive,
-} = require('../../../../shared/lib/market/polymarket_history.ts');
+} = require('../../../../backend/data/storage/polymarket_history.ts');
 
 test('resolveTunableRegressionFidelity computes expected intervals across lifespans', () => {
   // 5-minute market: 300s -> 1s

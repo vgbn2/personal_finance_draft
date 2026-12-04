@@ -6,13 +6,13 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { REPO_ROOT } = require('../../../../shared/lib/runtime/paths.ts');
-const { buildMLFeatureFrame } = require('../../../../shared/lib/ml/feature_builder.ts');
+const { REPO_ROOT } = require('../../../../backend/services/runtime/paths.ts');
+const { buildMLFeatureFrame } = require('../../../../backend/research/analytics/ML_models/feature_builder.ts');
 const {
   loadAssetSourcesFromCache,
   cacheCloseSeriesAnchor,
   frameToCsv,
-} = require('../../../../shared/lib/ml/dataset.ts');
+} = require('../../../../backend/research/analytics/ML_models/dataset.ts');
 const { optionValue, numericOption, hasFlag } = require('../../lib/utils.ts');
 
 // Cache-based cross-family anchors: anchor name -> cache symbol.
@@ -100,7 +100,7 @@ async function commandFeaturesDump(args: string[]) {
     if (anchors[k]) anchorReport[k] = anchors[k].length;
   }
   if (useFred && process.env.FRED_API_KEY) {
-    const { fetchFredHistory } = require('../../../../shared/lib/providers/macro.ts');
+    const { fetchFredHistory } = require('../../../../backend/data/providers/macro_economics/macro.ts');
     for (const [name, seriesId] of Object.entries(FRED_ANCHORS)) {
       try {
         const series = fredRecordsToSeries(await fetchFredHistory(seriesId, days));
@@ -150,7 +150,7 @@ async function refreshCryptoAggregates(opts: {
   stablecoins?: string[];
   fetchMcapSeries?: any;
 } = {}) {
-  const { buildCryptoAggregateSeries } = require('../../../../shared/lib/data/crypto_aggregates.ts');
+  const { buildCryptoAggregateSeries } = require('../../../../backend/data/storage/crypto_aggregates.ts');
   const cacheRoot = opts.cacheRoot || path.join(REPO_ROOT, 'storage', 'data', 'cache');
   const outPath = opts.out || path.join(cacheRoot, 'crypto_aggregates.json');
 

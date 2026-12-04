@@ -39,6 +39,7 @@ export function buildBackendCandidates(repoRoot = REPO_ROOT, platform: NodeJS.Pl
 
 export const BACKEND_CANDIDATES = buildBackendCandidates();
 export const CLI_CANDIDATES = [
+  path.join(REPO_ROOT, 'frontend', 'cli', import.meta.url.endsWith('.ts') ? 'sovereign_cli.ts' : 'sovereign_cli.js'),
   path.join(REPO_ROOT, 'frontend', 'cli', import.meta.url.endsWith('.ts') ? 'main.ts' : 'main.js'),
 ];
 
@@ -156,3 +157,26 @@ export const PATHS = {
   indicatorOptimization: DEFAULT_INDICATOR_OPTIMIZATION,
   state: DEFAULT_STATE_PATH,
 } as const;
+
+export interface PathsModule {
+  REPO_ROOT: string;
+  STORAGE_DATA_DIR: string;
+  STORAGE_TS_DIR: string;
+  API_CACHE_DIR: string;
+  DEFAULT_SNAPSHOT: string;
+  DEFAULT_QUALITY_REPORT: string;
+  DEFAULT_FEATURES: string;
+  DEFAULT_MODEL_REPORT: string;
+  DEFAULT_BACKTEST: string;
+  DEFAULT_STATE_PATH: string;
+  DEFAULT_USER_SETTINGS: string;
+  DEFAULT_PORTFOLIO: string;
+  DEFAULT_INDICATOR_OPTIMIZATION: string;
+  backendBinaryName: typeof backendBinaryName;
+  buildBackendCandidates: typeof buildBackendCandidates;
+  findBackendBinary: typeof findBackendBinary;
+  findNodeCli: typeof findNodeCli;
+  findTool: typeof findTool;
+  BACKEND_CANDIDATES: readonly string[];
+  CLI_CANDIDATES: readonly string[];
+}

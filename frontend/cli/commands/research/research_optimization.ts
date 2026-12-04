@@ -17,15 +17,15 @@ const {
 const { createProgress } = require('../../../tui/progress.ts');
 const {
   calculateRollingFeatureFrame,
-} = require('../../../../shared/lib/market/indicators.ts');
+} = require('../../../../backend/research/analytics/indicators/indicators.ts');
 const {
   filterFeatureFrame,
   splitFeatureFrame,
   runBacktest,
-} = require('../../../../shared/lib/strategy/backtest.ts');
-const { writeJson } = require('../../../../shared/lib/market/validation.ts');
+} = require('../../../../backend/research/backtest/backtest.ts');
+const { writeJson } = require('../../../../backend/research/contracts/analysis/validation.ts');
 const { loadUsableSources } = require('./research_sources.ts');
-const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.ts');
+const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../backend/services/runtime/paths.ts');
 const { runBackend } = require('../../../../backend/api/services/cli_executor_cache.ts');
 
 const researchConfig = loadResearchConfig();

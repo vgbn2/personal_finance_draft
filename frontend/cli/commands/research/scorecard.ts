@@ -2,10 +2,10 @@
 
 const { optionValue, hasFlag, printPayload, get_Full_Universe_Symbols } = require('../../lib/utils.ts');
 const { analyzeTimeframe, aggregateBias, TF_CONFIG } = require('./bias.ts');
-const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.ts');
-const { readTsIndexSince } = require('../../../../shared/lib/market/validation.ts');
-const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../../shared/lib/analysis/services/equity_3m_shadow.ts');
-const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../../shared/lib/analysis/services/shadow_catalog.ts');
+const { STORAGE_TS_DIR } = require('../../../../backend/services/runtime/paths.ts');
+const { readTsIndexSince } = require('../../../../backend/research/contracts/analysis/validation.ts');
+const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../../backend/research/analytics/analysis/services/equity_3m_shadow.ts');
+const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../../backend/research/analytics/analysis/services/shadow_catalog.ts');
 const { visibleLength, padVisibleRight, clipVisible } = require('./research_render.ts');
 
 const RESET  = '\x1b[0m';

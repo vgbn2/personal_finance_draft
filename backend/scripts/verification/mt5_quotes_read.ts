@@ -2,11 +2,11 @@
 
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
-const { normalizeExternalQuotePayload } = require('../../../shared/lib/market/quote_router.ts') as {
+const { normalizeExternalQuotePayload } = require('../../data/ingestion/symbols/quote_router.ts') as {
   normalizeExternalQuotePayload: (payload: unknown, provider: string) => unknown[];
 };
 
-require('../../../shared/lib/runtime/env.ts');
+require('../../services/runtime/env.ts');
 
 interface Mt5ExportPayload {
   events?: unknown[];

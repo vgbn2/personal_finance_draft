@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createMarketMonitorService } = require('../../../../shared/lib/market/monitor_service.ts');
-const { buildMarketMonitorSnapshot } = require('../../../../shared/lib/market/monitor_snapshot.ts');
-const { writeTsIndex } = require('../../../../shared/lib/market/validation.ts');
+const { createMarketMonitorService } = require('../../../../backend/data/ingestion/streaming/monitor_service.ts');
+const { buildMarketMonitorSnapshot } = require('../../../../backend/data/ingestion/streaming/monitor_snapshot.ts');
+const { writeTsIndex } = require('../../../../backend/research/contracts/analysis/validation.ts');
 
 function fixtureSnapshot() {
   return {
@@ -80,7 +80,7 @@ test('real snapshot service reads canonical tails without mutating time-series f
     const payload = await service.query({ limit: '1' }); const after = [fs.statSync(binPath), fs.statSync(metaPath)];
     assert.equal(payload.ok, true); assert.equal(payload.rows[0]!.value, 101); assert.equal(payload.rows[0]!.record_count, 1);
     assert.deepEqual(after.map((entry) => [entry.size, entry.mtimeMs, entry.ino]), before.map((entry) => [entry.size, entry.mtimeMs, entry.ino]));
-    const source = fs.readFileSync(path.resolve(__dirname, '../../../../shared/lib/market/monitor_service.ts'), 'utf8');
+    const source = fs.readFileSync(path.resolve(__dirname, '../../../../backend/data/ingestion/streaming/monitor_service.ts'), 'utf8');
     assert.doesNotMatch(source, /\b(?:fetch|spawn|spawnSync|exec|execFile|writeFile|appendFile|unlink|rename)(?:Sync)?\s*\(/);
   } finally { fs.rmSync(tsDir, { recursive: true, force: true }); }
 });

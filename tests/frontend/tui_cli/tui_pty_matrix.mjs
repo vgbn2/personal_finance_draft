@@ -103,7 +103,7 @@ async function main() {
     });
   mkdirSync(join(scope, 'storage'));
   symlinkSync(join(root, 'node_modules'), join(scope, 'node_modules'), 'dir');
-  const { findBackendBinary } = createRequire(join(root, 'package.json'))('./shared/lib/runtime/paths.js');
+  const { findBackendBinary } = createRequire(join(root, 'package.json'))('./backend/services/runtime/paths.js');
   const binary = findBackendBinary();
   assert.ok(binary, 'Build the native core before running the PTY matrix');
   mkdirSync(join(scope, 'build/core'), { recursive: true });
@@ -122,7 +122,7 @@ async function main() {
     ['--symbol', 'txt', undefined], ['--timeframe', 'sel', frames], ['--style', 'sel', styles],
     ['--sma', 'txt', undefined], ['--volume', 'yn', undefined], ['--bars', 'txt', undefined],
   ], 'Chart UI changed: review the fixture domains');
-  const { writeTsIndex } = createRequire(join(scope, 'package.json'))('./shared/lib/market/ts_index_storage.ts');
+  const { writeTsIndex } = createRequire(join(scope, 'package.json'))('./backend/data/storage/ts_index_storage.ts');
   writeTsIndex(join(scope, 'storage/data/ts'), { sources: frames.flatMap((timeframe, offset) =>
     fixtureCloses.map((base, i) => {
       const close = base + offset * 10;

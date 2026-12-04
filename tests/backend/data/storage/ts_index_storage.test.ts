@@ -10,7 +10,7 @@ const {
   tsIndexPath,
   tsWriteLockPath,
   writeTsIndex,
-} = require('../../../../shared/lib/market/ts_index_storage.ts');
+} = require('../../../../backend/data/storage/ts_index_storage.ts');
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'ts-index-storage-'));

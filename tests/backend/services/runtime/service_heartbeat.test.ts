@@ -7,7 +7,7 @@ const {
   readServiceHeartbeat,
   readServiceHeartbeats,
   writeServiceHeartbeat,
-} = require('../../../../shared/lib/runtime/service_heartbeat.ts');
+} = require('../../../../backend/services/runtime/service_heartbeat.ts');
 
 function tempDir(): string {
   return fs.mkdtempSync('/tmp/opencode/service-heartbeat-');

@@ -1,7 +1,7 @@
 'use strict';
 const utils = require('../../lib/utils.ts');
 const { optionValue, DEFAULT_HISTORY, hasFlag } = utils;
-const { readSnapshot, readTsIndex } = require('../../../../shared/lib/market/validation.ts');
+const { readSnapshot, readTsIndex } = require('../../../../backend/research/contracts/analysis/validation.ts');
 const { DEFAULT_TS_DIR } = require('../data/data_rollup.ts');
 const { renderPriceChart, renderCandlestickChart } = require('../../../tui/visualizations.ts');
 

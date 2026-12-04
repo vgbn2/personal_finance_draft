@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+// @ts-ignore
+import { REPO_ROOT } from '../../services/runtime/paths.ts';
 
 const REPORT_MAP: Record<string, string> = {
   'backtest': path.join(REPO_ROOT, 'storage', 'data', 'backtests', 'latest_backtest.json'),

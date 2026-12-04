@@ -1,14 +1,14 @@
 const path = require('node:path');
-const A = require('../../../../shared/lib/ui/ansi.ts');
+const A = require('../../lib/ansi.ts');
 const { verifyPin, requireAuth } = require('../../lib/auth.ts');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const utils = require('../../lib/utils.ts');
 const { pickAssets } = require('../../../tui/asset_picker.ts');
-const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/brokers/capabilities.ts');
-const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
-const { loadSettings } = require('../../../../shared/lib/settings/user_settings.ts');
-const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../shared/lib/runtime/backend_bridge.ts');
+const { canLiveExecute, getRuntimeMode } = require('../../../../backend/execution/brokers/capabilities.ts');
+const { featureGate } = require('../../../../backend/services/runtime/runtime.ts');
+const { loadSettings } = require('../../../../backend/services/runtime/user_settings.ts');
+const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../backend/services/runtime/backend_bridge.ts');
 const {
   pageText,
   promptSelect,
@@ -492,9 +492,9 @@ async function commandAgent(args: string[]) {
     printPayload({ ok: false, type: 'feature_gate', feature_flag: gate.flag, reason: gate.reason, hint: gate.hint }, args);
     return 1;
   }
-  const { agentLoop } = require('../../../../shared/lib/mcp/agent.ts');
+  const { agentLoop } = require('../../../../backend/mcp/agent.ts');
   const available = await (async () => {
-    try { const { isAvailable: check } = require('../../../../shared/lib/ai/ai_client.ts'); return check(); }
+    try { const { isAvailable: check } = require('../../../../backend/research/ai/ai_client.ts'); return check(); }
     catch { return false; }
   })();
 

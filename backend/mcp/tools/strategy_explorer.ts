@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ToolResponse } from '../lib/schemas.ts';
+import type { ToolResponse } from '../lib/schemas.ts';
 
 function loadStrategyExplorer(): {
   evaluateAndRegisterSpec: (spec: Record<string, unknown>, opts: { save_yaml: boolean }) => Promise<unknown>;

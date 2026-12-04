@@ -1,7 +1,7 @@
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
-const A = require('../../../shared/lib/ui/ansi.ts');
+const A = require('./ansi.ts');
 
 const {
   runInteractiveMenu,
@@ -11,7 +11,7 @@ const {
   promptConfirm,
   isRichTerminal
 } = require('../../tui/index.ts');
-const { resolveSymbols } = require('../../../shared/lib/market/symbol_resolver.ts');
+const { resolveSymbols } = require('../../../backend/data/ingestion/symbols/symbol_resolver.ts');
 const {
   REPO_ROOT,
   BACKEND_CANDIDATES,
@@ -22,9 +22,9 @@ const {
   DEFAULT_MODEL_REPORT,
   DEFAULT_BACKTEST,
   DEFAULT_STATE_PATH,
-} = require('../../../shared/lib/runtime/paths.ts');
+} = require('../../../backend/services/runtime/paths.ts');
 
-const { loadMarketConfig } = require('../../../shared/lib/runtime/config_loader.ts');
+const { loadMarketConfig } = require('../../../backend/services/runtime/config_loader.ts');
 
 // Cache directory (not a file) — local to CLI, not shared with API layer
 const DEFAULT_HISTORY = path.join(REPO_ROOT, 'storage', 'data', 'cache');
@@ -267,7 +267,7 @@ function hasFlag(args: string[], name: string): boolean {
 // Canonical implementation lives in shared/lib/runtime/backend_bridge.js
 // (buildTradeGatewayLaunch strips --pin unconditionally there too); re-exported
 // here so existing callers/tests in this module keep working unchanged.
-const { stripFlagValue } = require('../../../shared/lib/runtime/backend_bridge.ts');
+const { stripFlagValue } = require('../../../backend/services/runtime/backend_bridge.ts');
 
 function printPayload(payload: Record<string, unknown>, args: string[]): void {
   if (hasFlag(args, '--json')) {

@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const A = require('../../../../shared/lib/ui/ansi.ts');
+const A = require('../../lib/ansi.ts');
 const utils = require('../../lib/utils.ts');
 const {
   optionValue,
@@ -99,9 +99,9 @@ function renderMassBtMatrix(payload: Record<string, any>): string {
 async function commandMassBt(args: string[]): Promise<number> {
   const startedAt = Date.now();
   const { readStrategyRegistry, inspectStrategyFile } = require('../strategies/strategy.ts');
-  const { runBacktest } = require('../../../../shared/lib/strategy/backtest.ts');
-  const bridge = require('../../../../shared/lib/runtime/backend_bridge.ts');
-  const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.ts');
+  const { runBacktest } = require('../../../../backend/research/backtest/backtest.ts');
+  const bridge = require('../../../../backend/services/runtime/backend_bridge.ts');
+  const { STORAGE_TS_DIR } = require('../../../../backend/services/runtime/paths.ts');
 
   const sampleMode = hasFlag(args, '--sample');
   const engineInfo = sampleMode

@@ -2,7 +2,7 @@
 
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
 
-const { findTool } = require('../../../shared/lib/runtime/paths.ts') as {
+const { findTool } = require('../../services/runtime/paths.ts') as {
   findTool: (tool: string, envKey?: string) => string | null;
 };
 

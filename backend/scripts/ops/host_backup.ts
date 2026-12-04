@@ -5,7 +5,7 @@ const {
   checkRootDiskSpace,
   completedBackups,
   createHostBackup,
-} = require('../../../shared/lib/runtime/host_maintenance.ts') as {
+} = require('../../services/runtime/host_maintenance.ts') as {
   DEFAULT_BACKUP_ROOT: string;
   checkRootDiskSpace: (rootPath: string, opts?: Record<string, unknown>) => void;
   completedBackups: (backupRoot: string, sourceRoot: string) => Array<{ createdAt: number }>;
@@ -15,12 +15,12 @@ const {
   errorCode,
   readServiceHeartbeat,
   writeServiceHeartbeat,
-} = require('../../../shared/lib/runtime/service_heartbeat.ts') as {
+} = require('../../services/runtime/service_heartbeat.ts') as {
   errorCode: (msg?: unknown) => string | null;
   readServiceHeartbeat: (service: string, opts?: Record<string, unknown>) => { reason?: string; next_run_at?: string };
   writeServiceHeartbeat: (service: string, payload: Record<string, unknown>) => void;
 };
-const { REPO_ROOT } = require('../../../shared/lib/runtime/paths.ts') as { REPO_ROOT: string };
+const { REPO_ROOT } = require('../../services/runtime/paths.ts') as { REPO_ROOT: string };
 
 interface BackupResult {
   ok?: boolean;

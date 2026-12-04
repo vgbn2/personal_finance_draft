@@ -18,7 +18,7 @@
 //   - All ANSI codes come from shared/lib/ui/ansi.js.
 //   - Non-TTY check: !process.stdout.isTTY OR --json/--verbose in argv.
 
-const A = require('../../shared/lib/ui/ansi.ts');
+const A = require('../cli/lib/ansi.ts');
 const { isRichTerminal } = require('./engine/engine.ts');
 
 const THROTTLE_MS  = 100;

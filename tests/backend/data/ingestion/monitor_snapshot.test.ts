@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { resolveConfiguredMarketUniverse } = require('../../../../shared/lib/market/configured_universe.ts');
-const { buildMarketMonitorSnapshot } = require('../../../../shared/lib/market/monitor_snapshot.ts');
-const { writeTsIndex } = require('../../../../shared/lib/market/validation.ts');
+const { resolveConfiguredMarketUniverse } = require('../../../../backend/data/ingestion/symbols/configured_universe.ts');
+const { buildMarketMonitorSnapshot } = require('../../../../backend/data/ingestion/streaming/monitor_snapshot.ts');
+const { writeTsIndex } = require('../../../../backend/research/contracts/analysis/validation.ts');
 
 type AnyRecord = Record<string, any>;
 

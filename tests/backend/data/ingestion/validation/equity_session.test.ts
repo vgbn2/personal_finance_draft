@@ -7,7 +7,7 @@ const {
   filterEquitySessionGaps,
   getExchangeSession,
   guardEquitySessionBars,
-} = require('../../../../../shared/lib/market/equity_session.ts');
+} = require('../../../../../backend/data/ingestion/validation/equity_session.ts');
 
 function etBar(hour: number, minute: number, date = '2026-06-13') {
   return { timestamp: `${date}T${String(hour + 4).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00.000Z`, close: 100 };

@@ -8,10 +8,10 @@ const { cacheStats, isCacheEnabled } = require('../../services/ttl_cache.ts') as
 const { isConfigured } = require('../../services/supabase_client.ts') as {
   isConfigured: () => boolean;
 };
-const { resolveDeploymentProfile } = require('../../../../shared/lib/settings/deployment_profile.ts') as {
+const { resolveDeploymentProfile } = require('../../../services/runtime/deployment_profile.ts') as {
   resolveDeploymentProfile: () => { ok?: boolean } & Record<string, unknown>;
 };
-const { getQuarantineMetrics } = require('../../../../shared/lib/data/quarantine.ts') as {
+const { getQuarantineMetrics } = require('../../../data/ingestion/validation/quarantine.ts') as {
   getQuarantineMetrics: () => Record<string, unknown>;
 };
 

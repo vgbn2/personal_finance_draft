@@ -11,7 +11,7 @@ const {
   tokenOrderbookLitePath,
   tokenPricePath,
   writePolymarketArchiveChunk,
-} = require('../../../shared/lib/market/polymarket_history.ts');
+} = require('../../data/storage/polymarket_history.ts');
 
 const MIN_POLL_SECONDS = 60;
 const MAX_TOKENS = 100;

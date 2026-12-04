@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { fetchPaginated } = require('../../../../shared/lib/data/backfill.ts');
-const { writeTsIndex } = require('../../../../shared/lib/market/ts_index_storage.ts');
+const { fetchPaginated } = require('../../../../backend/data/ingestion/backfill.ts');
+const { writeTsIndex } = require('../../../../backend/data/storage/ts_index_storage.ts');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

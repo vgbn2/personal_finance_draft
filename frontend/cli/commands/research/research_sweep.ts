@@ -9,16 +9,16 @@ const {
 const { readStrategyRegistry } = require('../strategies/strategy.ts');
 const { inspectStrategyFile } = require('../strategies/strategy_presenter.ts');
 const { runBackend } = require('../../../../backend/api/services/cli_executor_cache.ts');
-const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.ts');
-const { backendAvailable } = require('../../../../shared/lib/runtime/backend_bridge.ts');
+const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../backend/services/runtime/paths.ts');
+const { backendAvailable } = require('../../../../backend/services/runtime/backend_bridge.ts');
 const {
   buildResearchRunSpec,
   buildStrategyCapabilityRegistry,
   selectInternalEvaluators,
-} = require('../../../../shared/lib/strategy/sweep_contracts.ts');
+} = require('../../../../backend/research/contracts/sweep_contracts.ts');
 const {
   buildResearchDatasetCatalog,
-} = require('../../../../shared/lib/market/research_dataset_catalog.ts');
+} = require('../../../../backend/research/analytics/data_prep/research_dataset_catalog.ts');
 
 function errorPayload(error: string, details: Record<string, unknown> = {}) {
   return {

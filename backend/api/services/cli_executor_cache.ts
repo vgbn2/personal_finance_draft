@@ -8,7 +8,7 @@ const {
   REPO_ROOT,
   BACKEND_CANDIDATES,
   CLI_CANDIDATES,
-} = require('../../../shared/lib/runtime/paths.ts') as {
+} = require('../../services/runtime/paths.ts') as {
   findBackendBinary: () => string | null;
   findNodeCli: () => string | null;
   REPO_ROOT: string;

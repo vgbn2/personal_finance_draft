@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const A = require('../../../../shared/lib/ui/ansi.ts');
+const A = require('../../lib/ansi.ts');
 const utils = require('../../lib/utils.ts');
 const { printPayload } = utils;
 const {
@@ -13,9 +13,9 @@ const {
   parseBatchInput,
   listSecrets,
   writeSecrets,
-} = require('../../../../shared/lib/settings/secrets.ts');
-const { ENV_PATH } = require('../../../../shared/lib/runtime/env.ts');
-const { redactValue } = require('../../../../shared/lib/brokers/common.ts');
+} = require('../../../../backend/services/runtime/secrets.ts');
+const { ENV_PATH } = require('../../../../backend/services/runtime/env.ts');
+const { redactValue } = require('../../../../backend/execution/brokers/common.ts');
 
 function paint(code: string, text: string) {
   return A.c(code, text);

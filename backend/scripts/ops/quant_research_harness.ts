@@ -33,7 +33,7 @@ const {
   generateCandidateSpec,
   resolveUniverse,
   stageCandidate,
-} = require(path.join(REPO_ROOT, 'shared', 'lib', 'strategy', 'interval_discovery')) as {
+} = require(path.join(REPO_ROOT, 'backend', 'research', 'strategies', 'interval_discovery.ts')) as {
   computeSpecChecksum: (spec: CandidateSpec) => string;
   evaluateStrategy: (spec: CandidateSpec, opts: { from?: string; to?: string }) => Promise<StrategyEvaluation>;
   formatStrategyName: (opts: { prefix?: string; family?: string; signal_core?: string; timeframe?: string }) => string;

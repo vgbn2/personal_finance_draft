@@ -5,11 +5,11 @@ const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const { ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const utils = require('../../lib/utils.ts');
-const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/brokers/capabilities.ts');
-const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
-const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../shared/lib/runtime/backend_bridge.ts');
+const { canLiveExecute, getRuntimeMode } = require('../../../../backend/execution/brokers/capabilities.ts');
+const { featureGate } = require('../../../../backend/services/runtime/runtime.ts');
+const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../backend/services/runtime/backend_bridge.ts');
 const { requireAuth, verifyPin } = require('../../lib/auth.ts');
-const A = require('../../../../shared/lib/ui/ansi.ts');
+const A = require('../../lib/ansi.ts');
 const {
   pageText,
   promptSelect,
@@ -134,8 +134,8 @@ function allOptionValues(args: string[] = [], name: string): string[] {
 }
 
 async function runPolymarketArchiveIngest(args: string[], deps: { history?: any; tsStorage?: any } = {}) {
-  const history = deps.history || require('../../../../shared/lib/market/polymarket_history.ts');
-  const tsStorage = deps.tsStorage || require('../../../../shared/lib/market/ts_index_storage.ts');
+  const history = deps.history || require('../../../../backend/data/storage/polymarket_history.ts');
+  const tsStorage = deps.tsStorage || require('../../../../backend/data/storage/ts_index_storage.ts');
   
   const allDefaults = hasFlag(args, '--all-defaults');
   const symbols = allOptionValues(args, '--symbol');

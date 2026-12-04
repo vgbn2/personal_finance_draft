@@ -31,7 +31,7 @@ export interface DeploymentEvidencePayload {
   services: Record<string, ServiceEvidenceEntry>;
 }
 
-const { loadEnvironmentManifest } = require('../../../shared/lib/runtime/environment_manifest.ts') as {
+const { loadEnvironmentManifest } = require('../../services/runtime/environment_manifest.ts') as {
   loadEnvironmentManifest: () => EnvironmentManifestLike;
 };
 

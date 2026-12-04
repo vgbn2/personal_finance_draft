@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const commonPath = require.resolve('../../../shared/lib/providers/common.ts');
-const macroPath = require.resolve('../../../shared/lib/providers/macro.ts');
+const commonPath = require.resolve('../../../backend/data/providers/common.ts');
+const macroPath = require.resolve('../../../backend/data/providers/macro_economics/macro.ts');
 
 function withStubbedCommon(fetchJsonImpl, run) {
   const originalCommon = require.cache[commonPath];

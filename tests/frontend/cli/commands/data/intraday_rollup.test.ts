@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { commandIntradayRollup, listDeepFiveMinSymbols, rollupFromBase, rollupTargetsAboveBase } = require('../../../../../frontend/cli/commands/data/rollup.ts');
-const { writeTsIndex, readTsIndex } = require('../../../../../shared/lib/market/ts_index_storage.ts');
+const { writeTsIndex, readTsIndex } = require('../../../../../backend/data/storage/ts_index_storage.ts');
 
 type AnyRecord = Record<string, any>;
 

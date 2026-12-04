@@ -1,7 +1,10 @@
-import { BrokerAdapter, Position, TradeOrder } from './types.ts';
+import type { BrokerAdapter, Position, TradeOrder } from './types.ts';
 
 import { Alpaca, marketData, trading, orders } from '@alpacahq/alpaca-trade-api';
-const { normalizeAlpacaPosition, resolveAlpacaSettings, toAlpacaTradeSymbol } = require('../../../../shared/lib/brokers/alpaca_env.ts');
+import { createRequire as __createRequire } from "node:module";
+const require = __createRequire(import.meta.url);
+
+const { normalizeAlpacaPosition, resolveAlpacaSettings, toAlpacaTradeSymbol } = require('../../brokers/alpaca_env.ts');
 
 export interface AlpacaAdapterOptions {
   keyId?: string;

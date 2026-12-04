@@ -4,9 +4,9 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
-const { renderEquityCurveChart } = require('../../../../shared/lib/strategy/backtest.ts');
-const { validateSnapshot } = require('../../../../shared/lib/market/validation.ts');
-const { STRATEGY_GRADE_INDEX_PATH } = require('../../../../shared/lib/strategy/registry.ts');
+const { renderEquityCurveChart } = require('../../../../backend/research/backtest/backtest.ts');
+const { validateSnapshot } = require('../../../../backend/research/contracts/analysis/validation.ts');
+const { STRATEGY_GRADE_INDEX_PATH } = require('../../../../backend/research/strategies/registry.ts');
 
 const REPO_ROOT = path.join(__dirname, '..', '..', '..', '..');
 const CLI = path.join(REPO_ROOT, 'frontend', 'cli', 'sovereign_cli.js');

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { calculateRollingFeatureFrame } = require('../../../shared/lib/market/indicators.ts');
+const { calculateRollingFeatureFrame } = require('../../../backend/research/analytics/indicators/indicators.ts');
 
 /**
  * TEST: INDICATOR DATA FLOW (REAL DATA)

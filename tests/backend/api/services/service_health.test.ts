@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { buildServiceHealth } = require('../../../../backend/api/services/service_health.ts');
-const { writeServiceHeartbeat } = require('../../../../shared/lib/runtime/service_heartbeat.ts');
+const { writeServiceHeartbeat } = require('../../../../backend/services/runtime/service_heartbeat.ts');
 
 test('service health projects a real persisted heartbeat from its supplied directory', () => {
   const directory = fs.mkdtempSync('/tmp/opencode/service-health-');

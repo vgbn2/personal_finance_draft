@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 const { createRequire } = require('node:module');
 const path = require('node:path');
-const { defaultProfiles, defaultStore } = require('../../../../shared/lib/profiles/prop_firms.ts');
+const { defaultProfiles, defaultStore } = require('../../../../backend/execution/risk_management/prop_firms.ts');
 
 // Snapshot captured from the readonly source; source SHA-256: b277375a7eb356d3a99462de9ee69f144846018e08700126919b359de89a311a.
 const sourceSnapshot = JSON.parse(fs.readFileSync(new URL('../../../fixtures/execution/prop_firm_defaults.json', import.meta.url), 'utf8')) as {

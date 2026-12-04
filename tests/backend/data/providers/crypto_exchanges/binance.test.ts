@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fetchBinanceBaseCandles } = require('../../../../../shared/lib/providers/binance.ts');
+const { fetchBinanceBaseCandles } = require('../../../../../backend/data/providers/crypto_exchanges/binance.ts');
 
 test('Binance maps and sorts recorded kline rows using the legacy request parameters', async () => {
   const originalFetch = globalThis.fetch;

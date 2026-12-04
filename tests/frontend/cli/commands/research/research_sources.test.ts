@@ -6,7 +6,7 @@ const {
   recordBackfillSummary,
   withProviderLogFilter,
 } = require('../../../../../frontend/cli/commands/research/research_sources.ts');
-const backendBackfill = require('../../../../../shared/lib/data/backfill.ts');
+const backendBackfill = require('../../../../../backend/data/ingestion/backfill.ts');
 
 test('sample source generation uses canonical feature bars and source defaults', () => {
   const result = loadSampleSources([]);

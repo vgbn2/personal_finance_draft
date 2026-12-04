@@ -8,9 +8,9 @@
  */
 
 const { get_Full_Universe_Symbols, isRichTerminal } = require('../cli/lib/utils.ts');
-const { normalizeFavoriteSymbols } = require('../../shared/lib/settings/user_settings.ts');
+const { normalizeFavoriteSymbols } = require('../../backend/services/runtime/user_settings.ts');
 const { promptMultiSelect, promptSelect } = require('./engine/engine.ts');
-const A = require('../../shared/lib/ui/ansi.ts');
+const A = require('../cli/lib/ansi.ts');
 
 // ---------------------------------------------------------------------------
 // Hierarchy cache — avoids re-fetching the full universe on repeated calls

@@ -9,12 +9,12 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-const userSettings = require(path.join(REPO_ROOT, 'shared/lib/settings/user_settings.ts'));
-const runtime = require(path.join(REPO_ROOT, 'shared/lib/settings/runtime.ts'));
-const intervalPolicy = require(path.join(REPO_ROOT, 'shared/lib/settings/interval_policy.ts'));
-const deploymentProfile = require(path.join(REPO_ROOT, 'shared/lib/settings/deployment_profile.ts'));
-const runtimePolicy = require(path.join(REPO_ROOT, 'shared/lib/settings/runtime_policy.ts'));
-const secrets = require(path.join(REPO_ROOT, 'shared/lib/settings/secrets.ts'));
+const userSettings = require(path.join(REPO_ROOT, 'backend/services/runtime/user_settings.ts'));
+const runtime = require(path.join(REPO_ROOT, 'backend/services/runtime/runtime.ts'));
+const intervalPolicy = require(path.join(REPO_ROOT, 'backend/services/runtime/interval_policy.ts'));
+const deploymentProfile = require(path.join(REPO_ROOT, 'backend/services/runtime/deployment_profile.ts'));
+const runtimePolicy = require(path.join(REPO_ROOT, 'backend/services/runtime/runtime_policy.ts'));
+const secrets = require(path.join(REPO_ROOT, 'backend/services/runtime/secrets.ts'));
 
 test('user_settings + runtime: defaults clone, symbol normalization, persistence, and featureGate', (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-settings-user-'));

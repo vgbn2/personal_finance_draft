@@ -1,6 +1,6 @@
 const path = require('node:path') as typeof import('node:path');
 const fs = require('node:fs') as typeof import('node:fs');
-const { inferStrategyTaxonomy, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.ts') as {
+const { inferStrategyTaxonomy, decorateStrategyRecord } = require('../../../../backend/research/strategies/registry.ts') as {
   inferStrategyTaxonomy: (input: Record<string, unknown>) => { family: string; lane: string; role: string };
   decorateStrategyRecord: (input: Record<string, unknown>) => {
     family: string;
@@ -13,7 +13,7 @@ const { inferStrategyTaxonomy, decorateStrategyRecord } = require('../../../../s
     last_backtest_at: unknown;
   };
 };
-const { DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.ts') as {
+const { DEFAULT_PERIODS } = require('../../../../backend/research/analytics/indicators/indicators.ts') as {
   DEFAULT_PERIODS: {
     returnFast: number;
     returnSlow: number;
@@ -23,10 +23,10 @@ const { DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.ts
     bollinger: number;
   };
 };
-const { parseYamlRecursive } = require('../../../../shared/lib/runtime/config_loader.ts') as {
+const { parseYamlRecursive } = require('../../../../backend/services/runtime/config_loader.ts') as {
   parseYamlRecursive: (lines: string[]) => [Record<string, unknown>, number];
 };
-const { normalizeSizingIntent } = require('../../../../shared/lib/trading/position_sizing.ts') as {
+const { normalizeSizingIntent } = require('../../../../backend/execution/risk_management/position_sizing.ts') as {
   normalizeSizingIntent: (input: Record<string, unknown>) => Record<string, unknown>;
 };
 const { optionValue, REPO_ROOT } = require('../../lib/utils.ts') as {

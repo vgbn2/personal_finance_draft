@@ -31,7 +31,7 @@ test('discovery retains platform paths, environment precedence, real file lookup
     assert.equal(findBackendBinary({ repoRoot: root, env: {}, existsSync: () => false }), null);
     assert.equal(buildBackendCandidates('C:\\finance', 'win32')[0], 'C:\\finance\\build\\core\\bin\\sovereign_wealth.exe');
     assert.equal(buildBackendCandidates('/finance', 'linux')[0], '/finance/build/core/bin/sovereign_wealth');
-    assert.ok(findNodeCli()?.endsWith('frontend/cli/main.ts'));
+    assert.ok(findNodeCli()?.endsWith('frontend/cli/sovereign_cli.ts'));
     process.env.FINANCE_TEST_TOOL = override;
     assert.equal(findTool('absent-fixture-tool', 'FINANCE_TEST_TOOL'), override);
     assert.equal(findTool('invalid; touch should-never-exist'), null);

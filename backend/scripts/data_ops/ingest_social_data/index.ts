@@ -15,10 +15,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { TranscriptStore } = require('../../../../shared/lib/analysis/transcript_store.ts');
-const { resolveAllConfiguredCreators, loadCreatorsFromYaml } = require('../../../../shared/lib/analysis/creator_resolver.ts');
-const { fetchChannelRssVideos, fetchChannelHistoricalVideos, fetchVideoTranscript } = require('../../../../shared/lib/analysis/youtube_ingestor.ts');
-const { processVideoTranscript } = require('../../../../shared/lib/analysis/transcript_nlp.ts');
+const { TranscriptStore } = require('../../../research/analytics/analysis/transcript_store.ts');
+const { resolveAllConfiguredCreators, loadCreatorsFromYaml } = require('../../../research/analytics/analysis/creator_resolver.ts');
+const { fetchChannelRssVideos, fetchChannelHistoricalVideos, fetchVideoTranscript } = require('../../../research/analytics/analysis/youtube_ingestor.ts');
+const { processVideoTranscript } = require('../../../research/analytics/analysis/transcript_nlp.ts');
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 

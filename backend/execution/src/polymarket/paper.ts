@@ -3,11 +3,11 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 // @ts-ignore
-import polymarketHistory from '../../../../shared/lib/market/polymarket_history.ts';
+import polymarketHistory from '../../../data/storage/polymarket_history.ts';
 // @ts-ignore
-import runtimePolicy from '../../../../shared/lib/settings/runtime_policy.ts';
+import runtimePolicy from '../../../services/runtime/runtime_policy.ts';
 // @ts-ignore
-import positionSizing from '../../../../shared/lib/trading/position_sizing.ts';
+import positionSizing from '../../risk_management/position_sizing.ts';
 import { classifyPolymarketGatewayError } from './errors.ts';
 import {
   appendLedgerEvents,
@@ -15,6 +15,11 @@ import {
   ledgerPaths,
   loadLedgerProjection,
 } from './paper_ledger.ts';
+import { fileURLToPath as __fileURLToPath } from "node:url";
+import * as __pathMod from "node:path";
+const __filename = __fileURLToPath(import.meta.url);
+const __dirname = __pathMod.dirname(__filename);
+
 
 const { GAMMA_BASE, inferWinner } = polymarketHistory;
 const { resolveRuntimePolicy } = runtimePolicy;
@@ -275,7 +280,7 @@ export async function runPolymarketPaperRun(options: any = {}): Promise<any> {
     currency: 'USD',
   };
   const sizingMode = String(sizingIntent.mode || '').trim().toLowerCase();
-  if (!SIZING_MODES.includes(sizingMode) || !Number.isFinite(Number(sizingIntent.value)) || Number(sizingIntent.value) <= 0) {
+  if (!(SIZING_MODES as readonly string[]).includes(sizingMode) || !Number.isFinite(Number(sizingIntent.value)) || Number(sizingIntent.value) <= 0) {
     return { ok: false, error: 'paper sizing mode and value must form a supported positive sizing intent' };
   }
   if (['contracts', 'lots'].includes(sizingMode)) {
@@ -433,7 +438,7 @@ export async function runPolymarketPaperRun(options: any = {}): Promise<any> {
       reason: strategy,
       market: position.question,
       virtual: true,
-      sizing_mode: sizing.requested_intent.mode,
+      sizing_mode: (sizing.requested_intent ?? sizingIntent).mode,
       projected_notional: spend,
     };
     proposedEvents.push({

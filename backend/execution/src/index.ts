@@ -4,38 +4,41 @@ import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createClobClient, resolveOwnerAddress, polymarketGet } from './clob_factory.ts';
 import {
-  BrokerAdapter,
-  Position,
-  TradeOrder,
+  type BrokerAdapter,
+  type Position,
+  type TradeOrder,
   SimulationAdapter,
   GateIoAdapter,
   AlpacaAdapter,
   PolymarketAdapter,
   Mt5Adapter,
   DeribitAdapter,
-  GateIoAdapterOptions,
-  AlpacaAdapterOptions,
-  PolymarketAdapterOptions,
-  DeribitAdapterOptions,
-  OrderAllocation,
-} from './adapters';
+  type GateIoAdapterOptions,
+  type AlpacaAdapterOptions,
+  type PolymarketAdapterOptions,
+  type DeribitAdapterOptions,
+  type OrderAllocation,
+} from './adapters/index.ts';
 import { runAggregatePortfolioCommand } from './commands/aggregate_portfolio.ts';
+import { createRequire as __createRequire } from "node:module";
+const require = __createRequire(import.meta.url);
+
 
 export {
-  BrokerAdapter,
-  Position,
-  TradeOrder,
+  type BrokerAdapter,
+  type Position,
+  type TradeOrder,
   SimulationAdapter,
   GateIoAdapter,
   AlpacaAdapter,
   PolymarketAdapter,
   Mt5Adapter,
   DeribitAdapter,
-  GateIoAdapterOptions,
-  AlpacaAdapterOptions,
-  PolymarketAdapterOptions,
-  DeribitAdapterOptions,
-  OrderAllocation,
+  type GateIoAdapterOptions,
+  type AlpacaAdapterOptions,
+  type PolymarketAdapterOptions,
+  type DeribitAdapterOptions,
+  type OrderAllocation,
 };
 import {
   runCycle,
@@ -107,17 +110,17 @@ import {
 // @ts-ignore
 const { runPolymarketOrderbookLiteBackfill } = require('../../../frontend/cli/commands/trade/polymarket_backtest.ts');
 // @ts-ignore
-const { buildAlpacaPortfolioAdapterSpecs } = require('../../../shared/lib/brokers/alpaca_portfolio_scope.ts');
+const { buildAlpacaPortfolioAdapterSpecs } = require('../brokers/alpaca_portfolio_scope.ts');
 // @ts-ignore
-const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.ts');
+const { resolvePolymarketClientSettings } = require('../brokers/polymarket_env.ts');
 // @ts-ignore
-const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge.ts');
+const { PersistenceBridge } = require('../../services/runtime/persistence_bridge.ts');
 // @ts-ignore
-const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy.ts');
+const { resolveRuntimePolicy } = require('../../services/runtime/runtime_policy.ts');
 // @ts-ignore
 const { verifyPin } = require('../../../frontend/cli/lib/auth.ts');
 // @ts-ignore
-const { getActivePropFirmProfile } = require('../../../shared/lib/profiles/prop_firms.ts');
+const { getActivePropFirmProfile } = require('../risk_management/prop_firms.ts');
 
 const ansi = {
   reset:       '\x1b[0m',
@@ -211,7 +214,7 @@ class RiskEngineBridge {
 
     // --- NEW: Global Kill Switch Check ---
     // @ts-ignore
-    const { findBackendBinary } = require('../../../shared/lib/runtime/paths.ts');
+    const { findBackendBinary } = require('../../services/runtime/paths.ts');
     const binary: string | null = findBackendBinary();
 
     if (!binary) {
@@ -403,7 +406,7 @@ export class ExecutionGateway {
       await this.persistence.logOrder(order, 'simulated');
     } else {
       try {
-        const subLedger = require('../../../shared/lib/runtime/sub_positions_ledger.ts');
+        const subLedger = require('../positions/sub_positions_ledger.ts');
         const receiptAccounting = !this.dryRun && this.isAlpaca(order);
         if (receiptAccounting) {
           if (!this.adapter.getOrder) throw new Error('Alpaca receipt lookup is required');
@@ -482,7 +485,7 @@ export class ExecutionGateway {
 
   async reconcilePendingOrders(paper: boolean): Promise<void> {
     if (!this.adapter.getOrder) throw new Error('Receipt lookup is unavailable');
-    const subLedger = require('../../../shared/lib/runtime/sub_positions_ledger.ts');
+    const subLedger = require('../positions/sub_positions_ledger.ts');
     const namespace = await this.authenticatedAccountNamespaceForRead();
     const ledger = subLedger.loadAccountLedger(this.ledgerPath, namespace);
     for (const pending of Object.values(ledger.pending_orders || {}) as any[]) {
@@ -867,7 +870,7 @@ export async function main() {
       if (broker === 'alpaca') await gateway.reconcilePendingOrders(providerPaper);
       const order = await accountAdapter.getOrder(String(args[1] || ''));
       const pending = broker === 'alpaca'
-        ? require('../../../shared/lib/runtime/sub_positions_ledger.ts')
+        ? require('../positions/sub_positions_ledger.ts')
           .loadAccountLedger(undefined, accountNamespace)
           .pending_orders
         : undefined;
@@ -887,7 +890,7 @@ export async function main() {
       const rawPositions = await adapter.getPositions();
       let positions = rawPositions;
       if (broker === 'alpaca') {
-        const subLedger = require('../../../shared/lib/runtime/sub_positions_ledger.ts');
+        const subLedger = require('../positions/sub_positions_ledger.ts');
         positions = subLedger.reconcilePositions(
           rawPositions,
           process.env.SOVEREIGN_ACCOUNT_LEDGER_PATH || undefined,
@@ -1254,7 +1257,7 @@ export async function main() {
 
       const subArgs = args.slice(3);
       if (historySub === 'backfill') {
-        const history = require('../../../shared/lib/market/polymarket_history.ts');
+        const history = require('../../data/storage/polymarket_history.ts');
         const toNumber = (value: string | undefined, fallback: number): number => {
           const parsed = Number(value);
           return Number.isFinite(parsed) ? parsed : fallback;
@@ -1534,6 +1537,7 @@ export async function runGatewayEntrypoint(entrypoint: () => Promise<void> = mai
   }
 }
 
-if (require.main === module) {
+import { pathToFileURL as __pathToFileURL } from 'node:url';
+if (process.argv[1] && import.meta.url === __pathToFileURL(path.resolve(process.argv[1])).href) {
   runGatewayEntrypoint(main);
 }

@@ -1,6 +1,6 @@
 'use strict';
 
-const defaultBridge = require('../../../../shared/lib/runtime/backend_bridge.js') as RiskBridge;
+const defaultBridge = require('../../../../backend/services/native/backend_bridge.js') as RiskBridge;
 const { printPayload: defaultPrintPayload } = require('../../lib/utils.ts') as {
   printPayload: (payload: Record<string, unknown>, args: string[]) => void;
 };

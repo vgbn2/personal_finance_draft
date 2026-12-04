@@ -1,8 +1,8 @@
-const { fetchKalshiPredictionEvent, fetchJson } = require('../../../../../shared/lib/providers/index.ts');
+const { fetchKalshiPredictionEvent, fetchJson } = require('../../../../data/providers/index.ts');
 const {
   resolveTunableRegressionFidelity,
   bucketTicksToOhlcv,
-} = require('../../../../../shared/lib/market/polymarket_history.ts');
+} = require('../../../../data/storage/polymarket_history.ts');
 
 const {
   KALSHI_API_BASE,

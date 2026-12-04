@@ -18,9 +18,9 @@ const {
   tokenFeaturePath,
   writePolymarketArchiveChunk,
   syncGammaMarketsDelta,
-} = require('../../../../shared/lib/market/polymarket_history.ts');
-const { ARCHIVE_SCHEMA_VERSION_V2 } = require('../../../../shared/lib/market/polymarket_history.ts');
-const { writeSovpBinaryArchive, readSovpBinaryArchive } = require('../../../../shared/lib/market/polymarket_history.ts');
+} = require('../../../../backend/data/storage/polymarket_history.ts');
+const { ARCHIVE_SCHEMA_VERSION_V2 } = require('../../../../backend/data/storage/polymarket_history.ts');
+const { writeSovpBinaryArchive, readSovpBinaryArchive } = require('../../../../backend/data/storage/polymarket_history.ts');
 
 function tempArchive() {
   return fs.mkdtempSync(path.join('/tmp/opencode', 'polyhist-'));

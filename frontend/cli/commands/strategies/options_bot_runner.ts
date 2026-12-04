@@ -1,19 +1,13 @@
 'use strict';
 
-require('ts-node').register({
-  transpileOnly: true,
-  skipProject: true,
-  experimentalResolver: true,
-  compilerOptions: { module: 'CommonJS', moduleResolution: 'node', target: 'ES2020', esModuleInterop: true },
-});
 const { DeribitAdapter } = require('../../../../backend/execution/src/adapters/deribit_adapter.ts');
 const {
   calculateWhalleyWilmottBand,
   calculateInverseHedgeContracts,
-} = require('../../../../shared/lib/strategy/options_smile_model.ts');
+} = require('../../../../backend/research/strategies/options_smile_model.ts');
 const {
   validateOptionsGreeks,
-} = require('../../../../shared/lib/risk/options_greek_risk.ts');
+} = require('../../../../backend/execution/risk_management/options_greek_risk.ts');
 const utils = require('../../lib/utils.ts');
 const {
   printPayload,

@@ -2,10 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const fsPromises = require('node:fs/promises');
-const providersPath = require.resolve('../../../../shared/lib/providers/common');
-const marketValidationPath = require.resolve('../../../../shared/lib/market/validation');
+const providersPath = require.resolve('../../../../backend/data/providers/common');
+const marketValidationPath = require.resolve('../../../../backend/research/contracts/analysis/validation');
 const supabasePath = require.resolve('../../shared/lib/supabase_admin');
-const macroStorePath = require.resolve('../../../../shared/lib/data/macro_store.ts');
+const macroStorePath = require.resolve('../../../../backend/data/storage/macro_store.ts');
 const ingestPath = require.resolve('../../../../backend/scripts/data_ops/ingest_market_data');
 
 function clearModule(modulePath) {

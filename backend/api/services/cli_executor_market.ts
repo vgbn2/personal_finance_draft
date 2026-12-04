@@ -1,7 +1,7 @@
 const fs = require('node:fs') as typeof import('node:fs');
 const {
   DEFAULT_SNAPSHOT,
-} = require('../../../shared/lib/runtime/paths.ts') as {
+} = require('../../services/runtime/paths.ts') as {
   DEFAULT_SNAPSHOT: string;
 };
 const { isPathWithinAllowedRoots } = require('./input_validator.ts') as {

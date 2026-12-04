@@ -1,16 +1,16 @@
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
-const paths = require('../../../../shared/lib/runtime/paths.ts') as {
+const paths = require('../../../../backend/services/runtime/paths.ts') as {
   REPO_ROOT: string;
   STORAGE_DATA_DIR: string;
   STORAGE_TS_DIR: string;
   findBackendBinary: () => string | null;
 };
-const bridge = require('../../../../shared/lib/runtime/backend_bridge.ts') as {
+const bridge = require('../../../../backend/services/runtime/backend_bridge.ts') as {
   backendAvailable: () => boolean;
 };
-const brokers = require('../../../../shared/lib/brokers/index.ts') as {
+const brokers = require('../../../../backend/execution/brokers/index.ts') as {
   listBrokers: () => string[];
   buildBrokerReport: (name: string, env: NodeJS.ProcessEnv) => {
     ok: boolean;

@@ -25,16 +25,16 @@ interface CliAuthModule {
   isSessionValid: (session: CliAuthSession | null) => boolean;
 }
 
-const A = require('../../../../shared/lib/ui/ansi.ts');
+const A = require('../../lib/ansi.ts');
 const auth = require('../../lib/auth.ts') as CliAuthModule;
 const {
   ALL_CAPABILITIES,
-} = require('../../../../shared/lib/auth/access_policy.ts') as { ALL_CAPABILITIES: string[] };
+} = require('../../../../backend/api/auth/access_policy.ts') as { ALL_CAPABILITIES: string[] };
 const {
   createServicePrincipal,
   listServicePrincipals,
   revokeServicePrincipal,
-} = require('../../../../shared/lib/auth/service_principals.ts') as {
+} = require('../../../../backend/api/auth/service_principals.ts') as {
   createServicePrincipal: (opts: { id: string | null; capabilities: string[]; actingUserId: string | null }) => { service: unknown; token: string };
   listServicePrincipals: () => unknown[];
   revokeServicePrincipal: (id: string | null) => Record<string, unknown>;

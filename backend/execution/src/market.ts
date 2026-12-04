@@ -1,4 +1,7 @@
-const { fetchWithRetry } = require('../../../shared/lib/runtime/fetch_retry.ts');
+
+import { createRequire as __createRequire } from "node:module";
+const require = __createRequire(import.meta.url);
+const { fetchWithRetry } = require('../../services/runtime/fetch_retry.ts');
 
 const GAMMA_API = 'https://gamma-api.polymarket.com';
 

@@ -3,14 +3,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { optionValue, hasFlag, numericOption, printPayload } = require('../../lib/utils.ts');
-const { runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.ts');
-const { parseYamlRecursive } = require('../../../../shared/lib/runtime/config_loader.ts');
-const { writeJson } = require('../../../../shared/lib/market/validation.ts');
-const { REPO_ROOT, STORAGE_DATA_DIR } = require('../../../../shared/lib/runtime/paths.ts');
-const { errorCode, writeServiceHeartbeat } = require('../../../../shared/lib/runtime/service_heartbeat.ts');
+const { runGatewayCommand } = require('../../../../backend/services/runtime/backend_bridge.ts');
+const { parseYamlRecursive } = require('../../../../backend/services/runtime/config_loader.ts');
+const { writeJson } = require('../../../../backend/research/contracts/analysis/validation.ts');
+const { REPO_ROOT, STORAGE_DATA_DIR } = require('../../../../backend/services/runtime/paths.ts');
+const { errorCode, writeServiceHeartbeat } = require('../../../../backend/services/runtime/service_heartbeat.ts');
 const {
   normalizeAlpacaPortfolioScope,
-} = require('../../../../shared/lib/brokers/alpaca_portfolio_scope.ts');
+} = require('../../../../backend/execution/brokers/alpaca_portfolio_scope.ts');
 
 const PORTFOLIO_MONITOR_STATUS_PATH = path.join(
   STORAGE_DATA_DIR,

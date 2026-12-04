@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createMarketMonitorService } = require('../../../../../shared/lib/market/monitor_service.ts');
+const { createMarketMonitorService } = require('../../../../../backend/data/ingestion/streaming/monitor_service.ts');
 const { createMarketMonitorRoute } = require('../../../../../backend/api/routes/market/market_monitor.ts');
 
 function fixtureSnapshot() {

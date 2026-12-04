@@ -6,7 +6,7 @@ const test = require('node:test');
 
 const {
   assessPropFirmSuitability,
-} = require('../../shared/lib/strategy/backtest.ts');
+} = require('../../backend/research/backtest/backtest.ts');
 const {
   formatPropFirmChoiceDescription,
   formatPropFirmChoiceLabel,
@@ -17,7 +17,7 @@ const {
   formatPropFirmProfileLabel,
   normalizeProfile,
   upsertPropFirmProfile,
-} = require('../../shared/lib/profiles/prop_firms.ts');
+} = require('../../backend/execution/risk_management/prop_firms.ts');
 
 function tempStorePath() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-firm-store-'));

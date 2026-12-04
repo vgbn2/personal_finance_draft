@@ -18,7 +18,7 @@ interface BackendBridge {
   runBackendCommand: (args: string[]) => KillSwitchResponse | null;
 }
 
-const bridge = require('../../../../shared/lib/runtime/backend_bridge.js') as BackendBridge;
+const bridge = require('../../../../backend/services/native/backend_bridge.js') as BackendBridge;
 const { hasFlag, optionValue, printPayload } = require('../../lib/utils.ts') as {
   hasFlag: (args: string[], name: string) => boolean;
   optionValue: (args: string[], name: string, fallback?: string) => string | null;

@@ -15,9 +15,9 @@ import { readLedger } from '../../backend/execution/src/polymarket/paper_ledger.
 
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const { findBackendBinary } = require('../../shared/lib/runtime/paths.js');
-const { createServicePrincipal } = require('../../shared/lib/auth/service_principals.ts');
-const { DEFAULT_ROOT, appendWorkflowEvent, readWorkflow, scopePath } = require('../../shared/lib/analysis/promotion_store.ts');
+const { findBackendBinary } = require('../../backend/services/runtime/paths.js');
+const { createServicePrincipal } = require('../../backend/api/auth/service_principals.ts');
+const { DEFAULT_ROOT, appendWorkflowEvent, readWorkflow, scopePath } = require('../../backend/research/analytics/analysis/promotion_store.ts');
 const now = '2026-12-01T12:00:00.000Z';
 const cleanEnv = {
   PATH: process.env.PATH,
@@ -134,7 +134,7 @@ test('authorized MCP aggregate portfolio read is denied by the existing account-
   const { token } = createServicePrincipal({ id: 'paper-chain-reader', capabilities: ['portfolio.read'] }, { path: registry });
   const client = new Client({ name: 'paper-chain-test', version: '1.0.0' });
   const transport = new StdioClientTransport({
-    command: process.execPath, cwd: root, args: ['-r', 'ts-node/register', 'backend/mcp/index.ts'], stderr: 'pipe',
+    command: process.execPath, cwd: root, args: ['backend/mcp/index.ts'], stderr: 'pipe',
     env: { ...cleanEnv, SOVEREIGN_SERVICE_PRINCIPALS_PATH: registry, SOVEREIGN_MCP_SERVICE_TOKEN: token,
       TS_NODE_TRANSPILE_ONLY: '1', TS_NODE_COMPILER_OPTIONS: '{"module":"CommonJS","moduleResolution":"Node"}' },
   });

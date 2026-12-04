@@ -11,7 +11,7 @@ const h = React.createElement;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI_ENTRY = path.resolve(__dirname, '../cli/sovereign_cli.ts');
 const require = createRequire(import.meta.url);
-require('../../shared/lib/runtime/env.ts');
+require('../../backend/services/runtime/env.ts');
 const {
   splitWords, isPlaceholderSelect, defaultFlagValues, cycleOption, buildArgv,
   optionLabel, loadStrategyOptions, healthDot, loadDashboardHealth, isInteractiveCmd,

@@ -4,14 +4,14 @@
 const crypto = require('node:crypto') as typeof import('node:crypto');
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
-const { REPO_ROOT } = require('../../../shared/lib/runtime/paths.js') as { REPO_ROOT: string };
+const { REPO_ROOT } = require('../../services/runtime/paths.js') as { REPO_ROOT: string };
 const {
   EXPECTED_COMPOSE_SERVICES,
   aliasesForCentralCopy,
   loadEnvironmentManifest,
   projectEnvironmentForComposeService,
   validateComposeServiceEnvironment,
-} = require('../../../shared/lib/runtime/environment_manifest.ts') as {
+} = require('../../services/runtime/environment_manifest.ts') as {
   EXPECTED_COMPOSE_SERVICES: string[];
   aliasesForCentralCopy: () => Record<string, string[]>;
   loadEnvironmentManifest: () => {

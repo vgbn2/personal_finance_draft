@@ -5,7 +5,7 @@ const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const { spawn } = require('node:child_process') as typeof import('node:child_process');
 
-require('../../../shared/lib/runtime/env.ts');
+require('../../services/runtime/env.ts');
 
 function envValue(...keys: string[]): string {
   for (const key of keys) {
@@ -15,7 +15,7 @@ function envValue(...keys: string[]): string {
   return '';
 }
 
-const { findTool } = require('../../../shared/lib/runtime/paths.ts') as {
+const { findTool } = require('../../services/runtime/paths.ts') as {
   findTool: (tool: string, envKey?: string) => string | null;
 };
 

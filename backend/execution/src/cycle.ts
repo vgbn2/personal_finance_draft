@@ -1,4 +1,7 @@
-require('../../../shared/lib/runtime/env.ts');
+
+import { createRequire as __createRequire } from "node:module";
+const require = __createRequire(import.meta.url);
+require('../../services/runtime/env.ts');
 import * as crypto from 'node:crypto';
 import {
   loadBotStateWithFallback,
@@ -12,13 +15,13 @@ import {
 import { fetchTradingInfo } from './market.ts';
 import { createClobClient } from './clob_factory.ts';
 import { startPolyBoltBboMonitor } from './polymarket/polybolt_bbo_monitor.ts';
-const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.ts');
+const { resolvePolymarketClientSettings } = require('../brokers/polymarket_env.ts');
 // @ts-ignore
-const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge.ts');
+const { PersistenceBridge } = require('../../services/runtime/persistence_bridge.ts');
 // @ts-ignore
-const { fetchWithRetry } = require('../../../shared/lib/runtime/fetch_retry.ts');
+const { fetchWithRetry } = require('../../services/runtime/fetch_retry.ts');
 // @ts-ignore
-const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy.ts');
+const { resolveRuntimePolicy } = require('../../services/runtime/runtime_policy.ts');
 
 // ─── Gamma end-date helper ────────────────────────────────────────────────────
 

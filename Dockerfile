@@ -37,10 +37,10 @@ COPY backend/cpp_core ./backend/cpp_core
 COPY backend/data ./backend/data
 COPY backend/execution ./backend/execution
 COPY backend/mcp ./backend/mcp
+COPY backend/research ./backend/research
 COPY backend/scripts ./backend/scripts
 COPY backend/services ./backend/services
 COPY frontend ./frontend
-COPY shared ./shared
 COPY configs ./configs
 COPY tools ./tools
 
@@ -72,12 +72,12 @@ COPY --from=build --chown=node:node /app/backend/api ./backend/api
 COPY --from=build --chown=node:node /app/backend/data ./backend/data
 COPY --from=build --chown=node:node /app/backend/execution ./backend/execution
 COPY --from=build --chown=node:node /app/backend/mcp ./backend/mcp
+COPY --from=build --chown=node:node /app/backend/research ./backend/research
 COPY --from=build --chown=node:node /app/backend/scripts ./backend/scripts
 COPY --from=build --chown=node:node /app/backend/services ./backend/services
 COPY --from=build --chown=node:node /app/frontend ./frontend
 COPY --from=build --chown=node:node /app/build/core/sovereign_wealth ./build/core/sovereign_wealth
 COPY --from=build --chown=node:node /app/build/dashboard ./build/dashboard
-COPY --from=build --chown=node:node /app/shared ./shared
 COPY --from=build --chown=node:node /app/configs ./configs
 COPY --from=build --chown=node:node /app/tools ./tools
 COPY --from=build /usr/lib/x86_64-linux-gnu/libgomp.so.1* /usr/lib/x86_64-linux-gnu/

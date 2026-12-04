@@ -1,7 +1,7 @@
 'use strict';
 const path = require('node:path');
-const { writeTsIndex, readTsIndex, mergeWriteBin, readTsIndexSince } = require('../../../../shared/lib/market/validation.ts');
-const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
+const { writeTsIndex, readTsIndex, mergeWriteBin, readTsIndexSince } = require('../../../../backend/research/contracts/analysis/validation.ts');
+const { featureGate } = require('../../../../backend/services/runtime/runtime.ts');
 const utils = require('../../lib/utils.ts');
 const { optionValue, numericOption, hasFlag, withLoadingAnimation, printPayload } = utils;
 const {
@@ -118,7 +118,7 @@ function buildFiveMinAccumulatePlan(
 ) {
   const { YAHOO_INDEX_SYMBOLS, YAHOO_COMMODITY_SYMBOLS, YAHOO_FX_SYMBOLS } =
     require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
-  const { CANONICAL_MARKET_FAMILIES } = require('../../../../shared/lib/market/configured_universe.ts');
+  const { CANONICAL_MARKET_FAMILIES } = require('../../../../backend/data/ingestion/symbols/configured_universe.ts');
 
   const VALID_FAMILIES: YahooAccumulateFamily[] = ['indices', 'commodities', 'fx'];
   // 'all' (or blank) means no family filter -- lets the TUI use a clean select.
@@ -346,7 +346,7 @@ function buildIntradayAccumulatePlan(
     require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
   const { SUPPORTED_INTRADAY_TFS, INTRADAY_MAX_DAYS } =
     require('../../../../backend/scripts/data_ops/ingest_market_data/intraday_yahoo.ts');
-  const { CANONICAL_MARKET_FAMILIES } = require('../../../../shared/lib/market/configured_universe.ts');
+  const { CANONICAL_MARKET_FAMILIES } = require('../../../../backend/data/ingestion/symbols/configured_universe.ts');
 
   const VALID_FAMILIES: YahooAccumulateFamily[] = ['indices', 'commodities', 'fx'];
   const rawTimeframe = options.timeframe ? String(options.timeframe).trim().toLowerCase() : '1h';

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fetchBinanceBaseCandles } = require('../../../../../shared/lib/providers/binance.ts');
+const { fetchBinanceBaseCandles } = require('../../../../../backend/data/providers/crypto_exchanges/binance.ts');
 
 for (const bounded of [false, true]) {
   test(`Binance ${bounded ? 'bounded two-call ceiling' : 'unbounded backward pagination'} retains request windows`, async () => {

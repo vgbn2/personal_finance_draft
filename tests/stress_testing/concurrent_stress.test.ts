@@ -6,14 +6,14 @@ const test = require('node:test');
 const {
   acquireFileLockSync,
   releaseFileLockSync,
-} = require('../../shared/lib/runtime/file_lock.ts') as {
+} = require('../../backend/services/runtime/file_lock.ts') as {
   acquireFileLockSync: (lockFile: string, opts?: { timeoutMs?: number; retryMs?: number }) => { token: string };
   releaseFileLockSync: (handle: { token: string }) => void;
 };
 const {
   writeTsIndex,
   readTsIndex,
-} = require('../../shared/lib/market/ts_index_storage.ts') as {
+} = require('../../backend/data/storage/ts_index_storage.ts') as {
   writeTsIndex: (dir: string, snapshot: { sources: unknown[] }) => void;
   readTsIndex: (dir: string, symbol: string, timeframe: string) => unknown[];
 };

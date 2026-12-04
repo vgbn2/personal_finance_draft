@@ -1,17 +1,5 @@
 const path = require('node:path');
 
-require('ts-node').register({
-  transpileOnly: true,
-  skipProject: true,
-  experimentalResolver: true,
-  compilerOptions: {
-    module: 'CommonJS',
-    moduleResolution: 'node',
-    target: 'ES2020',
-    esModuleInterop: true,
-  },
-});
-
 const gateway = require(path.join(__dirname, '..', '..', '..', 'backend', 'execution', 'src', 'index.ts'));
 
 Promise.resolve(gateway.main())

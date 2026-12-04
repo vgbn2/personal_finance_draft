@@ -5,7 +5,7 @@ const { after, test } = require('node:test');
 
 const tmpDir = fs.mkdtempSync('/tmp/opencode/sovereign-run-loop-');
 process.env.SOVEREIGN_RUN_STATUS_PATH = path.join(tmpDir, 'run_status.json');
-const { startLoop, stopLoop, getStatus, isRunning, stopAll } = require('../../../../shared/lib/runtime/run_loop.ts');
+const { startLoop, stopLoop, getStatus, isRunning, stopAll } = require('../../../../backend/services/runtime/run_loop.ts');
 
 after(() => {
   stopAll();

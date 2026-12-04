@@ -9,7 +9,7 @@ const {
   buildWriterJobUniverse,
   equityUniverseEntries,
   resolveConfiguredMarketUniverse,
-} = require('../../../../shared/lib/market/configured_universe.ts');
+} = require('../../../../backend/data/ingestion/symbols/configured_universe.ts');
 
 type AnyRecord = Record<string, any>;
 

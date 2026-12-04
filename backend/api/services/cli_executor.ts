@@ -9,7 +9,7 @@ const {
   DEFAULT_QUALITY_REPORT,
   DEFAULT_MODEL_REPORT,
   DEFAULT_BACKTEST,
-} = require('../../../shared/lib/runtime/paths.js') as {
+} = require('../../services/runtime/paths.js') as {
   REPO_ROOT: string;
   BACKEND_CANDIDATES: string[];
   CLI_CANDIDATES: string[];
@@ -18,7 +18,7 @@ const {
   DEFAULT_MODEL_REPORT: string;
   DEFAULT_BACKTEST: string;
 };
-const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy.ts') as {
+const { resolveRuntimePolicy } = require('../../services/runtime/runtime_policy.ts') as {
   resolveRuntimePolicy: (options?: Record<string, unknown>) => unknown;
 };
 

@@ -8,17 +8,17 @@ const {
   dedupePreferredMarketQuotes, loadConfig, loadExternalQuoteInputs,
   resolveCommoditySymbol, resolveEquityOrIndexSymbol, resolveStooqSymbol
 } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
-const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
-const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.ts');
-const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.ts');
-const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.ts');
-const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson, writeTsIndex, readTsIndex, readTsIndexSince } = require('../../../../shared/lib/market/validation.ts');
+const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../backend/data/ingestion/symbols/quote_router.ts');
+const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../backend/research/backtest/backtest.ts');
+const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../backend/research/analytics/indicators/indicators.ts');
+const { compareModels, resolveModel } = require('../../../../backend/research/analytics/ML_models/models.ts');
+const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson, writeTsIndex, readTsIndex, readTsIndexSince } = require('../../../../backend/research/contracts/analysis/validation.ts');
 const { rollupFromBase } = require('../data/data_rollup.ts');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
-const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
-const { FAMILY_BASE_TIMEFRAME } = require('../../../../shared/lib/market/configured_universe.ts');
+const { readCoverage } = require('../../../../backend/data/storage/coverage.ts');
+const { FAMILY_BASE_TIMEFRAME } = require('../../../../backend/data/ingestion/symbols/configured_universe.ts');
 const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, promptMultiSelect, isRichTerminal } = require('../../../tui/index.ts');
-const { inferStrategyTaxonomy, laneDisplayLabel, formatStrategyGradeTag, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.ts');
+const { inferStrategyTaxonomy, laneDisplayLabel, formatStrategyGradeTag, decorateStrategyRecord } = require('../../../../backend/research/strategies/registry.ts');
 const {
   ACCOUNT_TYPE_DEFAULTS,
   deletePropFirmProfile,
@@ -34,9 +34,9 @@ const {
   slugify,
   upsertPropFirmProfile,
   resolvePropFirmProfile,
-} = require('../../../../shared/lib/profiles/prop_firms.ts');
-const { featureGate, loadRuntimeSettings } = require('../../../../shared/lib/settings/runtime.ts');
-const { normalizeSizingIntent, roundDownToStep } = require('../../../../shared/lib/trading/position_sizing.ts');
+} = require('../../../../backend/execution/risk_management/prop_firms.ts');
+const { featureGate, loadRuntimeSettings } = require('../../../../backend/services/runtime/runtime.ts');
+const { normalizeSizingIntent, roundDownToStep } = require('../../../../backend/execution/risk_management/position_sizing.ts');
 
 const utils = require('../../lib/utils.ts');
 const { usage, helpText, pageText, optionValue, hasFlag, printPayload, currentPhaseLabel, formatHumanNumber, formatHumanPayload, renderHumanValue, safeReadJson, labelState, numericOption, get_Current_Universe_Symbols } = utils;
@@ -63,10 +63,10 @@ const {
   parseOrderSignature,
   recordSubPositionEntry,
   recordSubPositionExit
-} = require('../../../../shared/lib/runtime/sub_positions_ledger.ts');
-const { STORAGE_DATA_DIR } = require('../../../../shared/lib/runtime/paths.ts');
+} = require('../../../../backend/execution/positions/sub_positions_ledger.ts');
+const { STORAGE_DATA_DIR } = require('../../../../backend/services/runtime/paths.ts');
 
-const { isAlpacaTradable } = require('../../../../shared/lib/brokers/alpaca_env.ts');
+const { isAlpacaTradable } = require('../../../../backend/execution/brokers/alpaca_env.ts');
 
 interface StrategyRecord {
   name: string;
@@ -243,7 +243,7 @@ function maybeRecordAlpacaPaperEntry(
   runtimeOptions: Record<string, any> = {},
 ): number {
   if (!providerPaper || tradeType !== 'buy') return 0;
-  const { fetchAlpacaPositions, recordAlpacaEntry } = require('../../../../shared/lib/runtime/alpaca_bot_cycle.ts');
+  const { fetchAlpacaPositions, recordAlpacaEntry } = require('../../../../backend/execution/brokers/alpaca_bot_cycle.ts');
   if (!receipt?.order) {
     console.warn(`[AUTOMATION] Paper order for ${lastTrade.symbol} has no authenticated order receipt; reconciliation remains pending.`);
     return 0;
@@ -390,7 +390,7 @@ function shouldRefreshSymbolTimeframe(symbol: string, timeframe: string, now = D
 async function applyOnnxPrediction(model: Record<string, any>, latestFeature: Record<string, any>): Promise<void> {
   if (model.family !== 'onnx' && model.status !== 'onnx_model') return;
   try {
-    const { predict: onnxPredict } = require('../../../../shared/lib/ml/onnx_runner.ts');
+    const { predict: onnxPredict } = require('../../../../backend/research/analytics/ML_models/onnx_runner.ts');
     latestFeature._onnxPred = await onnxPredict(model.name, latestFeature);
   } catch (err) {
     if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] ONNX runner fallback: ${errorMessage(err)}`);
@@ -674,10 +674,10 @@ const {
 } = require('./prop_firm_profiles.ts');
 
 
-const EXECUTION_MEMORY = require('../../../../shared/lib/runtime/execution_memory.ts');
-const alpacaBotState = require('../../../../shared/lib/runtime/alpaca_bot_state.ts');
-const { acquireLock, releaseLock } = require('../../../../shared/lib/runtime/process_lock.ts');
-const { parseAllowedTimeframes, decideEntryBudget, DEFAULT_ALLOWED_TIMEFRAMES } = require('../../../../shared/lib/runtime/alpaca_intraday_policy.ts');
+const EXECUTION_MEMORY = require('../../../../backend/execution/positions/execution_memory.ts');
+const alpacaBotState = require('../../../../backend/execution/brokers/alpaca_bot_state.ts');
+const { acquireLock, releaseLock } = require('../../../../backend/services/runtime/process_lock.ts');
+const { parseAllowedTimeframes, decideEntryBudget, DEFAULT_ALLOWED_TIMEFRAMES } = require('../../../../backend/execution/brokers/alpaca_intraday_policy.ts');
 const {
   canOpenPosition,
   reconcileAutomationInventory,

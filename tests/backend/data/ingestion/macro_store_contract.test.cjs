@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const helperPath = require.resolve('../../../../shared/lib/data/macro_store.ts');
+const helperPath = require.resolve('../../../../backend/data/storage/macro_store.ts');
 const supabaseJsPath = require.resolve('@supabase/supabase-js');
 
 function withStubbedSupabaseClient(run) {

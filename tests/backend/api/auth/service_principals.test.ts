@@ -13,7 +13,7 @@ const {
   listServicePrincipals,
   readRegistry,
   revokeServicePrincipal,
-} = require('../../../../shared/lib/auth/service_principals.ts');
+} = require('../../../../backend/api/auth/service_principals.ts');
 
 test('service registry stores only a hash and supports create, authenticate, list, and revoke', (t: any) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-services-'));

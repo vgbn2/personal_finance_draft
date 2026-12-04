@@ -7,7 +7,7 @@ const {
   ClusterCoordinator,
   DEFAULT_HEARTBEAT_TTL_MS,
   DEFAULT_LEASE_TTL_MS,
-} = require('../../../../shared/lib/runtime/cluster_coordinator.ts');
+} = require('../../../../backend/services/runtime/cluster_coordinator.ts');
 
 function withDirectory(run: (directory: string) => void): void {
   const directory = fs.mkdtempSync(path.join('/tmp/opencode', 'cluster-coordinator-'));

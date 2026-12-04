@@ -9,7 +9,7 @@ const os = require('node:os');
 const {
   fetchClobDepth,
   syncGammaMarketsDelta,
-} = require('../../../../shared/lib/market/polymarket_history.ts');
+} = require('../../../../backend/data/storage/polymarket_history.ts');
 
 test('Pillar 3: fetchClobDepth calculates depth, spread and liquidity imbalance', async () => {
   const mockFetch = async () => new Response(JSON.stringify({

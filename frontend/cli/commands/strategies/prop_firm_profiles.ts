@@ -45,7 +45,7 @@ const {
   slugify,
   upsertPropFirmProfile,
   resolvePropFirmProfile,
-} = require('../../../../shared/lib/profiles/prop_firms.ts') as {
+} = require('../../../../backend/execution/risk_management/prop_firms.ts') as {
   ACCOUNT_TYPE_DEFAULTS: Record<'two_step' | 'one_step' | 'instant', PropFirmRules>;
   deletePropFirmProfile: (id: string) => boolean;
   getPropFirmProfileChoices: () => Array<{ label: string; value: string }>;

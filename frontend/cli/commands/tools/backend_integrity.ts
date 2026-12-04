@@ -3,7 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const utils = require('../../lib/utils.ts');
 const { hasFlag } = utils;
-const { readSnapshot, validateSnapshot } = require('../../../../shared/lib/market/validation.ts');
+const { readSnapshot, validateSnapshot } = require('../../../../backend/research/contracts/analysis/validation.ts');
 
 const TS_DIR = path.join(utils.REPO_ROOT, 'storage', 'data', 'ts');
 const CONFIG_PATH = path.join(utils.REPO_ROOT, 'configs', 'markets', 'data_sources.yaml');
@@ -528,8 +528,8 @@ function buildJsonAvailability(
 }
 
 async function runBackendIntegrity(args: string[] = []) {
-  const { readCoverage, assessGrainIntegrity, grainCadencePolicy } = require('../../../../shared/lib/market/coverage.ts');
-  const { loadMarketConfig } = require('../../../../shared/lib/runtime/config_loader.ts');
+  const { readCoverage, assessGrainIntegrity, grainCadencePolicy } = require('../../../../backend/data/storage/coverage.ts');
+  const { loadMarketConfig } = require('../../../../backend/services/runtime/config_loader.ts');
   const policy = await loadIntegrityPolicy(loadMarketConfig);
   policy.unreachableSymbols = loadUnreachableSymbols();
   const coverage = collectIntegrityCoverage(

@@ -1,6 +1,6 @@
 import * as net from 'node:net';
 import * as readline from 'node:readline';
-import {
+import type {
   BrokerAdapter,
   Position,
   TradeOrder,
@@ -8,9 +8,12 @@ import {
   Mt5OrderResultMessage,
   Mt5RegistrationMessage,
 } from './types.ts';
+import { createRequire as __createRequire } from "node:module";
+const require = __createRequire(import.meta.url);
+
 
 // @ts-ignore
-const { MagicCodec } = require('../../../../shared/lib/runtime/mt5_magic_codec.ts');
+const { MagicCodec } = require('../../intergrations/MT5/mt5_magic_codec.ts');
 
 export interface Mt5AdapterOptions {
   port?: number;

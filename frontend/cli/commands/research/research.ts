@@ -12,25 +12,25 @@ const {
   resolveCommoditySymbol, resolveEquityOrIndexSymbol, resolveStooqSymbol
 } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 
-const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
-const { guardEquitySessionBars } = require('../../../../shared/lib/market/equity_session.ts');
-const { upsertStrategyGradeRecord, inferStrategyTaxonomy, normalizeStrategyPath } = require('../../../../shared/lib/strategy/registry.ts');
+const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../backend/data/ingestion/symbols/quote_router.ts');
+const { guardEquitySessionBars } = require('../../../../backend/data/ingestion/validation/equity_session.ts');
+const { upsertStrategyGradeRecord, inferStrategyTaxonomy, normalizeStrategyPath } = require('../../../../backend/research/strategies/registry.ts');
 
-const { filterFeatureFrame, runBacktest, splitFeatureFrame, rollingWalkForward } = require('../../../../shared/lib/strategy/backtest.ts');
+const { filterFeatureFrame, runBacktest, splitFeatureFrame, rollingWalkForward } = require('../../../../backend/research/backtest/backtest.ts');
 
 const { calculateFeatureFrame, calculateRollingFeatureFrame,
-        DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.ts');
+        DEFAULT_PERIODS } = require('../../../../backend/research/analytics/indicators/indicators.ts');
 
-const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.ts');
+const { compareModels, resolveModel } = require('../../../../backend/research/analytics/ML_models/models.ts');
 
 const { mergeSnapshots, readSnapshot,
-        validateSnapshot, writeJson } = require('../../../../shared/lib/market/validation.ts');
+        validateSnapshot, writeJson } = require('../../../../backend/research/contracts/analysis/validation.ts');
 
 const { runInteractiveMenu, handleIntersection, promptSelect,
         promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
 const { createProgress } = require('../../../tui/progress.ts');
-const { resolvePropFirmProfile } = require('../../../../shared/lib/profiles/prop_firms.ts');
-const { classifyStrategyAssetMode, formatStrategyAssetModeLabel } = require('../../../../shared/lib/strategy/registry.ts');
+const { resolvePropFirmProfile } = require('../../../../backend/execution/risk_management/prop_firms.ts');
+const { classifyStrategyAssetMode, formatStrategyAssetModeLabel } = require('../../../../backend/research/strategies/registry.ts');
 
 const { loadResearchConfig } = require('../../lib/research_config.ts');
 
@@ -527,7 +527,7 @@ async function commandBacktest(args: string[]) {
     }
     return 1;
   }
-  const bridge = require('../../../../shared/lib/runtime/backend_bridge.ts');
+  const bridge = require('../../../../backend/services/runtime/backend_bridge.ts');
   const nativeEngine = sampleMode ? null : bridge.resolveEngineExecution('research', { silent: hasFlag(args, '--json') });
   if (!sampleMode && selectedSymbols.length === 0) {
     const message = 'NATIVE_CPP_REQUIRED: select at least one symbol for native research computation.';
@@ -614,7 +614,7 @@ async function commandBacktest(args: string[]) {
   const isOnnxCandidate = resolvedModelObj && (resolvedModelObj.family === 'onnx' || resolvedModelObj.status === 'onnx_model');
   if (isOnnxCandidate && featureFrame && Array.isArray(featureFrame.features)) {
     try {
-      const { precomputeForFeatures } = require('../../../../shared/lib/ml/onnx_runner.ts');
+      const { precomputeForFeatures } = require('../../../../backend/research/analytics/ML_models/onnx_runner.ts');
       await precomputeForFeatures(resolvedModelObj.name, featureFrame.features);
     } catch (e) {
       console.warn(`[research] ONNX precompute skipped: ${e instanceof Error ? e.message : String(e)}`);

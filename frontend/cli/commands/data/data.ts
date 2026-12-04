@@ -9,10 +9,10 @@ const {
   loadHistoricalSources,
   loadPredictionMarketHistory,
 } = require('../research/research.ts');
-const { runMaintenance } = require('../../../../shared/lib/data/db_pruning.ts');
-const { validateSnapshot, writeJson, readSnapshot, mergeSnapshots, writePartitionedSnapshot, writeTsIndex, readTsIndex, recordKey, capSnapshotForJson } = require('../../../../shared/lib/market/validation.ts');
+const { runMaintenance } = require('../../../../backend/data/storage/db_pruning.ts');
+const { validateSnapshot, writeJson, readSnapshot, mergeSnapshots, writePartitionedSnapshot, writeTsIndex, readTsIndex, recordKey, capSnapshotForJson } = require('../../../../backend/research/contracts/analysis/validation.ts');
 const utils = require('../../lib/utils.ts');
-const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
+const { featureGate } = require('../../../../backend/services/runtime/runtime.ts');
 const {
   printPayload,
   optionValue,
@@ -428,7 +428,7 @@ async function commandPrune(args: string[]): Promise<number> {
 }
 
 async function loadWatchGridFromConfig() {
-  const { loadMarketConfig } = require('../../../../shared/lib/runtime/config_loader.ts');
+  const { loadMarketConfig } = require('../../../../backend/services/runtime/config_loader.ts');
   const yamlPath = path.join(utils.REPO_ROOT, 'configs', 'markets', 'data_sources.yaml');
   try {
     const config = await loadMarketConfig(yamlPath);
@@ -524,8 +524,8 @@ async function fetchLiveMarketQuotes(): Promise<Map<string, LiveQuote>> {
 }
 
 async function commandWatchGrid(args: string[] = []): Promise<number> {
-  const { readTsIndex } = require('../../../../shared/lib/market/ts_index_storage.ts');
-  const A = require('../../../../shared/lib/ui/ansi.ts');
+  const { readTsIndex } = require('../../../../backend/data/storage/ts_index_storage.ts');
+  const A = require('../../lib/ansi.ts');
   const intervalSecs = numericOption(args, '--interval-secs', Math.round(numericOption(args, '--interval', 0.5) * 60));
   const once = hasFlag(args, '--once');
 

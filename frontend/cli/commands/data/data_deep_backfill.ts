@@ -1,14 +1,14 @@
 'use strict';
 const path = require('node:path');
-const { writeTsIndex, readTsIndex, mergeWriteBin } = require('../../../../shared/lib/market/validation.ts');
-const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
+const { writeTsIndex, readTsIndex, mergeWriteBin } = require('../../../../backend/research/contracts/analysis/validation.ts');
+const { featureGate } = require('../../../../backend/services/runtime/runtime.ts');
 const utils = require('../../lib/utils.ts');
 const { optionValue, numericOption, hasFlag, withLoadingAnimation, printPayload } = utils;
 const { rollupFromBase, rollupTargetsAboveBase, writeDeadSymbolMarker, FAMILY_BASE_TF } = require('./data_rollup.ts');
 const {
   equityUniverseEntries,
   alpacaEquity5mSkipReason,
-} = require('../../../../shared/lib/market/configured_universe.ts');
+} = require('../../../../backend/data/ingestion/symbols/configured_universe.ts');
 
 const DEFAULT_TS_DIR = path.join(utils.REPO_ROOT, 'storage', 'data', 'ts');
 const DEFAULT_HISTORY = utils.DEFAULT_HISTORY;

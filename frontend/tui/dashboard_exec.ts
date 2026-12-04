@@ -1,6 +1,6 @@
 'use strict';
 
-const { stripAnsi } = require('../../shared/lib/ui/ansi.ts');
+const { stripAnsi } = require('../cli/lib/ansi.ts');
 
 type SelectOption = string | { label: string; value: unknown };
 

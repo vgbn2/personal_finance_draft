@@ -13,7 +13,7 @@ const {
   normalizeKey,
   normalizeStrategyPath,
   normalizeStrategyUniverse,
-} = require('../../../../shared/lib/strategy/registry.ts');
+} = require('../../../../backend/research/strategies/registry.ts');
 
 test('strategy asset mode helper separates single, multi-asset, and portfolio management', () => {
   const singleAsset = classifyStrategyAssetMode({

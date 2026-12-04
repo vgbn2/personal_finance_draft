@@ -18,12 +18,12 @@ async function withIsolatedStore(
 ): Promise<void> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'macro-store-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const modulePath = path.join(root, 'shared/lib/data/macro_store.ts');
+  const modulePath = path.join(root, 'backend/data/storage/macro_store.ts');
   const files = [
-    'shared/lib/data/macro_store.ts',
-    'shared/lib/runtime/env.ts',
-    'shared/lib/runtime/env_pipeline.ts',
-    'shared/lib/runtime/environment_manifest.ts',
+    'backend/data/storage/macro_store.ts',
+    'backend/services/runtime/env.ts',
+    'backend/services/runtime/env_pipeline.ts',
+    'backend/services/runtime/environment_manifest.ts',
   ];
   for (const file of files) {
     const destination = path.join(root, file);

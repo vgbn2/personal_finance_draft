@@ -9,11 +9,11 @@ const path = require('node:path');
 const {
   TsIndexIntegrityError,
   readLatestTsRecord,
-} = require('../../../../shared/lib/market/ts_index_storage.ts');
+} = require('../../../../backend/data/storage/ts_index_storage.ts');
 const {
   SegmentIntegrityError,
   appendSegment,
-} = require('../../../../shared/lib/market/append_only_segments.ts');
+} = require('../../../../backend/data/storage/append_only_segments.ts');
 const HEADER_BYTES = 8;
 const RECORD_BYTES = 48;
 

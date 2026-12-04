@@ -1,14 +1,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const A = require('../../../../shared/lib/ui/ansi.ts');
+const A = require('../../lib/ansi.ts');
 const utils = require('../../lib/utils.ts');
 const { pageText, printPayload, hasFlag, optionValue } = utils;
 const { promptSelect, promptText } = require('../../../tui/index.ts');
 const { promptPassword } = require('../../lib/auth.ts');
-const { listBrokers, getBrokerSpec, buildBrokerReport } = require('../../../../shared/lib/brokers/index.ts');
-const { upsertEnvFile, getEnvValue } = require('../../../../shared/lib/brokers/common.ts');
-const { redactedSettings, runAlpacaPaperAuthDiagnostic } = require('../../../../shared/lib/brokers/alpaca_paper_auth_diagnostic.ts');
+const { listBrokers, getBrokerSpec, buildBrokerReport } = require('../../../../backend/execution/brokers/index.ts');
+const { upsertEnvFile, getEnvValue } = require('../../../../backend/execution/brokers/common.ts');
+const { redactedSettings, runAlpacaPaperAuthDiagnostic } = require('../../../../backend/execution/brokers/alpaca_paper_auth_diagnostic.ts');
 
 interface SetupFieldReport {
   key: string;
@@ -368,7 +368,7 @@ async function commandDoctor(args: string[]) {
       }
     }
     if (probeNetwork && report.host) {
-      report.reachability = await require('../../../../shared/lib/brokers/common.ts').probeUrl(report.host);
+      report.reachability = await require('../../../../backend/execution/brokers/common.ts').probeUrl(report.host);
     } else {
       report.reachability = { attempted: false, ok: null, reason: 'skipped' };
     }

@@ -9,7 +9,7 @@ const {
   REPO_ROOT,
   STORAGE_DATA_DIR,
   STORAGE_TS_DIR,
-} = require('../../../shared/lib/runtime/paths.ts') as {
+} = require('../../services/runtime/paths.ts') as {
   DEFAULT_QUALITY_REPORT: string;
   DEFAULT_SNAPSHOT: string;
   REPO_ROOT: string;
@@ -18,10 +18,10 @@ const {
 };
 const {
   familyFreshnessThresholdMs,
-} = require('../../../shared/lib/market/validation.ts') as {
+} = require('../../research/contracts/analysis/validation.ts') as {
   familyFreshnessThresholdMs: (record: Record<string, unknown>) => number;
 };
-const { errorCode } = require('../../../shared/lib/runtime/service_heartbeat.ts') as {
+const { errorCode } = require('../../services/runtime/service_heartbeat.ts') as {
   errorCode: (value: unknown) => string | null;
 };
 const {
@@ -31,7 +31,7 @@ const {
 };
 const {
   resolveRuntimePolicy,
-} = require('../../../shared/lib/settings/runtime_policy.ts') as {
+} = require('../../services/runtime/runtime_policy.ts') as {
   resolveRuntimePolicy: (options?: Record<string, unknown>) => unknown;
 };
 
