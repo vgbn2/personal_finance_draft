@@ -1,4 +1,4 @@
-const { calculateFeatureFrame } = require('./indicators.js') as {
+const { calculateFeatureFrame } = require('./indicators.ts') as {
   calculateFeatureFrame: (bars: NormalizedBar[], opts: { rsi: number; atr: number; bollinger: number }) => { features?: unknown[] } | null;
 };
 const { MultiGrainRollupPipeline } = require('./multi_grain_rollup.ts') as {

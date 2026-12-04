@@ -17,11 +17,17 @@ const spec = {
   },
 };
 
-function buildGateIoReport(env = process.env, options = {}) {
+function buildGateIoReport(
+  env: Record<string, string | undefined> = process.env,
+  options: { includeReachability?: boolean } = {},
+) {
   return buildBrokerReport(spec, env, options);
 }
 
-function resolveGateIoSettings(env = process.env, options = {}) {
+function resolveGateIoSettings(
+  env: Record<string, string | undefined> = process.env,
+  options: { baseUrl?: string; apiKey?: string | null; apiSecret?: string | null } = {},
+) {
   return {
     baseUrl: options.baseUrl
       || getEnvValue(env, ['GATEIO_BASE_URL'])

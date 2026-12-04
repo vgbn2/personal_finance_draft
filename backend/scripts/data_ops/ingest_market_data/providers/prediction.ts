@@ -2,7 +2,7 @@ const { fetchKalshiPredictionEvent, fetchJson } = require('../../../../../shared
 const {
   resolveTunableRegressionFidelity,
   bucketTicksToOhlcv,
-} = require('../../../../../shared/lib/market/polymarket_history.js');
+} = require('../../../../../shared/lib/market/polymarket_history.ts');
 
 const {
   KALSHI_API_BASE,

@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 // @ts-ignore
-import polymarketHistory from '../../../../shared/lib/market/polymarket_history.js';
+import polymarketHistory from '../../../../shared/lib/market/polymarket_history.ts';
 // @ts-ignore
 import runtimePolicy from '../../../../shared/lib/settings/runtime_policy.ts';
 // @ts-ignore

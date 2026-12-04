@@ -1,10 +1,13 @@
 'use strict';
 
-const ALPACA_PORTFOLIO_SCOPES = Object.freeze(['paper', 'live', 'both']);
+const ALPACA_PORTFOLIO_SCOPES = Object.freeze(['paper', 'live', 'both'] as const);
+export type AlpacaPortfolioScope = (typeof ALPACA_PORTFOLIO_SCOPES)[number];
 
-function normalizeAlpacaPortfolioScope(value, fallback = null) {
+function normalizeAlpacaPortfolioScope(value: unknown, fallback: AlpacaPortfolioScope | null = null): AlpacaPortfolioScope | null {
   const normalized = String(value ?? '').trim().toLowerCase().replace(/-/g, '_');
-  if (ALPACA_PORTFOLIO_SCOPES.includes(normalized)) return normalized;
+  if ((ALPACA_PORTFOLIO_SCOPES as readonly string[]).includes(normalized)) {
+    return normalized as AlpacaPortfolioScope;
+  }
   return fallback;
 }
 

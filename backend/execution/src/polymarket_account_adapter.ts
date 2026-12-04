@@ -16,7 +16,7 @@ import { PolymarketAdapter } from './polymarket_execution';
 import type { Position } from './polymarket_execution';
 export type { Position } from './polymarket_execution';
 // @ts-ignore
-const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.js');
+const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.ts');
 
 const ansi = {
   reset:       '\x1b[0m',

@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const require = createRequire(import.meta.url);
 const { fetchPaginated } = require('../../shared/lib/data/backfill.ts');
-const { mergeWriteBin, readLatestTsRecord, readTsIndex } = require('../../shared/lib/market/ts_index_storage.js');
+const { mergeWriteBin, readLatestTsRecord, readTsIndex } = require('../../shared/lib/market/ts_index_storage.ts');
 
 function scratch(t) {
   const dir = mkdtempSync('/dev/shm/sovereign-backfill-restart-');

@@ -16,20 +16,21 @@ const ARCHIVE_SCHEMA_VERSION = 'sovereign.polymarket.history/v1';
 const ARCHIVE_SCHEMA_VERSION_V2 = 'sovereign.polymarket.history/v2';
 const { buildPolymarketFeatureRows } = require('./polymarket_features.ts');
 
-let fetchWithRetry = null;
+type FetchImpl = typeof fetch;
+let fetchWithRetry: FetchImpl | null = null;
 try {
   ({ fetchWithRetry } = require('../runtime/fetch_retry.ts'));
 } catch {}
 
-function ensureCache() {
+function ensureCache(): void {
   fs.mkdirSync(CACHE_DIR, { recursive: true });
 }
 
-function _cachePath(key) {
+function _cachePath(key: string): string {
   return path.join(CACHE_DIR, key.replace(/[^a-zA-Z0-9_-]/g, '_') + '.json');
 }
 
-function _readCache(key) {
+function _readCache(key: string): any {
   try {
     const raw = JSON.parse(fs.readFileSync(_cachePath(key), 'utf8'));
     if (Date.now() - new Date(raw.cachedAt).getTime() < CACHE_TTL_MS) return raw.data;
@@ -37,7 +38,7 @@ function _readCache(key) {
   return null;
 }
 
-function _writeCache(key, data) {
+function _writeCache(key: string, data: unknown): void {
   ensureCache();
   const dest = _cachePath(key);
   const tmp = `${dest}.tmp.${process.pid}.${Date.now()}`;
@@ -45,24 +46,24 @@ function _writeCache(key, data) {
   fs.renameSync(tmp, dest);
 }
 
-function archivePaths(root = CACHE_DIR) {
+function archivePaths(root: string | null = CACHE_DIR) {
   // `root = CACHE_DIR` only fires for `undefined` -- callers that thread an
   // explicit `null` through (e.g. polymarket_backtest.js's --archive-root
   // option defaulting through optionValue, which collapses an omitted flag
   // to null) bypass it, so path.join(null, ...) throws. loadArchivedMarketIndex
   // already guards with `opts.root || CACHE_DIR`; mirror that here too.
-  root = root || CACHE_DIR;
+  const resolvedRoot = root || CACHE_DIR;
   return {
-    root,
-    manifest: path.join(root, 'manifest.json'),
-    marketsIndex: path.join(root, 'markets_index.json'),
-    pricesDir: path.join(root, 'prices'),
-    featuresDir: path.join(root, 'features'),
-    orderbooksLiteDir: path.join(root, 'orderbooks-lite'),
+    root: resolvedRoot,
+    manifest: path.join(resolvedRoot, 'manifest.json'),
+    marketsIndex: path.join(resolvedRoot, 'markets_index.json'),
+    pricesDir: path.join(resolvedRoot, 'prices'),
+    featuresDir: path.join(resolvedRoot, 'features'),
+    orderbooksLiteDir: path.join(resolvedRoot, 'orderbooks-lite'),
   };
 }
 
-function ensureArchive(root = CACHE_DIR) {
+function ensureArchive(root: string | null = CACHE_DIR) {
   const paths = archivePaths(root);
   fs.mkdirSync(paths.root, { recursive: true });
   fs.mkdirSync(paths.pricesDir, { recursive: true });
@@ -71,38 +72,38 @@ function ensureArchive(root = CACHE_DIR) {
   return paths;
 }
 
-function safeJsonParse(value, fallback = null) {
-  if (Array.isArray(value) || (value && typeof value === 'object')) return value;
+function safeJsonParse<T = any>(value: unknown, fallback: T | null = null): T | null {
+  if (Array.isArray(value) || (value && typeof value === 'object')) return value as T;
   if (typeof value !== 'string' || !value.trim()) return fallback;
-  try { return JSON.parse(value); } catch { return fallback; }
+  try { return JSON.parse(value) as T; } catch { return fallback; }
 }
 
-function finiteNumber(value, fallback = null) {
+function finiteNumber(value: unknown, fallback: number | null = null): number | null {
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : fallback;
 }
 
-function parseTokenList(market = {}) {
+function parseTokenList(market: Record<string, any> = {}) {
   if (Array.isArray(market.tokens) && market.tokens.length > 0) {
     return market.tokens
-      .map((token, index) => ({
+      .map((token: Record<string, any>, index: number) => ({
         token_id: String(token.token_id || token.tokenId || token.id || '').trim(),
         outcome: String(token.outcome || token.name || (index === 0 ? 'Yes' : index === 1 ? 'No' : `Token ${index + 1}`)).trim(),
       }))
-      .filter((token) => token.token_id);
+      .filter((token: { token_id: string }) => token.token_id);
   }
 
-  const ids = safeJsonParse(market.clobTokenIds, []);
-  const outcomes = safeJsonParse(market.outcomes, []);
+  const ids = safeJsonParse<unknown[]>(market.clobTokenIds, []);
+  const outcomes = safeJsonParse<unknown[]>(market.outcomes, []);
   return (Array.isArray(ids) ? ids : [])
-    .map((id, index) => ({
+    .map((id: unknown, index: number) => ({
       token_id: String(id || '').trim(),
       outcome: String(Array.isArray(outcomes) && outcomes[index] ? outcomes[index] : (index === 0 ? 'Yes' : index === 1 ? 'No' : `Token ${index + 1}`)).trim(),
     }))
     .filter((token) => token.token_id);
 }
 
-function normalizeGammaMarket(market = {}) {
+function normalizeGammaMarket(market: Record<string, any> = {}): Record<string, any> {
   const tokens = parseTokenList(market);
   const winner = inferWinner(market);
   const mId = String(market.id || market.market_id || market.slug || market.conditionId || '').trim() || null;
@@ -131,16 +132,16 @@ function normalizeGammaMarket(market = {}) {
   };
 }
 
-function normalizePriceHistory(rawHistory, source = 'clob_prices_history') {
+function normalizePriceHistory(rawHistory: any, source: string = 'clob_prices_history') {
   const rows = Array.isArray(rawHistory)
     ? rawHistory
     : (rawHistory && Array.isArray(rawHistory.history) ? rawHistory.history : []);
-  const byTimestamp = new Map();
+  const byTimestamp = new Map<number, { t: number; iso: string; p: number; source: string }>();
 
-  rows.forEach((point) => {
+  rows.forEach((point: Record<string, any>) => {
     const t = finiteNumber(point.t ?? point.timestamp ?? point.time, null);
     const p = finiteNumber(point.p ?? point.price ?? point.close, null);
-    if (!Number.isFinite(t) || !Number.isFinite(p) || p < 0 || p > 1) return;
+    if (t === null || p === null || !Number.isFinite(t) || !Number.isFinite(p) || p < 0 || p > 1) return;
     const seconds = t > 10_000_000_000 ? Math.floor(t / 1000) : Math.floor(t);
     byTimestamp.set(seconds, {
       t: seconds,
@@ -153,73 +154,73 @@ function normalizePriceHistory(rawHistory, source = 'clob_prices_history') {
   return Array.from(byTimestamp.values()).sort((a, b) => a.t - b.t);
 }
 
-function tokenPricePath(tokenId, root = CACHE_DIR) {
+function tokenPricePath(tokenId: string, root: string = CACHE_DIR): string {
   return path.join(archivePaths(root).pricesDir, `${String(tokenId).replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
 }
 
-function tokenFeaturePath(tokenId, root = CACHE_DIR) {
+function tokenFeaturePath(tokenId: string, root: string = CACHE_DIR): string {
   return path.join(archivePaths(root).featuresDir, `${String(tokenId).replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
 }
 
-function tokenOrderbookLitePath(tokenId, root = CACHE_DIR) {
+function tokenOrderbookLitePath(tokenId: string, root: string = CACHE_DIR): string {
   return path.join(archivePaths(root).orderbooksLiteDir, `${String(tokenId).replace(/[^a-zA-Z0-9_-]/g, '_')}.jsonl`);
 }
 
-function readJsonFile(filePath, fallback = null) {
-  try { return JSON.parse(fs.readFileSync(filePath, 'utf8')); } catch { return fallback; }
+function readJsonFile<T = any>(filePath: string, fallback: T | null = null): T | null {
+  try { return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T; } catch { return fallback; }
 }
 
-function writeJsonFile(filePath, value) {
+function writeJsonFile(filePath: string, value: unknown): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, JSON.stringify(value, null, 2));
 }
 
-function appendJsonLines(filePath, rows = []) {
+function appendJsonLines(filePath: string, rows: unknown[] = []): void {
   if (!Array.isArray(rows) || rows.length === 0) return;
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const payload = rows.map((row) => JSON.stringify(row)).join('\n') + '\n';
   fs.appendFileSync(filePath, payload, 'utf8');
 }
 
-function loadArchivedMarketIndex(opts = {}) {
+function loadArchivedMarketIndex(opts: { root?: string } = {}): any[] {
   const root = opts.root || CACHE_DIR;
   const payload = readJsonFile(archivePaths(root).marketsIndex, []);
   return Array.isArray(payload) ? payload : [];
 }
 
-function loadArchivedPriceSeries(tokenId, opts = {}) {
+function loadArchivedPriceSeries(tokenId: string, opts: { root?: string } = {}) {
   if (!tokenId) return [];
   const root = opts.root || CACHE_DIR;
   const payload = readJsonFile(tokenPricePath(tokenId, root), []);
   return normalizePriceHistory(Array.isArray(payload) ? payload : []);
 }
 
-function loadArchivedFeatureRows(tokenId, opts = {}) {
+function loadArchivedFeatureRows(tokenId: string, opts: { root?: string } = {}): any[] {
   if (!tokenId) return [];
   const root = opts.root || CACHE_DIR;
   const payload = readJsonFile(tokenFeaturePath(tokenId, root), []);
   return Array.isArray(payload) ? payload : [];
 }
 
-function loadArchivedOrderbookLite(tokenId, opts = {}) {
+function loadArchivedOrderbookLite(tokenId: string, opts: { root?: string } = {}): any[] {
   if (!tokenId) return [];
   const root = opts.root || CACHE_DIR;
   const filePath = tokenOrderbookLitePath(tokenId, root);
   if (!fs.existsSync(filePath)) return [];
   return fs.readFileSync(filePath, 'utf8')
     .split(/\r?\n/)
-    .map((line) => line.trim())
+    .map((line: string) => line.trim())
     .filter(Boolean)
-    .map((line) => {
+    .map((line: string) => {
       try { return JSON.parse(line); } catch { return null; }
     })
     .filter(Boolean);
 }
 
-function writePolymarketArchiveChunk(record = {}, opts = {}) {
+function writePolymarketArchiveChunk(record: Record<string, any> = {}, opts: { root?: string } = {}) {
   const root = opts.root || CACHE_DIR;
   const paths = ensureArchive(root);
-  const warnings = [];
+  const warnings: Array<{ code: string; token_id: string }> = [];
 
   if (Array.isArray(record.markets)) {
     const normalized = record.markets.map(normalizeGammaMarket);
@@ -244,7 +245,7 @@ function writePolymarketArchiveChunk(record = {}, opts = {}) {
   return { ok: true, root, warnings };
 }
 
-function readPolymarketArchive(opts = {}) {
+function readPolymarketArchive(opts: { root?: string } = {}) {
   const root = opts.root || CACHE_DIR;
   const markets = loadArchivedMarketIndex({ root });
   return {
@@ -255,39 +256,39 @@ function readPolymarketArchive(opts = {}) {
   };
 }
 
-function summarizeArchiveCoverage(root = CACHE_DIR) {
+function summarizeArchiveCoverage(root: string = CACHE_DIR) {
   const paths = archivePaths(root);
   const markets = loadArchivedMarketIndex({ root });
   const priceFiles = fs.existsSync(paths.pricesDir)
-    ? fs.readdirSync(paths.pricesDir).filter((name) => name.endsWith('.json'))
+    ? fs.readdirSync(paths.pricesDir).filter((name: string) => name.endsWith('.json'))
     : [];
   const featureFiles = fs.existsSync(paths.featuresDir)
-    ? fs.readdirSync(paths.featuresDir).filter((name) => name.endsWith('.json'))
+    ? fs.readdirSync(paths.featuresDir).filter((name: string) => name.endsWith('.json'))
     : [];
   const orderbookFiles = fs.existsSync(paths.orderbooksLiteDir)
-    ? fs.readdirSync(paths.orderbooksLiteDir).filter((name) => name.endsWith('.jsonl'))
+    ? fs.readdirSync(paths.orderbooksLiteDir).filter((name: string) => name.endsWith('.jsonl'))
     : [];
   let pricePoints = 0;
   let featureRows = 0;
   let orderbookSnapshots = 0;
-  priceFiles.forEach((name) => {
+  priceFiles.forEach((name: string) => {
     const rows = readJsonFile(path.join(paths.pricesDir, name), []);
     if (Array.isArray(rows)) pricePoints += rows.length;
   });
-  featureFiles.forEach((name) => {
+  featureFiles.forEach((name: string) => {
     const rows = readJsonFile(path.join(paths.featuresDir, name), []);
     if (Array.isArray(rows)) featureRows += rows.length;
   });
-  orderbookFiles.forEach((name) => {
+  orderbookFiles.forEach((name: string) => {
     const rows = fs.readFileSync(path.join(paths.orderbooksLiteDir, name), 'utf8')
       .split(/\r?\n/)
-      .map((line) => line.trim())
+      .map((line: string) => line.trim())
       .filter(Boolean);
     orderbookSnapshots += rows.length;
   });
-  const indexedTokenIds = new Set();
-  markets.forEach((market) => {
-    (market.tokens || []).forEach((token) => {
+  const indexedTokenIds = new Set<string>();
+  markets.forEach((market: Record<string, any>) => {
+    (market.tokens || []).forEach((token: Record<string, any>) => {
       if (token && token.token_id) indexedTokenIds.add(String(token.token_id));
     });
   });
@@ -307,7 +308,7 @@ function summarizeArchiveCoverage(root = CACHE_DIR) {
   };
 }
 
-function marketMatchesCategory(market, category) {
+function marketMatchesCategory(market: Record<string, any>, category?: string | null): boolean {
   const normalized = String(category || 'all').trim().toLowerCase();
   if (!normalized || normalized === 'all') return true;
   const haystack = [
@@ -319,8 +320,8 @@ function marketMatchesCategory(market, category) {
   return haystack.includes(normalized);
 }
 
-function primaryTokenIds(market, includeNo = false) {
-  const tokens = Array.isArray(market.tokens) ? market.tokens : [];
+function primaryTokenIds(market: Record<string, any>, includeNo: boolean = false): string[] {
+  const tokens: Array<Record<string, any>> = Array.isArray(market.tokens) ? market.tokens : [];
   const yes = tokens.find((token) => String(token.outcome || '').toLowerCase() === 'yes') || tokens[0];
   const selected = yes ? [yes] : [];
   if (includeNo) {
@@ -330,10 +331,10 @@ function primaryTokenIds(market, includeNo = false) {
   return selected.map((token) => String(token.token_id)).filter(Boolean);
 }
 
-function normalizeBookSide(entries, side = 'ask') {
+function normalizeBookSide(entries: unknown, side: 'ask' | 'bid' = 'ask') {
   const direction = side === 'bid' ? -1 : 1;
   return (Array.isArray(entries) ? entries : [])
-    .map((entry) => ({
+    .map((entry: Record<string, any>) => ({
       price: Number(entry.price),
       size: Number(entry.size),
       orderCount: Number(entry.orderCount),
@@ -342,8 +343,8 @@ function normalizeBookSide(entries, side = 'ask') {
     .sort((a, b) => direction * (a.price - b.price));
 }
 
-function computeBookDepth(book, mid, pct = 0.01) {
-  if (!Number.isFinite(mid) || mid <= 0) return 0;
+function computeBookDepth(book: Record<string, any>, mid: number | null, pct: number = 0.01): number {
+  if (mid === null || !Number.isFinite(mid) || mid <= 0) return 0;
   const lower = mid * (1 - pct);
   const upper = mid * (1 + pct);
   const bids = normalizeBookSide(book.bids, 'bid').filter((entry) => entry.price >= lower);
@@ -351,27 +352,27 @@ function computeBookDepth(book, mid, pct = 0.01) {
   return [...bids, ...asks].reduce((sum, entry) => sum + entry.size, 0);
 }
 
-function normalizePmxtOrderBookSnapshot(payload, context = {}) {
+function normalizePmxtOrderBookSnapshot(payload: any, context: Record<string, any> = {}) {
   const data = payload && payload.data !== undefined ? payload.data : payload;
-  const snapshots = Array.isArray(data) ? data : (data ? [data] : []);
+  const snapshots: Array<Record<string, any>> = Array.isArray(data) ? data : (data ? [data] : []);
   return snapshots.map((snapshot) => {
     const bids = normalizeBookSide(snapshot.bids, 'bid');
     const asks = normalizeBookSide(snapshot.asks, 'ask');
     const bestBid = bids[0] ? bids[0].price : null;
     const bestAsk = asks[0] ? asks[0].price : null;
     const lastTradePrice = finiteNumber(snapshot.lastTradePrice ?? snapshot.last_trade_price, null);
-    const mid = Number.isFinite(bestBid) && Number.isFinite(bestAsk)
+    const mid = bestBid !== null && bestAsk !== null && Number.isFinite(bestBid) && Number.isFinite(bestAsk)
       ? (bestBid + bestAsk) / 2
       : lastTradePrice;
     const snapshotMs = finiteNumber(snapshot.timestamp ?? snapshot.ts ?? null, null);
     const datetime = snapshot.datetime || snapshot.dateTime || snapshot.iso || null;
-    const resolvedMs = Number.isFinite(snapshotMs)
+    const resolvedMs = snapshotMs !== null && Number.isFinite(snapshotMs)
       ? (snapshotMs > 10_000_000_000 ? snapshotMs : snapshotMs * 1000)
       : (datetime ? Date.parse(datetime) : null);
     const source = snapshot.sourceMetadata && (snapshot.sourceMetadata.source || snapshot.sourceMetadata.provider)
       ? String(snapshot.sourceMetadata.source || snapshot.sourceMetadata.provider)
       : 'pmxt';
-    const orderbookMid = Number.isFinite(mid) ? mid : null;
+    const orderbookMid = mid !== null && Number.isFinite(mid) ? mid : null;
     return {
       market_id: context.marketId || null,
       condition_id: context.conditionId || null,
@@ -380,13 +381,13 @@ function normalizePmxtOrderBookSnapshot(payload, context = {}) {
       role: context.role || 'entry',
       requested_since: context.since ?? null,
       requested_until: context.until ?? null,
-      snapshot_ts: Number.isFinite(resolvedMs) ? Math.floor(resolvedMs / 1000) : null,
-      snapshot_iso: Number.isFinite(resolvedMs) ? new Date(resolvedMs).toISOString() : null,
+      snapshot_ts: resolvedMs !== null && Number.isFinite(resolvedMs) ? Math.floor(resolvedMs / 1000) : null,
+      snapshot_iso: resolvedMs !== null && Number.isFinite(resolvedMs) ? new Date(resolvedMs).toISOString() : null,
       source,
       best_bid: bestBid,
       best_ask: bestAsk,
       mid: orderbookMid,
-      spread: Number.isFinite(bestBid) && Number.isFinite(bestAsk)
+      spread: bestBid !== null && bestAsk !== null && Number.isFinite(bestBid) && Number.isFinite(bestAsk)
         ? Math.round((bestAsk - bestBid) * 1000000) / 1000000
         : null,
       depth_1pct: computeBookDepth(snapshot, orderbookMid, 0.01),
@@ -398,7 +399,7 @@ function normalizePmxtOrderBookSnapshot(payload, context = {}) {
   });
 }
 
-async function fetchPmxtOrderBookHistory(opts = {}) {
+async function fetchPmxtOrderBookHistory(opts: Record<string, any> = {}) {
   const {
     outcomeId,
     outcome,
@@ -418,31 +419,31 @@ async function fetchPmxtOrderBookHistory(opts = {}) {
   if (until !== undefined && until !== null) url.searchParams.set('until', String(until));
   if (limit !== undefined && limit !== null) url.searchParams.set('limit', String(limit));
 
-  const headers = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json' };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
-  let res;
+  let res: any;
   try {
     res = await fetcher(url.toString(), { headers });
-  } catch (err) {
-    return { ok: false, error: err && err.message ? err.message : String(err), url: url.toString() };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err), url: url.toString() };
   }
 
   if (!res.ok) {
     return { ok: false, error: `PMXT ${res.status}: ${res.statusText}`, url: url.toString() };
   }
 
-  let body;
+  let body: any;
   try {
     body = await res.json();
-  } catch (err) {
-    return { ok: false, error: err && err.message ? err.message : String(err), url: url.toString() };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err), url: url.toString() };
   }
 
   return { ok: true, source: 'pmxt_archive', data: body, url: url.toString() };
 }
 
-async function capturePolymarketOrderbookLite(market, tokenId, opts = {}) {
+async function capturePolymarketOrderbookLite(market: Record<string, any>, tokenId: string, opts: Record<string, any> = {}) {
   if (!market || !tokenId) {
     return { ok: false, error: 'Missing market or tokenId' };
   }
@@ -457,12 +458,12 @@ async function capturePolymarketOrderbookLite(market, tokenId, opts = {}) {
     fetcher,
   } = opts;
 
-  const tokens = Array.isArray(market.tokens) ? market.tokens : [];
+  const tokens: Array<Record<string, any>> = Array.isArray(market.tokens) ? market.tokens : [];
   const token = tokens.find((item) => String(item && (item.token_id || item.tokenId || item.id || '')).trim() === String(tokenId).trim());
   const tokenOutcome = token && token.outcome ? String(token.outcome).trim().toLowerCase() : '';
-  const rawTokenIds = Array.isArray(market.clobTokenIds)
+  const rawTokenIds: unknown[] = Array.isArray(market.clobTokenIds)
     ? market.clobTokenIds
-    : (typeof market.clobTokenIds === 'string' ? safeJsonParse(market.clobTokenIds, []) : []);
+    : (typeof market.clobTokenIds === 'string' ? (safeJsonParse<unknown[]>(market.clobTokenIds, []) || []) : []);
   const yesId = yesTokenId(market);
   const outcomeId = market.id || market.market_id || market.slug || market.conditionId || market.condition_id || tokenId;
   const outcome = opts.outcome
@@ -515,14 +516,18 @@ async function capturePolymarketOrderbookLite(market, tokenId, opts = {}) {
   return { ok: true, source: result.source, rows, url: result.url };
 }
 
-async function fetchJson(url, label, retryOpts = { attempts: 3, baseDelayMs: 250 }) {
-  const request = fetchWithRetry || fetch;
+async function fetchJson(
+  url: string,
+  label: string,
+  retryOpts: Record<string, unknown> = { attempts: 3, baseDelayMs: 250 },
+) {
+  const request: any = fetchWithRetry || fetch;
   const res = await request(url, { headers: { Accept: 'application/json' } }, retryOpts);
   if (!res.ok) throw new Error(`${label} ${res.status}: ${res.statusText}`);
   return res.json();
 }
 
-async function fetchResolvedGammaMarketsPage(opts = {}) {
+async function fetchResolvedGammaMarketsPage(opts: Record<string, any> = {}) {
   const {
     limit = 100,
     offset = 0,
@@ -542,8 +547,8 @@ async function fetchResolvedGammaMarketsPage(opts = {}) {
     const markets = await fetchJson(url, 'Gamma', backfillRetryOpts);
     if (!Array.isArray(markets)) return { ok: false, error: 'Gamma response is not an array', raw: markets };
     return { ok: true, source: 'api', data: markets, url };
-  } catch (err) {
-    const errMsg = err && err.message ? err.message : String(err);
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
     if (errMsg.includes('422') || errMsg.includes('offset too large')) {
       return { ok: true, source: 'api_exhausted', data: [], url };
     }
@@ -551,7 +556,7 @@ async function fetchResolvedGammaMarketsPage(opts = {}) {
   }
 }
 
-async function backfillPolymarketArchive(opts = {}) {
+async function backfillPolymarketArchive(opts: Record<string, any> = {}) {
   const {
     root = CACHE_DIR,
     daysBack = 180,
@@ -568,17 +573,17 @@ async function backfillPolymarketArchive(opts = {}) {
     fetchHistory = fetchClobPriceHistory,
     refresh = false,
     delayMs = 0,
-    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+    sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)),
     minVolume = null,
     targetSymbols = null,
     targetSlugs = null,
     tuning = null,
   } = opts;
-  const warnings = [];
-  const errors = [];
+  const warnings: Array<Record<string, unknown>> = [];
+  const errors: Array<Record<string, unknown>> = [];
   const paths = ensureArchive(root);
   const cutoff = daysBack > 0 ? Date.now() - daysBack * 86400 * 1000 : 0;
-  const markets = [];
+  const markets: Array<Record<string, any>> = [];
   let offset = Math.max(0, Number(startOffset) || 0);
   const startedAt = new Date().toISOString();
 
@@ -628,7 +633,7 @@ async function backfillPolymarketArchive(opts = {}) {
   // Merge markets index: load existing, overlay this run's markets (new wins), sort by end_date desc.
   {
     const existingIndex = loadArchivedMarketIndex({ root });
-    const indexMap = new Map();
+    const indexMap = new Map<unknown, Record<string, any>>();
     for (const m of existingIndex) {
       const key = (m.market_id != null && m.market_id !== '') ? m.market_id : m.condition_id;
       if (key) indexMap.set(key, m);
@@ -686,12 +691,12 @@ async function backfillPolymarketArchive(opts = {}) {
                 });
                 writeJsonFile(featPath, features);
                 featureRows += features.length;
-              } catch (err) {
+              } catch (err: unknown) {
                 warnings.push({
                   code: 'feature_generation_skipped',
                   token_id: tokenId,
                   market_id: market.market_id,
-                  error: err && err.message ? err.message : String(err),
+                  error: err instanceof Error ? err.message : String(err),
                 });
               }
             } else {
@@ -733,12 +738,12 @@ async function backfillPolymarketArchive(opts = {}) {
             });
             writeJsonFile(tokenFeaturePath(tokenId, root), features);
             featureRows += features.length;
-          } catch (err) {
+          } catch (err: unknown) {
             warnings.push({
               code: 'feature_generation_skipped',
               token_id: tokenId,
               market_id: market.market_id,
-              error: err && err.message ? err.message : String(err),
+              error: err instanceof Error ? err.message : String(err),
             });
           }
         }
@@ -773,9 +778,9 @@ async function backfillPolymarketArchive(opts = {}) {
   };
 
   // Load previous runs from existing manifest (v2 only; v1 or missing → no runs).
-  let previousRuns = [];
+  let previousRuns: unknown[] = [];
   try {
-    const existingManifest = readJsonFile(paths.manifest, null);
+    const existingManifest = readJsonFile<Record<string, any>>(paths.manifest, null);
     if (
       existingManifest &&
       existingManifest.schema === ARCHIVE_SCHEMA_VERSION_V2 &&
@@ -830,7 +835,7 @@ async function backfillPolymarketArchive(opts = {}) {
  * results for closed markets. We fetch by descending market ID (newest first)
  * and apply date filtering client-side via `endDate`.
  */
-async function fetchResolvedGammaMarkets(opts = {}) {
+async function fetchResolvedGammaMarkets(opts: Record<string, any> = {}) {
   const { daysBack = 365, limit = 50, noCache = false, offset = 0 } = opts;
   const cacheKey = `gamma_resolved_${daysBack}d_lid${limit}_off${offset}`;
 
@@ -841,7 +846,7 @@ async function fetchResolvedGammaMarkets(opts = {}) {
 
   const page = await fetchResolvedGammaMarketsPage({ limit, offset });
   if (!page.ok) return page;
-  const markets = page.data;
+  const markets = (page.data || []) as Array<Record<string, any>>;
 
   const cutoff = daysBack > 0 ? Date.now() - daysBack * 86400 * 1000 : 0;
   const filtered = daysBack > 0
@@ -862,24 +867,24 @@ async function fetchResolvedGammaMarkets(opts = {}) {
  * @param {string}  interval  '1m' | '5m' | '1h' | '1d' (default '1d')
  * @param {boolean} noCache
  */
-function findConditionIdForToken(tokenId, root = CACHE_DIR) {
+function findConditionIdForToken(tokenId: string, root: string = CACHE_DIR): string | null {
   if (!tokenId) return null;
   const sTok = String(tokenId);
   try {
-    const idx = readJsonFile(archivePaths(root).marketsIndex, []);
+    const idx = readJsonFile<Array<Record<string, any>>>(archivePaths(root).marketsIndex, []) || [];
     for (const m of idx) {
-      if (m.tokens && m.tokens.some((t) => String(t.token_id || t.id || '') === sTok)) return m.condition_id || m.conditionId || null;
+      if (m.tokens && m.tokens.some((t: Record<string, any>) => String(t.token_id || t.id || '') === sTok)) return m.condition_id || m.conditionId || null;
       if (m.clobTokenIds && String(m.clobTokenIds).includes(sTok)) return m.condition_id || m.conditionId || null;
     }
   } catch {}
 
   try {
-    const files = fs.readdirSync(root).filter((f) => f.startsWith('gamma_resolved_') && f.endsWith('.json'));
+    const files = fs.readdirSync(root).filter((f: string) => f.startsWith('gamma_resolved_') && f.endsWith('.json'));
     for (const file of files) {
-      const raw = readJsonFile(path.join(root, file), null);
-      const rows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);
+      const raw = readJsonFile<any>(path.join(root, file), null);
+      const rows: Array<Record<string, any>> = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);
       for (const m of rows) {
-        if (m.tokens && m.tokens.some((t) => String(t.token_id || t.id || '') === sTok)) return m.condition_id || m.conditionId || null;
+        if (m.tokens && m.tokens.some((t: Record<string, any>) => String(t.token_id || t.id || '') === sTok)) return m.condition_id || m.conditionId || null;
         if (m.clobTokenIds && String(m.clobTokenIds).includes(sTok)) return m.condition_id || m.conditionId || null;
       }
     }
@@ -887,7 +892,7 @@ function findConditionIdForToken(tokenId, root = CACHE_DIR) {
   return null;
 }
 
-async function fetchClobPriceHistory(tokenId, interval = '1d', noCache = false, opts = {}) {
+async function fetchClobPriceHistory(tokenId: string, interval: string = '1d', noCache: boolean = false, opts: Record<string, any> = {}): Promise<Record<string, any>> {
   if (!tokenId) return { ok: false, error: 'Missing tokenId' };
   const conditionId = opts.conditionId
     || (opts.market && (opts.market.condition_id || opts.market.conditionId))
@@ -899,19 +904,19 @@ async function fetchClobPriceHistory(tokenId, interval = '1d', noCache = false, 
     if (hit) return { ok: true, source: 'cache', data: hit };
   }
 
-  const fidelityMap = { '1m': 60, '5m': 300, '1h': 3600, '1d': 86400, '1w': 86400 * 7 };
+  const fidelityMap: Record<string, number> = { '1m': 60, '5m': 300, '1h': 3600, '1d': 86400, '1w': 86400 * 7 };
   const fidelity = fidelityMap[interval] || 86400;
   const url = `${CLOB_BASE}/prices-history?market=${encodeURIComponent(tokenId)}&interval=max&fidelity=${fidelity}`;
 
   const backfillRetryOpts = { attempts: 5, baseDelayMs: 1000, retryOn429: true };
-  let raw;
+  let raw: any;
   try {
     raw = await fetchJson(url, 'CLOB', backfillRetryOpts);
-  } catch (err) {
+  } catch (err: unknown) {
     if (conditionId) {
       return fetchPolymarketV2TradesHistory(conditionId, tokenId, noCache);
     }
-    return { ok: false, error: err && err.message ? err.message : String(err) };
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 
   const history = Array.isArray(raw) ? raw
@@ -928,7 +933,7 @@ async function fetchClobPriceHistory(tokenId, interval = '1d', noCache = false, 
  * ceiling: 1,000 trades per call, unauthenticated public Cloudflare edge.
  * upgrade path: cursor pagination via pagination.next_cursor if market lifespan exceeds 1,000 trades.
  */
-async function fetchPolymarketV2TradesHistory(conditionId, tokenId = null, noCache = false) {
+async function fetchPolymarketV2TradesHistory(conditionId: string, tokenId: string | null = null, noCache: boolean = false) {
   if (!conditionId) return { ok: false, error: 'Missing conditionId' };
   const cacheKey = `v2_trades_${conditionId}_${tokenId || 'all'}`;
 
@@ -944,14 +949,14 @@ async function fetchPolymarketV2TradesHistory(conditionId, tokenId = null, noCac
     if (!res.ok) {
       return { ok: false, error: `Polymarket v2 HTTP ${res.status}` };
     }
-    const json = await res.json();
-    const rows = Array.isArray(json && json.data) ? json.data : [];
+    const json = await res.json() as { data?: Array<Record<string, any>> };
+    const rows = (Array.isArray(json && json.data) ? json.data : []) as Array<Record<string, any>>;
     const trades = rows.filter((t) => !tokenId || String(t && t.token_id) === String(tokenId));
     const normalized = normalizePriceHistory(trades, 'polymarket_v2_trades');
     _writeCache(cacheKey, normalized);
     return { ok: true, source: 'polymarket_v2_trades', data: normalized };
-  } catch (err) {
-    return { ok: false, error: err && err.message ? err.message : String(err) };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
@@ -960,12 +965,12 @@ async function fetchPolymarketV2TradesHistory(conditionId, tokenId = null, noCac
  * Handles both active markets (tokens array) and resolved markets (clobTokenIds JSON string).
  * First token in clobTokenIds is always the YES token.
  */
-function yesTokenId(market) {
+function yesTokenId(market: Record<string, any> | null | undefined): string | null {
   if (!market) return null;
 
   // Active markets: tokens is a proper array of {token_id, outcome}
   if (Array.isArray(market.tokens) && market.tokens.length > 0) {
-    const yes = market.tokens.find((t) => String(t.outcome || '').toLowerCase() === 'yes');
+    const yes = market.tokens.find((t: Record<string, any>) => String(t.outcome || '').toLowerCase() === 'yes');
     return yes
       ? (yes.token_id || yes.tokenId || null)
       : (market.tokens[0].token_id || market.tokens[0].tokenId || null);
@@ -990,7 +995,7 @@ function yesTokenId(market) {
  * Resolved markets: bestAsk is the YES ask price — 1.0 if YES won, 0.x if uncertain.
  * Fallback: outcomePrices JSON string "[yesPrice, noPrice]" — first entry near 1.0 → YES won.
  */
-function inferWinner(market) {
+function inferWinner(market: Record<string, any> | null | undefined): { yesWon: boolean; resolutionPrice: number; confidence: string } {
   if (!market) return { yesWon: false, resolutionPrice: 0.0, confidence: 'low' };
 
   if (Number.isFinite(Number(market.resolution_price))) {
@@ -1026,7 +1031,7 @@ function inferWinner(market) {
  * Used when CLOB history is empty (resolved tokens have no CLOB history).
  * outcomePrices[0] is the AMM's last YES price before resolution.
  */
-function gammaFinalPrice(market) {
+function gammaFinalPrice(market: Record<string, any> | null | undefined): number | null {
   const outcomePrices = market && (market.outcomePrices || (market.raw && market.raw.outcomePrices));
   if (!outcomePrices) return null;
   try {
@@ -1040,7 +1045,7 @@ function gammaFinalPrice(market) {
 /**
  * Convert raw CLOB price points [{t, p}] to [{timestamp, price}], sorted ascending.
  */
-function buildPriceSeries(rawHistory) {
+function buildPriceSeries(rawHistory: unknown) {
   return normalizePriceHistory(rawHistory)
     .map((pt) => ({ timestamp: pt.iso, price: pt.p, t: pt.t }))
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
@@ -1061,9 +1066,9 @@ const CANONICAL_TIMEFRAMES = [
   { label: '6h',  seconds: 21600 },
   { label: '12h', seconds: 43200 },
   { label: '1d',  seconds: 86400 },
-];
+] as const;
 
-function timeframeToSeconds(timeframe = '1h') {
+function timeframeToSeconds(timeframe: string = '1h'): number {
   const normalized = String(timeframe || '1h').trim().toLowerCase();
   const match = CANONICAL_TIMEFRAMES.find((tf) => tf.label === normalized);
   if (match) return match.seconds;
@@ -1078,8 +1083,8 @@ function timeframeToSeconds(timeframe = '1h') {
  * Resolves sampling interval Delta t(L; N, gamma, beta) based on market lifespan.
  * Formula: Delta t = gamma * (L^beta / (N * 300^(beta - 1)))
  */
-function resolveTunableRegressionFidelity(startTime, endTime, opts = {}) {
-  const toMs = (v) => {
+function resolveTunableRegressionFidelity(startTime: unknown, endTime: unknown, opts: Record<string, any> = {}) {
+  const toMs = (v: unknown): number | null => {
     if (v === null || v === undefined || v === '') return null;
     if (v instanceof Date) return v.getTime();
     const n = Number(v);
@@ -1101,7 +1106,7 @@ function resolveTunableRegressionFidelity(startTime, endTime, opts = {}) {
   const rawStepSeconds = scale * (Math.pow(lifespanSeconds, beta) / denominator);
   const clampedStepSeconds = Math.max(1, Math.min(86400, rawStepSeconds));
 
-  let best = CANONICAL_TIMEFRAMES[0];
+  let best: { label: string; seconds: number } = CANONICAL_TIMEFRAMES[0];
   let minDiff = Infinity;
   for (const tf of CANONICAL_TIMEFRAMES) {
     const diff = Math.abs(tf.seconds - clampedStepSeconds);
@@ -1126,14 +1131,14 @@ function resolveTunableRegressionFidelity(startTime, endTime, opts = {}) {
 /**
  * Resamples tick points into quantized OHLCV bars with optional forward filling.
  */
-function bucketTicksToOhlcv(ticks = [], intervalSeconds = 60, opts = {}) {
+function bucketTicksToOhlcv(ticks: unknown[] = [], intervalSeconds: number | string = 60, opts: Record<string, any> = {}) {
   const {
     forwardFill = true,
     startTime = null,
     endTime = null,
   } = opts;
 
-  const toMs = (v) => {
+  const toMs = (v: unknown): number | null => {
     if (v === null || v === undefined || v === '') return null;
     if (v instanceof Date) return v.getTime();
     const n = Number(v);
@@ -1150,21 +1155,22 @@ function bucketTicksToOhlcv(ticks = [], intervalSeconds = 60, opts = {}) {
     return [];
   }
 
-  const normalized = [];
+  const normalized: Array<{ tSec: number; p: number; v: number }> = [];
   for (const tick of ticks) {
-    let t = null;
-    let p = null;
+    let t: number | null = null;
+    let p: number | null = null;
     let v = 0;
     if (Array.isArray(tick)) {
       t = toMs(tick[0]);
       p = Number(tick[1]);
       v = Number(tick[2]) || 0;
     } else if (tick && typeof tick === 'object') {
-      t = toMs(tick.t ?? tick.timestamp ?? tick.iso ?? tick.time);
-      p = Number(tick.p ?? tick.price ?? tick.close ?? tick.last_price);
-      v = Number(tick.v ?? tick.volume ?? tick.size ?? 0) || 0;
+      const tickObj = tick as Record<string, unknown>;
+      t = toMs(tickObj.t ?? tickObj.timestamp ?? tickObj.iso ?? tickObj.time);
+      p = Number(tickObj.p ?? tickObj.price ?? tickObj.close ?? tickObj.last_price);
+      v = Number(tickObj.v ?? tickObj.volume ?? tickObj.size ?? 0) || 0;
     }
-    if (t !== null && Number.isFinite(p) && p >= 0) {
+    if (t !== null && p !== null && Number.isFinite(p) && p >= 0) {
       normalized.push({ tSec: Math.floor(t / 1000), p, v });
     }
   }
@@ -1172,13 +1178,18 @@ function bucketTicksToOhlcv(ticks = [], intervalSeconds = 60, opts = {}) {
   if (normalized.length === 0) return [];
   normalized.sort((a, b) => a.tSec - b.tSec);
 
-  const startSec = startTime ? Math.floor(toMs(startTime) / 1000) : normalized[0].tSec;
-  const endSec = endTime ? Math.floor(toMs(endTime) / 1000) : normalized[normalized.length - 1].tSec;
+  const firstNorm = normalized[0]!;
+  const lastNorm = normalized[normalized.length - 1]!;
+  const startMsVal = startTime ? toMs(startTime) : null;
+  const endMsVal = endTime ? toMs(endTime) : null;
+  const startSec = startMsVal !== null ? Math.floor(startMsVal / 1000) : firstNorm.tSec;
+  const endSec = endMsVal !== null ? Math.floor(endMsVal / 1000) : lastNorm.tSec;
 
-  const binned = new Map();
+  const binned = new Map<number, { open: number; high: number; low: number; close: number; volume: number; count: number }>();
   for (const item of normalized) {
     const bucket = Math.floor(item.tSec / stepSec) * stepSec;
-    if (!binned.has(bucket)) {
+    const existing = binned.get(bucket);
+    if (!existing) {
       binned.set(bucket, {
         open: item.p,
         high: item.p,
@@ -1188,27 +1199,28 @@ function bucketTicksToOhlcv(ticks = [], intervalSeconds = 60, opts = {}) {
         count: 1,
       });
     } else {
-      const b = binned.get(bucket);
-      b.high = Math.max(b.high, item.p);
-      b.low = Math.min(b.low, item.p);
-      b.close = item.p;
-      b.volume += item.v;
-      b.count += 1;
+      existing.high = Math.max(existing.high, item.p);
+      existing.low = Math.min(existing.low, item.p);
+      existing.close = item.p;
+      existing.volume += item.v;
+      existing.count += 1;
     }
   }
 
   const buckets = Array.from(binned.keys()).sort((a, b) => a - b);
   if (buckets.length === 0) return [];
 
-  const firstBucket = Math.floor(Math.min(startSec, buckets[0]) / stepSec) * stepSec;
-  const lastBucket = Math.floor(Math.max(endSec, buckets[buckets.length - 1]) / stepSec) * stepSec;
+  const firstKey = buckets[0]!;
+  const lastKey = buckets[buckets.length - 1]!;
+  const firstBucket = Math.floor(Math.min(startSec, firstKey) / stepSec) * stepSec;
+  const lastBucket = Math.floor(Math.max(endSec, lastKey) / stepSec) * stepSec;
 
-  const result = [];
-  let lastClose = binned.get(buckets[0]).open;
+  const result: Array<Record<string, unknown>> = [];
+  let lastClose = binned.get(firstKey)!.open;
 
   for (let b = firstBucket; b <= lastBucket; b += stepSec) {
-    if (binned.has(b)) {
-      const data = binned.get(b);
+    const data = binned.get(b);
+    if (data) {
       lastClose = data.close;
       result.push({
         t: b,
@@ -1237,7 +1249,7 @@ function bucketTicksToOhlcv(ticks = [], intervalSeconds = 60, opts = {}) {
   return result;
 }
 
-async function fetchClobDepth(tokenId, levels = 10, options = {}) {
+async function fetchClobDepth(tokenId: string, levels: number = 10, options: Record<string, any> = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const timeoutMs = options.timeoutMs || 5000;
   const target = `${CLOB_BASE}/book?token_id=${encodeURIComponent(tokenId)}`;
@@ -1251,25 +1263,25 @@ async function fetchClobDepth(tokenId, levels = 10, options = {}) {
     if (!res.ok) {
       throw new Error(`CLOB HTTP ${res.status}`);
     }
-    const book = await res.json();
-    const rawBids = Array.isArray(book && book.bids) ? book.bids : [];
-    const rawAsks = Array.isArray(book && book.asks) ? book.asks : [];
+    const book = await res.json() as { bids?: unknown[]; asks?: unknown[] };
+    const rawBids = (Array.isArray(book && book.bids) ? book.bids : []) as unknown[];
+    const rawAsks = (Array.isArray(book && book.asks) ? book.asks : []) as unknown[];
 
     // Parse and sort: bids descending by price, asks ascending by price
     const bids = rawBids
-      .map((b) => ({ price: Number(b.price || 0), size: Number(b.size || 0) }))
+      .map((b: any) => ({ price: Number(b.price || 0), size: Number(b.size || 0) }))
       .filter((b) => b.price > 0 && b.size > 0)
       .sort((a, b) => b.price - a.price)
       .slice(0, Math.max(1, levels));
 
     const asks = rawAsks
-      .map((a) => ({ price: Number(a.price || 0), size: Number(a.size || 0) }))
+      .map((a: any) => ({ price: Number(a.price || 0), size: Number(a.size || 0) }))
       .filter((a) => a.price > 0 && a.size > 0)
       .sort((a, b) => a.price - b.price)
       .slice(0, Math.max(1, levels));
 
-    const bestBid = bids.length > 0 ? bids[0].price : null;
-    const bestAsk = asks.length > 0 ? asks[0].price : null;
+    const bestBid = bids[0] ? bids[0].price : null;
+    const bestAsk = asks[0] ? asks[0].price : null;
     const midPrice = (bestBid !== null && bestAsk !== null) ? Number(((bestBid + bestAsk) / 2).toFixed(4)) : null;
     const spread = (bestBid !== null && bestAsk !== null) ? Number((bestAsk - bestBid).toFixed(4)) : null;
 
@@ -1293,7 +1305,7 @@ async function fetchClobDepth(tokenId, levels = 10, options = {}) {
       imbalance,
       timestamp: Date.now(),
     };
-  } catch (err) {
+  } catch (err: unknown) {
     clearTimeout(timer);
     if (options.throwOnError) throw err;
     return {
@@ -1308,21 +1320,21 @@ async function fetchClobDepth(tokenId, levels = 10, options = {}) {
       total_ask_volume: 0,
       imbalance: 0,
       timestamp: Date.now(),
-      error: err.message,
+      error: err instanceof Error ? err.message : String(err),
     };
   }
 }
 
-async function syncGammaMarketsDelta(options = {}) {
+async function syncGammaMarketsDelta(options: Record<string, any> = {}) {
   const fetchPage = options.fetchMarketsPage || fetchResolvedGammaMarketsPage;
   const cursor = options.cursor || options.lastSyncedUpdatedAt || null;
   const maxMarkets = Number(options.maxMarkets) || 200;
   const pageLimit = Math.min(Number(options.pageLimit) || 50, GAMMA_PAGE_MAX);
 
-  const newMarkets = [];
+  const newMarkets: Array<Record<string, any>> = [];
   let offset = 0;
   let reachedCursor = false;
-  let newestSeenUpdatedAt = null;
+  let newestSeenUpdatedAt: string | null = null;
 
   while (newMarkets.length < maxMarkets && !reachedCursor) {
     const limit = Math.min(pageLimit, maxMarkets - newMarkets.length);
@@ -1375,8 +1387,8 @@ const SOVP_MAGIC = 'SOVP';
 const SOVP_HEADER_BYTES = 16;
 const SOVP_RECORD_BYTES = 32;
 
-function writeSovpBinaryArchive(outPath, bars, intervalSec = 60) {
-  const rows = Array.isArray(bars) ? bars : [];
+function writeSovpBinaryArchive(outPath: string, bars: Array<Record<string, any>>, intervalSec: number = 60) {
+  const rows: Array<Record<string, any>> = Array.isArray(bars) ? bars : [];
   const count = rows.length;
   const buf = Buffer.allocUnsafe(SOVP_HEADER_BYTES + count * SOVP_RECORD_BYTES);
   buf.write(SOVP_MAGIC, 0, 4, 'ascii');
@@ -1386,7 +1398,7 @@ function writeSovpBinaryArchive(outPath, bars, intervalSec = 60) {
   buf.writeUInt32LE(0, 12);
 
   for (let i = 0; i < count; i++) {
-    const r = rows[i];
+    const r = rows[i] || {};
     const off = SOVP_HEADER_BYTES + i * SOVP_RECORD_BYTES;
     const tsMs = typeof r.timestamp === 'number' ? r.timestamp : Date.parse(r.timestamp);
     const close = Number.isFinite(Number(r.close)) ? Number(r.close) : 0;
@@ -1409,7 +1421,7 @@ function writeSovpBinaryArchive(outPath, bars, intervalSec = 60) {
   return { ok: true, count, bytes: buf.length, path: outPath };
 }
 
-function readSovpBinaryArchive(filePath) {
+function readSovpBinaryArchive(filePath: string) {
   const buf = fs.readFileSync(filePath);
   if (buf.length < SOVP_HEADER_BYTES || buf.toString('ascii', 0, 4) !== SOVP_MAGIC) {
     throw new Error('ERR_INVALID_SOVP_HEADER');

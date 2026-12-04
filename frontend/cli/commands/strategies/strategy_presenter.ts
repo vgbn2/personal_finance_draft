@@ -13,7 +13,7 @@ const { inferStrategyTaxonomy, decorateStrategyRecord } = require('../../../../s
     last_backtest_at: unknown;
   };
 };
-const { DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.js') as {
+const { DEFAULT_PERIODS } = require('../../../../shared/lib/market/indicators.ts') as {
   DEFAULT_PERIODS: {
     returnFast: number;
     returnSlow: number;

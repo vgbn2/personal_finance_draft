@@ -12,7 +12,7 @@ import {
 import { fetchTradingInfo } from './market';
 import { createClobClient } from './clob_factory';
 import { startPolyBoltBboMonitor } from './polymarket/polybolt_bbo_monitor';
-const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.js');
+const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.ts');
 // @ts-ignore
 const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge.ts');
 // @ts-ignore

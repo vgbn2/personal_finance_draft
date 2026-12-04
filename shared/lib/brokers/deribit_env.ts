@@ -52,11 +52,23 @@ const spec = {
   },
 };
 
-function buildDeribitReport(env = process.env, options = {}) {
+function buildDeribitReport(
+  env: Record<string, string | undefined> = process.env,
+  options: { includeReachability?: boolean } = {},
+) {
   return buildBrokerReport(spec, env, options);
 }
 
-function resolveDeribitSettings(env = process.env, options = {}) {
+interface DeribitSettingsOptions {
+  testnet?: boolean;
+  baseUrl?: string;
+  clientId?: string | null;
+  apiKey?: string | null;
+  clientSecret?: string | null;
+  apiSecret?: string | null;
+}
+
+function resolveDeribitSettings(env: Record<string, string | undefined> = process.env, options: DeribitSettingsOptions = {}) {
   const testnetEnv = getEnvValue(env, ['DERIBIT_TESTNET']);
   const isTestnet = options.testnet !== undefined
     ? Boolean(options.testnet)

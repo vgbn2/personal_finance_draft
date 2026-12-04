@@ -4,7 +4,7 @@ const { resolveAlpacaSettings, PAPER_BASE_URL } = require('./alpaca_env');
 
 const OUTCOMES = new Set(['accepted', 'rejected', 'unavailable', 'rate_limited', 'inconclusive', 'not_configured']);
 
-function endpointClass(baseUrl) {
+function endpointClass(baseUrl: string | URL): string {
   try {
     const url = new URL(baseUrl);
     return url.hostname === new URL(PAPER_BASE_URL).hostname ? 'alpaca_paper' : 'unexpected_endpoint';
@@ -13,12 +13,13 @@ function endpointClass(baseUrl) {
   }
 }
 
-function normalizeError(error) {
-  const status = Number(error?.status ?? error?.response?.status);
+function normalizeError(error: unknown) {
+  const err = error as { status?: unknown; response?: { status?: unknown }; code?: unknown } | null;
+  const status = Number(err?.status ?? err?.response?.status);
   if (status === 401 || status === 403) return { outcome: 'rejected', http_status: status, error_code: 'authentication_rejected' };
   if (status === 429) return { outcome: 'rate_limited', http_status: status, error_code: 'provider_rate_limited' };
   if (Number.isFinite(status)) return { outcome: 'unavailable', http_status: status, error_code: 'provider_http_error' };
-  const code = String(error?.code || '').toUpperCase();
+  const code = String(err?.code || '').toUpperCase();
   if (['ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(code)) {
     return { outcome: 'unavailable', http_status: null, error_code: 'provider_transport_unavailable' };
   }
@@ -39,7 +40,11 @@ function redactedSettings(env = process.env) {
   };
 }
 
-async function executePath(kind, operation, report) {
+async function executePath(
+  kind: string,
+  operation: () => Promise<unknown>,
+  report: Record<string, unknown>,
+) {
   const started = Date.now();
   try {
     await operation();
@@ -61,7 +66,14 @@ async function executePath(kind, operation, report) {
   }
 }
 
-async function runAlpacaPaperAuthDiagnostic(options = {}) {
+interface AlpacaDiagnosticOptions {
+  env?: Record<string, string | undefined>;
+  rawAccount?: () => Promise<unknown>;
+  sdkAccount?: () => Promise<unknown>;
+  timeoutMs?: number;
+}
+
+async function runAlpacaPaperAuthDiagnostic(options: AlpacaDiagnosticOptions = {}) {
   const { settings, report } = redactedSettings(options.env || process.env);
   if (!report.configured || report.endpoint_class !== 'alpaca_paper') {
     return {
@@ -89,7 +101,7 @@ async function runAlpacaPaperAuthDiagnostic(options = {}) {
       signal: AbortSignal.timeout(options.timeoutMs || 10000),
     });
     if (!response.ok) {
-      const error = new Error(`Alpaca Paper account request failed: ${response.status}`);
+      const error = new Error(`Alpaca Paper account request failed: ${response.status}`) as Error & { status?: number };
       error.status = response.status;
       throw error;
     }

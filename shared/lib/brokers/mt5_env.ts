@@ -13,11 +13,14 @@ const spec = {
   notes: ['MT5 live execution depends on a local terminal and saved vault profile.'],
 };
 
-function buildMt5Report(env = process.env, options = {}) {
+function buildMt5Report(env: Record<string, string | undefined> = process.env, options: { includeReachability?: boolean } = {}) {
   return buildBrokerReport(spec, env, options);
 }
 
-function resolveMt5Settings(env = process.env, options = {}) {
+function resolveMt5Settings(
+  env: Record<string, string | undefined> = process.env,
+  options: { terminalId?: string; metaEditorPath?: string; quotesPath?: string } = {},
+) {
   return {
     terminalId: options.terminalId || getEnvValue(env, ['MT5_TERMINAL_ID']),
     metaEditorPath: options.metaEditorPath || getEnvValue(env, ['MT5_METAEDITOR_PATH']),

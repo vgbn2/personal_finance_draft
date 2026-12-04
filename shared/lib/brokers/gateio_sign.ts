@@ -1,10 +1,17 @@
 const crypto = require('crypto');
 
-function sha512Hex(value) {
-  return crypto.createHash('sha512').update(value || '', 'utf8').digest('hex');
+function sha512Hex(value: unknown): string {
+  return crypto.createHash('sha512').update(String(value || ''), 'utf8').digest('hex');
 }
 
-function signGateIoRequest(method, requestPath, query, body, timestamp, secret) {
+function signGateIoRequest(
+  method: string,
+  requestPath: string,
+  query?: string | null,
+  body?: string | null,
+  timestamp?: string | number,
+  secret?: string | null,
+): string {
   const canonical = [
     String(method).toUpperCase(),
     requestPath,

@@ -10,7 +10,7 @@ const {
   readLatestTsRecord,
   readTsIndexSince,
   atomicTempPath,
-} = require('./ts_index_storage.js');
+} = require('./ts_index_storage.ts');
 
 const OHLCV_FAMILIES = new Set(['equities', 'indices', 'commodities', 'crypto', 'fx', 'prediction_market']);
 const SCALAR_VALUE_FAMILIES = new Set(['pmi', 'macro', 'macro_alt', 'sentiment', 'breadth', 'prediction_market']);
@@ -128,36 +128,123 @@ const PROVIDER_START_DATES = {
 const LOWER_TIMEFRAMES = new Set(['tick', '1m', '5m', '15m', '30m', '1h', '4h']);
 const DAILY_OR_ABOVE_TIMEFRAMES = new Set(['1d', '1w', '1mo']);
 
-function isFiniteNumber(value) {
+export interface MarketRecord {
+  family?: string;
+  provider?: string;
+  source?: string;
+  provenance?: string;
+  symbol?: string;
+  underlying?: string;
+  series?: string;
+  location?: string;
+  region?: string;
+  country?: string;
+  chain?: string;
+  metric?: string;
+  timeframe?: string;
+  quote_type?: string;
+  component?: string;
+  option_type?: string;
+  timestamp?: string;
+  open?: number;
+  high?: number;
+  low?: number;
+  close?: number;
+  price?: number;
+  last?: number;
+  value?: number;
+  bid?: number;
+  ask?: number;
+  volume?: number;
+  volume_24h?: number;
+  volume_fp?: number | string;
+  volume_24h_fp?: number | string;
+  open_interest?: number;
+  open_interest_fp?: number | string;
+  count_fp?: number | string;
+  derived_from_timeframe?: string;
+  source_timeframe?: string;
+  base_timeframe?: string;
+  temperature?: number;
+  temperature_max?: number;
+  temperature_min?: number;
+  precipitation?: number;
+  wind_speed?: number;
+  solar_radiation?: number;
+  [key: string]: unknown;
+}
+
+export interface ValidationIssue {
+  severity: 'error' | 'warning';
+  code: string;
+  key: string;
+  family: string;
+  message: string;
+}
+
+export interface ValidationFamilyStats {
+  records: number;
+  errors: number;
+  warnings: number;
+}
+
+export interface ValidationReport {
+  ok: boolean;
+  mode: string;
+  fetched_at: string | null;
+  total_records: number;
+  usable_records: number;
+  rejected_records: number;
+  counts: { error: number; warning: number };
+  by_family: Record<string, ValidationFamilyStats>;
+  rejected_keys: string[];
+  issues: ValidationIssue[];
+  provider_errors: unknown[];
+  reject_stale: boolean;
+  freshness: { stale_records: number; issues: number };
+  reliability: { samples: Array<{ key: string; family: string; provider: string; symbol: string; score: number }> };
+}
+
+export interface MarketSnapshot {
+  mode?: string;
+  fetched_at?: string | null;
+  sources?: MarketRecord[];
+  errors?: Array<Record<string, unknown>>;
+  backfill_windows?: Array<Record<string, unknown>>;
+  [key: string]: unknown;
+}
+
+function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function isValidTimestamp(value) {
+function isValidTimestamp(value: unknown): value is string {
   return typeof value === 'string' &&
     value.length > 0 &&
     !value.includes('undefined') &&
     Number.isFinite(Date.parse(value));
 }
 
-function familyFreshnessThresholdMs(record) {
+function familyFreshnessThresholdMs(record: MarketRecord): number | null {
   const family = record.family || 'unknown';
   const timeframe = record.timeframe || 'default';
-  const rules = FRESHNESS_RULES_MS[family];
+  const rules = (FRESHNESS_RULES_MS as Record<string, Record<string, number> | undefined>)[family];
   if (!rules) return null;
   return rules[timeframe] || rules.default || null;
 }
 
-function recencyScore(ageMs, thresholdMs) {
-  if (!Number.isFinite(ageMs) || !Number.isFinite(thresholdMs) || thresholdMs <= 0) return null;
+function recencyScore(ageMs: number | null, thresholdMs: number | null): number | null {
+  if (ageMs === null || thresholdMs === null || !Number.isFinite(ageMs) || !Number.isFinite(thresholdMs) || thresholdMs <= 0) return null;
   if (ageMs <= thresholdMs) return 1;
   return Math.max(0, thresholdMs / ageMs);
 }
 
-function providerTrustScore(provider) {
-  return PROVIDER_TRUST[provider || 'default'] || PROVIDER_TRUST.default;
+function providerTrustScore(provider?: string): number {
+  const trustMap = PROVIDER_TRUST as Record<string, number>;
+  return trustMap[provider || 'default'] ?? PROVIDER_TRUST.default;
 }
 
-function liquidityScore(record) {
+function liquidityScore(record: MarketRecord): number | null {
   const candidates = [
     record.volume,
     record.volume_24h,
@@ -169,18 +256,18 @@ function liquidityScore(record) {
   ];
   const numeric = candidates
     .map((value) => (typeof value === 'string' ? Number(value) : value))
-    .find((value) => Number.isFinite(value) && value >= 0);
-  if (!Number.isFinite(numeric)) return null;
+    .find((value): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0);
+  if (numeric === undefined || !Number.isFinite(numeric)) return null;
   return Math.max(0, Math.min(1, Math.log10(1 + numeric) / 6));
 }
 
-function sourceReliabilityScore(record, fetchedAt) {
+function sourceReliabilityScore(record: MarketRecord, fetchedAt: string | null) {
   const thresholdMs = familyFreshnessThresholdMs(record);
-  const timestampMs = Date.parse(record.timestamp);
+  const timestampMs = Date.parse(record.timestamp || '');
   const fetchedMs = Date.parse(fetchedAt || '');
   const ageMs = Number.isFinite(timestampMs) && Number.isFinite(fetchedMs) ? Math.max(0, fetchedMs - timestampMs) : null;
-  const recency = Number.isFinite(ageMs)
-    ? recencyScore(ageMs, thresholdMs || 24 * 60 * 60 * 1000)
+  const recency = ageMs !== null
+    ? (recencyScore(ageMs, thresholdMs || 24 * 60 * 60 * 1000) ?? 0.5)
     : 0.5;
   const trust = providerTrustScore(record.provider);
   const liquidity = liquidityScore(record);
@@ -196,7 +283,7 @@ function sourceReliabilityScore(record, fetchedAt) {
   };
 }
 
-function recordKey(record, index) {
+function recordKey(record: MarketRecord, index: number): string {
   return [
     record.family || 'unknown',
     record.provider || 'unknown',
@@ -206,8 +293,15 @@ function recordKey(record, index) {
   ].join(':');
 }
 
-function addIssue(report, severity, code, record, index, message) {
-  const issue = {
+function addIssue(
+  report: ValidationReport,
+  severity: 'error' | 'warning',
+  code: string,
+  record: MarketRecord,
+  index: number,
+  message: string,
+): void {
+  const issue: ValidationIssue = {
     severity,
     code,
     key: recordKey(record, index),
@@ -216,14 +310,22 @@ function addIssue(report, severity, code, record, index, message) {
   };
   report.issues.push(issue);
   report.counts[severity] += 1;
-  report.by_family[issue.family] = report.by_family[issue.family] || { records: 0, errors: 0, warnings: 0 };
-  report.by_family[issue.family][severity === 'error' ? 'errors' : 'warnings'] += 1;
+  const famStats = report.by_family[issue.family] || { records: 0, errors: 0, warnings: 0 };
+  report.by_family[issue.family] = famStats;
+  famStats[severity === 'error' ? 'errors' : 'warnings'] += 1;
   if (severity === 'error') {
     report.rejected_keys.push(issue.key);
   }
 }
 
-function addFreshnessIssue(report, severity, code, record, index, message) {
+function addFreshnessIssue(
+  report: ValidationReport,
+  severity: 'error' | 'warning',
+  code: string,
+  record: MarketRecord,
+  index: number,
+  message: string,
+): void {
   addIssue(report, severity, code, record, index, message);
   report.freshness.issues += 1;
   if (severity === 'error') {
@@ -231,7 +333,7 @@ function addFreshnessIssue(report, severity, code, record, index, message) {
   }
 }
 
-function validatePoint(record, report, index) {
+function validatePoint(record: MarketRecord, report: ValidationReport, index: number): void {
   if (!isFiniteNumber(record.close) && !isFiniteNumber(record.price) && !isFiniteNumber(record.last) && !isFiniteNumber(record.value)) {
     addIssue(report, 'error', 'invalid_price', record, index, `Point/tick record must have a valid non-negative close, price, value, or last field`);
   }
@@ -246,14 +348,15 @@ function validatePoint(record, report, index) {
   }
 }
 
-function validateOhlcv(record, report, index) {
+function validateOhlcv(record: MarketRecord, report: ValidationReport, index: number): void {
   const isPoint = ['point', 'tick'].includes(record.timeframe || record.quote_type || 'point');
   if (isPoint || ('value' in record && !('open' in record))) {
     return validatePoint(record, report, index);
   }
 
   for (const field of ['open', 'high', 'low', 'close']) {
-    if (!isFiniteNumber(record[field]) || record[field] < 0) {
+    const val = record[field];
+    if (!isFiniteNumber(val) || val < 0) {
       addIssue(report, 'error', 'invalid_price', record, index, `OHLCV field ${field} must be a non-negative number`);
     }
   }
@@ -271,21 +374,21 @@ function validateOhlcv(record, report, index) {
   }
 }
 
-function normalizedProviderName(record) {
+function normalizedProviderName(record: MarketRecord): string {
   return String(record.provider || record.source || '')
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '');
 }
 
-function sourceLabel(record) {
+function sourceLabel(record: MarketRecord): string {
   return String(record.source || record.provider || record.provenance || '').toLowerCase();
 }
 
-function isLowerTimeframe(record) {
+function isLowerTimeframe(record: MarketRecord): boolean {
   return LOWER_TIMEFRAMES.has(record.timeframe || '');
 }
 
-function derivedFromTimeframe(record) {
+function derivedFromTimeframe(record: MarketRecord): string {
   return String(
     record.derived_from_timeframe ||
     record.source_timeframe ||
@@ -294,7 +397,7 @@ function derivedFromTimeframe(record) {
   ).toLowerCase();
 }
 
-function providerStartDate(record) {
+function providerStartDate(record: MarketRecord): string | null {
   const name = normalizedProviderName(record);
   for (const [provider, start] of Object.entries(PROVIDER_START_DATES)) {
     if (name.includes(provider)) return start;
@@ -302,11 +405,11 @@ function providerStartDate(record) {
   return null;
 }
 
-function addTemporalProvenanceIssues(record, report, index) {
-  const timestampMs = Date.parse(record.timestamp);
+function addTemporalProvenanceIssues(record: MarketRecord, report: ValidationReport, index: number): void {
+  const timestampMs = Date.parse(record.timestamp || '');
   if (!Number.isFinite(timestampMs)) return;
 
-  const familyStart = FAMILY_START_DATES[record.family || 'unknown'];
+  const familyStart = (FAMILY_START_DATES as Record<string, string | undefined>)[record.family || 'unknown'];
   if (familyStart && timestampMs < Date.parse(familyStart)) {
     addIssue(
       report,
@@ -368,17 +471,17 @@ function addTemporalProvenanceIssues(record, report, index) {
   }
 }
 
-function hasOhlcvShape(record) {
+function hasOhlcvShape(record: MarketRecord): boolean {
   return ['open', 'high', 'low', 'close'].some((field) => Object.prototype.hasOwnProperty.call(record, field));
 }
 
-function validateScalar(record, report, index) {
+function validateScalar(record: MarketRecord, report: ValidationReport, index: number): void {
   if (!isFiniteNumber(record.value)) {
     addIssue(report, 'error', 'missing_value', record, index, 'scalar market or macro record must include a finite value');
   }
 }
 
-function validateWeather(record, report, index) {
+function validateWeather(record: MarketRecord, report: ValidationReport, index: number): void {
   for (const field of ['temperature', 'temperature_max', 'temperature_min', 'precipitation', 'wind_speed', 'solar_radiation']) {
     if (Object.prototype.hasOwnProperty.call(record, field) && !isFiniteNumber(record[field])) {
       addIssue(report, 'error', 'missing_weather_metric', record, index, `weather field ${field} must include a finite value`);
@@ -386,10 +489,11 @@ function validateWeather(record, report, index) {
   }
 }
 
-function validateSourceRecord(record, report, index, seen) {
+function validateSourceRecord(record: MarketRecord, report: ValidationReport, index: number, seen: Set<string>): void {
   const family = record.family || 'unknown';
-  report.by_family[family] = report.by_family[family] || { records: 0, errors: 0, warnings: 0 };
-  report.by_family[family].records += 1;
+  const famStats = report.by_family[family] || { records: 0, errors: 0, warnings: 0 };
+  report.by_family[family] = famStats;
+  famStats.records += 1;
 
   if (!isValidTimestamp(record.timestamp)) {
     addIssue(report, 'error', 'invalid_timestamp', record, index, 'timestamp must be a valid known-at-time timestamp');
@@ -424,7 +528,7 @@ function validateSourceRecord(record, report, index, seen) {
     });
   }
 
-  if (Number.isFinite(freshness.age_ms) && Number.isFinite(freshness.threshold_ms) && freshness.age_ms > freshness.threshold_ms) {
+  if (freshness.age_ms !== null && freshness.threshold_ms !== null && freshness.age_ms > freshness.threshold_ms) {
     addFreshnessIssue(
       report,
       report.reject_stale ? 'error' : 'warning',
@@ -436,22 +540,22 @@ function validateSourceRecord(record, report, index, seen) {
   }
 }
 
-function isHistoricalMode(mode) {
+function isHistoricalMode(mode: string): boolean {
   return ['provider_history', 'backtest_history', 'ts_index', 'merged_history', 'sample'].includes(mode);
 }
 
-function formatDecimal(value) {
+function formatDecimal(value: unknown): unknown {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return Number(value.toFixed(3));
   }
   return value;
 }
 
-function validateSnapshot(snapshot, options = {}) {
-  const sourceSnapshot = snapshot && typeof snapshot === 'object' ? snapshot : {};
+function validateSnapshot(snapshot: MarketSnapshot | null | undefined, options: { rejectStale?: boolean } = {}) {
+  const sourceSnapshot: MarketSnapshot = snapshot && typeof snapshot === 'object' ? snapshot : {};
   const mode = sourceSnapshot.mode || 'unknown';
   const rejectStale = options.rejectStale !== undefined ? Boolean(options.rejectStale) : !isHistoricalMode(mode);
-  const report = {
+  const report: ValidationReport = {
     ok: true,
     mode,
     fetched_at: sourceSnapshot.fetched_at || null,
@@ -474,14 +578,14 @@ function validateSnapshot(snapshot, options = {}) {
     return { report, usableSources: [] };
   }
 
-  const seen = new Set();
+  const seen = new Set<string>();
   sourceSnapshot.sources.forEach((record, index) => validateSourceRecord(record, report, index, seen));
 
   const rejected = new Set(report.rejected_keys);
   const usableSources = sourceSnapshot.sources
     .filter((record, index) => !rejected.has(recordKey(record, index)))
     .map(record => {
-      const formatted = { ...record };
+      const formatted: MarketRecord = { ...record };
       for (const [key, value] of Object.entries(formatted)) {
         formatted[key] = formatDecimal(value);
       }
@@ -495,16 +599,16 @@ function validateSnapshot(snapshot, options = {}) {
   return { report, usableSources };
 }
 
-function readSnapshot(inputPath, options = {}) {
+function readSnapshot(inputPath: string, options: { family?: string } = {}): MarketSnapshot | null {
   if (!fs.existsSync(inputPath)) return null;
   const family = options.family ? String(options.family).trim() : null;
-  
+
   if (fs.statSync(inputPath).isDirectory()) {
     if (family) {
       const familyPath = path.join(inputPath, family, 'backtest_history.json');
       if (!fs.existsSync(familyPath)) return null;
       try {
-        const snapshot = JSON.parse(fs.readFileSync(familyPath, 'utf8'));
+        const snapshot = JSON.parse(fs.readFileSync(familyPath, 'utf8')) as MarketSnapshot;
         return {
           ...snapshot,
           mode: snapshot.mode || 'backtest_history',
@@ -516,10 +620,15 @@ function readSnapshot(inputPath, options = {}) {
     }
 
     // Recursive merge of all backtest_history.json files
-    const snapshot = { sources: [], errors: [], backfill_windows: [], mode: 'merged_history' };
-    const files = [];
-    const scan = (dir) => {
-      fs.readdirSync(dir).forEach(file => {
+    const snapshot: MarketSnapshot & {
+      sources: MarketRecord[];
+      errors: Array<Record<string, unknown>>;
+      backfill_windows: Array<Record<string, unknown>>;
+      mode: string;
+    } = { sources: [], errors: [], backfill_windows: [], mode: 'merged_history' };
+    const files: string[] = [];
+    const scan = (dir: string) => {
+      fs.readdirSync(dir).forEach((file: string) => {
         const full = path.join(dir, file);
         if (fs.statSync(full).isDirectory()) scan(full);
         else if (file === 'backtest_history.json') files.push(full);
@@ -529,11 +638,11 @@ function readSnapshot(inputPath, options = {}) {
 
     files.forEach(f => {
       try {
-        const part = JSON.parse(fs.readFileSync(f, 'utf8'));
+        const part = JSON.parse(fs.readFileSync(f, 'utf8')) as MarketSnapshot;
         if (part.sources) for (const s of part.sources) snapshot.sources.push(s);
         if (part.errors) for (const e of part.errors) snapshot.errors.push(e);
         if (part.backfill_windows) for (const w of part.backfill_windows) snapshot.backfill_windows.push(w);
-        if (!snapshot.fetched_at || part.fetched_at > snapshot.fetched_at) {
+        if (part.fetched_at && (!snapshot.fetched_at || part.fetched_at > snapshot.fetched_at)) {
           snapshot.fetched_at = part.fetched_at;
         }
       } catch (e) { /* ignore corrupt parts */ }
@@ -542,18 +651,18 @@ function readSnapshot(inputPath, options = {}) {
   }
 
   try {
-    return JSON.parse(fs.readFileSync(inputPath, 'utf8'));
+    return JSON.parse(fs.readFileSync(inputPath, 'utf8')) as MarketSnapshot;
   } catch (error) {
     return null;
   }
 }
 
-function mergeSnapshots(base, update) {
+function mergeSnapshots(base: MarketSnapshot | null | undefined, update: MarketSnapshot | null | undefined) {
   if (!base || !Array.isArray(base.sources)) return update;
   if (!update || !Array.isArray(update.sources)) return base;
 
-  const merged = { ...update };
-  const seen = new Map();
+  const merged: MarketSnapshot = { ...update };
+  const seen = new Map<string, MarketRecord>();
 
   // Load existing records into the map
   base.sources.forEach((record, index) => {
@@ -566,20 +675,22 @@ function mergeSnapshots(base, update) {
   });
 
   merged.sources = Array.from(seen.values()).sort((a, b) => {
-    if (a.timestamp < b.timestamp) return -1;
-    if (a.timestamp > b.timestamp) return 1;
+    const ta = a.timestamp || '';
+    const tb = b.timestamp || '';
+    if (ta < tb) return -1;
+    if (ta > tb) return 1;
     return 0;
   });
 
-  const uniqueBy = (items, keyFn) => {
-    const seenItems = new Map();
+  const uniqueBy = <T>(items: T[] | undefined, keyFn: (item: T) => string): T[] => {
+    const seenItems = new Map<string, T>();
     for (const item of items || []) {
       seenItems.set(keyFn(item), item);
     }
     return Array.from(seenItems.values());
   };
 
-  const isHistoricalMerge = ['backtest_history', 'merged_history'].includes(base.mode) || ['backtest_history', 'merged_history'].includes(update.mode);
+  const isHistoricalMerge = ['backtest_history', 'merged_history'].includes(base.mode || '') || ['backtest_history', 'merged_history'].includes(update.mode || '');
 
   // Keep historical diagnostics additive so repeated backfills don't erase prior context.
   // Live refreshes still prefer the current attempt's provider error set.
@@ -604,14 +715,14 @@ function mergeSnapshots(base, update) {
   return merged;
 }
 
-function renameWithRetry(src, dest, retries = 5, delayMs = 50) {
+function renameWithRetry(src: string, dest: string, retries: number = 5, delayMs: number = 50): void {
   for (let attempt = 0; attempt < retries; attempt += 1) {
     try {
       fs.renameSync(src, dest);
       return;
-    } catch (error) {
+    } catch (error: unknown) {
       if (attempt === retries - 1) throw error;
-      if (error.code === 'ENOENT') {
+      if ((error as { code?: string } | null)?.code === 'ENOENT') {
         try { fs.mkdirSync(path.dirname(dest), { recursive: true }); } catch (_) { /* retry below */ }
       }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
@@ -619,7 +730,7 @@ function renameWithRetry(src, dest, retries = 5, delayMs = 50) {
   }
 }
 
-function writeJson(outputPath, payload) {
+function writeJson(outputPath: string, payload: unknown): void {
   const tempPath = atomicTempPath(outputPath);
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 
@@ -633,7 +744,7 @@ function writeJson(outputPath, payload) {
   }
 
   const fd = fs.openSync(tempPath, 'w');
-  const sources = payload.sources;
+  const sources = (payload as { sources?: unknown[] }).sources;
   const streamSources = Array.isArray(sources);
 
   fs.writeSync(fd, '{\n');
@@ -678,12 +789,15 @@ const JSON_CACHE_RETENTION_MS = {
   '1d': 730 * 24 * 60 * 60 * 1000, // 2 years (~500 trading days) for JSON cache; binary TS keeps all history
 };
 
-function capSnapshotForJson(snapshot, { now = Date.now(), retentionRules = JSON_CACHE_RETENTION_MS } = {}) {
+function capSnapshotForJson(
+  snapshot: MarketSnapshot | null | undefined,
+  { now = Date.now(), retentionRules = JSON_CACHE_RETENTION_MS }: { now?: number; retentionRules?: Record<string, number> } = {},
+) {
   if (!snapshot || !Array.isArray(snapshot.sources)) return snapshot;
   let dropped = 0;
-  const capped = [];
+  const capped: MarketRecord[] = [];
   for (const r of snapshot.sources) {
-    const retentionMs = retentionRules[r.timeframe];
+    const retentionMs = r.timeframe ? retentionRules[r.timeframe] : undefined;
     if (retentionMs !== undefined && r.timestamp) {
       const ts = new Date(r.timestamp).getTime();
       if (!Number.isNaN(ts) && (now - ts) > retentionMs) {
@@ -701,14 +815,22 @@ function capSnapshotForJson(snapshot, { now = Date.now(), retentionRules = JSON_
  * Splits a snapshot into families and writes them to partitioned directories.
  * outputPath should be the root cache directory.
  */
-function writePartitionedSnapshot(rootPath, snapshot, options = {}) {
+function writePartitionedSnapshot(
+  rootPath: string,
+  snapshot: MarketSnapshot | null | undefined,
+  options: { skipCap?: boolean; now?: number; retentionRules?: Record<string, number> } = {},
+): void {
   if (!snapshot || !Array.isArray(snapshot.sources)) return;
 
-  const byFamily = new Map();
+  const byFamily = new Map<string, MarketRecord[]>();
   snapshot.sources.forEach(s => {
     const family = s.family || 'unknown';
-    if (!byFamily.has(family)) byFamily.set(family, []);
-    byFamily.get(family).push(s);
+    let list = byFamily.get(family);
+    if (!list) {
+      list = [];
+      byFamily.set(family, list);
+    }
+    list.push(s);
   });
 
   for (const [family, sources] of byFamily.entries()) {
