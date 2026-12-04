@@ -1,4 +1,12 @@
-import type { AssetDescriptor, FactorResult, Observation, ScorecardRow, SyntheticFixture } from '../../../backend/research/contracts/analysis/validation.ts';
+export interface SyntheticFixture {
+  fixture_status: string;
+  fixture_id: string;
+  source_note: string;
+}
+export type AssetDescriptor = Record<string, unknown>;
+export type Observation = Record<string, unknown>;
+export type FactorResult = Record<string, unknown>;
+export type ScorecardRow = Record<string, unknown>;
 
 // These values are deliberately synthetic and are not provider observations.
 export const syntheticFixture: SyntheticFixture = {

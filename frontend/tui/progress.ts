@@ -48,7 +48,7 @@ function _isHeadless() {
  * @param {string|undefined} note  Optional note appended in parentheses.
  * @returns {string}
  */
-function _renderLine(current, total, label, note) {
+function _renderLine(current: number, total: number, label: string, note?: string): string {
   const pct = total > 0 ? Math.min(100, Math.floor((current / total) * 100)) : 0;
   const filled = Math.round((pct / 100) * BAR_WIDTH);
   const empty  = BAR_WIDTH - filled;
@@ -71,7 +71,11 @@ function _renderLine(current, total, label, note) {
  * @param {{ _stream?: NodeJS.WriteStream }} [_opts]  Internal; used by tests.
  * @returns {{ tick(n?: number, note?: string): void, done(): void }}
  */
-function createProgress(label, total, _opts) {
+function createProgress(
+  label: string,
+  total: number,
+  _opts?: { _stream?: { write: (chunk: string) => unknown } }
+): { tick: (n?: number, note?: string) => void; done: () => void } {
   const out      = (_opts && _opts._stream) || process.stdout;
   const headless = _isHeadless();
   let current    = 0;
@@ -79,9 +83,9 @@ function createProgress(label, total, _opts) {
   let finished   = false;
 
   // Non-TTY: milestone tracking
-  const firedMilestones = new Set();
+  const firedMilestones = new Set<number>();
 
-  function _paintTTY(force, note) {
+  function _paintTTY(force: boolean, note?: string): void {
     if (finished && !force) return;
     const now = Date.now();
     if (!force && (now - lastPaint) < THROTTLE_MS) return;
@@ -89,7 +93,7 @@ function createProgress(label, total, _opts) {
     lastPaint = now;
   }
 
-  function _checkMilestones(note) {
+  function _checkMilestones(note?: string): void {
     const pct = total > 0 ? Math.floor((current / total) * 100) : 0;
     for (const m of MILESTONES) {
       if (!firedMilestones.has(m) && pct >= m) {
@@ -106,7 +110,7 @@ function createProgress(label, total, _opts) {
      * @param {number} [n=1]   Number of units completed.
      * @param {string} [note]  Optional annotation shown this tick.
      */
-    tick(n = 1, note) {
+    tick(n = 1, note?: string) {
       if (finished) return;
       current = Math.min(total, current + n);
       if (headless) {

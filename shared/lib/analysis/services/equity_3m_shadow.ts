@@ -9,8 +9,13 @@ const artifact = require('../../../fixtures/analysis/sec_companyfacts_aapl_recor
 const { validateFactorResult } = require('../../../contracts/analysis/index.ts') as {
   validateFactorResult: (input: unknown) => ValidationResult;
 };
-const { normalizeSecCompanyFacts, buildSecFundamentalFactor } = require('../analyzers/sec_companyfacts.ts') as typeof import('../analyzers/sec_companyfacts.ts');
-const { composeEquity3mShadow } = require('../policies/equity_3m_v1.ts') as typeof import('../policies/equity_3m_v1.ts');
+const { normalizeSecCompanyFacts, buildSecFundamentalFactor } = require('../analyzers/sec_companyfacts.ts') as {
+  normalizeSecCompanyFacts: (...args: any[]) => any;
+  buildSecFundamentalFactor: (...args: any[]) => any;
+};
+const { composeEquity3mShadow } = require('../policies/equity_3m_v1.ts') as {
+  composeEquity3mShadow: (...args: any[]) => any;
+};
 
 const RECORDED_AAPL_FIXTURE_ID = 'aapl-recorded';
 

@@ -14,7 +14,7 @@ async function main() {
   console.log('Resolving configured creators from YAML manifests...');
   const results = await resolveAllConfiguredCreators({ delayMs: 400 });
 
-  console.table(results.map(r => ({
+  console.table(results.map((r: Record<string, unknown>) => ({
     ID: r.id,
     Name: r.name,
     Handle: r.handle,

@@ -236,9 +236,9 @@ function purgeRejectedCandidateArtifacts(
   const signalCore = String(spec.signal_core || spec.archetype || 'signal');
   const autoName = formatStrategyName({
     prefix: 'auto',
-    family: typeof spec.family === 'string' ? spec.family : undefined,
+    ...(typeof spec.family === 'string' ? { family: spec.family } : {}),
     signal_core: signalCore,
-    timeframe: typeof spec.timeframe === 'string' ? spec.timeframe : undefined,
+    ...(typeof spec.timeframe === 'string' ? { timeframe: spec.timeframe } : {}),
   });
   const candidateJsonPath = path.join(candidatesDir, `${checksum}.json`);
   const yamlTargets = new Set<string>([path.join(yamlDir, `${autoName}.yaml`)]);

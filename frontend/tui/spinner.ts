@@ -43,14 +43,17 @@ function _isHeadless() {
  * @param {{ _stream?: NodeJS.WriteStream }} [_opts]  Internal; used by tests.
  * @returns {{ stop(finalText?: string): void }}
  */
-function startSpinner(label, _opts) {
+function startSpinner(
+  label: string,
+  _opts?: { _stream?: { write: (chunk: string) => unknown } }
+): { stop: (finalText?: string) => void } {
   const out = (_opts && _opts._stream) || process.stdout;
 
   if (_isHeadless()) {
     // Non-TTY: single static line, inert handle
     out.write(`${A.GLYPH.pointer} ${label}...\n`);
     return {
-      stop(finalText) {
+      stop(finalText?: string) {
         if (finalText) out.write(`${finalText}\n`);
       }
     };
@@ -73,7 +76,7 @@ function startSpinner(label, _opts) {
   if (timer.unref) timer.unref();
 
   return {
-    stop(finalText) {
+    stop(finalText?: string) {
       if (stopped) return;
       stopped = true;
       clearInterval(timer);

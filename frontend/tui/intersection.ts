@@ -10,8 +10,23 @@ const { startSpinner } = require('./spinner.ts');
  * prompts to resolve missing arguments.
  */
 
-function findCommandSpec(args) {
-  const allCommands = Object.values(MANIFEST.commands).flat();
+interface FlagSpec {
+  type?: string;
+  label?: string;
+  options?: unknown;
+  default?: unknown;
+}
+
+interface CommandSpec {
+  id: string;
+  prefix?: string[];
+  label: string;
+  loading?: boolean;
+  flags?: Record<string, FlagSpec>;
+}
+
+function findCommandSpec(args: string[]): { spec: CommandSpec; pathLength: number } | null {
+  const allCommands = Object.values(MANIFEST.commands as Record<string, CommandSpec[]>).flat();
   
   for (const spec of allCommands) {
     const prefix = spec.prefix || [];
@@ -24,7 +39,7 @@ function findCommandSpec(args) {
   return null;
 }
 
-async function handleIntersection(args, handleCommand) {
+async function handleIntersection<T>(args: string[], handleCommand: (finalArgs: string[]) => Promise<T> | T): Promise<T> {
   const isHeadless = args.includes('--json') || args.includes('--verbose') || !isRichTerminal();
   const match = findCommandSpec(args);
   if (!match || isHeadless) {
@@ -45,7 +60,7 @@ async function handleIntersection(args, handleCommand) {
         finalArgs.push(flagKey);
         // If it's a value-based flag, grab the value too
         if (flagSpec.type !== 'confirm' && providedArgs[idx + 1]) {
-          finalArgs.push(providedArgs[idx + 1]);
+          finalArgs.push(providedArgs[idx + 1]!);
         }
       }
     } else {
@@ -53,12 +68,12 @@ async function handleIntersection(args, handleCommand) {
       // let the manifest prompt below fill anything still missing.
       if (providedArgs.length > 0) {
         isProvided = true;
-        finalArgs.push(providedArgs.shift());
+        finalArgs.push(providedArgs.shift()!);
       }
     }
 
     if (!isProvided) {
-      let value;
+      let value: unknown;
       if (flagSpec.type === 'select') {
         value = await promptSelect(`Missing ${flagSpec.label}:`, flagSpec.options);
       } else if (flagSpec.type === 'text') {

@@ -16,7 +16,10 @@ const {
 const MIN_POLL_SECONDS = 60;
 const MAX_TOKENS = 100;
 
-function readScopeFile(filePath) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyRecord = Record<string, any>;
+
+function readScopeFile(filePath?: string): AnyRecord {
   if (!filePath) throw new Error('A local --scope-file is required');
   const resolvedPath = path.resolve(filePath);
   if (!fs.existsSync(resolvedPath)) {
@@ -25,7 +28,7 @@ function readScopeFile(filePath) {
     fs.writeFileSync(resolvedPath, JSON.stringify(defaultPayload, null, 2));
     return defaultPayload;
   }
-  let payload = null;
+  let payload: AnyRecord | null = null;
   try {
     payload = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
   } catch {
@@ -37,10 +40,10 @@ function readScopeFile(filePath) {
   return payload;
 }
 
-function marketTokenIds(market = {}) {
+function marketTokenIds(market: AnyRecord = {}): string[] {
   if (Array.isArray(market.tokens)) {
     return market.tokens
-      .map((token) => String(token && (token.token_id || token.tokenId || token.id) || '').trim())
+      .map((token: AnyRecord) => String(token && (token.token_id || token.tokenId || token.id) || '').trim())
       .filter(Boolean);
   }
   const raw = market.clobTokenIds ?? market.clob_token_ids ?? market.token_ids;
@@ -53,7 +56,7 @@ function marketTokenIds(market = {}) {
   }
 }
 
-function isActiveMarket(market, nowMs = Date.now()) {
+function isActiveMarket(market: AnyRecord | null | undefined, nowMs = Date.now()): boolean {
   if (!market || market.active === false || market.closed === true) return false;
   if (String(market.active).toLowerCase() === 'false' || String(market.closed).toLowerCase() === 'true') return false;
   const endRaw = market.end_date || market.endDate || market.close_time;
@@ -61,15 +64,15 @@ function isActiveMarket(market, nowMs = Date.now()) {
   return !Number.isFinite(endMs) || endMs > nowMs;
 }
 
-function selectScopedActiveTokens(scope, opts = {}) {
+function selectScopedActiveTokens(scope: AnyRecord, opts: AnyRecord = {}): Array<{ market: AnyRecord; tokenId: string }> {
   const nowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
   const requested = opts.tokenIds || scope.token_ids || scope.tokenIds || [];
   const allowlist = new Set((Array.isArray(requested) ? requested : String(requested).split(','))
-    .map((value) => String(value).trim()).filter(Boolean));
+    .map((value: unknown) => String(value).trim()).filter(Boolean));
   if (allowlist.size === 0) throw new Error('Scope must explicitly list token_ids');
 
   const maxTokens = Math.min(MAX_TOKENS, Math.max(1, Number(opts.maxTokens) || 20));
-  const selected = [];
+  const selected: Array<{ market: AnyRecord; tokenId: string }> = [];
   for (const market of scope.markets || []) {
     if (!isActiveMarket(market, nowMs)) continue;
     for (const tokenId of marketTokenIds(market)) {
@@ -81,7 +84,7 @@ function selectScopedActiveTokens(scope, opts = {}) {
   return selected;
 }
 
-function directoryBytes(root) {
+function directoryBytes(root: string): number {
   if (!fs.existsSync(root)) return 0;
   let total = 0;
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
@@ -92,29 +95,29 @@ function directoryBytes(root) {
   return total;
 }
 
-function snapshotTimeMs(row) {
+function snapshotTimeMs(row: AnyRecord | null | undefined): number {
   const seconds = Number(row && row.snapshot_ts);
   if (Number.isFinite(seconds)) return seconds * 1000;
   const parsed = Date.parse(row && row.snapshot_iso);
   return Number.isFinite(parsed) ? parsed : NaN;
 }
 
-function pruneOrderbookLiteFile(filePath, opts = {}) {
+function pruneOrderbookLiteFile(filePath: string, opts: AnyRecord = {}): { before: number; after: number; removed: number } {
   if (!fs.existsSync(filePath)) return { before: 0, after: 0, removed: 0 };
   const nowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
   const retentionDays = Math.min(3650, Math.max(1, Number(opts.retentionDays) || 30));
   const maxRows = Math.min(100000, Math.max(1, Number(opts.maxRows) || 5000));
   const cutoff = nowMs - retentionDays * 86400000;
-  const rows = fs.readFileSync(filePath, 'utf8').split(/\r?\n/).filter(Boolean).map((line) => {
+  const rows = fs.readFileSync(filePath, 'utf8').split(/\r?\n/).filter(Boolean).map((line: string) => {
     try { return JSON.parse(line); } catch { return null; }
-  }).filter(Boolean);
-  const retained = rows.filter((row) => snapshotTimeMs(row) >= cutoff).slice(-maxRows);
-  const payload = retained.length ? `${retained.map((row) => JSON.stringify(row)).join('\n')}\n` : '';
+  }).filter(Boolean) as AnyRecord[];
+  const retained = rows.filter((row: AnyRecord) => snapshotTimeMs(row) >= cutoff).slice(-maxRows);
+  const payload = retained.length ? `${retained.map((row: AnyRecord) => JSON.stringify(row)).join('\n')}\n` : '';
   fs.writeFileSync(filePath, payload, 'utf8');
   return { before: rows.length, after: retained.length, removed: rows.length - retained.length };
 }
 
-async function runPolymarketResearchCycle(opts = {}, deps = {}) {
+async function runPolymarketResearchCycle(opts: AnyRecord = {}, deps: AnyRecord = {}): Promise<AnyRecord> {
   const root = opts.archiveRoot || CACHE_DIR;
   const scope = opts.scope || readScopeFile(opts.scopeFile);
   const selected = selectScopedActiveTokens(scope, opts);
@@ -129,7 +132,7 @@ async function runPolymarketResearchCycle(opts = {}, deps = {}) {
   const fetchHistory = deps.fetchHistory || fetchClobPriceHistory;
   const captureOrderbook = deps.captureOrderbook || capturePolymarketOrderbookLite;
   const nowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
-  const result = {
+  const result: AnyRecord = {
     ok: true,
     mode: dryRun ? 'dry_run_plan' : 'research_capture',
     archive_root: root,
@@ -141,7 +144,7 @@ async function runPolymarketResearchCycle(opts = {}, deps = {}) {
     snapshots_written: 0,
     rows_pruned: 0,
     skipped_storage_limit: 0,
-    errors: [],
+    errors: [] as AnyRecord[],
   };
   if (dryRun) return result;
 
@@ -220,12 +223,12 @@ async function runPolymarketResearchCycle(opts = {}, deps = {}) {
   return result;
 }
 
-async function runPolymarketResearchScheduler(opts = {}, deps = {}) {
+async function runPolymarketResearchScheduler(opts: AnyRecord = {}, deps: AnyRecord = {}): Promise<AnyRecord> {
   const pollSeconds = Number(opts.pollSeconds) || 300;
   if (pollSeconds < MIN_POLL_SECONDS) throw new Error(`pollSeconds must be at least ${MIN_POLL_SECONDS}`);
-  const sleep = deps.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const sleep = deps.sleep || ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   const signal = opts.signal;
-  const results = [];
+  const results: AnyRecord[] = [];
   do {
     results.push(await runPolymarketResearchCycle(opts, deps));
     if (opts.once || (signal && signal.aborted)) break;

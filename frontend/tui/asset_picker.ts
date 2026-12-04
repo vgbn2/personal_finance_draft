@@ -16,11 +16,38 @@ const A = require('../../shared/lib/ui/ansi.ts');
 // Hierarchy cache — avoids re-fetching the full universe on repeated calls
 // within the same process (e.g. multi-symbol workflows).  TTL: 60 seconds.
 // ---------------------------------------------------------------------------
-let _hierarchyCache = null;
+interface UniverseAsset {
+  symbol: string;
+  family?: string;
+  market?: string;
+  sector?: string;
+}
+
+type AssetGroups = Record<string, Record<string, UniverseAsset[]>>;
+
+interface PickerChoice {
+  label: string;
+  value: string;
+  category: string;
+  isSectorHeader?: boolean;
+  sectorGroup?: string;
+}
+
+interface PickAssetsOptions {
+  label?: string;
+  multi?: boolean;
+  preSelected?: string[];
+  min?: number;
+  families?: string[] | null;
+  favoriteSymbols?: string[];
+  prompt?: string | null;
+}
+
+let _hierarchyCache: UniverseAsset[] | null = null;
 let _hierarchyCacheAt = 0;
 const HIERARCHY_CACHE_TTL_MS = 60_000;
 
-function _getCachedUniverse() {
+function _getCachedUniverse(): UniverseAsset[] | null {
   const now = Date.now();
   if (_hierarchyCache && (now - _hierarchyCacheAt) < HIERARCHY_CACHE_TTL_MS) {
     return _hierarchyCache;
@@ -28,7 +55,7 @@ function _getCachedUniverse() {
   return null;
 }
 
-function _setCachedUniverse(value) {
+function _setCachedUniverse(value: UniverseAsset[]): void {
   _hierarchyCache = value;
   _hierarchyCacheAt = Date.now();
 }
@@ -43,7 +70,7 @@ function _clearHierarchyCache() {
  * Render a step-header line using semantic ANSI codes.
  * e.g.  "Label - Step 1 of 2: filter by family (none = all)"
  */
-function _stepHeader(label, step, total, hint) {
+function _stepHeader(label: string, step: number, total: number, hint: string): string {
   return `\n${A.c(A.SEMANTIC.HEADER, label)} ${A.muted('- Step ' + step + ' of ' + total + ': ' + hint)}`;
 }
 
@@ -51,10 +78,10 @@ function _stepHeader(label, step, total, hint) {
  * Build the hierarchical category -> sector -> symbol structure used in the picker.
  * Filters options, derivatives, and malformed entries automatically.
  */
-function buildHierarchy(rawUniverse, selectedFamilies = [], filterFamilies = false) {
-  const groups = {};
+function buildHierarchy(rawUniverse: UniverseAsset[], selectedFamilies: string[] = [], filterFamilies = false): AssetGroups {
+  const groups: AssetGroups = {};
   for (const u of rawUniverse) {
-    if (filterFamilies && selectedFamilies.length > 0 && !selectedFamilies.includes(u.family)) continue;
+    if (filterFamilies && selectedFamilies.length > 0 && !selectedFamilies.includes(u.family || '')) continue;
     if (!u.symbol || u.symbol.includes('_CALL') || u.symbol.includes('_PUT')) continue;
 
     const familyKey = (u.family || 'other').toUpperCase();
@@ -63,8 +90,8 @@ function buildHierarchy(rawUniverse, selectedFamilies = [], filterFamilies = fal
     const sector = u.sector || u.family || 'Uncategorized';
 
     if (!groups[category]) groups[category] = {};
-    if (!groups[category][sector]) groups[category][sector] = [];
-    groups[category][sector].push(u);
+    if (!groups[category]![sector]) groups[category]![sector] = [];
+    groups[category]![sector]!.push(u);
   }
   return groups;
 }
@@ -72,14 +99,14 @@ function buildHierarchy(rawUniverse, selectedFamilies = [], filterFamilies = fal
 /**
  * Flatten a hierarchy into promptMultiSelect choices with sector headers.
  */
-function buildChoices(groups, preSelected = []) {
-  const choices = [];
+function buildChoices(groups: AssetGroups, preSelected: string[] = []): PickerChoice[] {
+  const choices: PickerChoice[] = [];
   const preSet = new Set(preSelected);
 
   Object.keys(groups).sort().forEach((category) => {
-    const sectors = groups[category];
+    const sectors = groups[category]!;
     Object.keys(sectors).sort().forEach((sector) => {
-      const items = sectors[sector];
+      const items = sectors[sector]!;
       const sectorGroupKey = `${category}::${sector}`;
       const sectorLabel = sector.charAt(0).toUpperCase() + sector.slice(1).replace(/_/g, ' ');
 
@@ -108,13 +135,13 @@ function buildChoices(groups, preSelected = []) {
 /**
  * Resolve __SECTOR: prefixed values back to their constituent symbols.
  */
-function resolveSectorValues(selected, groups) {
-  const resolved = [];
+function resolveSectorValues(selected: string[], groups: AssetGroups): string[] {
+  const resolved: string[] = [];
   for (const s of selected) {
     if (s.startsWith('__SECTOR:')) {
       const [, cat1, cat2, sec] = s.split(':');
       const catKey = `${cat1}:${cat2}`;
-      const sectorSymbols = (groups[catKey] && groups[catKey][sec]) || [];
+      const sectorSymbols = (groups[catKey] && groups[catKey]![sec || '']) || [];
       resolved.push(...sectorSymbols.map((u) => u.symbol));
     } else {
       resolved.push(s);
@@ -123,7 +150,7 @@ function resolveSectorValues(selected, groups) {
   return [...new Set(resolved)].filter(Boolean);
 }
 
-function buildSimpleChoices(universe = []) {
+function buildSimpleChoices(universe: UniverseAsset[] = []): PickerChoice[] {
   return universe
     .slice()
     .sort((a, b) => {
@@ -151,7 +178,7 @@ function buildSimpleChoices(universe = []) {
  * @returns {Promise<string|null>}   single mode - symbol string or null (cancelled)
  * @returns {Promise<string[]|null>} multi mode  - array of symbols or null (cancelled)
  */
-async function pickAssets(opts = {}) {
+async function pickAssets(opts: PickAssetsOptions = {}): Promise<string | string[] | null> {
   const {
     label = 'Select',
     multi = false,
@@ -164,11 +191,13 @@ async function pickAssets(opts = {}) {
 
   if (!isRichTerminal()) return null;
 
-  // Use cached universe when available to avoid redundant fetches.
-  let rawUniverse = _getCachedUniverse();
-  if (!rawUniverse) {
+  const cachedUniverse = _getCachedUniverse();
+  let rawUniverse: UniverseAsset[];
+  if (cachedUniverse) {
+    rawUniverse = cachedUniverse;
+  } else {
     try {
-      rawUniverse = await get_Full_Universe_Symbols();
+      rawUniverse = (await get_Full_Universe_Symbols()) || [];
     } catch {
       rawUniverse = [];
     }
@@ -183,7 +212,7 @@ async function pickAssets(opts = {}) {
 
   if (normalizedFavorites.length > 0) {
     const favoriteSet = new Set(normalizedFavorites);
-    const favoriteUniverse = rawUniverse.filter((u) => u && favoriteSet.has(u.symbol));
+    const favoriteUniverse = rawUniverse.filter((u: UniverseAsset) => u && favoriteSet.has(u.symbol));
     if (favoriteUniverse.length > 0) {
       console.log(_stepHeader(label, 1, 2, 'choose symbol source'));
       const source = await promptSelect('Symbol source:', [
@@ -194,7 +223,7 @@ async function pickAssets(opts = {}) {
       if (source === 'cancel') return null;
       if (source === 'favorites') {
         sourceUniverse = favoriteUniverse;
-        selectedFamilies = [...new Set(sourceUniverse.map((u) => u.family).filter(Boolean))];
+        selectedFamilies = [...new Set(sourceUniverse.map((u: UniverseAsset) => u.family).filter((f): f is string => Boolean(f)))];
         filterFamilies = true;
         skipFamilyStep = true;
       }
@@ -203,8 +232,8 @@ async function pickAssets(opts = {}) {
 
   // Step 1: optional family filter
   if (!skipFamilyStep) {
-    const availableFamilies = [...new Set(sourceUniverse.map((u) => u.family).filter(Boolean))].sort();
-    const familyChoices = availableFamilies.map((f) => ({
+    const availableFamilies = [...new Set(sourceUniverse.map((u: UniverseAsset) => u.family).filter((f): f is string => Boolean(f)))].sort();
+    const familyChoices = availableFamilies.map((f: string) => ({
       label: f.charAt(0).toUpperCase() + f.slice(1).replace(/_/g, ' '),
       value: f,
       category: '',
@@ -229,7 +258,7 @@ async function pickAssets(opts = {}) {
       const defaultPrompt = min > 1 ? `Select symbols (min ${min}):` : 'Select symbols:';
       const selected = await promptMultiSelect(prompt || defaultPrompt, favoriteChoices, { initialValues: preSelected });
       if (selected === null) return null;
-      const resolved = [...new Set(selected)].filter(Boolean);
+      const resolved = [...new Set((selected as string[]))].filter(Boolean);
       return resolved.length >= min ? resolved : null;
     }
     const selected = await promptSelect(prompt || 'Select symbol:', favoriteChoices);

@@ -14,18 +14,43 @@ const { defaultFlagValues, optionValue } = require('./dashboard_exec.ts');
 // Splits on whitespace but keeps "quoted substrings" together (for symbol
 // lists or strategy paths that might contain spaces) -- same quoting idiom
 // shells use, kept intentionally simple (no escaping support).
-function tokenize(text) {
-  const out = [];
+interface ChatFlagMeta {
+  t?: string;
+  lbl?: string;
+  opts?: unknown;
+  options?: unknown;
+  pickSymbol?: boolean;
+  pickStrategy?: boolean;
+}
+
+interface ChatCommand {
+  id: string;
+  label?: string;
+  desc?: string;
+  flags?: Record<string, ChatFlagMeta>;
+}
+
+interface ChatCategory {
+  cmds?: ChatCommand[];
+}
+
+interface ChatUniverses {
+  symbolUniverse?: Array<{ symbol: string }>;
+  strategyUniverse?: Array<{ symbol: string }>;
+}
+
+function tokenize(text: unknown): string[] {
+  const out: string[] = [];
   const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-  let m;
+  let m: RegExpExecArray | null;
   while ((m = re.exec(String(text || '')))) {
-    out.push(m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3]);
+    out.push(m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3]!);
   }
   return out;
 }
 
-function allCommands(M) {
-  const out = [];
+function allCommands(M: ChatCategory[] | null | undefined): ChatCommand[] {
+  const out: ChatCommand[] = [];
   for (const cat of M || []) {
     for (const cmd of cat.cmds || []) {
       out.push(cmd);
@@ -41,11 +66,16 @@ function allCommands(M) {
 // when no exact id-word match exists. Returns null (no match), a single
 // {cmd, consumed} (unambiguous match), or an array of candidate cmds
 // (ambiguous -- caller decides what to do).
-function resolveCommand(tokens, M) {
-  const lower = tokens.map((t) => t.toLowerCase());
+type ResolveCommandResult =
+  | { cmd: ChatCommand; remaining: string[]; ambiguous?: false }
+  | { ambiguous: true; candidates: ChatCommand[] }
+  | null;
+
+function resolveCommand(tokens: string[], M: ChatCategory[] | null | undefined): ResolveCommandResult {
+  const lower = tokens.map((t: string) => t.toLowerCase());
   const commands = allCommands(M);
 
-  let best = null; // { cmd, consumed }
+  let best: { cmd: ChatCommand; consumed: number } | null = null;
   for (const cmd of commands) {
     const idWords = String(cmd.id).toLowerCase().split(/\s+/);
     if (idWords.length > lower.length) continue;
@@ -65,14 +95,14 @@ function resolveCommand(tokens, M) {
   // tokens long enough (4+ chars) that a coincidental mid-word hit (e.g. the
   // 3-letter token "ate" matching inside "str-ATE-gy") is implausible.
   if (lower.length === 0) return null;
-  const head = lower[0];
+  const head = lower[0]!;
 
   const prefixCandidates = commands.filter((cmd) => {
     const id = String(cmd.id).toLowerCase();
     const label = String(cmd.label || '').toLowerCase();
     return id.startsWith(head) || label.startsWith(head);
   });
-  if (prefixCandidates.length === 1) return { cmd: prefixCandidates[0], remaining: tokens.slice(1) };
+  if (prefixCandidates.length === 1) return { cmd: prefixCandidates[0]!, remaining: tokens.slice(1) };
   if (prefixCandidates.length > 1) return { ambiguous: true, candidates: prefixCandidates };
 
   if (head.length < 4) return null;
@@ -82,7 +112,7 @@ function resolveCommand(tokens, M) {
     return id.includes(head) || label.includes(head);
   });
   if (substringCandidates.length === 0) return null;
-  if (substringCandidates.length === 1) return { cmd: substringCandidates[0], remaining: tokens.slice(1) };
+  if (substringCandidates.length === 1) return { cmd: substringCandidates[0]!, remaining: tokens.slice(1) };
   return { ambiguous: true, candidates: substringCandidates };
 }
 
@@ -93,7 +123,7 @@ function resolveCommand(tokens, M) {
 // authoring convention for a genuinely required flag is "(required)" in the
 // label text (e.g. `backend chart`/`backend visualize`'s --symbol) -- use
 // that explicit signal instead of guessing from the default value.
-function isRequiredFlag(meta) {
+function isRequiredFlag(meta: ChatFlagMeta): boolean {
   if (meta.t === 'yn') return false;
   return /\(required\)/i.test(meta.lbl || '');
 }
@@ -105,7 +135,7 @@ function isRequiredFlag(meta) {
 // existing "type a value not in the cached universe" precedent the picker
 // overlay already allows (e.g. for `ingest`, which can fetch a brand-new
 // symbol), so chat input is never more restrictive than the picker.
-function matchUniverse(token, universe) {
+function matchUniverse(token: string, universe?: Array<{ symbol: string }> | null): string | null {
   const needle = String(token || '').toLowerCase();
   if (!needle) return null;
   const list = universe || [];
@@ -116,7 +146,7 @@ function matchUniverse(token, universe) {
   return token.toUpperCase();
 }
 
-function matchSelOption(token, meta) {
+function matchSelOption(token: string, meta: ChatFlagMeta): string | null {
   const needle = String(token || '').toLowerCase();
   let rawOpts = meta.opts || meta.options;
   if (typeof rawOpts === 'function') {
@@ -136,19 +166,19 @@ function matchSelOption(token, meta) {
 // still need a value -- skipping flags that already have a non-empty
 // default (those are optional; chat input only needs to supply what the
 // flag-grid panel would otherwise require you to fill in by hand).
-function resolveFlags(cmd, tokens, universes = {}) {
+function resolveFlags(cmd: ChatCommand, tokens: string[], universes: ChatUniverses = {}): { flagValues: Record<string, unknown>; missing: string[] } {
   const { symbolUniverse = [], strategyUniverse = [] } = universes;
-  const flagValues = defaultFlagValues(cmd);
+  const flagValues: Record<string, unknown> = defaultFlagValues(cmd);
   const flagKeys = Object.keys(cmd.flags || {});
-  const assigned = new Set(); // keys explicitly set via "--flag value" in this parse
-  const bare = [];
+  const assigned = new Set<string>(); // keys explicitly set via "--flag value" in this parse
+  const bare: string[] = [];
 
   for (let i = 0; i < tokens.length; i += 1) {
-    const tok = tokens[i];
+    const tok = tokens[i]!;
     if (tok.startsWith('--')) {
       const key = flagKeys.find((k) => k.toLowerCase() === tok.toLowerCase());
       if (!key) continue; // unknown flag token -- ignore rather than fail the whole parse
-      const meta = cmd.flags[key];
+      const meta = cmd.flags![key]!;
       if (meta.t === 'yn') {
         flagValues[key] = true;
         assigned.add(key);
@@ -184,16 +214,17 @@ function resolveFlags(cmd, tokens, universes = {}) {
   let bareIdx = 0;
   for (const key of flagKeys) {
     if (bareIdx >= bare.length) break;
-    const meta = cmd.flags[key];
+    const meta = cmd.flags![key]!;
     if (meta.t === 'yn' || assigned.has(key)) continue;
+    const bareTok = bare[bareIdx]!;
     if (meta.pickSymbol) {
-      flagValues[key] = matchUniverse(bare[bareIdx], symbolUniverse);
+      flagValues[key] = matchUniverse(bareTok, symbolUniverse);
       bareIdx += 1;
     } else if (meta.pickStrategy) {
-      flagValues[key] = matchUniverse(bare[bareIdx], strategyUniverse);
+      flagValues[key] = matchUniverse(bareTok, strategyUniverse);
       bareIdx += 1;
     } else if (meta.t === 'sel') {
-      const match = matchSelOption(bare[bareIdx], meta);
+      const match = matchSelOption(bareTok, meta);
       if (match !== null) {
         flagValues[key] = match;
         bareIdx += 1;
@@ -206,7 +237,7 @@ function resolveFlags(cmd, tokens, universes = {}) {
   }
 
   const missing = flagKeys.filter((key) => {
-    const meta = cmd.flags[key];
+    const meta = cmd.flags![key]!;
     if (!isRequiredFlag(meta)) return false;
     const v = flagValues[key];
     return v === undefined || v === null || String(v).trim() === '';
@@ -221,10 +252,10 @@ function resolveFlags(cmd, tokens, universes = {}) {
 // dropdown is a discoverability aid, not a parse, so ambiguity is fine here.
 // An empty query returns the first `limit` manifest commands as-typed (lets
 // a bare "/" show something useful instead of an empty list).
-function suggestCommands(M, query, limit = 6) {
+function suggestCommands(M: ChatCategory[] | null | undefined, query: unknown, limit = 6) {
   const commands = allCommands(M);
   const needle = String(query || '').trim().toLowerCase();
-  const toRow = (cmd) => ({ id: cmd.id, label: cmd.label, desc: cmd.desc });
+  const toRow = (cmd: ChatCommand) => ({ id: cmd.id, label: cmd.label, desc: cmd.desc });
   if (!needle) return commands.slice(0, limit).map(toRow);
 
   const prefix = [];
@@ -239,7 +270,7 @@ function suggestCommands(M, query, limit = 6) {
 }
 
 // Top-level entry point: text -> {ok, cmd, flagValues} | {ok:false, reason, candidates?, missing?}.
-function parseChatInput(text, M, universes = {}) {
+function parseChatInput(text: unknown, M: ChatCategory[] | null | undefined, universes: ChatUniverses = {}) {
   const tokens = tokenize(text);
   if (tokens.length === 0) return { ok: false, reason: 'empty' };
 

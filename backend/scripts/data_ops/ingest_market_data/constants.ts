@@ -10,7 +10,7 @@ const {
   YAHOO_FX_SYMBOLS,
 } = require('../../../../shared/lib/market/provider_symbols.ts');
 
-const SUPPORTED_INTERVALS = {
+const SUPPORTED_INTERVALS: Record<string, number> = {
   '1m':  1  * 60 * 1000,
   '5m':  5  * 60 * 1000,
   '15m': 15 * 60 * 1000,
@@ -29,22 +29,22 @@ const SUPPORTED_INTERVALS = {
 // an APPROXIMATE 30d*n span used only for ordering/freshness — actual monthly
 // bucketing is calendar-based, see bucketStartFor). For 'w'/'mo' a `calendar`
 // flag marks that bucketStartFor must use calendar logic, not fixed-ms.
-const UNIT_MS = { m: 60 * 1000, h: 60 * 60 * 1000, d: 24 * 60 * 60 * 1000, w: 7 * 24 * 60 * 60 * 1000 };
-function parseTimeframe(tf) {
+const UNIT_MS: Record<string, number> = { m: 60 * 1000, h: 60 * 60 * 1000, d: 24 * 60 * 60 * 1000, w: 7 * 24 * 60 * 60 * 1000 };
+function parseTimeframe(tf: unknown): { unit: string; n: number; ms: number; calendar?: 'w' | 'mo' } | null {
   const match = /^(\d+)(mo|m|h|d|w)$/.exec(String(tf == null ? '' : tf).trim());
   if (!match) return null;
-  const n = parseInt(match[1], 10);
-  const unit = match[2];
+  const n = parseInt(match[1]!, 10);
+  const unit = match[2]!;
   if (!Number.isInteger(n) || n <= 0) return null;
-  if (unit === 'mo') return { unit, n, ms: n * 30 * UNIT_MS.d, calendar: 'mo' };
-  if (unit === 'w') return { unit, n, ms: n * UNIT_MS.w, calendar: 'w' };
-  return { unit, n, ms: n * UNIT_MS[unit] };
+  if (unit === 'mo') return { unit, n, ms: n * 30 * UNIT_MS['d']!, calendar: 'mo' };
+  if (unit === 'w') return { unit, n, ms: n * UNIT_MS['w']!, calendar: 'w' };
+  return { unit, n, ms: n * (UNIT_MS[unit] ?? 0) };
 }
 
 // Millisecond span of a timeframe (for ordering/freshness/aggregation arithmetic).
 // Fast-paths the canonical map, falls back to the parser for custom timeframes.
-function parseTimeframeMs(tf) {
-  if (Object.prototype.hasOwnProperty.call(SUPPORTED_INTERVALS, tf)) return SUPPORTED_INTERVALS[tf];
+function parseTimeframeMs(tf: string): number | null {
+  if (Object.prototype.hasOwnProperty.call(SUPPORTED_INTERVALS, tf)) return SUPPORTED_INTERVALS[tf] ?? null;
   const parsed = parseTimeframe(tf);
   return parsed ? parsed.ms : null;
 }
@@ -54,8 +54,8 @@ function parseTimeframeMs(tf) {
 // '1w'/'1mo'/'2w'/'3mo' line up with real calendar periods instead of fixed
 // 7-day/30-day windows anchored to the Unix epoch (which is a Thursday). All
 // other timeframes use a deterministic fixed-ms floor from the epoch.
-const MONDAY_ANCHOR_MS = 4 * UNIT_MS.d; // 1970-01-05T00:00:00Z, the first Monday after the epoch
-function bucketStartFor(openTimeMs, tf) {
+const MONDAY_ANCHOR_MS = 4 * UNIT_MS['d']!; // 1970-01-05T00:00:00Z, the first Monday after the epoch
+function bucketStartFor(openTimeMs: number, tf: string): number {
   const parsed = parseTimeframe(tf);
   if (!parsed) {
     const ms = SUPPORTED_INTERVALS[tf];
@@ -63,9 +63,9 @@ function bucketStartFor(openTimeMs, tf) {
     return Math.floor(openTimeMs / ms) * ms;
   }
   if (parsed.calendar === 'w') {
-    const weeksSinceAnchor = Math.floor((openTimeMs - MONDAY_ANCHOR_MS) / UNIT_MS.w);
+    const weeksSinceAnchor = Math.floor((openTimeMs - MONDAY_ANCHOR_MS) / UNIT_MS['w']!);
     const blockStartWeek = Math.floor(weeksSinceAnchor / parsed.n) * parsed.n;
-    return MONDAY_ANCHOR_MS + blockStartWeek * UNIT_MS.w;
+    return MONDAY_ANCHOR_MS + blockStartWeek * UNIT_MS['w']!;
   }
   if (parsed.calendar === 'mo') {
     const d = new Date(openTimeMs);
@@ -77,7 +77,7 @@ function bucketStartFor(openTimeMs, tf) {
 }
 
 // Yahoo's max lookback per interval
-const YAHOO_MAX_DAYS = {
+const YAHOO_MAX_DAYS: Record<string, number> = {
   '5m': 60,
   '15m': 60, 
   '30m': 60,
@@ -90,7 +90,7 @@ const YAHOO_MAX_DAYS = {
 
 // Choose the finest Yahoo base interval that fits the requested days.
 // Returns { base: '<yahoo_interval>', effectiveDays: <number> }
-function selectYahooBase(timeframes, historyDays) {
+function selectYahooBase(timeframes: string[], historyDays: number): { base: string; effectiveDays: number } {
   const ORDER = ['5m', '15m', '30m', '1h', '4h', '1d', '1w', '1mo'];
   // Finest timeframe the caller actually needs
   const finest = ORDER.find(iv => timeframes.includes(iv));

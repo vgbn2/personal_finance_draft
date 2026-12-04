@@ -2,45 +2,63 @@
 
 const { stripAnsi } = require('../../shared/lib/ui/ansi.ts');
 
-function splitWords(str) {
+type SelectOption = string | { label: string; value: unknown };
+
+interface FlagMeta {
+  t?: string;
+  def?: unknown;
+  opts?: SelectOption[];
+}
+
+interface ExecCommand {
+  id: string;
+  flags?: Record<string, FlagMeta>;
+}
+
+interface UniverseEntry {
+  symbol: string;
+  family?: string;
+  market?: string;
+  sector?: string;
+  category?: string;
+}
+
+interface PickerRow {
+  type: 'custom' | 'header' | 'item';
+  value?: string;
+  groupKey: string | null;
+  label?: string;
+}
+
+function splitWords(str: unknown): string[] {
   return String(str || '').trim().split(/\s+/).filter(Boolean);
 }
 
-// The static dashboard manifest sometimes ships a single placeholder option
-// (e.g. opts:['<registered strategies>']) for flags whose real choices are
-// only known at runtime (registered strategies, etc). Treat those as free
-// text rather than cycling through the literal placeholder string. Once
-// loadStrategyOptions() resolves real entries, the manifest swaps the
-// placeholder array for the real one and this never fires for --strategy
-// again — it stays as a safety net for a genuinely empty registry.
-function isPlaceholderSelect(meta) {
+function isPlaceholderSelect(meta: FlagMeta | null | undefined): boolean {
   return !!meta && meta.t === 'sel' && Array.isArray(meta.opts) &&
-    meta.opts.length === 1 && /^</.test(meta.opts[0]);
+    meta.opts.length === 1 && typeof meta.opts[0] === 'string' && /^</.test(meta.opts[0]);
 }
 
-function defaultFlagValues(cmd) {
-  const values = {};
+function defaultFlagValues(cmd: ExecCommand | null | undefined): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
   for (const [key, meta] of Object.entries((cmd && cmd.flags) || {})) {
     values[key] = meta.def;
   }
   return values;
 }
 
-// 'sel' opts are either plain strings or { label, value } pairs (the latter
-// for registry-backed flags where the stored/CLI value, e.g. a strategy file
-// path, differs from what should be displayed).
-function optionValue(opt) {
+function optionValue(opt: SelectOption): unknown {
   return (opt && typeof opt === 'object') ? opt.value : opt;
 }
 
-function optionLabel(meta, value) {
+function optionLabel(meta: FlagMeta | null | undefined, value: unknown): unknown {
   const opts = (meta && meta.opts) || [];
   const found = opts.find((opt) => optionValue(opt) === value);
   if (found && typeof found === 'object') return found.label;
   return value;
 }
 
-function cycleOption(meta, current, dir) {
+function cycleOption(meta: FlagMeta | null | undefined, current: unknown, dir: number): unknown {
   const opts = (meta && meta.opts) || [];
   if (opts.length === 0) return current;
   const values = opts.map(optionValue);
@@ -50,23 +68,18 @@ function cycleOption(meta, current, dir) {
   return values[idx];
 }
 
-// Mirrors the legacy TUI's tui/manifest.js getRegisteredStrategies(): same
-// canonical data source (commands/strategies/strategy.js), but the dashboard
-// renders its own plain-text flag boxes (no ANSI passthrough), so the
-// embedded [ON]/[OFF] color codes in registeredStrategyOptions()'s labels
-// are stripped rather than reproduced.
-function loadStrategyOptions() {
+function loadStrategyOptions(): Array<{ label: string; value: unknown }> {
   try {
-    const { registeredStrategyOptions } = require('../cli/commands/strategies/strategy.ts');
+    const { registeredStrategyOptions } = require('../cli/commands/strategies/strategy.ts') as {
+      registeredStrategyOptions: () => Array<{ label: string; value: unknown }>;
+    };
     return registeredStrategyOptions().map((opt) => ({ label: stripAnsi(opt.label), value: opt.value }));
   } catch {
     return [];
   }
 }
 
-// Boolean (yn) flags are presence-only switches (pushed bare when true,
-// omitted when false); sel/txt flags pass `--flag value` when non-blank.
-function buildArgv(cmd, flagValues) {
+function buildArgv(cmd: ExecCommand, flagValues?: Record<string, unknown> | null): string[] {
   const argv = splitWords(cmd.id);
   const values = flagValues || {};
   for (const [key, meta] of Object.entries((cmd && cmd.flags) || {})) {
@@ -88,21 +101,20 @@ function buildArgv(cmd, flagValues) {
 // the palette; this just classifies the 4 states buildCockpitModel()'s
 // status fields actually produce ('available'/'ok' -> good, 'warn' -> warn,
 // anything else incl. 'unavailable' -> bad).
-function healthDot(state) {
+function healthDot(state: unknown): { tone: 'good' | 'warn' | 'bad'; glyph: string } {
   if (state === 'available' || state === 'ok') return { tone: 'good', glyph: '●' };
   if (state === 'warn') return { tone: 'warn', glyph: '◐' };
   return { tone: 'bad', glyph: '●' };
 }
 
-// Lazy + memoized: requiring commands/operational/status.js pulls in the TUI
-// prompt stack, which is only needed the first time the dashboard header
-// actually asks for live health (tests that never call this never pay for it).
-let _buildCockpitModel = null;
+let _buildCockpitModel: (() => { status: { backend: string; cache: string; quote_provider: string } }) | null = null;
 
-function loadDashboardHealth() {
+function loadDashboardHealth(): { backend: string; cache: string; quote_provider: string } {
   try {
     if (!_buildCockpitModel) {
-      _buildCockpitModel = require('../cli/commands/operational/status.ts').buildCockpitModel;
+      _buildCockpitModel = (require('../cli/commands/operational/status.ts') as {
+        buildCockpitModel: () => { status: { backend: string; cache: string; quote_provider: string } };
+      }).buildCockpitModel;
     }
     const model = _buildCockpitModel();
     return { backend: model.status.backend, cache: model.status.cache, quote_provider: model.status.quote_provider };
@@ -111,16 +123,11 @@ function loadDashboardHealth() {
   }
 }
 
-// Same data source the legacy TUI's pickAssets() wizard uses (parses
-// configs/markets/data_sources.yaml's universe_matrix grid + merges anything
-// already in the backtest-history cache), carrying family/market/sector --
-// the depth needed for the same category/sector grouping pickAssets() shows.
-// That wizard is gated on isRichTerminal() and never fires against the
-// dashboard's piped, non-TTY child spawns, so this powers the Ink dashboard's
-// own modal picker overlay instead (see buildSymbolPickerRows below).
-async function loadFullSymbolUniverse() {
+async function loadFullSymbolUniverse(): Promise<Array<{ symbol: string; category: string; sector: string }>> {
   try {
-    const { get_Full_Universe_Symbols } = require('../cli/lib/utils.ts');
+    const { get_Full_Universe_Symbols } = require('../cli/lib/utils.ts') as {
+      get_Full_Universe_Symbols: () => Promise<UniverseEntry[]>;
+    };
     const universe = await get_Full_Universe_Symbols();
     return universe.map((u) => ({
       symbol: u.symbol,
@@ -143,7 +150,7 @@ async function loadFullSymbolUniverse() {
 // in the cache yet) -- the picker is an enhanced browser, not a restriction.
 const MARKET_FAMILIES = ['ALL', 'CRYPTO', 'FX', 'COMMODITIES', 'INDICES', 'EQUITIES'];
 
-function buildSymbolPickerRows(universe, query, marketFilter = 'ALL') {
+function buildSymbolPickerRows(universe: UniverseEntry[] | null | undefined, query: unknown, marketFilter = 'ALL'): PickerRow[] {
   const list = universe || [];
   const q = String(query || '').trim().toLowerCase();
   const targetMarket = String(marketFilter || 'ALL').toUpperCase();
@@ -161,21 +168,23 @@ function buildSymbolPickerRows(universe, query, marketFilter = 'ALL') {
     );
   });
 
-  const groups = new Map();
+  const groups = new Map<string, { category: string; sector: string; items: UniverseEntry[] }>();
   for (const u of filtered) {
-    const groupKey = `${u.category}::${u.sector}`;
-    if (!groups.has(groupKey)) groups.set(groupKey, { category: u.category, sector: u.sector, items: [] });
-    groups.get(groupKey).items.push(u);
+    const cat = u.category || 'OTHER';
+    const sec = u.sector || 'Uncategorized';
+    const groupKey = `${cat}::${sec}`;
+    if (!groups.has(groupKey)) groups.set(groupKey, { category: cat, sector: sec, items: [] });
+    groups.get(groupKey)!.items.push(u);
   }
 
-  const rows = [];
+  const rows: PickerRow[] = [];
   const trimmedQuery = String(query || '').trim();
   const exactMatch = q && list.some((u) => u.symbol.toLowerCase() === q);
   if (trimmedQuery && !exactMatch) {
     rows.push({ type: 'custom', value: trimmedQuery.toUpperCase(), groupKey: null });
   }
   [...groups.keys()].sort().forEach((groupKey) => {
-    const { category, sector, items } = groups.get(groupKey);
+    const { category, sector, items } = groups.get(groupKey)!;
     rows.push({ type: 'header', groupKey, label: `${category} — ${sector}` });
     items.slice().sort((a, b) => a.symbol.localeCompare(b.symbol))
       .forEach((u) => rows.push({ type: 'item', value: u.symbol, groupKey }));
@@ -183,15 +192,11 @@ function buildSymbolPickerRows(universe, query, marketFilter = 'ALL') {
   return rows;
 }
 
-function groupValuesFor(rows, groupKey) {
-  return rows.filter((r) => r.type === 'item' && r.groupKey === groupKey).map((r) => r.value);
+function groupValuesFor(rows: PickerRow[], groupKey: string): string[] {
+  return rows.filter((r) => r.type === 'item' && r.groupKey === groupKey && r.value).map((r) => r.value!);
 }
 
-// Tri-state toggle: if every value in `values` is already in `set`, removes
-// them all (uncheck-all); otherwise adds every one that's missing (check the
-// rest). Matches the legacy multi-select's sector-header / "select all"
-// toggle semantics exactly.
-function toggleSet(set, values) {
+function toggleSet<T>(set: Iterable<T>, values: T[]): Set<T> {
   const next = new Set(set);
   const allIn = values.length > 0 && values.every((v) => next.has(v));
   if (allIn) values.forEach((v) => next.delete(v));
@@ -199,25 +204,13 @@ function toggleSet(set, values) {
   return next;
 }
 
-// Where the picker's highlight should land right after a query changes
-// (typing or backspacing). Multi-select fields can land on a header (Space
-// toggles the whole group), so 0 is always fine there. Single-select fields
-// can't act on a header at all (Enter only commits an item/custom row), and
-// a header is often literally the first row whenever the query exactly
-// matches one symbol -- without this, typing a full ticker and pressing
-// Enter would silently do nothing.
-function firstSelectableIndex(rows, multi) {
+function firstSelectableIndex(rows: PickerRow[], multi: boolean): number {
   if (multi) return 0;
   const idx = rows.findIndex((r) => r.type !== 'header');
   return idx === -1 ? 0 : idx;
 }
 
-// Same matching rule the dashboard uses to decide between the in-pane spawn
-// path and the unmount+inherit-TTY path: prefix match, not a whole-word
-// match (e.g. an INTERACTIVE_CMDS entry of 'run' matches any cmdStr starting
-// with "run"). Extracted so the AI-testable safety harness can exercise the
-// exact same allowlist instead of re-deriving a second copy that could drift.
-function isInteractiveCmd(cmdStr, interactiveCmds) {
+function isInteractiveCmd(cmdStr: string, interactiveCmds: Iterable<string>): boolean {
   return Array.from(interactiveCmds).some((ic) => {
     if (ic === 'mt5') {
       return cmdStr === 'mt5';
@@ -226,24 +219,11 @@ function isInteractiveCmd(cmdStr, interactiveCmds) {
   });
 }
 
-// Reads backfill-daemon's status file and returns it ONLY when it describes
-// a live, actively-progressing run -- regardless of whether the dashboard
-// itself started that process (a separate terminal, or the Docker `backfill`
-// service, write the exact same file). Returns null for: file missing/
-// unparseable, the writer's PID no longer exists (process.kill(pid,0) is the
-// standard cross-platform liveness probe -- it never actually signals
-// anything when the signal number is 0, just checks permission/existence),
-// or a status that isn't 'running'/'sleeping' (idle/stopped = nothing to show).
-// Known limitation: if a process crashed without the SIGINT/SIGTERM handler
-// running (so status stayed 'running') AND the OS later reuses that exact
-// PID for an unrelated process before this is next read, this would show a
-// stale phantom entry -- accepted as a low-probability, cosmetic-only risk
-// (it only affects this read-only progress display, nothing it gates).
-function readDaemonStatus(statusPath) {
-  const fs = require('node:fs');
-  let parsed;
+function readDaemonStatus(statusPath: string): Record<string, unknown> | null {
+  const fs = require('node:fs') as typeof import('node:fs');
+  let parsed: Record<string, unknown>;
   try {
-    parsed = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    parsed = JSON.parse(fs.readFileSync(statusPath, 'utf8')) as Record<string, unknown>;
   } catch {
     return null;
   }
@@ -257,8 +237,7 @@ function readDaemonStatus(statusPath) {
   return parsed;
 }
 
-// Small fixed-width ASCII bar for the header strip -- e.g. renderProgressBar(3,10) -> '███░░░░░░░'.
-function renderProgressBar(completed, total, width = 10) {
+function renderProgressBar(completed: number, total: number, width = 10): string {
   if (!Number.isFinite(total) || total <= 0) return '░'.repeat(width);
   const ratio = Math.max(0, Math.min(1, completed / total));
   const filled = Math.round(ratio * width);

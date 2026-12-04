@@ -203,21 +203,22 @@ const HELP_TOPICS = {
 const IS_DEBUG = process.argv.includes('--debug') || process.env.SOVEREIGN_DEBUG === 'true';
 
 const logger = {
-  info: (msg) => console.log(`[INFO] ${msg}`),
-  warn: (msg) => console.warn(A.c(A.YELLOW, `[WARN] ${msg}`)),
-  error: (msg, err) => {
+  info: (msg: unknown) => console.log(`[INFO] ${msg}`),
+  warn: (msg: unknown) => console.warn(A.c(A.YELLOW, `[WARN] ${msg}`)),
+  error: (msg: unknown, err?: unknown) => {
     console.error(A.c(A.RED, `[ERROR] ${msg}`));
     if (IS_DEBUG && err) {
-      console.error(A.c(A.DIM, err.stack || err));
+      const detail = err instanceof Error ? (err.stack || err.message) : err;
+      console.error(A.c(A.DIM, detail));
     }
   },
-  debug: (msg, data) => {
+  debug: (msg: unknown, data?: unknown) => {
     if (IS_DEBUG) {
       console.log(A.c(A.CYAN, `[DEBUG] ${msg}`));
       if (data) console.log(JSON.stringify(data, null, 2));
     }
   },
-  trace: (label, fn) => {
+  trace: <T>(label: string, fn: () => T): T => {
     if (!IS_DEBUG) return fn();
     const start = Date.now();
     logger.debug(`Starting: ${label}`);
@@ -227,21 +228,23 @@ const logger = {
   }
 };
 
-function usage() {
+function usage(): void {
   pageText(helpText('overview'), []);
 }
 
-function helpText(topic) {
-  return (HELP_TOPICS[topic] || HELP_TOPICS.overview).join('\n');
+function helpText(topic: string): string {
+  const topics = HELP_TOPICS as Record<string, string[]>;
+  return (topics[topic] || HELP_TOPICS.overview).join('\n');
 }
 
-function pageText(text, args) {
-  if (process.platform === 'win32' || hasFlag(args, '--no-pager') || hasFlag(args, '--json') || !process.stdout.isTTY) {
+function pageText(text: string, args: string[]): void {
+  const platform: string = process.platform;
+  if (platform === 'win32' || hasFlag(args, '--no-pager') || hasFlag(args, '--json') || !process.stdout.isTTY) {
     console.log(text);
     return;
   }
-  const pager = process.platform === 'win32' ? 'more.com' : 'less';
-  const result = spawnSync(pager, process.platform === 'win32' ? [] : ['-R'], {
+  const pager = platform === 'win32' ? 'more.com' : 'less';
+  const result = spawnSync(pager, platform === 'win32' ? [] : ['-R'], {
     input: text,
     stdio: ['pipe', 'inherit', 'inherit'],
     shell: false,
@@ -251,13 +254,13 @@ function pageText(text, args) {
   }
 }
 
-function optionValue(args, name, fallback = null) {
+function optionValue(args: string[], name: string, fallback: string | null = null): string | null {
   const index = args.indexOf(name);
   if (index === -1 || index + 1 >= args.length) return fallback;
-  return args[index + 1];
+  return args[index + 1] ?? fallback;
 }
 
-function hasFlag(args, name) {
+function hasFlag(args: string[], name: string): boolean {
   return args.includes(name);
 }
 
@@ -266,7 +269,7 @@ function hasFlag(args, name) {
 // here so existing callers/tests in this module keep working unchanged.
 const { stripFlagValue } = require('../../../shared/lib/runtime/backend_bridge.ts');
 
-function printPayload(payload, args) {
+function printPayload(payload: Record<string, unknown>, args: string[]): void {
   if (hasFlag(args, '--json')) {
     console.log(JSON.stringify(payload, null, 2));
     return;
@@ -277,14 +280,27 @@ function printPayload(payload, args) {
   }
 }
 
-function shouldAnimate(args = []) {
-  return process.stdout.isTTY
+function shouldAnimate(args: string[] = []): boolean {
+  return Boolean(process.stdout.isTTY)
     && !hasFlag(args, '--json')
     && !hasFlag(args, '--no-spinner')
     && !hasFlag(args, '--quiet');
 }
 
-async function withLoadingAnimation(label, task, args = [], options = {}) {
+interface LoadingAnimationOptions {
+  enabled?: boolean;
+  stream?: { write: (chunk: string) => unknown };
+  frames?: string[];
+  intervalMs?: number;
+  suffix?: string;
+}
+
+async function withLoadingAnimation<T>(
+  label: string,
+  task: () => Promise<T> | T,
+  args: string[] = [],
+  options: LoadingAnimationOptions = {}
+): Promise<T> {
   const enabled = options.enabled !== undefined ? options.enabled : shouldAnimate(args);
   if (!enabled) return await task();
 
@@ -324,7 +340,7 @@ function currentPhaseLabel() {
   }
 }
 
-function formatHumanNumber(value) {
+function formatHumanNumber(value: unknown): unknown {
   if (typeof value !== 'number' || !Number.isFinite(value)) return value;
   if (Number.isInteger(value)) return value;
   
@@ -339,7 +355,7 @@ function formatHumanNumber(value) {
   return Number(value.toFixed(3));
 }
 
-function formatHumanPayload(payload) {
+function formatHumanPayload(payload: unknown): unknown {
   if (Array.isArray(payload)) return payload.map(formatHumanPayload);
   if (payload && typeof payload === 'object') {
     return Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, formatHumanPayload(value)]));
@@ -347,7 +363,7 @@ function formatHumanPayload(payload) {
   return formatHumanNumber(payload);
 }
 
-function renderHumanValue(value) {
+function renderHumanValue(value: unknown): unknown {
   if (value && typeof value === 'object') {
     return '\n' + JSON.stringify(formatHumanPayload(value), null, 2)
       .split('\n')
@@ -357,22 +373,22 @@ function renderHumanValue(value) {
   return formatHumanNumber(value);
 }
 
-function safeReadJson(filePath) {
+function safeReadJson(filePath: string): unknown {
   try {
     if (!fs.existsSync(filePath)) return null;
     return JSON.parse(fs.readFileSync(filePath, 'utf8'));
   } catch (error) {
-    return { error: error.message, file_path: filePath };
+    return { error: error instanceof Error ? error.message : String(error), file_path: filePath };
   }
 }
 
-function labelState(ok, warn = false) {
+function labelState(ok: unknown, warn = false): 'error' | 'warn' | 'ok' {
   if (ok === false) return 'error';
   if (warn) return 'warn';
   return 'ok';
 }
 
-function numericOption(args, name, fallback) {
+function numericOption(args: string[], name: string, fallback: number): number {
   const raw = optionValue(args, name, null);
   if (raw === null) return fallback;
   const value = Number(raw);
@@ -380,13 +396,38 @@ function numericOption(args, name, fallback) {
 }
 
 
-function collectFamilyUniverseEntries(familyPath, family, seen, universe) {
+interface UniverseSymbolEntry {
+  symbol: string;
+  family: string;
+  market: string | null;
+  sector: string | null;
+  coordinate_id: string | null;
+}
+
+interface HistorySourceEntry {
+  symbol?: string;
+  underlying?: string;
+  series?: string;
+  metric?: string;
+  event?: string;
+  family?: string;
+  config_market?: string;
+  config_sector?: string;
+  coordinate_id?: string;
+}
+
+function collectFamilyUniverseEntries(
+  familyPath: string,
+  family: string,
+  seen: Set<string>,
+  universe: UniverseSymbolEntry[]
+): void {
   if (!fs.statSync(familyPath).isDirectory()) return;
   const historyPath = path.join(familyPath, 'backtest_history.json');
   if (!fs.existsSync(historyPath)) return;
   try {
-    const data = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
-    (data.sources || []).forEach(s => {
+    const data = JSON.parse(fs.readFileSync(historyPath, 'utf8')) as { sources?: HistorySourceEntry[] };
+    (data.sources || []).forEach((s: HistorySourceEntry) => {
       const symbol = s.symbol || s.underlying || s.series || s.metric || s.event;
       if (!symbol) return;
       const key = `${s.family || family}:${symbol}`;
@@ -405,60 +446,58 @@ function collectFamilyUniverseEntries(familyPath, family, seen, universe) {
   }
 }
 
-function get_Current_Universe_Symbols() {
+function get_Current_Universe_Symbols(): UniverseSymbolEntry[] {
   try {
     if (!fs.existsSync(DEFAULT_HISTORY)) return [];
-    const universe = [];
-    const seen = new Set();
+    const universe: UniverseSymbolEntry[] = [];
+    const seen = new Set<string>();
     const families = fs.readdirSync(DEFAULT_HISTORY);
     for (const family of families) {
       collectFamilyUniverseEntries(path.join(DEFAULT_HISTORY, family), family, seen, universe);
     }
     return universe;
-  } catch (e) {
+  } catch {
     return [];
   }
 }
 
-function addGridUniverseSymbols(grid, family, add) {
+type AddUniverseFn = (symbol: string, family: string, market?: string | null, sector?: string | null) => void;
+
+function addGridUniverseSymbols(grid: unknown, family: string, add: AddUniverseFn): void {
   if (!grid || typeof grid !== 'object') return;
   for (const [market, sectors] of Object.entries(grid)) {
     if (!sectors || typeof sectors !== 'object') continue;
-    for (const [sector, symbols] of Object.entries(sectors)) {
+    for (const [sector, symbols] of Object.entries(sectors as Record<string, unknown>)) {
       if (!Array.isArray(symbols)) continue;
-      symbols.forEach((sym) => add(sym, family, market, sector));
+      symbols.forEach((sym: unknown) => {
+        if (typeof sym === 'string') add(sym, family, market, sector);
+      });
     }
   }
 }
 
-function mergeHistoryUniverseSymbols(add, tradeable) {
+function mergeHistoryUniverseSymbols(add: AddUniverseFn, tradeable: Set<string>): void {
   if (!fs.existsSync(DEFAULT_HISTORY)) return;
   try {
     const families = fs.readdirSync(DEFAULT_HISTORY);
     for (const family of families) {
       const histPath = path.join(DEFAULT_HISTORY, family, 'backtest_history.json');
       if (!fs.existsSync(histPath)) continue;
-      const data = JSON.parse(fs.readFileSync(histPath, 'utf8'));
-      (data.sources || []).forEach(s => {
+      const data = JSON.parse(fs.readFileSync(histPath, 'utf8')) as { sources?: HistorySourceEntry[] };
+      (data.sources || []).forEach((s: HistorySourceEntry) => {
         const sym = s.symbol || s.underlying || s.series || s.metric || s.event;
         if (sym && tradeable.has(s.family || family)) add(sym, s.family || family);
       });
     }
-  } catch (e) { /* ignore */ }
+  } catch { /* ignore */ }
 }
 
-/**
- * Returns every symbol from data_sources.yaml PLUS anything already in
- * backtest_history.json that isn't in the config.
- * Tradeable families only (excludes weather, flight, onchain, etc.).
- * Returns enriched objects: { symbol, family, market, sector, coordinate_id }.
- */
-async function get_Full_Universe_Symbols() {
+async function get_Full_Universe_Symbols(): Promise<UniverseSymbolEntry[]> {
   const TRADEABLE = new Set(['equities','indices','commodities','fx','crypto','macro','pmi','sentiment','reserves','holdings','equities_options','stock_options','prediction_market']);
-  const seen = new Set();
-  const universe = [];
+  const seen = new Set<string>();
+  const universe: UniverseSymbolEntry[] = [];
 
-  const add = (symbol, family, market = null, sector = null) => {
+  const add: AddUniverseFn = (symbol, family, market = null, sector = null) => {
     if (!symbol || seen.has(symbol)) return;
     seen.add(symbol);
     const coordinate_id = market && sector ? `${market}-${sector}-${symbol}`.toUpperCase() : (market ? `${market}-${symbol}`.toUpperCase() : symbol);
@@ -472,7 +511,12 @@ async function get_Full_Universe_Symbols() {
       path.join(REPO_ROOT, 'configs', 'markets', 'data_sources.yaml'),
     ].find((candidate) => require('node:fs').existsSync(candidate));
     if (!yamlPath) throw new Error('Market data sources config not found');
-    const config = await loadMarketConfig(yamlPath);
+    const config = await loadMarketConfig(yamlPath) as Record<string, {
+      enabled?: boolean;
+      universe_matrix?: { grid?: unknown };
+      symbols?: unknown[];
+      series?: unknown[];
+    }>;
 
     for (const [family, data] of Object.entries(config)) {
       if (!TRADEABLE.has(family) || !data.enabled) continue;
@@ -485,7 +529,9 @@ async function get_Full_Universe_Symbols() {
       // Handle raw symbols/series list
       const rawList = data.symbols || data.series || [];
       if (Array.isArray(rawList)) {
-        rawList.forEach(sym => add(sym, family));
+        rawList.forEach((sym: unknown) => {
+          if (typeof sym === 'string') add(sym, family);
+        });
       }
     }
   } catch (e) {
@@ -498,13 +544,8 @@ async function get_Full_Universe_Symbols() {
   return universe;
 }
 
-/**
- * Attempts to resolve short symbols (BTC) to canonical ones (BTCUSDT)
- * based on the active universe.
- */
-
-function buildStatusLine(authEmail) {
-  const backendOk = BACKEND_CANDIDATES.some(c => fs.existsSync(c));
+function buildStatusLine(authEmail?: string | null): string {
+  const backendOk = BACKEND_CANDIDATES.some((c: string) => fs.existsSync(c));
   const cacheOk = fs.existsSync(DEFAULT_SNAPSHOT);
   const backendLabel = backendOk ? A.c(A.GREEN, 'OK') : A.c(A.RED, 'Missing');
   const cacheLabel = cacheOk ? A.c(A.GREEN, 'Valid') : A.c(A.YELLOW, 'Empty');

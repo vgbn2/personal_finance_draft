@@ -1,7 +1,11 @@
 'use strict';
 
-const { buildRecordedAppleShadow } = require('./equity_3m_shadow.ts') as typeof import('./equity_3m_shadow.ts');
-const { buildAllRecordedFamilyShadows } = require('./recorded_family_shadows.ts') as typeof import('./recorded_family_shadows.ts');
+const { buildRecordedAppleShadow } = require('./equity_3m_shadow.ts') as {
+  buildRecordedAppleShadow: () => { rows?: any[]; [key: string]: any };
+};
+const { buildAllRecordedFamilyShadows } = require('./recorded_family_shadows.ts') as {
+  buildAllRecordedFamilyShadows: () => Array<{ rows?: any[]; [key: string]: any }>;
+};
 
 export interface ShadowRow {
   decision_state: string;

@@ -16,12 +16,15 @@ const {
 // file). Lazy-required at call time so this module never requires index.js at load time
 // (index.js requires this module at its own top level — a top-level require here would
 // be circular).
-function redactUrl(value) {
-  const { redactUrl: redact } = require('../index.ts');
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyRecord = Record<string, any>;
+
+function redactUrl(value: string): string {
+  const { redactUrl: redact } = require('../index.ts') as { redactUrl: (v: string) => string };
   return redact(value);
 }
 
-function impliedProbability(market) {
+function impliedProbability(market: AnyRecord): number | null {
   const values = [
     market.yes_bid,
     market.yes_ask,
@@ -41,7 +44,7 @@ function impliedProbability(market) {
   return average > 1 ? average / 100 : average;
 }
 
-async function fetchGoogleCustomSearchInterest(query) {
+async function fetchGoogleCustomSearchInterest(query: string): Promise<AnyRecord> {
   const apiKey = process.env.GOOGLE_API_KEY || process.env.GOOGLE_CUSTOM_SEARCH_API_KEY;
   const cx = process.env.GOOGLE_CSE_ID || process.env.GOOGLE_CUSTOM_SEARCH_ENGINE_ID;
   if (!apiKey || !cx) {
@@ -57,8 +60,8 @@ async function fetchGoogleCustomSearchInterest(query) {
   const payload = await fetchJson(url.toString());
   const totalResults = Number(payload?.searchInformation?.totalResults || 0);
   const items = Array.isArray(payload.items) ? payload.items : [];
-  const relevanceSignals = items.map((item) => String(item.title || item.snippet || '').toLowerCase());
-  const keywordHits = relevanceSignals.reduce((count, text) => count + (text.includes(String(query).toLowerCase()) ? 1 : 0), 0);
+  const relevanceSignals = items.map((item: AnyRecord) => String(item.title || item.snippet || '').toLowerCase());
+  const keywordHits = relevanceSignals.reduce((count: number, text: string) => count + (text.includes(String(query).toLowerCase()) ? 1 : 0), 0);
   const interestScore = Math.max(0, Math.min(1,
     (Math.log10(totalResults + 1) / 10) + (items.length / 50) + (keywordHits / 20),
   ));
@@ -77,12 +80,12 @@ async function fetchGoogleCustomSearchInterest(query) {
   };
 }
 
-function numberOrNull(value) {
+function numberOrNull(value: unknown): number | null {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function parseJsonList(value) {
+function parseJsonList(value: unknown): unknown[] {
   if (Array.isArray(value)) return value;
   if (typeof value !== 'string') return [];
   try {
@@ -93,13 +96,13 @@ function parseJsonList(value) {
   }
 }
 
-function eventKeywords(eventName, provider, config) {
+function eventKeywords(eventName: string, provider: string, config: AnyRecord): string[] {
   const mappings = config.prediction_market_keywords || {};
   const defaults = provider === 'polymarket' ? POLYMARKET_EVENT_KEYWORDS : KALSHI_EVENT_KEYWORDS;
   return mappings[eventName] || defaults[eventName] || [String(eventName || '').replace(/_/g, ' ')];
 }
 
-function matchesPredictionEvent(record, eventName, provider, config) {
+function matchesPredictionEvent(record: AnyRecord, eventName: string, provider: string, config: AnyRecord): boolean {
   const keywords = eventKeywords(eventName, provider, config).filter(Boolean);
   const text = [
     record.title,
@@ -113,7 +116,7 @@ function matchesPredictionEvent(record, eventName, provider, config) {
   return keywords.some((keyword) => text.includes(String(keyword).toLowerCase()));
 }
 
-function kalshiMarketRecord(eventName, market, sourceUrl) {
+function kalshiMarketRecord(eventName: string, market: AnyRecord, sourceUrl: string): AnyRecord {
   return {
     family: 'prediction_market',
     provider: 'kalshi',
@@ -133,7 +136,7 @@ function kalshiMarketRecord(eventName, market, sourceUrl) {
   };
 }
 
-async function fetchKalshiPredictionMarket(eventName, config) {
+async function fetchKalshiPredictionMarket(eventName: string, config: AnyRecord): Promise<AnyRecord | null> {
   const direct = String(eventName || '').trim();
   if (/^[A-Z0-9-]+$/.test(direct)) {
     const sourceUrl = `${KALSHI_API_BASE}/events/${direct}`;
@@ -145,14 +148,14 @@ async function fetchKalshiPredictionMarket(eventName, config) {
   url.searchParams.set('status', 'open');
   const payload = await fetchJson(url.toString());
   const markets = Array.isArray(payload?.markets) ? payload.markets : [];
-  const match = markets.find((market) => matchesPredictionEvent(market, eventName, 'kalshi', config));
+  const match = markets.find((market: AnyRecord) => matchesPredictionEvent(market, eventName, 'kalshi', config));
   if (!match) {
     return null;
   }
   return kalshiMarketRecord(eventName, match, redactUrl(url.toString()));
 }
 
-function parsePolymarketTokenIds(market = {}) {
+function parsePolymarketTokenIds(market: AnyRecord = {}): string[] {
   const candidates = [
     market.clobTokenIds,
     market.clob_token_ids,
@@ -168,13 +171,13 @@ function parsePolymarketTokenIds(market = {}) {
 
   const tokens = Array.isArray(market.tokens) ? market.tokens : [];
   const tokenIds = tokens
-    .map((token) => token.token_id || token.tokenId || token.id)
+    .map((token: AnyRecord) => token.token_id || token.tokenId || token.id)
     .map(String)
     .filter(Boolean);
   return [...new Set(tokenIds)];
 }
 
-function polymarketMarketRecord(eventName, market, sourceUrl) {
+function polymarketMarketRecord(eventName: string, market: AnyRecord, sourceUrl: string): AnyRecord {
   const price = numberOrNull(
     market.lastTradePrice ??
     market.last_trade_price ??
@@ -199,15 +202,22 @@ function polymarketMarketRecord(eventName, market, sourceUrl) {
   };
 }
 
-function polymarketHistoryPoints(payload) {
-  if (Array.isArray(payload)) return payload;
+function polymarketHistoryPoints(payload: AnyRecord | unknown[]): AnyRecord[] {
+  if (Array.isArray(payload)) return payload as AnyRecord[];
   if (Array.isArray(payload?.history)) return payload.history;
   if (Array.isArray(payload?.prices)) return payload.prices;
   if (Array.isArray(payload?.data)) return payload.data;
   return [];
 }
 
-function polymarketPriceHistoryRecords(symbol, market, tokenId, payload, options = {}, sourceUrl = '') {
+function polymarketPriceHistoryRecords(
+  symbol: string,
+  market: AnyRecord,
+  tokenId: string,
+  payload: AnyRecord | unknown[],
+  options: AnyRecord = {},
+  sourceUrl = ''
+): AnyRecord[] {
   const timeframe = polymarketTimeframeFromOptions(options);
   const marketId = market.id || market.market_id || market.conditionId || market.condition_id || tokenId;
   return polymarketHistoryPoints(payload)
@@ -218,7 +228,15 @@ function polymarketPriceHistoryRecords(symbol, market, tokenId, payload, options
     }))
     .filter((record) => record.close !== null && !Number.isNaN(Date.parse(record.timestamp)));
 }
-function predictionCandleRecord(provider, symbol, marketId, candle, timeframe, sourceUrl, extra = {}) {
+function predictionCandleRecord(
+  provider: string,
+  symbol: string,
+  marketId: string,
+  candle: AnyRecord,
+  timeframe: string,
+  sourceUrl: string,
+  extra: AnyRecord = {}
+): AnyRecord {
   const price = candle.price || candle.yes_bid || candle.yes_ask || {};
   const open = numberOrNull(price.open ?? candle.p);
   const high = numberOrNull(price.high ?? candle.p);
@@ -244,8 +262,8 @@ function predictionCandleRecord(provider, symbol, marketId, candle, timeframe, s
   };
 }
 
-function polymarketTimeframeFromOptions(options = {}) {
-  if (options.timeframe) return options.timeframe;
+function polymarketTimeframeFromOptions(options: AnyRecord = {}): string {
+  if (options.timeframe) return String(options.timeframe);
   if (options.interval === '1d') return '1d';
   const fidelity = Math.max(1, Math.floor(Number(options.fidelity) || 60));
   if (fidelity >= 1440) return '1d';
@@ -253,7 +271,7 @@ function polymarketTimeframeFromOptions(options = {}) {
   return `${fidelity}m`;
 }
 
-async function fetchPredictionInterestSignal(eventName, provider = 'google_custom_search') {
+async function fetchPredictionInterestSignal(eventName: string, provider = 'google_custom_search'): Promise<AnyRecord> {
   if (provider !== 'google_custom_search') {
     throw new Error(`Unsupported prediction interest provider: ${provider}`);
   }
@@ -261,7 +279,7 @@ async function fetchPredictionInterestSignal(eventName, provider = 'google_custo
   return fetchGoogleCustomSearchInterest(query);
 }
 
-async function fetchPolymarketMarkets(eventName, config = {}, options = {}) {
+async function fetchPolymarketMarkets(eventName: string, config: AnyRecord = {}, options: AnyRecord = {}): Promise<AnyRecord[]> {
   const url = new URL(`${POLYMARKET_GAMMA_BASE}/markets`);
   url.searchParams.set('limit', String(options.limit || 200));
   if (options.active !== false) url.searchParams.set('active', 'true');
@@ -270,12 +288,12 @@ async function fetchPolymarketMarkets(eventName, config = {}, options = {}) {
   const payload = await fetchJson(url.toString());
   const markets = Array.isArray(payload) ? payload : (Array.isArray(payload?.markets) ? payload.markets : []);
   return markets
-    .filter((market) => matchesPredictionEvent(market, eventName, 'polymarket', config))
+    .filter((market: AnyRecord) => matchesPredictionEvent(market, eventName, 'polymarket', config))
     .slice(0, options.maxMarkets || 3)
-    .map((market) => polymarketMarketRecord(eventName, market, redactUrl(url.toString())));
+    .map((market: AnyRecord) => polymarketMarketRecord(eventName, market, redactUrl(url.toString())));
 }
 
-async function fetchPolymarketPriceHistory(tokenId, options = {}) {
+async function fetchPolymarketPriceHistory(tokenId: string, options: AnyRecord = {}): Promise<{ payload: unknown; sourceUrl: string }> {
   if (!tokenId) return { payload: { history: [] }, sourceUrl: '' };
   const url = new URL(`${POLYMARKET_CLOB_BASE}/prices-history`);
   url.searchParams.set('market', tokenId);
@@ -296,9 +314,9 @@ async function fetchPolymarketPriceHistory(tokenId, options = {}) {
   };
 }
 
-async function fetchPolymarketHistoricalPrices(eventName, config = {}, options = {}) {
+async function fetchPolymarketHistoricalPrices(eventName: string, config: AnyRecord = {}, options: AnyRecord = {}): Promise<AnyRecord[]> {
   const markets = await fetchPolymarketMarkets(eventName, config, options);
-  const records = [];
+  const records: AnyRecord[] = [];
   for (const marketRecord of markets) {
     const tokenIds = marketRecord.clob_token_ids || [];
     const marketOptions = {

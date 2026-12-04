@@ -404,7 +404,7 @@ function readLatestSegment(filePath: string, entry: SegmentManifestEntry): Segme
   }
 }
 
-function mergeRecords<T extends { timestamp: string; provider?: string }>(recordSets: Array<T[] | null | undefined>): T[] {
+function mergeRecords<T extends { timestamp: string; provider?: string | undefined }>(recordSets: Array<T[] | null | undefined>): T[] {
   const byTimestamp = new Map<number, T>();
   for (const records of recordSets) {
     for (const record of records || []) {

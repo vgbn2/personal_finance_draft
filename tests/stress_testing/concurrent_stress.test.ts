@@ -3,14 +3,20 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import test from 'node:test';
-import {
+const {
   acquireFileLockSync,
   releaseFileLockSync,
-} from '../../backend/services/runtime/file_lock.ts';
-import {
+} = require('../../shared/lib/runtime/file_lock.ts') as {
+  acquireFileLockSync: (lockFile: string, opts?: { timeoutMs?: number; retryMs?: number }) => { token: string };
+  releaseFileLockSync: (handle: { token: string }) => void;
+};
+const {
   writeTsIndex,
   readTsIndex,
-} from '../../backend/data/storage/ts_index_storage.ts';
+} = require('../../shared/lib/market/ts_index_storage.ts') as {
+  writeTsIndex: (filePath: string, records: unknown[]) => void;
+  readTsIndex: (filePath: string) => unknown[];
+};
 
 test('stress-test: concurrent lock acquisitions maintain single-writer mutual exclusion', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-stress-lock-'));

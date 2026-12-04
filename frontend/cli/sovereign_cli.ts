@@ -7,7 +7,7 @@ if (process.argv[2] === '--version' || process.argv[2] === '-v') {
 
 require('../../shared/lib/runtime/ts_register.ts');
 require('../../shared/lib/runtime/env.ts');
-global.suppressLogs = false;
+(globalThis as Record<string, unknown>).suppressLogs = false;
 const utils = require('./lib/utils.ts');
 const { pageText, helpText, printPayload, logger } = utils;
 
@@ -41,7 +41,7 @@ const { installDoubleCtrlCExit } = require('./lib/exit_guard.ts');
 
 installDoubleCtrlCExit();
 
-async function handleCommand(args) {
+async function handleCommand(args: string[]): Promise<number> {
   const isDebug = args.includes('--debug') || process.env.SOVEREIGN_DEBUG === 'true';
   if (isDebug) logger.info('Debug mode active');
 
@@ -53,7 +53,7 @@ async function handleCommand(args) {
   }
   // Canonical names match the COMMAND_MANIFEST in tui/manifest.ts.
   // Aliases below are CLI-only shorthands not shown in the TUI menu.
-  const handlers = {
+  const handlers: Record<string, (a: string[]) => Promise<number> | number> = {
     // --- Operational (manifest: op) ---
     status:           (a) => commandStatus(a),
     cluster:          (a) => commandCluster(a),

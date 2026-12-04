@@ -11,9 +11,22 @@ const indexFixture = require('../../../fixtures/analysis/providers/index_breadth
 const eiaFixture = require('../../../fixtures/analysis/providers/eia_energy_recorded.json') as RecordedFixture;
 const coinMetricsFixture = require('../../../fixtures/analysis/providers/coinmetrics_btc_eth_recorded.json') as RecordedFixture;
 const defiFixture = require('../../../fixtures/analysis/providers/defillama_aave_recorded.json') as RecordedFixture;
-const { buildEiaEnergyFactor, buildDefillamaProtocolFactor, buildFxMacroFactor, unavailableProviderQuality } = require('../analyzers/recorded_provider_factors.ts') as typeof import('../analyzers/recorded_provider_factors.ts');
-const { composeFamilyShadow } = require('../policies/family_shadow.ts') as typeof import('../policies/family_shadow.ts');
-const { FX_3M_V1, INDEX_3M_V1, ENERGY_3M_V1, NATIVE_CHAIN_3M_V1, DEFI_PROTOCOL_3M_V1 } = require('../policies/family_policies_v1.ts') as typeof import('../policies/family_policies_v1.ts');
+const { buildEiaEnergyFactor, buildDefillamaProtocolFactor, buildFxMacroFactor, unavailableProviderQuality } = require('../analyzers/recorded_provider_factors.ts') as {
+  buildEiaEnergyFactor: (...args: any[]) => any;
+  buildDefillamaProtocolFactor: (...args: any[]) => any;
+  buildFxMacroFactor: (...args: any[]) => any;
+  unavailableProviderQuality: (...args: any[]) => any;
+};
+const { composeFamilyShadow } = require('../policies/family_shadow.ts') as {
+  composeFamilyShadow: (...args: any[]) => any;
+};
+const { FX_3M_V1, INDEX_3M_V1, ENERGY_3M_V1, NATIVE_CHAIN_3M_V1, DEFI_PROTOCOL_3M_V1 } = require('../policies/family_policies_v1.ts') as {
+  FX_3M_V1: any;
+  INDEX_3M_V1: any;
+  ENERGY_3M_V1: any;
+  NATIVE_CHAIN_3M_V1: any;
+  DEFI_PROTOCOL_3M_V1: any;
+};
 
 function datePlus(timestamp: string, days: number): string { return new Date(Date.parse(timestamp) + days * 86_400_000).toISOString(); }
 function fixtureFactor(domain: string, score: number, timestamp: string, quality = 'estimated') {

@@ -4,7 +4,28 @@ const {
   bucketStartFor,
 } = require('./constants.ts');
 
-function aggregateCandles(candles, interval, symbol, provider, family = "unknown", options = {}) {
+interface RawCandle {
+  openTime: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+interface AggregateOptions {
+  sourceTimeframe?: string;
+  baseTimeframe?: string;
+}
+
+function aggregateCandles(
+  candles: RawCandle[],
+  interval: string,
+  symbol: string,
+  provider: string,
+  family = "unknown",
+  options: AggregateOptions = {}
+) {
   const intervalMs = SUPPORTED_INTERVALS[interval] ?? parseTimeframeMs(interval);
   if (!intervalMs) {
     throw new Error(`Unsupported timeframe: ${interval}`);
@@ -44,7 +65,7 @@ function aggregateCandles(candles, interval, symbol, provider, family = "unknown
     existing.volume += candle.volume;
   }
 
-  return Array.from(buckets.values()).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+  return Array.from(buckets.values()).sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 }
 
 module.exports = {

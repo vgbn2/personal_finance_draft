@@ -20,9 +20,12 @@ const { resolveAllConfiguredCreators, loadCreatorsFromYaml } = require('../../..
 const { fetchChannelRssVideos, fetchChannelHistoricalVideos, fetchVideoTranscript } = require('../../../../shared/lib/analysis/youtube_ingestor.ts');
 const { processVideoTranscript } = require('../../../../shared/lib/analysis/transcript_nlp.ts');
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-async function runResolve(store) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type SocialStore = any;
+
+async function runResolve(store: SocialStore): Promise<void> {
   console.log('[Social Ingest] Resolving configured creators from YAML manifests...');
   const creators = await resolveAllConfiguredCreators({ delayMs: 300 });
 
@@ -41,7 +44,7 @@ async function runResolve(store) {
   if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
   fs.writeFileSync(path.join(cacheDir, 'creators_resolved.json'), JSON.stringify(creators, null, 2), 'utf8');
 
-  console.table(creators.map(c => ({
+  console.table(creators.map((c: Record<string, unknown>) => ({
     ID: c.id,
     Name: c.name,
     Handle: c.handle,
@@ -51,7 +54,7 @@ async function runResolve(store) {
   })));
 }
 
-async function runPoll(store) {
+async function runPoll(store: SocialStore): Promise<void> {
   console.log('[Social Ingest] Polling latest RSS feeds for active creators...');
   const creators = loadCreatorsFromYaml();
   let totalSeeded = 0;
@@ -71,7 +74,7 @@ async function runPoll(store) {
   console.log(`[Social Ingest] Polling complete. Total new videos queued: ${totalSeeded}`);
 }
 
-async function runBackfill(store, limit = 50) {
+async function runBackfill(store: SocialStore, limit = 50): Promise<void> {
   console.log(`[Social Ingest] Running historical backfill (limit: ${limit} videos/channel)...`);
   const creators = loadCreatorsFromYaml();
   let totalSeeded = 0;
@@ -91,7 +94,7 @@ async function runBackfill(store, limit = 50) {
   console.log(`[Social Ingest] Backfill catalog indexed. Total new videos: ${totalSeeded}`);
 }
 
-async function runDrain(store, baseDelayMs = 2500, batchSize = 100) {
+async function runDrain(store: SocialStore, baseDelayMs = 2500, batchSize = 100): Promise<void> {
   console.log(`[Social Ingest] Starting rate-limited transcript drain worker...`);
   let processedCount = 0;
 
@@ -135,10 +138,10 @@ async function runDrain(store, baseDelayMs = 2500, batchSize = 100) {
   console.log(`[Social Ingest] Drain session completed. Processed ${processedCount} videos.`);
 }
 
-async function runNlp(store) {
+async function runNlp(store: SocialStore): Promise<void> {
   console.log('[Social Ingest] Running NLP sentiment and level extraction over completed transcripts...');
   const creators = loadCreatorsFromYaml();
-  const creatorMap = new Map(creators.map(c => [c.channel_id, c]));
+  const creatorMap = new Map<string, Record<string, unknown>>(creators.map((c: { channel_id: string }) => [c.channel_id, c]));
 
   const rows = store.db.prepare(`
     SELECT t.video_id, v.channel_id, v.published_at, v.title, t.raw_segments_gz
@@ -164,14 +167,14 @@ async function runNlp(store) {
     if (signals.length > 0) {
       store.saveSignals(signals);
       totalSignals += signals.length;
-      console.log(`  -> [${row.video_id}] Extracted ${signals.length} signals (${signals.map(s => `${s.symbol}:${s.direction}`).join(', ')}).`);
+      console.log(`  -> [${row.video_id}] Extracted ${signals.length} signals (${signals.map((s: { symbol: string; direction: string }) => `${s.symbol}:${s.direction}`).join(', ')}).`);
     }
   }
 
   console.log(`[Social Ingest] NLP extraction complete. Total signals generated: ${totalSignals}`);
 }
 
-function printStats(store) {
+function printStats(store: SocialStore): void {
   const stats = store.getStats();
   console.log('\n=== Social Alpha Warehouse Stats ===');
   console.table([stats]);
@@ -190,12 +193,14 @@ async function main() {
     }
     if (args.includes('--backfill')) {
       const limitIdx = args.indexOf('--limit');
-      const limit = limitIdx !== -1 && args[limitIdx + 1] ? parseInt(args[limitIdx + 1], 10) : 50;
+      const limitArg = limitIdx !== -1 ? args[limitIdx + 1] : undefined;
+      const limit = limitArg ? parseInt(limitArg, 10) : 50;
       await runBackfill(store, limit);
     }
     if (args.includes('--drain')) {
       const delayIdx = args.indexOf('--delay');
-      const delay = delayIdx !== -1 && args[delayIdx + 1] ? parseInt(args[delayIdx + 1], 10) : 2500;
+      const delayArg = delayIdx !== -1 ? args[delayIdx + 1] : undefined;
+      const delay = delayArg ? parseInt(delayArg, 10) : 2500;
       await runDrain(store, delay);
     }
     if (args.includes('--nlp')) {

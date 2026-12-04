@@ -2,17 +2,31 @@
 
 import type { FamilyPolicy } from '../policies/family_policies_v1.ts';
 
-const { adaptTechnicalV2Row } = require('../analyzers/technical_v2_adapter.ts') as typeof import('../analyzers/technical_v2_adapter.ts');
-const { buildPointInTimeMacroFactor } = require('../analyzers/macro_point_in_time.ts') as typeof import('../analyzers/macro_point_in_time.ts');
-const { POLICY: EQUITY_3M_V1 } = require('../policies/equity_3m_v1.ts') as typeof import('../policies/equity_3m_v1.ts');
+const { adaptTechnicalV2Row } = require('../analyzers/technical_v2_adapter.ts') as {
+  adaptTechnicalV2Row: (...args: any[]) => any;
+};
+const { buildPointInTimeMacroFactor } = require('../analyzers/macro_point_in_time.ts') as {
+  buildPointInTimeMacroFactor: (...args: any[]) => any;
+};
+const { POLICY: EQUITY_3M_V1 } = require('../policies/equity_3m_v1.ts') as {
+  POLICY: FamilyPolicy;
+};
 const {
   FX_3M_V1,
   INDEX_3M_V1,
   ENERGY_3M_V1,
   NATIVE_CHAIN_3M_V1,
   DEFI_PROTOCOL_3M_V1,
-} = require('../policies/family_policies_v1.ts') as typeof import('../policies/family_policies_v1.ts');
-const { composeFamilyShadow } = require('../policies/family_shadow.ts') as typeof import('../policies/family_shadow.ts');
+} = require('../policies/family_policies_v1.ts') as {
+  FX_3M_V1: FamilyPolicy;
+  INDEX_3M_V1: FamilyPolicy;
+  ENERGY_3M_V1: FamilyPolicy;
+  NATIVE_CHAIN_3M_V1: FamilyPolicy;
+  DEFI_PROTOCOL_3M_V1: FamilyPolicy;
+};
+const { composeFamilyShadow } = require('../policies/family_shadow.ts') as {
+  composeFamilyShadow: (...args: any[]) => any;
+};
 
 interface ExactAssetDescriptor {
   asset_id: string;
