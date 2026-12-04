@@ -125,6 +125,25 @@ flowchart TD
 - **CPU**: **2–4 cores / vCPUs** (x86_64/amd64 with AVX2 or SSE4.2 SIMD support).
 - **Operating System**: **OS-Agnostic Docker Runtime**. Runs on any Linux distribution (Debian, Alpine, Ubuntu, Arch, Fedora, Rocky), Proxmox LXC containers (with nesting), Proxmox VMs, macOS, or Windows WSL2. **Ubuntu is NOT a requirement**.
 
+### Docker Prerequisite (Docker Engine + Compose v2)
+
+The Docker path (Section G) needs Docker Engine 24+ and the Compose v2 plugin. Native development needs Node 20+, CMake 3.20+ and a C++20 compiler instead.
+
+```bash
+# 1. Inspection/Probe
+docker --version && docker compose version   # both must print; `docker-compose` v1 is unsupported
+
+# 2. Remediation (Debian/Ubuntu/Proxmox LXC; LXC needs `features: nesting=1,keyctl=1`)
+curl -fsSL https://get.docker.com | sh       # official convenience script; installs engine + compose plugin
+sudo usermod -aG docker "$USER"              # run docker without sudo (re-login required)
+
+# 3. Verification
+docker run --rm hello-world
+
+# 4. Rollback
+sudo apt-get purge -y docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin
+```
+
 ### 1-Command Automated Setup Flow
 
 ```text
@@ -405,7 +424,9 @@ tmux attach -t sovereign-quant   # (Ctrl+B then D to detach)
 ### G. Docker Quickstart (Zero Local Tooling)
 To run the complete platform (API, Web Dashboard, and C++ Core) in isolated containers without installing local compilers:
 ```bash
-docker compose -f infra/docker/docker-compose.yml up -d --build
+docker compose up -d --build            # builds the `runtime` image, starts `sv-web` on 127.0.0.1:8787
+curl -s http://127.0.0.1:8787/health    # {"ok":true,"service":"sovereign-web"}
+docker compose --profile paper up -d    # optional: paper bot (also: paper-alpaca, monitoring, quant, search, writer)
 ```
 
 ---
