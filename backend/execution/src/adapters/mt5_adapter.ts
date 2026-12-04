@@ -10,7 +10,7 @@ import {
 } from './types';
 
 // @ts-ignore
-const { MagicCodec } = require('../../../../shared/lib/runtime/mt5_magic_codec.js');
+const { MagicCodec } = require('../../../../shared/lib/runtime/mt5_magic_codec.ts');
 
 export interface Mt5AdapterOptions {
   port?: number;

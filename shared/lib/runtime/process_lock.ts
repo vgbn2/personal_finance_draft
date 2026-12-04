@@ -9,7 +9,7 @@ const LOCK_MAX_AGE_MS = 10 * 60 * 1000;
  * acquireLock/releaseLock, generalized so non-Polymarket callers (e.g. the Alpaca
  * bot cycle) don't have to re-derive it.
  */
-function acquireLock(lockPath, maxAgeMs = LOCK_MAX_AGE_MS) {
+function acquireLock(lockPath: string, maxAgeMs = LOCK_MAX_AGE_MS) {
   fs.mkdirSync(path.dirname(lockPath), { recursive: true });
   const payload = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() });
 
@@ -17,7 +17,7 @@ function acquireLock(lockPath, maxAgeMs = LOCK_MAX_AGE_MS) {
     fs.writeFileSync(lockPath, payload, { flag: 'wx', mode: 0o600 });
     return true;
   } catch (err) {
-    if (err && err.code === 'EEXIST') {
+    if (err && typeof err === 'object' && 'code' in err && err.code === 'EEXIST') {
       try {
         const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
         const age = Date.now() - new Date(lock.startedAt).getTime();
@@ -26,7 +26,7 @@ function acquireLock(lockPath, maxAgeMs = LOCK_MAX_AGE_MS) {
             process.kill(lock.pid, 0);
             return false; // process alive, lock is valid
           } catch (e) {
-            if (e.code !== 'ESRCH') return false; // unexpected error — stay cautious
+            if (!(e && typeof e === 'object' && 'code' in e) || e.code !== 'ESRCH') return false; // unexpected error — stay cautious
           }
         }
         // stale lock -> unlink and retry once atomically
@@ -41,7 +41,7 @@ function acquireLock(lockPath, maxAgeMs = LOCK_MAX_AGE_MS) {
   }
 }
 
-function releaseLock(lockPath) {
+function releaseLock(lockPath: string) {
   try {
     if (fs.existsSync(lockPath)) {
       const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));

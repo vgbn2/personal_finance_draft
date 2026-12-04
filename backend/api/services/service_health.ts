@@ -1,4 +1,4 @@
-const { readServiceHeartbeats } = require('../../../shared/lib/runtime/service_heartbeat.js') as {
+const { readServiceHeartbeats } = require('../../../shared/lib/runtime/service_heartbeat.ts') as {
   readServiceHeartbeats: (options?: Record<string, unknown>) => Record<string, unknown>;
 };
 

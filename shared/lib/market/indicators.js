@@ -286,7 +286,7 @@ function getIndicatorManifest() {
     const fs = require('node:fs');
     const path = require('node:path');
     const { REPO_ROOT } = require('../runtime/paths');
-    const { parseYamlRecursive } = require('../runtime/config_loader');
+    const { parseYamlRecursive } = require('../runtime/config_loader.ts');
     const manifestPath = path.join(REPO_ROOT, 'configs', 'system', 'indicator_manifest.yaml');
     if (fs.existsSync(manifestPath)) {
       const lines = fs.readFileSync(manifestPath, 'utf8').split(/\r?\n/);

@@ -1,21 +1,113 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
-const os = require('node:os');
-const crypto = require('node:crypto');
-const { STORAGE_DATA_DIR } = require('./paths');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
+const os = require('node:os') as typeof import('node:os');
+const crypto = require('node:crypto') as typeof import('node:crypto');
+const { STORAGE_DATA_DIR } = require('./paths') as { STORAGE_DATA_DIR: string };
 
 const CLUSTER_DIR = path.join(STORAGE_DATA_DIR, 'cache', 'cluster');
 const DEFAULT_LEASE_TTL_MS = 15000;
 const DEFAULT_HEARTBEAT_TTL_MS = 15000;
 
-function safeId(str, fallback = 'node-1') {
+export interface ClusterFs {
+  existsSync(filePath: string): boolean;
+  readdirSync(dirPath: string): string[];
+  mkdirSync(dirPath: string, options?: { recursive?: boolean }): unknown;
+  writeFileSync(
+    filePath: string,
+    data: string,
+    options?: BufferEncoding | { flag?: string; encoding?: BufferEncoding },
+  ): void;
+  renameSync(oldPath: string, newPath: string): void;
+  unlinkSync(filePath: string): void;
+  readFileSync(filePath: string, encoding: BufferEncoding): string;
+}
+
+export interface ClusterCoordinatorOptions {
+  directory?: string | undefined;
+  nodeId?: string | undefined;
+  priority?: number | undefined;
+  leaseTtlMs?: number | undefined;
+  heartbeatTtlMs?: number | undefined;
+  fsImpl?: ClusterFs | undefined;
+  allowAutoElect?: boolean | undefined;
+  peers?: string | string[] | undefined;
+}
+
+export interface RemotePeerStatus {
+  peer: string;
+  ok: boolean;
+  data?: unknown;
+  error?: string;
+  latency_ms: number;
+}
+
+export interface ClusterNodeHeartbeat {
+  node_id: string;
+  priority: number;
+  role: 'leader' | 'follower';
+  fencing_token: number;
+  hostname: string;
+  pid: number;
+  heartbeat_at: string;
+  heartbeat_ms: number;
+  metadata: Record<string, unknown>;
+}
+
+export interface ClusterNodeInfo extends ClusterNodeHeartbeat {
+  age_ms: number;
+  status: 'healthy' | 'unresponsive';
+}
+
+export interface ClusterLease {
+  leader_id: string | null;
+  previous_leader_id?: string | undefined;
+  priority?: number | undefined;
+  fencing_token: number;
+  acquired_at?: string | undefined;
+  renewed_at?: string | undefined;
+  stepped_down_at?: string | undefined;
+  expires_at: string;
+  expires_ms: number;
+}
+
+export interface ElectionResult {
+  ok: boolean;
+  role: 'leader' | 'follower';
+  reason?: string;
+  leader_id: string | null;
+  fencing_token: number;
+  elected: boolean;
+  renewed: boolean;
+}
+
+export interface OrderLockRecord {
+  idempotency_key: string;
+  owner_node: string;
+  fencing_token: number;
+  acquired_at: string;
+  expires_at: string;
+  expires_ms: number;
+}
+
+export interface OrderLockResult {
+  ok: boolean;
+  acquired?: boolean;
+  error?: string;
+  reason?: string;
+  owner_node?: string;
+  expires_at?: string;
+  fencing_token?: number;
+  leader_fencing_token?: number;
+}
+
+function safeId(str: unknown, fallback = 'node-1'): string {
   const clean = String(str || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
   return clean || fallback;
 }
 
-function writeAtomicSync(filePath, data, fsImpl = fs) {
+function writeAtomicSync(filePath: string, data: unknown, fsImpl: ClusterFs = fs): void {
   const dir = path.dirname(filePath);
   fsImpl.mkdirSync(dir, { recursive: true });
   const tmp = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
@@ -28,21 +120,35 @@ function writeAtomicSync(filePath, data, fsImpl = fs) {
   }
 }
 
-function readJsonSync(filePath, fsImpl = fs) {
+function readJsonSync<T = Record<string, unknown>>(filePath: string, fsImpl: ClusterFs = fs): T | null {
   try {
     const raw = fsImpl.readFileSync(filePath, 'utf8');
-    return JSON.parse(raw);
+    return JSON.parse(raw) as T;
   } catch (_) {
     return null;
   }
 }
 
 class ClusterCoordinator {
-  constructor(options = {}) {
+  directory: string;
+  nodeId: string;
+  priority: number;
+  leaseTtlMs: number;
+  heartbeatTtlMs: number;
+  fsImpl: ClusterFs;
+  allowAutoElect: boolean;
+  nodesDir: string;
+  locksDir: string;
+  leasePath: string;
+  role: 'leader' | 'follower';
+  fencingToken: number;
+  peers: string[];
+
+  constructor(options: ClusterCoordinatorOptions = {}) {
     this.directory = path.resolve(options.directory || CLUSTER_DIR);
     this.nodeId = safeId(options.nodeId || process.env.SOVEREIGN_NODE_ID || `${os.hostname()}-${process.pid}`);
     this.priority = Number.isFinite(options.priority)
-      ? options.priority
+      ? (options.priority as number)
       : Number.parseInt(process.env.SOVEREIGN_NODE_PRIORITY || '100', 10);
     this.leaseTtlMs = options.leaseTtlMs || DEFAULT_LEASE_TTL_MS;
     this.heartbeatTtlMs = options.heartbeatTtlMs || DEFAULT_HEARTBEAT_TTL_MS;
@@ -59,13 +165,13 @@ class ClusterCoordinator {
     this.peers = this._parsePeers(options.peers || process.env.SOVEREIGN_CLUSTER_PEERS);
   }
 
-  _parsePeers(input) {
+  _parsePeers(input: string | string[] | null | undefined): string[] {
     if (!input) return [];
     if (Array.isArray(input)) return input.map((p) => String(p).trim()).filter(Boolean);
     return String(input).split(',').map((p) => p.trim()).filter(Boolean);
   }
 
-  async fetchRemotePeerStatus(peerUrl, timeoutMs = 2000) {
+  async fetchRemotePeerStatus(peerUrl: string, timeoutMs = 2000): Promise<RemotePeerStatus> {
     const cleanUrl = String(peerUrl).replace(/\/+$/, '');
     const target = `${cleanUrl}/api/cluster/status?action=status`;
     const controller = new AbortController();
@@ -80,32 +186,34 @@ class ClusterCoordinator {
       return { peer: cleanUrl, ok: true, data, latency_ms: latencyMs };
     } catch (err) {
       clearTimeout(timer);
+      const errObj = err as { name?: unknown; message?: unknown } | null | undefined;
+      const errMessage = err instanceof Error ? err.message : String(errObj?.message ?? err);
       return {
         peer: cleanUrl,
         ok: false,
-        error: err.name === 'AbortError' ? 'timeout' : err.message,
+        error: errObj?.name === 'AbortError' ? 'timeout' : errMessage,
         latency_ms: Date.now() - start,
       };
     }
   }
 
-  async pollRemotePeers(timeoutMs = 2000) {
+  async pollRemotePeers(timeoutMs = 2000): Promise<RemotePeerStatus[]> {
     if (!this.peers.length) return [];
     return Promise.all(this.peers.map((peer) => this.fetchRemotePeerStatus(peer, timeoutMs)));
   }
 
-  getHeartbeatPath(nodeId = this.nodeId) {
+  getHeartbeatPath(nodeId: string = this.nodeId): string {
     return path.join(this.nodesDir, `${safeId(nodeId)}.json`);
   }
 
-  getOrderLockPath(key) {
+  getOrderLockPath(key: string): string {
     const hash = crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 32);
     return path.join(this.locksDir, `${hash}.json`);
   }
 
-  registerHeartbeat(metadata = {}) {
+  registerHeartbeat(metadata: Record<string, unknown> = {}): ClusterNodeHeartbeat {
     const now = Date.now();
-    const payload = {
+    const payload: ClusterNodeHeartbeat = {
       node_id: this.nodeId,
       priority: this.priority,
       role: this.role,
@@ -121,9 +229,9 @@ class ClusterCoordinator {
     return payload;
   }
 
-  getClusterNodes() {
+  getClusterNodes(): ClusterNodeInfo[] {
     const now = Date.now();
-    const nodes = [];
+    const nodes: ClusterNodeInfo[] = [];
 
     try {
       if (!this.fsImpl.existsSync(this.nodesDir)) {
@@ -133,7 +241,7 @@ class ClusterCoordinator {
       for (const file of files) {
         if (!file.endsWith('.json')) continue;
         const filePath = path.join(this.nodesDir, file);
-        const data = readJsonSync(filePath, this.fsImpl);
+        const data = readJsonSync<ClusterNodeHeartbeat>(filePath, this.fsImpl);
         if (!data || !data.node_id) continue;
 
         const ageMs = now - (data.heartbeat_ms || Date.parse(data.heartbeat_at) || 0);
@@ -150,8 +258,8 @@ class ClusterCoordinator {
     return nodes.sort((a, b) => (b.priority - a.priority) || a.node_id.localeCompare(b.node_id));
   }
 
-  getLeader() {
-    const lease = readJsonSync(this.leasePath, this.fsImpl);
+  getLeader(): ClusterLease | null {
+    const lease = readJsonSync<ClusterLease>(this.leasePath, this.fsImpl);
     if (!lease || !lease.leader_id) return null;
 
     const now = Date.now();
@@ -167,12 +275,12 @@ class ClusterCoordinator {
     return lease;
   }
 
-  isLeader() {
+  isLeader(): boolean {
     const leader = this.getLeader();
     return !!(leader && leader.leader_id === this.nodeId);
   }
 
-  evaluateElection(options = {}) {
+  evaluateElection(options: { force?: boolean | undefined } = {}): ElectionResult {
     const now = Date.now();
     const leader = this.getLeader();
 
@@ -183,7 +291,7 @@ class ClusterCoordinator {
         : Math.max(1, this.fencingToken);
       this.fencingToken = token;
 
-      const renewedLease = {
+      const renewedLease: ClusterLease = {
         leader_id: this.nodeId,
         priority: this.priority,
         fencing_token: token,
@@ -219,7 +327,7 @@ class ClusterCoordinator {
       };
     }
 
-    const expiredLease = readJsonSync(this.leasePath, this.fsImpl);
+    const expiredLease = readJsonSync<ClusterLease>(this.leasePath, this.fsImpl);
     const expiredLeaderId = (expiredLease && (expiredLease.leader_id || expiredLease.previous_leader_id))
       ? (expiredLease.leader_id || expiredLease.previous_leader_id)
       : null;
@@ -239,7 +347,7 @@ class ClusterCoordinator {
     if (isForced || highestPriorityNode.node_id === this.nodeId || this.priority >= (highestPriorityNode.priority || 0)) {
       this.role = 'leader';
       this.fencingToken = newFencingToken;
-      const newLease = {
+      const newLease: ClusterLease = {
         leader_id: this.nodeId,
         priority: this.priority,
         fencing_token: newFencingToken,
@@ -258,9 +366,9 @@ class ClusterCoordinator {
     return { ok: true, role: 'follower', leader_id: highestPriorityNode.node_id, fencing_token: 0, elected: false, renewed: false };
   }
 
-  stepDown() {
+  stepDown(): { ok: true; role: 'follower'; fencing_token: number } {
     this.role = 'follower';
-    const currentLease = readJsonSync(this.leasePath, this.fsImpl);
+    const currentLease = readJsonSync<ClusterLease>(this.leasePath, this.fsImpl);
     if (currentLease && currentLease.leader_id === this.nodeId) {
       const preservedToken = Number.isFinite(currentLease.fencing_token)
         ? currentLease.fencing_token
@@ -278,24 +386,30 @@ class ClusterCoordinator {
     return { ok: true, role: 'follower', fencing_token: this.fencingToken };
   }
 
-  assertOrderEpoch(orderFencingToken) {
+  assertOrderEpoch(orderFencingToken: unknown): true {
     const token = Number(orderFencingToken);
     const lease = this.getLeader();
     if (!Number.isFinite(token) || token <= 0 || !lease || lease.leader_id !== this.nodeId || token !== lease.fencing_token) {
-      const err = new Error(`ERR_STALE_FENCING_TOKEN: order=${orderFencingToken} active=${lease ? lease.fencing_token : 'none'}`);
+      const err = new Error(`ERR_STALE_FENCING_TOKEN: order=${orderFencingToken} active=${lease ? lease.fencing_token : 'none'}`) as Error & {
+        code?: string;
+      };
       err.code = 'ERR_STALE_FENCING_TOKEN';
       throw err;
     }
     return true;
   }
 
-  acquireOrderLock(idempotencyKey, lockTtlMs = 60000, options = {}) {
+  acquireOrderLock(
+    idempotencyKey: string,
+    lockTtlMs = 60000,
+    options: { fencing_token?: number | undefined } = {},
+  ): OrderLockResult {
     if (!idempotencyKey) {
       return { ok: false, error: 'idempotency_key_required' };
     }
 
     const callerToken = Number.isFinite(options.fencing_token)
-      ? options.fencing_token
+      ? (options.fencing_token as number)
       : this.fencingToken;
 
     const leader = this.getLeader();
@@ -311,7 +425,7 @@ class ClusterCoordinator {
 
     const lockPath = this.getOrderLockPath(idempotencyKey);
     const now = Date.now();
-    const existing = readJsonSync(lockPath, this.fsImpl);
+    const existing = readJsonSync<OrderLockRecord>(lockPath, this.fsImpl);
 
     if (existing) {
       const expiresMs = existing.expires_ms || Date.parse(existing.expires_at) || 0;
@@ -327,7 +441,7 @@ class ClusterCoordinator {
       }
     }
 
-    const lockData = {
+    const lockData: OrderLockRecord = {
       idempotency_key: String(idempotencyKey),
       owner_node: this.nodeId,
       fencing_token: callerToken,
@@ -350,8 +464,9 @@ class ClusterCoordinator {
           expires_at: lockData.expires_at,
         };
       } catch (err) {
-        if (err.code === 'EEXIST') {
-          const competitor = readJsonSync(lockPath, this.fsImpl);
+        const errObj = err as { code?: unknown } | null | undefined;
+        if (errObj?.code === 'EEXIST') {
+          const competitor = readJsonSync<OrderLockRecord>(lockPath, this.fsImpl);
           if (competitor && competitor.owner_node !== this.nodeId) {
             const expMs = competitor.expires_ms || Date.parse(competitor.expires_at) || 0;
             if (now < expMs) {
@@ -381,9 +496,9 @@ class ClusterCoordinator {
     };
   }
 
-  releaseOrderLock(idempotencyKey) {
+  releaseOrderLock(idempotencyKey: string): { ok: true; released: boolean } {
     const lockPath = this.getOrderLockPath(idempotencyKey);
-    const existing = readJsonSync(lockPath, this.fsImpl);
+    const existing = readJsonSync<OrderLockRecord>(lockPath, this.fsImpl);
     if (existing && existing.owner_node === this.nodeId) {
       try {
         this.fsImpl.unlinkSync(lockPath);
@@ -394,9 +509,9 @@ class ClusterCoordinator {
   }
 }
 
-let _defaultCoordinator = null;
+let _defaultCoordinator: ClusterCoordinator | null = null;
 
-function getDefaultClusterCoordinator(options) {
+function getDefaultClusterCoordinator(options?: ClusterCoordinatorOptions): ClusterCoordinator {
   if (!_defaultCoordinator || options) {
     _defaultCoordinator = new ClusterCoordinator(options);
   }

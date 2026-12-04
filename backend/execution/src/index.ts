@@ -111,7 +111,7 @@ const { buildAlpacaPortfolioAdapterSpecs } = require('../../../shared/lib/broker
 // @ts-ignore
 const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.js');
 // @ts-ignore
-const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge');
+const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge.ts');
 // @ts-ignore
 const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy.ts');
 // @ts-ignore
@@ -403,7 +403,7 @@ export class ExecutionGateway {
       await this.persistence.logOrder(order, 'simulated');
     } else {
       try {
-        const subLedger = require('../../../shared/lib/runtime/sub_positions_ledger.js');
+        const subLedger = require('../../../shared/lib/runtime/sub_positions_ledger.ts');
         const receiptAccounting = !this.dryRun && this.isAlpaca(order);
         if (receiptAccounting) {
           if (!this.adapter.getOrder) throw new Error('Alpaca receipt lookup is required');
@@ -482,7 +482,7 @@ export class ExecutionGateway {
 
   async reconcilePendingOrders(paper: boolean): Promise<void> {
     if (!this.adapter.getOrder) throw new Error('Receipt lookup is unavailable');
-    const subLedger = require('../../../shared/lib/runtime/sub_positions_ledger.js');
+    const subLedger = require('../../../shared/lib/runtime/sub_positions_ledger.ts');
     const namespace = await this.authenticatedAccountNamespaceForRead();
     const ledger = subLedger.loadAccountLedger(this.ledgerPath, namespace);
     for (const pending of Object.values(ledger.pending_orders || {}) as any[]) {
@@ -867,7 +867,7 @@ export async function main() {
       if (broker === 'alpaca') await gateway.reconcilePendingOrders(providerPaper);
       const order = await accountAdapter.getOrder(String(args[1] || ''));
       const pending = broker === 'alpaca'
-        ? require('../../../shared/lib/runtime/sub_positions_ledger.js')
+        ? require('../../../shared/lib/runtime/sub_positions_ledger.ts')
           .loadAccountLedger(undefined, accountNamespace)
           .pending_orders
         : undefined;
@@ -887,7 +887,7 @@ export async function main() {
       const rawPositions = await adapter.getPositions();
       let positions = rawPositions;
       if (broker === 'alpaca') {
-        const subLedger = require('../../../shared/lib/runtime/sub_positions_ledger.js');
+        const subLedger = require('../../../shared/lib/runtime/sub_positions_ledger.ts');
         positions = subLedger.reconcilePositions(
           rawPositions,
           process.env.SOVEREIGN_ACCOUNT_LEDGER_PATH || undefined,

@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { REPO_ROOT, findNodeCli, CLI_CANDIDATES } from '../../../shared/lib/runtime/paths';
 import { ToolResponse } from './schemas';
 // @ts-ignore
-import { buildChildEnvironment } from '../../../shared/lib/runtime/environment_manifest';
+import { buildChildEnvironment } from '../../../shared/lib/runtime/environment_manifest.ts';
 // @ts-ignore
 import { classifyMcpCliCapability } from '../../../shared/lib/runtime/backend_bridge';
 

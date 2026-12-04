@@ -40,7 +40,7 @@ const {
   PRICE_BEARING_FAMILIES,
   FAMILY_PROVIDER,
 } = require('../../../../shared/lib/market/configured_universe.ts');
-const { errorCode, writeServiceHeartbeat } = require('../../../../shared/lib/runtime/service_heartbeat.js');
+const { errorCode, writeServiceHeartbeat } = require('../../../../shared/lib/runtime/service_heartbeat.ts');
 
 const ALL_FAMILIES = [...PRICE_BEARING_FAMILIES];
 
@@ -621,7 +621,7 @@ async function commandBackfillDaemon(args) {
   // Suppress verbose sub-command output — daemon owns all progress reporting.
   global.suppressLogs = true;
 
-  const { acquireLock, releaseLock } = require('../../../../shared/lib/runtime/process_lock.js');
+  const { acquireLock, releaseLock } = require('../../../../shared/lib/runtime/process_lock.ts');
   const locked = acquireLock(DAEMON_LOCK_PATH);
   if (!locked) {
     console.error('[BACKFILL] Error: Backfill daemon is already running (process lock held).');

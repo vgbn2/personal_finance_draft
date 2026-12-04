@@ -1,6 +1,6 @@
 const path = require('node:path') as typeof import('node:path');
 const fs = require('node:fs') as typeof import('node:fs');
-const { loadMarketConfig } = require('../runtime/config_loader.js') as {
+const { loadMarketConfig } = require('../runtime/config_loader.ts') as {
   loadMarketConfig: (configPath: string) => unknown | Promise<unknown>;
 };
 const { REPO_ROOT } = require('../runtime/paths.js') as { REPO_ROOT: string };

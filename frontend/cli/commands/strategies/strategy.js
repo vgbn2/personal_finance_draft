@@ -63,7 +63,7 @@ const {
   parseOrderSignature,
   recordSubPositionEntry,
   recordSubPositionExit
-} = require('../../../../shared/lib/runtime/sub_positions_ledger.js');
+} = require('../../../../shared/lib/runtime/sub_positions_ledger.ts');
 const { STORAGE_DATA_DIR } = require('../../../../shared/lib/runtime/paths.js');
 
 const { isAlpacaTradable } = require('../../../../shared/lib/brokers/alpaca_env.js');
@@ -156,7 +156,7 @@ function recordSubPositionTrade(tradeType, lastTrade, strategy, qty, currentPric
 
 function maybeRecordAlpacaPaperEntry(providerPaper, tradeType, lastTrade, qty, strategy, currentPrice, strategyTimeframe, reservation, signalId, receipt, runtimeOptions = {}) {
   if (!providerPaper || tradeType !== 'buy') return 0;
-  const { fetchAlpacaPositions, recordAlpacaEntry } = require('../../../../shared/lib/runtime/alpaca_bot_cycle.js');
+  const { fetchAlpacaPositions, recordAlpacaEntry } = require('../../../../shared/lib/runtime/alpaca_bot_cycle.ts');
   if (!receipt?.order) {
     console.warn(`[AUTOMATION] Paper order for ${lastTrade.symbol} has no authenticated order receipt; reconciliation remains pending.`);
     return 0;
@@ -568,10 +568,10 @@ const {
 } = require('./prop_firm_profiles.ts');
 
 
-const EXECUTION_MEMORY = require('../../../../shared/lib/runtime/execution_memory.js');
-const alpacaBotState = require('../../../../shared/lib/runtime/alpaca_bot_state.js');
-const { acquireLock, releaseLock } = require('../../../../shared/lib/runtime/process_lock.js');
-const { parseAllowedTimeframes, decideEntryBudget, DEFAULT_ALLOWED_TIMEFRAMES } = require('../../../../shared/lib/runtime/alpaca_intraday_policy.js');
+const EXECUTION_MEMORY = require('../../../../shared/lib/runtime/execution_memory.ts');
+const alpacaBotState = require('../../../../shared/lib/runtime/alpaca_bot_state.ts');
+const { acquireLock, releaseLock } = require('../../../../shared/lib/runtime/process_lock.ts');
+const { parseAllowedTimeframes, decideEntryBudget, DEFAULT_ALLOWED_TIMEFRAMES } = require('../../../../shared/lib/runtime/alpaca_intraday_policy.ts');
 const {
   canOpenPosition,
   reconcileAutomationInventory,

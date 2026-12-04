@@ -11,9 +11,159 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { withFileLockSync } = require('./file_lock.ts');
-const { STORAGE_DATA_DIR } = require('./paths.js');
+const { STORAGE_DATA_DIR } = require('./paths.ts');
 
 const DEFAULT_LEDGER_PATH = path.join(STORAGE_DATA_DIR, 'runtime', 'ledger', 'sub_positions.json');
+
+type OrderSide = 'buy' | 'sell';
+
+interface OrderSignatureParams {
+  strategyId?: string;
+  timeframe?: string;
+  confidence?: number;
+  source?: string;
+  symbol?: string;
+  timestamp?: number;
+}
+
+interface ParsedOrderSignature {
+  source: string;
+  strategy_id: string;
+  symbol?: string;
+  timeframe?: string | undefined;
+  timestamp: number | null;
+  submitted_at: string | null;
+  signature: string;
+}
+
+interface AllocationItem {
+  strategyId: string;
+  quantity: number;
+  filled_qty?: number;
+}
+
+interface PersistedAllocationItem {
+  strategyId: string;
+  quantity: number;
+  filled_qty: number;
+}
+
+interface SubPositionEntry {
+  sub_id: string;
+  symbol: string;
+  strategy_id: string;
+  source: string;
+  timeframe: string;
+  confidence: number;
+  signature: string;
+  order_id: string | null;
+  submitted_at: string;
+  status: string;
+  quantity: number;
+  entry_price: number;
+}
+
+interface SubPositionHistoryEntry extends SubPositionEntry {
+  closed_at: string;
+  exit_price: number;
+  exit_order_id: string | null;
+}
+
+interface PendingOrderRecord {
+  client_id: string;
+  account_namespace: string;
+  allocations: PersistedAllocationItem[];
+  order_id: string | null;
+  symbol: string;
+  side: OrderSide;
+  quantity: number;
+  source: string;
+  timeframe: string;
+  confidence: number;
+  submitted_at: string;
+  filled_qty: number;
+  filled_notional: number;
+  terminal: boolean;
+  status: string;
+  paper: boolean;
+}
+
+interface AccountLedger {
+  positions: Record<string, SubPositionEntry[]>;
+  history: SubPositionHistoryEntry[];
+  pending_orders: Record<string, PendingOrderRecord>;
+}
+
+interface RootLedger {
+  version?: number;
+  last_updated?: string;
+  positions: Record<string, unknown>;
+  history: unknown[];
+  pending_orders?: Record<string, unknown>;
+  accounts?: Record<string, AccountLedger>;
+}
+
+interface PendingOrderInput {
+  accountNamespace: string;
+  clientOrderId: string;
+  instrumentId: string;
+  side: OrderSide;
+  quantity: number;
+  allocations: AllocationItem[];
+  providerPaper?: boolean;
+  source?: string;
+  timeframe?: string;
+  confidence?: number;
+  submittedAt?: string;
+}
+
+interface OrderReceiptInput {
+  accountNamespace: string;
+  orderId: string;
+  symbol: string;
+  side: OrderSide;
+  quantity: number;
+  filledQty: number;
+  filledAvgPrice: number;
+  status: string;
+}
+
+interface BrokerPositionInput {
+  symbol?: string;
+  quantity?: number | string;
+  qty_available?: number | string | null;
+  averagePrice?: number | string;
+  average_price?: number | string;
+  marketValue?: number | string;
+  market_value?: number | string;
+  unrealizedPl?: number | string;
+  unrealized_pl?: number | string;
+  submittedAt?: string | null;
+}
+
+interface ReconciledSubPosition {
+  sub_id: string;
+  strategy_id: string;
+  source: string;
+  quantity: number;
+  averagePrice: number;
+  marketValue: number;
+  unrealizedPl: number;
+  confidence: number | null;
+  timeframe: string | null;
+  signature: string | null;
+  submittedAt: string | null;
+}
+
+interface ReconciledPosition {
+  symbol: string;
+  quantity: number;
+  qty_available: number;
+  averagePrice: number;
+  marketValue: number;
+  unrealizedPl: number;
+  subPositions: ReconciledSubPosition[];
+}
 
 /**
  * Generate a deterministic strategy signature string
@@ -33,7 +183,7 @@ function generateOrderSignature({
   source = 'bot',
   symbol = '',
   timestamp = Date.now()
-} = {}) {
+}: OrderSignatureParams = {}): string {
   const cleanId = String(strategyId).replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
   const cleanTf = String(timeframe).replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || '1m';
   const hex = crypto.randomBytes(3).toString('hex');
@@ -51,7 +201,7 @@ function generateOrderSignature({
  * @param {string} signature
  * @returns {Object|null}
  */
-function parseOrderSignature(signature) {
+function parseOrderSignature(signature: string): ParsedOrderSignature | null {
   if (!signature || typeof signature !== 'string') return null;
 
   if (signature.startsWith('manual_cli_')) {
@@ -102,21 +252,20 @@ function parseOrderSignature(signature) {
  * @param {string} [filePath=DEFAULT_LEDGER_PATH]
  * @returns {Object}
  */
-function loadSubPositionsLedger(filePath = DEFAULT_LEDGER_PATH) {
+function loadSubPositionsLedger(filePath: string = DEFAULT_LEDGER_PATH): RootLedger {
   if (fs.existsSync(filePath)) {
     try {
       const data = fs.readFileSync(filePath, 'utf8');
-      const parsed = JSON.parse(data);
-      if (parsed && typeof parsed === 'object' && parsed.positions &&
-          !Array.isArray(parsed.positions) && typeof parsed.positions === 'object' &&
+      const parsed: unknown = JSON.parse(data);
+      if (plainRecord(parsed) && plainRecord(parsed.positions) &&
           Array.isArray(parsed.history) &&
-          (parsed.pending_orders === undefined || (parsed.pending_orders &&
-            typeof parsed.pending_orders === 'object' && !Array.isArray(parsed.pending_orders)))) {
-        return parsed;
+          (parsed.pending_orders === undefined || plainRecord(parsed.pending_orders))) {
+        return parsed as unknown as RootLedger;
       }
       throw new Error('Invalid sub_positions ledger schema');
-    } catch (err) {
-      throw new Error(`Failed to load sub-positions ledger from ${filePath}: ${err.message}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Failed to load sub-positions ledger from ${filePath}: ${msg}`);
     }
   }
 
@@ -133,7 +282,7 @@ function loadSubPositionsLedger(filePath = DEFAULT_LEDGER_PATH) {
  * @param {Object} ledger
  * @param {string} [filePath=DEFAULT_LEDGER_PATH]
  */
-function saveSubPositionsLedger(ledger, filePath = DEFAULT_LEDGER_PATH) {
+function saveSubPositionsLedger(ledger: RootLedger, filePath: string = DEFAULT_LEDGER_PATH): void {
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -168,35 +317,39 @@ function saveSubPositionsLedger(ledger, filePath = DEFAULT_LEDGER_PATH) {
  */
 // Account namespace is supplied by the gateway's authenticated adapter, never
 // inferred here. No unnamespaced mutation or automatic legacy migration exists.
-function validateNamespace(namespace) {
+function validateNamespace(namespace: unknown): string {
   if (typeof namespace !== 'string' || !/^alpaca:(paper|live):[A-Za-z0-9][A-Za-z0-9_-]*$/.test(namespace) ||
-      ['__proto__', 'prototype', 'constructor'].includes(namespace.split(':')[2])) {
+      ['__proto__', 'prototype', 'constructor'].includes(namespace.split(':')[2] ?? '')) {
     throw new Error('Authenticated Alpaca account namespace required');
   }
   return namespace;
 }
 
-function safeKey(value) {
+function safeKey(value: unknown): value is string {
   return typeof value === 'string' && value.trim() === value && value.length > 0 &&
     !['__proto__', 'prototype', 'constructor'].includes(value);
 }
 
-function plainRecord(value) {
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function plainRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value) &&
     [Object.prototype, null].includes(Object.getPrototypeOf(value)) && Object.keys(value).every(safeKey);
 }
 
-function validatePlan(allocations, quantity, filled = 0) {
-  if (!Array.isArray(allocations) || !allocations.length || allocations.some((item) =>
-    !plainRecord(item) || !safeKey(item.strategyId) || !Number.isFinite(item.quantity) || item.quantity <= 0
-  ) || new Set(allocations.map((item) => item.strategyId)).size !== allocations.length ||
-      Math.abs(allocations.reduce((sum, item) => sum + item.quantity, 0) - quantity) > 1e-8) {
+function validatePlan(allocations: unknown, quantity: number, filled = 0): asserts allocations is AllocationItem[] {
+  if (!Array.isArray(allocations) || !allocations.length || allocations.some((item): boolean =>
+    !plainRecord(item) || !safeKey(item.strategyId) || !isFiniteNumber(item.quantity) || item.quantity <= 0
+  ) || new Set(allocations.map((item) => (item as AllocationItem).strategyId)).size !== allocations.length ||
+      Math.abs(allocations.reduce((sum: number, item) => sum + (item as AllocationItem).quantity, 0) - quantity) > 1e-8) {
     throw new Error('Invalid ordered allocation plan');
   }
   let remaining = filled;
-  for (const item of allocations) {
+  for (const item of allocations as AllocationItem[]) {
     const expected = Math.min(remaining, item.quantity);
-    if (item.filled_qty !== undefined && (!Number.isFinite(item.filled_qty) ||
+    if (item.filled_qty !== undefined && (!isFiniteNumber(item.filled_qty) ||
         item.filled_qty < 0 || Math.abs(item.filled_qty - expected) > 1e-8)) {
       throw new Error('Invalid allocation watermark');
     }
@@ -204,35 +357,35 @@ function validatePlan(allocations, quantity, filled = 0) {
   }
 }
 
-function validateAccount(account, namespace) {
+function validateAccount(account: unknown, namespace: string): asserts account is AccountLedger {
   if (!plainRecord(account) || !plainRecord(account.positions) || !Array.isArray(account.history) ||
       !plainRecord(account.pending_orders)) throw new Error('Invalid account ledger schema');
   for (const [symbol, rows] of Object.entries(account.positions)) {
-    if (!Array.isArray(rows) || rows.some((row) => !plainRecord(row) || row.symbol !== symbol ||
-      !safeKey(row.strategy_id) || !Number.isFinite(row.quantity) || row.quantity <= 0 ||
-      !Number.isFinite(row.entry_price) || row.entry_price <= 0 || row.status !== 'open')) {
+    if (!Array.isArray(rows) || rows.some((row: unknown) => !plainRecord(row) || row.symbol !== symbol ||
+      !safeKey(row.strategy_id) || !isFiniteNumber(row.quantity) || row.quantity <= 0 ||
+      !isFiniteNumber(row.entry_price) || row.entry_price <= 0 || row.status !== 'open')) {
       throw new Error('Invalid account holdings schema');
     }
   }
-  if (account.history.some((row) => !plainRecord(row))) throw new Error('Invalid account history schema');
+  if (account.history.some((row: unknown) => !plainRecord(row))) throw new Error('Invalid account history schema');
   for (const [clientId, pending] of Object.entries(account.pending_orders)) {
     if (!plainRecord(pending) || pending.client_id !== clientId || pending.account_namespace !== namespace ||
-        !safeKey(pending.symbol) || !['buy', 'sell'].includes(pending.side) ||
-        !Number.isFinite(pending.quantity) || pending.quantity <= 0 ||
-        !Number.isFinite(pending.filled_qty) || pending.filled_qty < 0 || pending.filled_qty > pending.quantity ||
-        !Number.isFinite(pending.filled_notional) || pending.filled_notional < 0 ||
+        !safeKey(pending.symbol) || (pending.side !== 'buy' && pending.side !== 'sell') ||
+        !isFiniteNumber(pending.quantity) || pending.quantity <= 0 ||
+        !isFiniteNumber(pending.filled_qty) || pending.filled_qty < 0 || pending.filled_qty > pending.quantity ||
+        !isFiniteNumber(pending.filled_notional) || pending.filled_notional < 0 ||
         typeof pending.terminal !== 'boolean' || typeof pending.status !== 'string' ||
         !(pending.order_id === null || safeKey(pending.order_id))) {
       throw new Error('Invalid account pending schema');
     }
     validatePlan(pending.allocations, pending.quantity, pending.filled_qty);
-    if (pending.allocations.some((item) => item.filled_qty === undefined)) {
+    if (pending.allocations.some((item: AllocationItem) => item.filled_qty === undefined)) {
       throw new Error('Missing persisted allocation watermark');
     }
   }
 }
 
-function selectAccount(root, namespace) {
+function selectAccount(root: RootLedger, namespace: string): AccountLedger {
   validateNamespace(namespace);
   if (!plainRecord(root.positions) || !Array.isArray(root.history) ||
       (root.pending_orders !== undefined && !plainRecord(root.pending_orders))) {
@@ -246,17 +399,18 @@ function selectAccount(root, namespace) {
     validateNamespace(key);
     validateAccount(account, key);
   }
-  return Object.hasOwn(root.accounts || {}, namespace)
-    ? root.accounts[namespace]
+  const accounts = root.accounts || {};
+  return (Object.hasOwn(accounts, namespace) && accounts[namespace])
+    ? accounts[namespace]
     : { positions: {}, history: [], pending_orders: {} };
 }
 
 /** Read a validated account partition; legacy records throw, never become zero holdings. */
-function loadAccountLedger(filePath = DEFAULT_LEDGER_PATH, namespace) {
+function loadAccountLedger(filePath: string = DEFAULT_LEDGER_PATH, namespace: string): AccountLedger {
   return selectAccount(loadSubPositionsLedger(filePath), namespace);
 }
 
-function mutateAccount(filePath, namespace, update) {
+function mutateAccount<T>(filePath: string, namespace: string, update: (ledger: AccountLedger) => T): T {
   return withFileLockSync(`${filePath}.lock`, () => {
     const root = loadSubPositionsLedger(filePath);
     const account = selectAccount(root, namespace);
@@ -272,36 +426,36 @@ function mutateAccount(filePath, namespace, update) {
  * allocations: [{strategyId, quantity}] in caller-approved persisted order.
  * All mutations share the existing file lock across every account partition.
  */
-function beginPendingOrder(order, filePath = DEFAULT_LEDGER_PATH) {
+function beginPendingOrder(order: PendingOrderInput, filePath: string = DEFAULT_LEDGER_PATH): PendingOrderRecord {
   if (!plainRecord(order)) throw new Error('Invalid pending order');
   validateNamespace(order.accountNamespace);
   const symbol = typeof order.instrumentId === 'string' ? order.instrumentId.toUpperCase() : '';
   const quantity = order.quantity;
   const clientId = order.clientOrderId;
-  if (!safeKey(symbol) || !safeKey(clientId) || !['buy', 'sell'].includes(order.side) ||
-      !Number.isFinite(quantity) || quantity <= 0 ||
+  if (!safeKey(symbol) || !safeKey(clientId) || (order.side !== 'buy' && order.side !== 'sell') ||
+      !isFiniteNumber(quantity) || quantity <= 0 ||
       (order.providerPaper !== undefined && order.providerPaper !== (order.accountNamespace.split(':')[1] === 'paper'))) {
     throw new Error('Invalid pending order');
   }
   validatePlan(order.allocations, quantity);
-  if (order.allocations.some((item) => item.filled_qty !== undefined && item.filled_qty !== 0)) {
+  if (order.allocations.some((item: AllocationItem) => item.filled_qty !== undefined && item.filled_qty !== 0)) {
     throw new Error('New allocation plan cannot contain fills');
   }
-  return mutateAccount(filePath, order.accountNamespace, (ledger) => {
+  return mutateAccount(filePath, order.accountNamespace, (ledger: AccountLedger) => {
     if (Object.hasOwn(ledger.pending_orders, clientId) || Object.values(ledger.pending_orders).some(
-      (item) => !item.terminal && item.symbol === symbol
+      (item: PendingOrderRecord) => !item.terminal && item.symbol === symbol
     )) throw new Error('Existing pending order requires reconciliation before submission');
     if (order.side === 'sell') {
       for (const allocation of order.allocations) {
-        const available = (ledger.positions[symbol] || []).filter((row) => row.strategy_id === allocation.strategyId)
-          .reduce((sum, row) => sum + row.quantity, 0);
+        const available = (ledger.positions[symbol] || []).filter((row: SubPositionEntry) => row.strategy_id === allocation.strategyId)
+          .reduce((sum: number, row: SubPositionEntry) => sum + row.quantity, 0);
         if (available + 1e-8 < allocation.quantity) throw new Error('Exit plan exceeds attributed holdings');
       }
     }
-    const pending = {
+    const pending: PendingOrderRecord = {
       client_id: clientId,
       account_namespace: order.accountNamespace,
-      allocations: order.allocations.map((item) => ({
+      allocations: order.allocations.map((item: AllocationItem) => ({
         strategyId: item.strategyId,
         quantity: item.quantity,
         filled_qty: 0,
@@ -326,9 +480,9 @@ function beginPendingOrder(order, filePath = DEFAULT_LEDGER_PATH) {
 }
 
 /** Identity mutations require the same authenticated namespace as beginPendingOrder. */
-function attachPendingOrder(clientId, orderId, filePath = DEFAULT_LEDGER_PATH, namespace) {
-  return mutateAccount(filePath, namespace, (ledger) => {
-    const pending = Object.hasOwn(ledger.pending_orders, clientId) && ledger.pending_orders[clientId];
+function attachPendingOrder(clientId: string, orderId: string, filePath: string = DEFAULT_LEDGER_PATH, namespace: string): PendingOrderRecord {
+  return mutateAccount(filePath, namespace, (ledger: AccountLedger) => {
+    const pending = Object.hasOwn(ledger.pending_orders, clientId) ? ledger.pending_orders[clientId] : undefined;
     if (!pending || !safeKey(orderId) || (pending.order_id && pending.order_id !== orderId) || pending.terminal) {
       throw new Error('Invalid pending order identity');
     }
@@ -342,9 +496,9 @@ function attachPendingOrder(clientId, orderId, filePath = DEFAULT_LEDGER_PATH, n
  * filledAvgPrice, status. Returned pending includes per-allocation filled_qty.
  * Ledger and allocation watermarks commit together via the existing atomic rename.
  */
-function applyPendingOrderReceipt(clientId, receipt, filePath = DEFAULT_LEDGER_PATH, namespace) {
-  return mutateAccount(filePath, namespace, (ledger) => {
-    const pending = Object.hasOwn(ledger.pending_orders, clientId) && ledger.pending_orders[clientId];
+function applyPendingOrderReceipt(clientId: string, receipt: OrderReceiptInput, filePath: string = DEFAULT_LEDGER_PATH, namespace: string): PendingOrderRecord {
+  return mutateAccount(filePath, namespace, (ledger: AccountLedger) => {
+    const pending = Object.hasOwn(ledger.pending_orders, clientId) ? ledger.pending_orders[clientId] : undefined;
     if (!plainRecord(receipt) || !pending || receipt.accountNamespace !== namespace || !pending.order_id ||
         receipt.orderId !== pending.order_id || receipt.symbol !== pending.symbol ||
         receipt.side !== pending.side || receipt.quantity !== pending.quantity) {
@@ -352,15 +506,15 @@ function applyPendingOrderReceipt(clientId, receipt, filePath = DEFAULT_LEDGER_P
     }
     const filled = receipt.filledQty;
     const average = receipt.filledAvgPrice;
-    if (!Number.isFinite(filled) || filled < 0 || filled > pending.quantity ||
-        (filled > 0 && (!Number.isFinite(average) || average <= 0)) ||
+    if (!isFiniteNumber(filled) || filled < 0 || filled > pending.quantity ||
+        (filled > 0 && (!isFiniteNumber(average) || average <= 0)) ||
         typeof receipt.status !== 'string' || !receipt.status ||
         (receipt.status === 'filled' && filled !== pending.quantity)) throw new Error('Invalid cumulative fill receipt');
     const notional = filled > 0 ? filled * average : 0;
     const delta = filled - pending.filled_qty;
     const cost = notional - pending.filled_notional;
-    if (!Number.isFinite(notional) || delta < 0 || (delta === 0 && cost !== 0) ||
-        (delta > 0 && (!Number.isFinite(cost) || cost <= 0))) {
+    if (!isFiniteNumber(notional) || delta < 0 || (delta === 0 && cost !== 0) ||
+        (delta > 0 && (!isFiniteNumber(cost) || cost <= 0))) {
       throw new Error('Cumulative receipt regressed or changed previously applied fills');
     }
     if (pending.terminal) {
@@ -374,7 +528,7 @@ function applyPendingOrderReceipt(clientId, receipt, filePath = DEFAULT_LEDGER_P
       remaining -= allocated;
       const list = ledger.positions[pending.symbol] ||= [];
       if (pending.side === 'buy') {
-        let sub = list.find((item) => item.order_id === pending.order_id && item.strategy_id === allocation.strategyId);
+        let sub = list.find((item: SubPositionEntry) => item.order_id === pending.order_id && item.strategy_id === allocation.strategyId);
         if (!sub) {
           sub = {
             sub_id: `sub_${clientId}_${allocation.strategyId}`,
@@ -396,14 +550,14 @@ function applyPendingOrderReceipt(clientId, receipt, filePath = DEFAULT_LEDGER_P
         sub.entry_price = (sub.quantity * sub.entry_price + allocationCost) / (sub.quantity + allocated);
         sub.quantity += allocated;
       } else {
-        const available = list.filter((item) => item.strategy_id === allocation.strategyId && item.status === 'open')
-          .reduce((sum, item) => sum + item.quantity, 0);
+        const available = list.filter((item: SubPositionEntry) => item.strategy_id === allocation.strategyId && item.status === 'open')
+          .reduce((sum: number, item: SubPositionEntry) => sum + item.quantity, 0);
         if (available + 1e-8 < allocated) throw new Error('Confirmed exit exceeds attributed holdings');
         let toClose = allocated;
         // Retain existing newest-lot-first policy within this strategy only.
         for (let i = list.length - 1; i >= 0 && toClose > 0; i--) {
           const sub = list[i];
-          if (sub.strategy_id !== allocation.strategyId || sub.status !== 'open') continue;
+          if (!sub || sub.strategy_id !== allocation.strategyId || sub.status !== 'open') continue;
           const closed = Math.min(sub.quantity, toClose);
           ledger.history.push({
             ...sub,
@@ -429,7 +583,7 @@ function applyPendingOrderReceipt(clientId, receipt, filePath = DEFAULT_LEDGER_P
   });
 }
 
-function recordSubPositionEntry(entry, filePath = DEFAULT_LEDGER_PATH) {
+function recordSubPositionEntry(_entry: unknown, _filePath: string = DEFAULT_LEDGER_PATH): never {
   throw new Error('Legacy direct mutation quarantined; use namespaced confirmed receipts');
 
 }
@@ -443,7 +597,7 @@ function recordSubPositionEntry(entry, filePath = DEFAULT_LEDGER_PATH) {
  * @param {string} [filePath=DEFAULT_LEDGER_PATH]
  * @returns {number} actual closed quantity
  */
-function recordSubPositionExit(symbol, strategyId, quantityToClose, exitMeta = {}, filePath = DEFAULT_LEDGER_PATH) {
+function recordSubPositionExit(_symbol: string, _strategyId: string, _quantityToClose: number, _exitMeta: Record<string, unknown> = {}, _filePath: string = DEFAULT_LEDGER_PATH): never {
   throw new Error('Legacy direct mutation quarantined; use namespaced confirmed receipts');
 
 }
@@ -459,9 +613,9 @@ function recordSubPositionExit(symbol, strategyId, quantityToClose, exitMeta = {
  * @param {string} [filePath=DEFAULT_LEDGER_PATH]
  * @returns {Array<Object>} Enriched positions containing both aggregate and itemized sub-positions
  */
-function reconcilePositions(brokerPositions = [], filePath = DEFAULT_LEDGER_PATH, namespace) {
+function reconcilePositions(brokerPositions: BrokerPositionInput[] = [], filePath: string = DEFAULT_LEDGER_PATH, namespace: string): ReconciledPosition[] {
   const ledger = loadAccountLedger(filePath, namespace);
-  const reconciled = [];
+  const reconciled: ReconciledPosition[] = [];
 
   for (const bp of brokerPositions) {
     const sym = String(bp.symbol || '').toUpperCase();
@@ -475,9 +629,9 @@ function reconcilePositions(brokerPositions = [], filePath = DEFAULT_LEDGER_PATH
     const unrPl = Number(bp.unrealizedPl || bp.unrealized_pl || 0);
     const currentPrice = brokerQty > 0 ? (marketVal / brokerQty) : avgPrice;
 
-    const subList = (ledger.positions[sym] || []).filter(s => s.status === 'open');
+    const subList = (ledger.positions[sym] || []).filter((s: SubPositionEntry) => s.status === 'open');
     let claimedBotQty = 0;
-    const itemized = [];
+    const itemized: ReconciledSubPosition[] = [];
 
     // Add bot sub-positions
     for (const sub of subList) {
@@ -512,7 +666,7 @@ function reconcilePositions(brokerPositions = [], filePath = DEFAULT_LEDGER_PATH
       const manualUnrPl = (currentPrice - avgPrice) * manualQty;
 
       // Find if an explicit manual entry exists in ledger
-      const manualLedgerEntry = subList.find(s => s.source === 'manual' || s.strategy_id === 'manual');
+      const manualLedgerEntry = subList.find((s: SubPositionEntry) => s.source === 'manual' || s.strategy_id === 'manual');
 
       itemized.unshift({
         sub_id: manualLedgerEntry?.sub_id || `sub_${sym}_manual_residual`,

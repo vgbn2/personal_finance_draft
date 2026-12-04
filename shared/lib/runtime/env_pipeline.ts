@@ -1,7 +1,7 @@
 const {
   loadEnvironmentManifest,
   projectEnvironmentForSurface,
-} = require('./environment_manifest') as {
+} = require('./environment_manifest.ts') as {
   loadEnvironmentManifest: () => { surfaces?: Record<string, string[]>; variables?: Array<{ name: string; required?: boolean; sensitivity?: string; default_value?: unknown }> };
   projectEnvironmentForSurface: (env: Record<string, string | undefined>, surface: string, options: Record<string, unknown>) => Record<string, string | undefined>;
 };

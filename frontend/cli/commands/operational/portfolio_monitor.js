@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { optionValue, hasFlag, numericOption, printPayload } = require('../../lib/utils.ts');
 const { runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.js');
-const { parseYamlRecursive } = require('../../../../shared/lib/runtime/config_loader.js');
+const { parseYamlRecursive } = require('../../../../shared/lib/runtime/config_loader.ts');
 const { writeJson } = require('../../../../shared/lib/market/validation.js');
 const { REPO_ROOT, STORAGE_DATA_DIR } = require('../../../../shared/lib/runtime/paths.js');
-const { errorCode, writeServiceHeartbeat } = require('../../../../shared/lib/runtime/service_heartbeat.js');
+const { errorCode, writeServiceHeartbeat } = require('../../../../shared/lib/runtime/service_heartbeat.ts');
 const {
   normalizeAlpacaPortfolioScope,
 } = require('../../../../shared/lib/brokers/alpaca_portfolio_scope.js');

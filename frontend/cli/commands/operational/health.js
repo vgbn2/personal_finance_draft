@@ -10,7 +10,7 @@
 const A = require('../../../../shared/lib/ui/ansi.ts');
 const utils = require('../../lib/utils.ts');
 const { printPayload, pageText } = utils;
-const { getDefaultClusterCoordinator } = require('../../../../shared/lib/runtime/cluster_coordinator.js');
+const { getDefaultClusterCoordinator } = require('../../../../shared/lib/runtime/cluster_coordinator.ts');
 
 async function commandCluster(args) {
   const sub = String(args[0] || 'status').toLowerCase();

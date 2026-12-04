@@ -4,12 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Module = require('node:module');
 
-let tsInstance;
-function getTs() {
+type TypeScriptApi = typeof import('typescript');
+let tsInstance: TypeScriptApi | undefined;
+function getTs(): TypeScriptApi {
   if (!tsInstance) {
     tsInstance = require('typescript');
   }
-  return tsInstance;
+  return tsInstance as TypeScriptApi;
 }
 
 // Node 24+ native TypeScript type-stripping guard.
@@ -28,18 +29,19 @@ if (!hasNativeTsStrip && !require.extensions['.ts']) {
         esModuleInterop: true,
       },
     });
-    module._compile(compiled.outputText, filename);
+    (module as NodeModule & { _compile(code: string, filename: string): void })._compile(compiled.outputText, filename);
   };
 }
 
 if (!Module._sovereignTsResolvePatched) {
   Module._sovereignTsResolvePatched = true;
   const originalResolve = Module._resolveFilename;
-  Module._resolveFilename = function(request, parent, isMain, options) {
+  Module._resolveFilename = function(request: string, parent: NodeModule | undefined, isMain: boolean, options: unknown) {
     try {
       return originalResolve.call(this, request, parent, isMain, options);
     } catch (err) {
-      if (err.code === 'MODULE_NOT_FOUND' && parent && parent.filename) {
+      const error = err as NodeJS.ErrnoException;
+      if (error.code === 'MODULE_NOT_FOUND' && parent && parent.filename) {
         const dir = path.dirname(parent.filename);
         const resolvedPath = path.resolve(dir, request);
         if (fs.existsSync(resolvedPath + '.ts')) {
@@ -49,7 +51,7 @@ if (!Module._sovereignTsResolvePatched) {
           return path.join(resolvedPath, 'index.ts');
         }
       }
-      throw err;
+      throw error;
     }
   };
 }

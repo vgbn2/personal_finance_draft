@@ -1,7 +1,7 @@
 const crypto = require('node:crypto') as typeof import('node:crypto');
 const fs = require('node:fs') as typeof import('node:fs');
 
-const { loadMarketConfig } = require('../runtime/config_loader.js') as {
+const { loadMarketConfig } = require('../runtime/config_loader.ts') as {
   loadMarketConfig: (path: string) => Promise<MarketConfig>;
 };
 const { REPO_ROOT, STORAGE_TS_DIR } = require('../runtime/paths.js') as {

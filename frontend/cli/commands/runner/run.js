@@ -1,6 +1,6 @@
 'use strict';
 
-const { startLoop, stopLoop, getStatus, installShutdownHandlers } = require('../../../../shared/lib/runtime/run_loop.js');
+const { startLoop, stopLoop, getStatus, installShutdownHandlers } = require('../../../../shared/lib/runtime/run_loop.ts');
 const { featureGate, loadRuntimeSettings } = require('../../../../shared/lib/settings/runtime.ts');
 const { resolveBotInterval } = require('../../../../shared/lib/settings/interval_policy.ts');
 const utils = require('../../lib/utils.ts');

@@ -78,7 +78,7 @@ interface EnsureNativeCoreModule {
   ensureNativeCore: (options: { silent?: boolean }) => boolean;
 }
 
-const { buildChildEnvironment } = require('./environment_manifest.js') as EnvironmentManifestModule;
+const { buildChildEnvironment } = require('./environment_manifest.ts') as EnvironmentManifestModule;
 
 const GATEWAY_PUBLIC_POLYMARKET_COMMANDS = new Set<string>([
   'events',
