@@ -6,7 +6,7 @@ const {
   familyFreshnessThresholdMs,
   readTsIndexSince,
 } = require('../../../../shared/lib/market/validation.js');
-const { fitHmm, permutationEntropy } = require('../../../../shared/lib/ml/hmm.js');
+const { fitHmm, permutationEntropy } = require('../../../../shared/lib/ml/hmm.ts');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 const { assessGrainIntegrity } = require('../../../../shared/lib/market/coverage.ts');
 
@@ -396,7 +396,7 @@ async function computeCachedBias(symbol = 'BTCUSDT', options = {}) {
   let mlSignal = null;
   try {
     if (options.includeMl === false) throw new Error('ML disabled');
-    const { predict } = require('../../../../shared/lib/ml/onnx_runner.js');
+    const { predict } = require('../../../../shared/lib/ml/onnx_runner.ts');
     const daily = timeframes.find(t => t.tf === '1d' && !t.error);
     if (daily) {
       const featureObj = {

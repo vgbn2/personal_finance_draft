@@ -22,7 +22,7 @@ const { readManifest } = require('./append_only_segments.ts') as {
 const { tsIndexPath } = require('./ts_index_storage.js') as {
   tsIndexPath: (tsDir: string, symbol: string, timeframe: string) => { bin: string };
 };
-const { DATASET_CATALOG_VERSION } = require('../strategy/sweep_contracts.js') as {
+const { DATASET_CATALOG_VERSION } = require('../strategy/sweep_contracts.ts') as {
   DATASET_CATALOG_VERSION: string | number;
 };
 

@@ -4,7 +4,67 @@ const { REPO_ROOT, STORAGE_DATA_DIR } = require('../runtime/paths');
 
 const STRATEGY_GRADE_INDEX_PATH = path.join(STORAGE_DATA_DIR, 'strategy_grade_index.json');
 
-function normalizeKey(value, fallback = '') {
+interface StrategyMetadataInput {
+  tier?: string | null | undefined;
+  path?: string | null | undefined;
+  strategy_source?: string | null | undefined;
+  file?: string | null | undefined;
+  family?: string | null | undefined;
+  kind?: string | null | undefined;
+  role?: string | null | undefined;
+  name?: string | null | undefined;
+  lane?: string | null | undefined;
+  universe?: unknown[] | undefined;
+  strategy_universe?: unknown[] | undefined;
+  symbols?: unknown[] | undefined;
+  asset_mode?: string | null | undefined;
+  assetMode?: string | null | undefined;
+  strategy_mode?: string | null | undefined;
+  grade?: string | null | undefined;
+  score?: number | string | null | undefined;
+  verdict?: string | null | undefined;
+  trust_state?: string | null | undefined;
+  last_backtest_at?: string | null | undefined;
+  time_weighted_variance?: number | string | null | undefined;
+  time_weighted_stddev?: number | string | null | undefined;
+  prop_firm_score?: number | string | null | undefined;
+  prop_firm_grade?: string | null | undefined;
+  prop_firm_verdict?: string | null | undefined;
+  prop_firm_passable?: boolean | null | undefined;
+  prop_firm_trading_days?: number | string | null | undefined;
+  prop_firm_best_day_share?: number | string | null | undefined;
+  [key: string]: unknown;
+}
+
+interface StrategyGradeEntry {
+  path?: string | undefined;
+  name?: string | undefined;
+  family?: string | undefined;
+  lane?: string | undefined;
+  role?: string | undefined;
+  grade?: string | null | undefined;
+  score?: number | null | undefined;
+  verdict?: string | null | undefined;
+  trust_state?: string | null | undefined;
+  last_backtest_at?: string | null | undefined;
+  time_weighted_variance?: number | null | undefined;
+  time_weighted_stddev?: number | null | undefined;
+  prop_firm_score?: number | null | undefined;
+  prop_firm_grade?: string | null | undefined;
+  prop_firm_verdict?: string | null | undefined;
+  prop_firm_passable?: boolean | null | undefined;
+  prop_firm_trading_days?: number | null | undefined;
+  prop_firm_best_day_share?: number | null | undefined;
+  updated_at?: string | undefined;
+  [key: string]: unknown;
+}
+
+interface StrategyGradeIndex {
+  updated_at: string | null;
+  strategies: Record<string, StrategyGradeEntry>;
+}
+
+function normalizeKey(value: unknown, fallback = ''): string {
   const raw = String(value || fallback || '').trim().toLowerCase();
   return raw
     .replace(/[\s-]+/g, '_')
@@ -13,13 +73,13 @@ function normalizeKey(value, fallback = '') {
     .replace(/^_|_$/g, '');
 }
 
-function normalizeStrategyPath(filePath) {
+function normalizeStrategyPath(filePath?: string | null): string {
   if (!filePath) return '';
   const absolutePath = path.isAbsolute(filePath) ? filePath : path.join(REPO_ROOT, filePath);
   return path.relative(REPO_ROOT, absolutePath).replace(/\\/g, '/');
 }
 
-function inferStrategyTaxonomy(meta = {}, filePath = '') {
+function inferStrategyTaxonomy(meta: StrategyMetadataInput = {}, filePath = '') {
   const explicitTier = normalizeKey(meta.tier);
   const normalizedPath = normalizeStrategyPath(filePath || meta.path || '');
   let tier = explicitTier;
@@ -73,11 +133,11 @@ function inferStrategyTaxonomy(meta = {}, filePath = '') {
   };
 }
 
-function laneDisplayLabel(lane) {
+function laneDisplayLabel(lane: string): string {
   return lane === 'cross_asset' ? 'Portfolio Optimization' : 'Single Asset';
 }
 
-function normalizeStrategyUniverse(record = {}) {
+function normalizeStrategyUniverse(record: StrategyMetadataInput = {}): string[] {
   const universe = Array.isArray(record.universe)
     ? record.universe
     : Array.isArray(record.strategy_universe)
@@ -88,7 +148,7 @@ function normalizeStrategyUniverse(record = {}) {
   return universe.map((symbol) => String(symbol || '').trim()).filter(Boolean);
 }
 
-function classifyStrategyAssetMode(record = {}) {
+function classifyStrategyAssetMode(record: StrategyMetadataInput = {}): string {
   const universe = normalizeStrategyUniverse(record);
   const universeSize = universe.length;
   const explicitMode = normalizeKey(record.asset_mode || record.assetMode || record.strategy_mode);
@@ -131,13 +191,13 @@ function classifyStrategyAssetMode(record = {}) {
   return 'single_asset';
 }
 
-function formatStrategyAssetModeLabel(assetMode) {
+function formatStrategyAssetModeLabel(assetMode: string): string {
   if (assetMode === 'portfolio_management') return 'Portfolio Management';
   if (assetMode === 'multi_asset_strategy') return 'Multi-Asset Strategy';
   return 'Single Asset';
 }
 
-function formatStrategyGradeTag(record = {}) {
+function formatStrategyGradeTag(record: StrategyMetadataInput = {}): string {
   const grade = String(record.grade || '').trim().toUpperCase();
   const score = Number(record.score);
   if (grade && Number.isFinite(score)) {
@@ -147,12 +207,12 @@ function formatStrategyGradeTag(record = {}) {
   return 'draft';
 }
 
-function readStrategyGradeIndex() {
+function readStrategyGradeIndex(): StrategyGradeIndex {
   if (!fs.existsSync(STRATEGY_GRADE_INDEX_PATH)) {
     return { updated_at: null, strategies: {} };
   }
   try {
-    const parsed = JSON.parse(fs.readFileSync(STRATEGY_GRADE_INDEX_PATH, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(STRATEGY_GRADE_INDEX_PATH, 'utf8')) as Partial<StrategyGradeIndex> | null;
     if (!parsed || typeof parsed !== 'object') {
       return { updated_at: null, strategies: {} };
     }
@@ -165,9 +225,9 @@ function readStrategyGradeIndex() {
   }
 }
 
-function writeStrategyGradeIndex(index) {
+function writeStrategyGradeIndex(index?: Partial<StrategyGradeIndex> | null): StrategyGradeIndex {
   fs.mkdirSync(path.dirname(STRATEGY_GRADE_INDEX_PATH), { recursive: true });
-  const payload = {
+  const payload: StrategyGradeIndex = {
     updated_at: new Date().toISOString(),
     strategies: index && typeof index.strategies === 'object' ? index.strategies : {},
   };
@@ -175,12 +235,12 @@ function writeStrategyGradeIndex(index) {
   return payload;
 }
 
-function upsertStrategyGradeRecord(record = {}) {
+function upsertStrategyGradeRecord(record: StrategyMetadataInput = {}): StrategyGradeEntry | null {
   const index = readStrategyGradeIndex();
   const key = normalizeStrategyPath(record.path || record.strategy_source || record.file || '');
   if (!key) return null;
   const taxonomy = inferStrategyTaxonomy(record);
-  const current = index.strategies[key] || {};
+  const current: StrategyGradeEntry = index.strategies[key] || {};
   const next = {
     ...current,
     path: key,
@@ -220,7 +280,7 @@ function upsertStrategyGradeRecord(record = {}) {
   return next;
 }
 
-function getStrategyGradeRecord(filePath, name = null) {
+function getStrategyGradeRecord(filePath?: string | null, name: string | null = null): StrategyGradeEntry | null {
   const index = readStrategyGradeIndex();
   const key = normalizeStrategyPath(filePath);
   if (key && index.strategies[key]) return index.strategies[key];
@@ -231,8 +291,8 @@ function getStrategyGradeRecord(filePath, name = null) {
   return null;
 }
 
-function decorateStrategyRecord(record) {
-  const taxonomy = inferStrategyTaxonomy(record, record.path);
+function decorateStrategyRecord<T extends StrategyMetadataInput>(record: T) {
+  const taxonomy = inferStrategyTaxonomy(record, record.path ?? '');
   const gradeRecord = getStrategyGradeRecord(record.path, record.name);
   const assetMode = classifyStrategyAssetMode(record);
   return {
@@ -245,17 +305,17 @@ function decorateStrategyRecord(record) {
     asset_mode: assetMode,
     asset_mode_label: formatStrategyAssetModeLabel(assetMode),
     grade: gradeRecord?.grade || record.grade || null,
-    score: Number.isFinite(Number(gradeRecord?.score)) ? Number(gradeRecord.score) : (record.score ?? null),
+    score: gradeRecord && Number.isFinite(Number(gradeRecord.score)) ? Number(gradeRecord.score) : (record.score ?? null),
     verdict: gradeRecord?.verdict || record.verdict || null,
     trust_state: gradeRecord?.trust_state || record.trust_state || null,
     last_backtest_at: gradeRecord?.last_backtest_at || record.last_backtest_at || null,
-    time_weighted_variance: Number.isFinite(Number(gradeRecord?.time_weighted_variance))
+    time_weighted_variance: gradeRecord && Number.isFinite(Number(gradeRecord.time_weighted_variance))
       ? Number(gradeRecord.time_weighted_variance)
       : (record.time_weighted_variance ?? null),
-    time_weighted_stddev: Number.isFinite(Number(gradeRecord?.time_weighted_stddev))
+    time_weighted_stddev: gradeRecord && Number.isFinite(Number(gradeRecord.time_weighted_stddev))
       ? Number(gradeRecord.time_weighted_stddev)
       : (record.time_weighted_stddev ?? null),
-    prop_firm_score: Number.isFinite(Number(gradeRecord?.prop_firm_score))
+    prop_firm_score: gradeRecord && Number.isFinite(Number(gradeRecord.prop_firm_score))
       ? Number(gradeRecord.prop_firm_score)
       : (record.prop_firm_score ?? null),
     prop_firm_grade: gradeRecord?.prop_firm_grade || record.prop_firm_grade || null,

@@ -9,16 +9,16 @@ const {
   resolveCommoditySymbol, resolveEquityOrIndexSymbol, resolveStooqSymbol
 } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
-const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.js');
+const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.ts');
 const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.js');
-const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.js');
+const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.ts');
 const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson, writeTsIndex, readTsIndex, readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
 const { rollupFromBase } = require('../data/data_rollup.js');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
 const { FAMILY_BASE_TIMEFRAME } = require('../../../../shared/lib/market/configured_universe.ts');
 const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, promptMultiSelect, isRichTerminal } = require('../../../tui/index.ts');
-const { inferStrategyTaxonomy, laneDisplayLabel, formatStrategyGradeTag, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.js');
+const { inferStrategyTaxonomy, laneDisplayLabel, formatStrategyGradeTag, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.ts');
 const {
   ACCOUNT_TYPE_DEFAULTS,
   deletePropFirmProfile,
@@ -285,7 +285,7 @@ function shouldRefreshSymbolTimeframe(symbol, timeframe, now = Date.now(), tsDir
 async function applyOnnxPrediction(model, latestFeature) {
   if (model.family !== 'onnx' && model.status !== 'onnx_model') return;
   try {
-    const { predict: onnxPredict } = require('../../../../shared/lib/ml/onnx_runner.js');
+    const { predict: onnxPredict } = require('../../../../shared/lib/ml/onnx_runner.ts');
     latestFeature._onnxPred = await onnxPredict(model.name, latestFeature);
   } catch (err) {
     if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] ONNX runner fallback: ${err.message}`);

@@ -4,7 +4,64 @@ const SWEEP_SCHEMA_VERSION = 2;
 const CAPABILITY_POLICY_VERSION = 'native-research-capabilities-v1';
 const DATASET_CATALOG_VERSION = 'research-dataset-catalog-v1';
 
-const INTERNAL_SWEEP_EVALUATORS = Object.freeze([
+interface StrategyConfigInput {
+  exists?: boolean | undefined;
+  ok?: boolean | undefined;
+  enabled?: boolean | undefined;
+  lane?: string | null | undefined;
+  role?: string | null | undefined;
+  kind?: string | null | undefined;
+  family?: string | null | undefined;
+  model?: string | null | undefined;
+  name?: string | null | undefined;
+  path?: string | null | undefined;
+  universe?: unknown[] | undefined;
+}
+
+interface InternalEvaluator {
+  evaluator_id: string;
+  native_archetype: string;
+  label: string;
+  capability: string;
+}
+
+interface DatasetSpecInput {
+  dataset_id: string;
+  instrument_id?: string | undefined;
+  family?: string | undefined;
+  symbol?: string | undefined;
+  timeframe?: string | undefined;
+  fingerprint?: string | undefined;
+}
+
+interface EvaluatorSpecInput {
+  evaluator_id: string;
+  native_archetype?: string | undefined;
+}
+
+interface ResearchRunSpec {
+  schema_version: number;
+  type: string;
+  research_only: boolean;
+  promotion_eligible: boolean;
+  capability_policy_version: string;
+  dataset_catalog_version: string;
+  generated_at: string | null;
+  evaluators: Array<{ evaluator_id: string; native_archetype: string | undefined }>;
+  datasets: Array<{
+    dataset_id: string;
+    instrument_id: string | undefined;
+    family: string | undefined;
+    symbol: string | undefined;
+    timeframe: string | undefined;
+    fingerprint: string | undefined;
+  }>;
+  options: Record<string, unknown>;
+}
+
+type CodedError = Error & { code?: string; details?: string[] };
+
+const INTERNAL_SWEEP_EVALUATORS: readonly InternalEvaluator[] = Object.freeze([
   Object.freeze({
     evaluator_id: 'proxy_momentum_trend_v1',
     native_archetype: 'MomentumTrend',
@@ -31,7 +88,7 @@ const INTERNAL_SWEEP_EVALUATORS = Object.freeze([
   }),
 ]);
 
-function configuredStrategyRejection(strategy = {}) {
+function configuredStrategyRejection(strategy: StrategyConfigInput = {}): string {
   if (strategy.exists === false || strategy.ok === false) {
     return 'invalid_strategy_contract';
   }
@@ -46,7 +103,7 @@ function configuredStrategyRejection(strategy = {}) {
   return 'no_faithful_native_evaluator';
 }
 
-function classifyConfiguredStrategy(strategy = {}) {
+function classifyConfiguredStrategy(strategy: StrategyConfigInput = {}) {
   const reason = configuredStrategyRejection(strategy);
   return {
     strategy_id: strategy.name || strategy.path || 'unknown_strategy',
@@ -62,7 +119,7 @@ function classifyConfiguredStrategy(strategy = {}) {
   };
 }
 
-function buildStrategyCapabilityRegistry(strategies = []) {
+function buildStrategyCapabilityRegistry(strategies: StrategyConfigInput[] = []) {
   const configured = strategies
     .map(classifyConfiguredStrategy)
     .sort((left, right) => left.strategy_id.localeCompare(right.strategy_id));
@@ -81,7 +138,7 @@ function buildStrategyCapabilityRegistry(strategies = []) {
   };
 }
 
-function normalizeRequestedEvaluators(value) {
+function normalizeRequestedEvaluators(value?: string | null): string[] {
   if (value == null || value === '' || value === 'proxy') {
     return INTERNAL_SWEEP_EVALUATORS.map((row) => row.evaluator_id);
   }
@@ -92,11 +149,11 @@ function normalizeRequestedEvaluators(value) {
   return [...new Set(requested)].sort();
 }
 
-function selectInternalEvaluators(requested) {
+function selectInternalEvaluators(requested?: string | null) {
   const ids = normalizeRequestedEvaluators(requested);
   const byId = new Map(INTERNAL_SWEEP_EVALUATORS.map((row) => [row.evaluator_id, row]));
-  const selected = [];
-  const rejected = [];
+  const selected: InternalEvaluator[] = [];
+  const rejected: Array<{ evaluator_id: string; reason: string }> = [];
   for (const evaluatorId of ids) {
     const evaluator = byId.get(evaluatorId);
     if (evaluator) selected.push({ ...evaluator });
@@ -105,8 +162,18 @@ function selectInternalEvaluators(requested) {
   return { selected, rejected };
 }
 
-function buildResearchRunSpec({ datasets, evaluators, options = {}, generatedAt = null }) {
-  const spec = {
+function buildResearchRunSpec({
+  datasets,
+  evaluators,
+  options = {},
+  generatedAt = null,
+}: {
+  datasets?: DatasetSpecInput[] | null | undefined;
+  evaluators?: EvaluatorSpecInput[] | null | undefined;
+  options?: Record<string, unknown> | undefined;
+  generatedAt?: string | null | undefined;
+}): ResearchRunSpec {
+  const spec: ResearchRunSpec = {
     schema_version: SWEEP_SCHEMA_VERSION,
     type: 'research_sweep_run_spec',
     research_only: true,
@@ -130,7 +197,7 @@ function buildResearchRunSpec({ datasets, evaluators, options = {}, generatedAt 
   };
   const errors = validateResearchRunSpec(spec);
   if (errors.length > 0) {
-    const error = new Error(`invalid_research_run_spec:${errors.join(',')}`);
+    const error = new Error(`invalid_research_run_spec:${errors.join(',')}`) as CodedError;
     error.code = 'invalid_research_run_spec';
     error.details = errors;
     throw error;
@@ -138,8 +205,8 @@ function buildResearchRunSpec({ datasets, evaluators, options = {}, generatedAt 
   return spec;
 }
 
-function validateResearchRunSpec(spec) {
-  const errors = [];
+function validateResearchRunSpec(spec: Partial<ResearchRunSpec> | null | undefined): string[] {
+  const errors: string[] = [];
   if (!spec || typeof spec !== 'object') return ['spec_must_be_object'];
   if (spec.schema_version !== SWEEP_SCHEMA_VERSION) errors.push('unsupported_schema_version');
   if (spec.research_only !== true) errors.push('research_only_required');

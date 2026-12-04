@@ -1,6 +1,6 @@
 const path = require('node:path') as typeof import('node:path');
 const fs = require('node:fs') as typeof import('node:fs');
-const { inferStrategyTaxonomy, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.js') as {
+const { inferStrategyTaxonomy, decorateStrategyRecord } = require('../../../../shared/lib/strategy/registry.ts') as {
   inferStrategyTaxonomy: (input: Record<string, unknown>) => { family: string; lane: string; role: string };
   decorateStrategyRecord: (input: Record<string, unknown>) => {
     family: string;

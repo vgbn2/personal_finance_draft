@@ -12,7 +12,116 @@ const {
   resolvePropFirmProfile,
 } = require('../profiles/prop_firms.ts');
 
-function maxDrawdown(equityCurve) {
+interface EquityPoint {
+  timestamp?: string | number | null;
+  equity: number;
+}
+
+interface TradeRecord {
+  strategy?: string | undefined;
+  model?: string | undefined;
+  symbol?: string | undefined;
+  timeframe?: string | null | undefined;
+  provider?: string | null | undefined;
+  entry_time?: string;
+  entryTime?: string;
+  exit_time?: string;
+  exitTime?: string;
+  timestamp?: string;
+  entry?: number;
+  exit?: number;
+  gross_return?: number;
+  net_return?: number;
+  fee_bps?: number;
+  slippage_bps?: number;
+  round_trip_cost_bps?: number;
+  cost_drag?: number;
+  holding_period_bars?: number;
+  confidence?: number;
+  [key: string]: unknown;
+}
+
+interface FeatureRow {
+  key: string;
+  symbol?: string;
+  timeframe?: string | null;
+  family?: string;
+  provider?: string | null;
+  as_of: string;
+  close: number;
+  [key: string]: unknown;
+}
+
+interface FeatureFrame {
+  features?: FeatureRow[];
+  feature_count?: number;
+  skipped?: unknown[];
+  [key: string]: unknown;
+}
+
+interface PropFirmAssessmentOptions {
+  propFirmProfile?: unknown;
+  profile?: unknown;
+  propFirm?: string | null;
+  propFirmProfileId?: string | null;
+  propFirmProfileName?: string | null;
+  profileId?: string | null;
+  propFirmOptions?: Record<string, unknown>;
+  rules?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+interface BacktestOptions extends PropFirmAssessmentOptions {
+  strategy?: string;
+  model?: string;
+  archetype?: string;
+  threshold?: number;
+  horizon?: number;
+  costBps?: number;
+  feeBps?: number;
+  slippageBps?: number;
+  timeframe?: string | null;
+  from?: string | null;
+  to?: string | null;
+  tailAlpha?: number;
+  monteCarloRuns?: number;
+  family?: string;
+  engine?: string;
+  positionSizePct?: number;
+  position_size_pct?: number;
+  walkForwardFolds?: number;
+}
+
+interface RenderChartSeries {
+  label?: string;
+  color?: string;
+  symbol?: string;
+  points?: EquityPoint[];
+}
+
+interface RenderChartOptions {
+  normalize?: boolean;
+  valueMode?: string;
+  width?: number;
+  height?: number;
+  compact?: boolean;
+  slopeGlyphs?: boolean;
+  title?: boolean;
+  legend?: boolean;
+}
+
+interface MonteCarloOptions {
+  runs?: number | null;
+  maxPathPoints?: number;
+  seed?: string;
+}
+
+interface WalkForwardOptions {
+  folds?: number;
+  backtestOptions?: BacktestOptions;
+}
+
+function maxDrawdown(equityCurve: EquityPoint[]): number {
   let peak = 1;
   let max = 0;
   for (const point of equityCurve) {
@@ -22,18 +131,18 @@ function maxDrawdown(equityCurve) {
   return max;
 }
 
-function mean(values) {
+function mean(values: number[]): number {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 }
 
-function sampleStddev(values) {
+function sampleStddev(values: number[]): number {
   if (values.length < 2) return 0;
   const avg = mean(values);
   const variance = values.reduce((sum, value) => sum + (value - avg) ** 2, 0) / (values.length - 1);
   return Math.sqrt(variance);
 }
 
-function weightedMean(values, weights) {
+function weightedMean(values: number[], weights: number[]): number {
   let weightSum = 0;
   let weightedTotal = 0;
   for (let index = 0; index < values.length; index += 1) {
@@ -46,7 +155,7 @@ function weightedMean(values, weights) {
   return weightSum > 0 ? weightedTotal / weightSum : 0;
 }
 
-function weightedVariance(values, weights) {
+function weightedVariance(values: number[], weights: number[]): number {
   let weightSum = 0;
   for (let index = 0; index < values.length; index += 1) {
     const value = Number(values[index]);
@@ -66,11 +175,11 @@ function weightedVariance(values, weights) {
   return varianceTotal / weightSum;
 }
 
-function weightedStddev(values, weights) {
+function weightedStddev(values: number[], weights: number[]): number {
   return Math.sqrt(weightedVariance(values, weights));
 }
 
-function tradeExposureWeight(trade) {
+function tradeExposureWeight(trade: TradeRecord | null | undefined): number {
   if (!trade || typeof trade !== 'object') return 1;
   const holdingPeriod = Number(trade.holding_period_bars);
   if (Number.isFinite(holdingPeriod) && holdingPeriod > 0) {
@@ -87,8 +196,8 @@ function tradeExposureWeight(trade) {
   return 1;
 }
 
-function summarizeDailyTradeReturns(trades) {
-  const byDay = new Map();
+function summarizeDailyTradeReturns(trades: TradeRecord[] | null | undefined) {
+  const byDay = new Map<string, number>();
   for (const trade of trades || []) {
     const returnValue = Number(trade && trade.net_return);
     if (!Number.isFinite(returnValue)) continue;
@@ -106,7 +215,7 @@ function summarizeDailyTradeReturns(trades) {
   const worstDay = dailyReturns.length ? Math.min(...dailyReturns) : null;
   const positiveTotal = positiveReturns.reduce((sum, value) => sum + value, 0);
   const absoluteTotal = dailyReturns.reduce((sum, value) => sum + Math.abs(value), 0);
-  const bestDayShare = Number.isFinite(bestDay) && positiveTotal > 0 ? bestDay / positiveTotal : null;
+  const bestDayShare = bestDay !== null && Number.isFinite(bestDay) && positiveTotal > 0 ? bestDay / positiveTotal : null;
   return {
     trading_days: sortedDays.length,
     daily_returns: dailyReturns,
@@ -123,11 +232,15 @@ function summarizeDailyTradeReturns(trades) {
   };
 }
 
-function assessPropFirmSuitability(metrics, trades, options = {}) {
+function assessPropFirmSuitability(
+  metrics: { max_drawdown?: number; time_weighted_variance?: number; net_return?: number } | null | undefined,
+  trades: TradeRecord[] | null | undefined,
+  options: PropFirmAssessmentOptions = {},
+) {
   const explicitProfile = options.propFirmProfile || options.profile || null;
   const propFirmRef = options.propFirm || options.propFirmProfileId || options.propFirmProfileName || options.profileId;
   const propFirmRefText = typeof propFirmRef === 'string' ? propFirmRef.trim().toLowerCase() : null;
-  if (['none', 'off', 'disabled', 'skip'].includes(propFirmRefText)) {
+  if (propFirmRefText !== null && ['none', 'off', 'disabled', 'skip'].includes(propFirmRefText)) {
     return null;
   }
   const selectedProfile = explicitProfile
@@ -144,23 +257,27 @@ function assessPropFirmSuitability(metrics, trades, options = {}) {
     ...((options && options.rules) || {}),
   };
   const daily = summarizeDailyTradeReturns(trades);
-  const maxTotalLossUsage = Number.isFinite(metrics?.max_drawdown) && Number.isFinite(rules.max_total_loss) && rules.max_total_loss > 0
-    ? metrics.max_drawdown / rules.max_total_loss
+  const maxDrawdownVal = metrics?.max_drawdown;
+  const maxTotalLossUsage = typeof maxDrawdownVal === 'number' && Number.isFinite(maxDrawdownVal) && Number.isFinite(rules.max_total_loss) && rules.max_total_loss > 0
+    ? maxDrawdownVal / rules.max_total_loss
     : null;
-  const maxDailyLoss = Number.isFinite(daily.worst_day_return) ? Math.abs(Math.min(0, daily.worst_day_return)) : null;
-  const maxDailyLossUsage = Number.isFinite(maxDailyLoss) && Number.isFinite(rules.max_daily_loss) && rules.max_daily_loss > 0
+  const maxDailyLoss = daily.worst_day_return !== null && Number.isFinite(daily.worst_day_return)
+    ? Math.abs(Math.min(0, daily.worst_day_return))
+    : null;
+  const maxDailyLossUsage = maxDailyLoss !== null && Number.isFinite(maxDailyLoss) && Number.isFinite(rules.max_daily_loss) && rules.max_daily_loss > 0
     ? maxDailyLoss / rules.max_daily_loss
     : null;
   const tradingDays = daily.trading_days;
   const bestDayShare = daily.best_day_share_of_positive_profit;
-  const timeWeightedVariance = Number.isFinite(metrics?.time_weighted_variance) ? metrics.time_weighted_variance : 0;
+  const twv = metrics?.time_weighted_variance;
+  const timeWeightedVariance = typeof twv === 'number' && Number.isFinite(twv) ? twv : 0;
   const variancePenalty = Math.max(0, Math.min(20, Math.sqrt(Math.max(0, timeWeightedVariance)) * 100));
 
   let score = 100;
-  const warnings = [];
+  const warnings: string[] = [];
   let passable = true;
 
-  if (Number.isFinite(maxTotalLossUsage)) {
+  if (maxTotalLossUsage !== null && Number.isFinite(maxTotalLossUsage)) {
     if (maxTotalLossUsage >= 1) {
       passable = false;
       score -= 50;
@@ -170,7 +287,7 @@ function assessPropFirmSuitability(metrics, trades, options = {}) {
     }
   }
 
-  if (Number.isFinite(maxDailyLossUsage)) {
+  if (maxDailyLossUsage !== null && Number.isFinite(maxDailyLossUsage)) {
     if (maxDailyLossUsage >= 1) {
       passable = false;
       score -= 40;
@@ -191,7 +308,7 @@ function assessPropFirmSuitability(metrics, trades, options = {}) {
     }
   }
 
-  if (Number.isFinite(bestDayShare) && Number.isFinite(rules.consistency_cap) && rules.consistency_cap > 0) {
+  if (bestDayShare !== null && Number.isFinite(bestDayShare) && Number.isFinite(rules.consistency_cap) && rules.consistency_cap > 0) {
     if (bestDayShare > rules.consistency_cap) {
       score -= 20;
       warnings.push('best day concentration above consistency cap');
@@ -200,11 +317,12 @@ function assessPropFirmSuitability(metrics, trades, options = {}) {
     }
   }
 
-  if (Number.isFinite(metrics?.net_return) && Number.isFinite(rules.profit_target) && rules.profit_target > 0) {
-    if (metrics.net_return <= 0) {
+  const netReturnVal = metrics?.net_return;
+  if (typeof netReturnVal === 'number' && Number.isFinite(netReturnVal) && Number.isFinite(rules.profit_target) && rules.profit_target > 0) {
+    if (netReturnVal <= 0) {
       score -= 10;
       warnings.push('strategy not yet profitable');
-    } else if (metrics.net_return < rules.profit_target) {
+    } else if (netReturnVal < rules.profit_target) {
       score -= 5;
       warnings.push('profit target not yet reached');
     } else {
@@ -250,7 +368,7 @@ function assessPropFirmSuitability(metrics, trades, options = {}) {
   };
 }
 
-function quantile(values, q) {
+function quantile(values: number[], q: number): number | null {
   const finiteValues = values.filter((value) => Number.isFinite(value));
   if (!finiteValues.length) return null;
   const sorted = [...finiteValues].sort((a, b) => a - b);
@@ -258,12 +376,14 @@ function quantile(values, q) {
   const index = (sorted.length - 1) * clamped;
   const lower = Math.floor(index);
   const upper = Math.ceil(index);
-  if (lower === upper) return sorted[lower];
+  const lowerVal = sorted[lower] ?? 0;
+  const upperVal = sorted[upper] ?? lowerVal;
+  if (lower === upper) return lowerVal;
   const weight = index - lower;
-  return sorted[lower] * (1 - weight) + sorted[upper] * weight;
+  return lowerVal * (1 - weight) + upperVal * weight;
 }
 
-function createSeededRandom(seedText) {
+function createSeededRandom(seedText: string): () => number {
   let seed = 2166136261;
   for (let i = 0; i < seedText.length; i += 1) {
     seed ^= seedText.charCodeAt(i);
@@ -279,7 +399,7 @@ function createSeededRandom(seedText) {
   };
 }
 
-function periodsPerYear(timeframe) {
+function periodsPerYear(timeframe: string | null | undefined): number {
   // Use 365 calendar days so crypto (24/7) assets are not understated.
   // Intraday: 365 * (24h / bar_size_in_hours)
   switch (timeframe) {
@@ -293,13 +413,13 @@ function periodsPerYear(timeframe) {
   }
 }
 
-function annualizedSharpe(returns, timeframe, horizon) {
+function annualizedSharpe(returns: number[], timeframe: string | null | undefined, horizon: number, _family?: string): number | null {
   const deviation = sampleStddev(returns);
   if (returns.length < 2 || deviation === 0) return null;
   return (mean(returns) / deviation) * Math.sqrt(periodsPerYear(timeframe) / Math.max(horizon, 1));
 }
 
-function annualizedSortino(returns, timeframe, horizon) {
+function annualizedSortino(returns: number[], timeframe: string | null | undefined, horizon: number, _family?: string): number | null {
   if (returns.length < 2) return null;
   const sumSquaredDownside = returns.reduce((sum, r) => sum + (r < 0 ? r ** 2 : 0), 0);
   const downsideDeviation = Math.sqrt(sumSquaredDownside / returns.length);
@@ -307,7 +427,7 @@ function annualizedSortino(returns, timeframe, horizon) {
   return (mean(returns) / downsideDeviation) * Math.sqrt(periodsPerYear(timeframe) / Math.max(horizon, 1));
 }
 
-function historicalTailRisk(returns, alpha = 0.05) {
+function historicalTailRisk(returns: number[], alpha = 0.05) {
   const finiteReturns = returns.filter((value) => Number.isFinite(value));
   if (!finiteReturns.length) return null;
   const threshold = quantile(finiteReturns, alpha);
@@ -322,7 +442,7 @@ function historicalTailRisk(returns, alpha = 0.05) {
   };
 }
 
-function monteCarloStress(returns, options = {}) {
+function monteCarloStress(returns: number[], options: MonteCarloOptions = {}) {
   if (options.runs !== undefined && options.runs !== null && Number(options.runs) <= 0) {
     return null;
   }
@@ -332,13 +452,13 @@ function monteCarloStress(returns, options = {}) {
   const maxPathPoints = Math.max(2, Math.floor(options.maxPathPoints || 50));
   const seedText = options.seed || `${finiteReturns.length}:${finiteReturns.reduce((sum, value) => sum + value, 0).toFixed(8)}`;
   const random = createSeededRandom(seedText);
-  const simulations = [];
-  const sparsePath = (points) => {
+  const simulations: Array<{ final: number; drawdown: number; path: number[] }> = [];
+  const sparsePath = (points: number[]): number[] => {
     if (points.length <= maxPathPoints) return points;
     const step = Math.ceil(points.length / maxPathPoints);
     const sampled = points.filter((_, index) => index % step === 0);
     const last = points[points.length - 1];
-    if (sampled[sampled.length - 1] !== last) sampled.push(last);
+    if (last !== undefined && sampled[sampled.length - 1] !== last) sampled.push(last);
     return sampled;
   };
 
@@ -349,7 +469,7 @@ function monteCarloStress(returns, options = {}) {
     const path = [1];
     for (let i = 0; i < finiteReturns.length; i += 1) {
       const sampleIndex = Math.floor(random() * finiteReturns.length);
-      const nextReturn = finiteReturns[sampleIndex];
+      const nextReturn = finiteReturns[sampleIndex] ?? 0;
       equity *= 1 + nextReturn;
       peak = Math.max(peak, equity);
       maxRunDrawdown = Math.max(maxRunDrawdown, peak > 0 ? (peak - equity) / peak : 0);
@@ -363,7 +483,7 @@ function monteCarloStress(returns, options = {}) {
   const finals = simulations.map((simulation) => simulation.final);
   const worstSample = sortedByFinal[0];
   const medianSample = sortedByFinal[Math.floor(sortedByFinal.length / 2)];
-  const pathToEquityCurve = (path) => path.map((equity, index) => ({
+  const pathToEquityCurve = (path: number[]): EquityPoint[] => path.map((equity, index) => ({
     timestamp: String(index),
     equity,
   }));
@@ -372,9 +492,9 @@ function monteCarloStress(returns, options = {}) {
     seed: seedText,
     sample_size: finiteReturns.length,
     mean_final_return: mean(finals) - 1,
-    median_final_return: quantile(finals, 0.5) - 1,
-    p05_final_return: quantile(finals, 0.05) - 1,
-    p95_final_return: quantile(finals, 0.95) - 1,
+    median_final_return: (quantile(finals, 0.5) ?? 1) - 1,
+    p05_final_return: (quantile(finals, 0.05) ?? 1) - 1,
+    p95_final_return: (quantile(finals, 0.95) ?? 1) - 1,
     probability_of_loss: simulations.filter((simulation) => simulation.final < 1).length / runs,
     mean_max_drawdown: mean(simulations.map((simulation) => simulation.drawdown)),
     p95_max_drawdown: quantile(sortedDrawdowns, 0.95),
@@ -391,25 +511,36 @@ function monteCarloStress(returns, options = {}) {
   };
 }
 
-function compactTimeLabel(timestamp) {
+function compactTimeLabel(timestamp: string | number | null | undefined): string {
   if (!timestamp) return '';
   const text = String(timestamp).replace('T', ' ').replace('Z', '').slice(0, 16);
   return text;
 }
 
-function fitLabel(text, width) {
+function fitLabel(text: string | number | null | undefined, width: number): string {
   const value = String(text || '');
   if (value.length <= width) return value;
   if (width <= 3) return value.slice(0, width);
   return `${value.slice(0, width - 3)}...`;
 }
 
-function renderEquityCurveChart(seriesList, options = {}) {
-  const normalizedSeries = (Array.isArray(seriesList) ? seriesList : [])
-    .map((series, index) => {
+interface NormalizedChartSeries {
+  label: string;
+  color: string;
+  symbol: string;
+  timestamps: Array<string | number | null>;
+  values: number[];
+}
+
+function renderEquityCurveChart(seriesList: RenderChartSeries[], options: RenderChartOptions = {}): string {
+  const colors = [A.GREEN, A.CYAN, A.B_MAGENTA, A.YELLOW, A.RED];
+  const symbols = ['*', '+', 'x', 'o', '#'];
+  const normalizedSeries: NormalizedChartSeries[] = (Array.isArray(seriesList) ? seriesList : [])
+    .map((series, index): NormalizedChartSeries | null => {
       const points = Array.isArray(series?.points) ? series.points.filter((point) => Number.isFinite(point?.equity)) : [];
-      if (points.length === 0) return null;
-      const startEquity = Number.isFinite(points[0].equity) && points[0].equity !== 0 ? points[0].equity : 1;
+      const firstPoint = points[0];
+      if (!firstPoint) return null;
+      const startEquity = Number.isFinite(firstPoint.equity) && firstPoint.equity !== 0 ? firstPoint.equity : 1;
       const values = points.map((point) => {
         const equity = Number(point.equity);
         const normalized = options.normalize === false ? equity : equity / startEquity;
@@ -418,15 +549,16 @@ function renderEquityCurveChart(seriesList, options = {}) {
       });
       return {
         label: series.label || `Series ${index + 1}`,
-        color: series.color || [A.GREEN, A.CYAN, A.B_MAGENTA, A.YELLOW, A.RED][index % 5],
-        symbol: series.symbol || ['*', '+', 'x', 'o', '#'][index % 5],
+        color: series.color || colors[index % 5] || '',
+        symbol: series.symbol || symbols[index % 5] || '*',
         timestamps: points.map((point) => point.timestamp || null),
         values,
       };
     })
-    .filter(Boolean);
+    .filter((item): item is NormalizedChartSeries => item !== null);
 
-  if (normalizedSeries.length === 0) return '';
+  const seriesRange = normalizedSeries[0];
+  if (!seriesRange) return '';
 
   const width = Math.max(24, Math.floor(options.width || 72));
   const height = Math.max(8, Math.floor(options.height || 12));
@@ -446,14 +578,15 @@ function renderEquityCurveChart(seriesList, options = {}) {
     maxValue += 0.5;
   }
 
-  const scaleY = (value) => {
+  const scaleY = (value: number): number => {
     const pct = (value - minValue) / (maxValue - minValue);
     return Math.max(0, Math.min(height - 1, Math.round((height - 1) - pct * (height - 1))));
   };
 
-  const drawPoint = (x, y, ch, color) => {
+  const drawPoint = (x: number, y: number, ch: string, color: string) => {
     if (x < 0 || x >= width || y < 0 || y >= height) return;
-    const cell = grid[y][x];
+    const cell = grid[y]?.[x];
+    if (!cell) return;
     if (cell.ch === ' ') {
       cell.ch = ch;
       cell.color = color;
@@ -463,7 +596,7 @@ function renderEquityCurveChart(seriesList, options = {}) {
     }
   };
 
-  const drawLine = (x0, y0, x1, y1, ch, color) => {
+  const drawLine = (x0: number, y0: number, x1: number, y1: number, ch: string, color: string) => {
     const segmentGlyph = options.slopeGlyphs
       ? (y1 < y0 ? '/' : y1 > y0 ? '\\' : '.')
       : ch;
@@ -490,7 +623,7 @@ function renderEquityCurveChart(seriesList, options = {}) {
   };
 
   normalizedSeries.forEach((series) => {
-    const samples = [];
+    const samples: Array<{ x: number; y: number }> = [];
     const values = series.values;
     for (let x = 0; x < width; x += 1) {
       const ratio = width === 1 ? 0 : x / (width - 1);
@@ -498,22 +631,30 @@ function renderEquityCurveChart(seriesList, options = {}) {
       const lower = Math.floor(position);
       const upper = Math.ceil(position);
       const weight = position - lower;
+      const lowerVal = values[lower] ?? 0;
+      const upperVal = values[upper] ?? lowerVal;
       const value = lower === upper
-        ? values[lower]
-        : values[lower] * (1 - weight) + values[upper] * weight;
+        ? lowerVal
+        : lowerVal * (1 - weight) + upperVal * weight;
       samples.push({ x, y: scaleY(value) });
     }
 
     for (let i = 1; i < samples.length; i += 1) {
-      drawLine(samples[i - 1].x, samples[i - 1].y, samples[i].x, samples[i].y, series.symbol, series.color);
+      const prev = samples[i - 1];
+      const curr = samples[i];
+      if (prev && curr) {
+        drawLine(prev.x, prev.y, curr.x, curr.y, series.symbol, series.color);
+      }
     }
     if (!options.slopeGlyphs) {
-      drawPoint(samples[0].x, samples[0].y, series.symbol, series.color);
-      drawPoint(samples[samples.length - 1].x, samples[samples.length - 1].y, series.symbol, series.color);
+      const firstSample = samples[0];
+      const lastSample = samples[samples.length - 1];
+      if (firstSample) drawPoint(firstSample.x, firstSample.y, series.symbol, series.color);
+      if (lastSample) drawPoint(lastSample.x, lastSample.y, series.symbol, series.color);
     }
   });
 
-  const renderValue = (value) => {
+  const renderValue = (value: number): string => {
     if (options.valueMode === 'return') {
       const range = Math.abs(maxValue - minValue);
       const digits = range < 0.01 ? 2 : range < 0.1 ? 1 : 0;
@@ -538,13 +679,13 @@ function renderEquityCurveChart(seriesList, options = {}) {
     const leftLabel = row === 0 ? topLabel : row === Math.floor(height / 2) ? midLabel : row === height - 1 ? bottomLabel : '';
     buffer += ` ${A.muted(String(leftLabel).padStart(labelWidth))} | `;
     for (let col = 0; col < width; col += 1) {
-      const cell = grid[row][col];
+      const cell = grid[row]?.[col];
+      if (!cell) continue;
       buffer += cell.color ? `${cell.color}${cell.ch}${A.RESET}` : cell.ch;
     }
     buffer += '\n';
   }
 
-  const seriesRange = normalizedSeries[0];
   const startLabel = compactTimeLabel(seriesRange.timestamps[0]) || 'start';
   const endLabel = compactTimeLabel(seriesRange.timestamps[seriesRange.timestamps.length - 1]) || 'end';
   buffer += ` ${axisPad} +${A.GLYPH.hline.repeat(width)}\n`;
@@ -565,12 +706,12 @@ function renderEquityCurveChart(seriesList, options = {}) {
   if (normalizedSeries.length > 1) {
     buffer += `${A.muted('Legend: ')}${normalizedSeries.map((series) => `${series.color}${series.symbol}${A.RESET} ${series.label}`).join('   ')}\n`;
   } else {
-    buffer += `${A.muted('Series: ')}${normalizedSeries[0].label}\n`;
+    buffer += `${A.muted('Series: ')}${seriesRange.label}\n`;
   }
   return buffer;
 }
 
-function withinDateRange(row, from, to) {
+function withinDateRange(row: { as_of?: string | null }, from: string | null | undefined, to: string | null | undefined): boolean {
   if (!row.as_of) return true;
   const stamp = Date.parse(row.as_of);
   if (!Number.isFinite(stamp)) return false;
@@ -579,7 +720,7 @@ function withinDateRange(row, from, to) {
   return true;
 }
 
-function filterFeatureFrame(featureFrame, options = {}) {
+function filterFeatureFrame(featureFrame: FeatureFrame, options: BacktestOptions = {}): FeatureFrame {
   const timeframe = options.timeframe || null;
   const from = options.from || null;
   const to = options.to || null;
@@ -590,15 +731,19 @@ function filterFeatureFrame(featureFrame, options = {}) {
   return { ...featureFrame, features, feature_count: features.length };
 }
 
-function splitFeatureFrame(featureFrame, trainRatio = 0.7) {
-  const byKey = new Map();
+function splitFeatureFrame(featureFrame: FeatureFrame, trainRatio = 0.7) {
+  const byKey = new Map<string, FeatureRow[]>();
   for (const feature of featureFrame.features || []) {
-    if (!byKey.has(feature.key)) byKey.set(feature.key, []);
-    byKey.get(feature.key).push(feature);
+    let list = byKey.get(feature.key);
+    if (!list) {
+      list = [];
+      byKey.set(feature.key, list);
+    }
+    list.push(feature);
   }
 
-  const train = [];
-  const test = [];
+  const train: FeatureRow[] = [];
+  const test: FeatureRow[] = [];
   for (const rows of byKey.values()) {
     rows.sort((a, b) => Date.parse(a.as_of) - Date.parse(b.as_of));
     const splitIndex = Math.max(1, Math.min(rows.length - 1, Math.floor(rows.length * trainRatio)));
@@ -612,13 +757,25 @@ function splitFeatureFrame(featureFrame, trainRatio = 0.7) {
   };
 }
 
-function rollingWalkForward(featureFrame, runBacktestFn, options = {}) {
+interface CompactMetrics {
+  trades?: number;
+  net_return?: number;
+  sharpe_ratio?: number | null;
+  max_drawdown?: number;
+  win_rate?: number;
+}
+
+function rollingWalkForward(
+  featureFrame: FeatureFrame,
+  runBacktestFn: (frame: FeatureFrame, options: BacktestOptions) => { metrics?: CompactMetrics },
+  options: WalkForwardOptions = {},
+) {
   const folds = Math.max(2, Math.min(10, Math.floor(options.folds ?? 3)));
-  const backtestOptions = {
+  const backtestOptions: BacktestOptions = {
     ...(options.backtestOptions || {}),
     monteCarloRuns: 0,
   };
-  const compactMetrics = (metrics = {}) => ({
+  const compactMetrics = (metrics: CompactMetrics = {}) => ({
     trades: metrics.trades,
     net_return: metrics.net_return,
     sharpe_ratio: metrics.sharpe_ratio,
@@ -626,14 +783,18 @@ function rollingWalkForward(featureFrame, runBacktestFn, options = {}) {
     win_rate: metrics.win_rate,
   });
 
-  const byKey = new Map();
+  const byKey = new Map<string, FeatureRow[]>();
   for (const feature of featureFrame.features || []) {
-    if (!byKey.has(feature.key)) byKey.set(feature.key, []);
-    byKey.get(feature.key).push(feature);
+    let list = byKey.get(feature.key);
+    if (!list) {
+      list = [];
+      byKey.set(feature.key, list);
+    }
+    list.push(feature);
   }
 
   // Sort each symbol's rows chronologically, then build a flat global order index.
-  const allRows = [];
+  const allRows: FeatureRow[] = [];
   for (const rows of byKey.values()) {
     rows.sort((a, b) => Date.parse(a.as_of) - Date.parse(b.as_of));
     allRows.push(...rows);
@@ -682,10 +843,11 @@ function rollingWalkForward(featureFrame, runBacktestFn, options = {}) {
     return { ok: false, reason: 'no folds completed', folds: [] };
   }
 
-  const oosReturns = foldResults.map((f) => f.out_of_sample.net_return).filter(Number.isFinite);
-  const oosTrades = foldResults.map((f) => f.out_of_sample.trades).filter(Number.isFinite);
-  const oosSharpes = foldResults.map((f) => f.out_of_sample.sharpe_ratio).filter(Number.isFinite);
-  const oosDrawdowns = foldResults.map((f) => f.out_of_sample.max_drawdown).filter(Number.isFinite);
+  const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const oosReturns = foldResults.map((f) => f.out_of_sample.net_return).filter(isFiniteNum);
+  const oosTrades = foldResults.map((f) => f.out_of_sample.trades).filter(isFiniteNum);
+  const oosSharpes = foldResults.map((f) => f.out_of_sample.sharpe_ratio).filter(isFiniteNum);
+  const oosDrawdowns = foldResults.map((f) => f.out_of_sample.max_drawdown).filter(isFiniteNum);
   const positiveOosFolds = oosReturns.filter((r) => r > 0).length;
 
   return {
@@ -704,14 +866,18 @@ function rollingWalkForward(featureFrame, runBacktestFn, options = {}) {
   };
 }
 
-function buyHoldBenchmark(featureFrame, options = {}) {
+function buyHoldBenchmark(featureFrame: FeatureFrame, options: BacktestOptions = {}) {
   const costBps = options.costBps != null ? options.costBps : 5;
   const feeBps = options.feeBps != null ? options.feeBps : costBps / 2;
   const slippageBps = options.slippageBps != null ? options.slippageBps : costBps / 2;
-  const byKey = new Map();
+  const byKey = new Map<string, FeatureRow[]>();
   for (const feature of featureFrame.features || []) {
-    if (!byKey.has(feature.key)) byKey.set(feature.key, []);
-    byKey.get(feature.key).push(feature);
+    let list = byKey.get(feature.key);
+    if (!list) {
+      list = [];
+      byKey.set(feature.key, list);
+    }
+    list.push(feature);
   }
 
   const legs = [];
@@ -742,13 +908,13 @@ function buyHoldBenchmark(featureFrame, options = {}) {
     name: 'buy_hold_equal_weight',
     symbol_count: legs.length,
     net_return: returns.length ? mean(returns) : null,
-    best: sorted.length ? sorted[sorted.length - 1] : null,
-    worst: sorted.length ? sorted[0] : null,
+    best: sorted.length ? (sorted[sorted.length - 1] ?? null) : null,
+    worst: sorted.length ? (sorted[0] ?? null) : null,
     legs,
   };
 }
 
-function runBacktestJs(featureFrame, options = {}) {
+function runBacktestJs(featureFrame: FeatureFrame, options: BacktestOptions = {}) {
   const strategy = options.strategy || 'cnn_momentum';
   const modelName = options.model || 'cnn_window_v0';
   const threshold = options.threshold || 0.55;
@@ -762,37 +928,62 @@ function runBacktestJs(featureFrame, options = {}) {
   const tailAlpha = options.tailAlpha != null ? options.tailAlpha : 0.05;
   const monteCarloRuns = options.monteCarloRuns != null ? options.monteCarloRuns : 200;
   const model = resolveModel(modelName);
-  const byKey = new Map();
+  const byKey = new Map<string, FeatureRow[]>();
 
   const filteredFrame = filterFeatureFrame(featureFrame, { timeframe, from, to });
   const family = options.family || (filteredFrame.features && filteredFrame.features[0] && filteredFrame.features[0].family) || 'crypto';
   const benchmark = buyHoldBenchmark(filteredFrame, { costBps, feeBps, slippageBps });
   for (const feature of filteredFrame.features || []) {
-    if (!byKey.has(feature.key)) byKey.set(feature.key, []);
-    byKey.get(feature.key).push(feature);
+    let list = byKey.get(feature.key);
+    if (!list) {
+      list = [];
+      byKey.set(feature.key, list);
+    }
+    list.push(feature);
   }
 
-  const trades = [];
-  const equityCurve = [{ timestamp: null, equity: 1 }];
+  const trades: Array<{
+    strategy: string;
+    model: string;
+    symbol: string | undefined;
+    timeframe: string | null | undefined;
+    provider: string | null;
+    entry_time: string;
+    exit_time: string;
+    entry: number;
+    exit: number;
+    gross_return: number;
+    net_return: number;
+    fee_bps: number;
+    slippage_bps: number;
+    round_trip_cost_bps: number;
+    cost_drag: number;
+    holding_period_bars: number;
+    confidence: number;
+  }> = [];
+  const equityCurve: EquityPoint[] = [{ timestamp: null, equity: 1 }];
   let equity = 1;
 
   for (const rows of byKey.values()) {
     rows.sort((a, b) => Date.parse(a.as_of) - Date.parse(b.as_of));
     for (let i = 0; i + horizon < rows.length; i += horizon) {
-      const prediction = model.predict(rows[i]);
+      const row = rows[i];
+      const exitRow = rows[i + horizon];
+      if (!row || !exitRow) continue;
+      const prediction = model.predict(row);
       if (prediction.direction !== 'long' || prediction.confidence < threshold) {
         continue;
       }
       // Session-gap guard for equities: reject trades crossing overnight or weekend gaps
-      if (family === 'equities' && rows[i].timeframe !== '1d') {
-        const entryDate = rows[i].as_of.substring(0, 10);
-        const exitDate = rows[i + horizon].as_of.substring(0, 10);
+      if (family === 'equities' && row.timeframe !== '1d') {
+        const entryDate = row.as_of.substring(0, 10);
+        const exitDate = exitRow.as_of.substring(0, 10);
         if (entryDate !== exitDate) {
           continue;
         }
       }
-      const entry = rows[i].close;
-      const exit = rows[i + horizon].close;
+      const entry = row.close;
+      const exit = exitRow.close;
       if (!entry || !exit) continue;
       const grossReturn = exit / entry - 1;
       const entryDrag = (feeBps + slippageBps) / 10000;
@@ -804,11 +995,11 @@ function runBacktestJs(featureFrame, options = {}) {
       const trade = {
         strategy,
         model: model.name,
-        symbol: rows[i].symbol,
-        timeframe: rows[i].timeframe,
-        provider: rows[i].provider || null,
-        entry_time: rows[i].as_of,
-        exit_time: rows[i + horizon].as_of,
+        symbol: row.symbol,
+        timeframe: row.timeframe,
+        provider: row.provider || null,
+        entry_time: row.as_of,
+        exit_time: exitRow.as_of,
         entry,
         exit,
         gross_return: grossReturn,
@@ -889,25 +1080,55 @@ function runBacktestJs(featureFrame, options = {}) {
 
 // ── C++ engine helpers ────────────────────────────────────────────────────────
 
-function normalizeCppResult(cppResult, options, featureFrame) {
+interface CppBacktestResult {
+  ok?: boolean;
+  engine?: string;
+  mode?: string;
+  metrics?: {
+    trades?: number;
+    net_return?: number;
+    max_drawdown?: number;
+    sharpe_ratio?: number | null;
+    sortino_ratio?: number | null;
+    win_rate?: number;
+    expectancy?: number;
+    monte_carlo?: {
+      runs: number;
+      sample_size?: number;
+      mean_final_return?: number;
+      median_final_return?: number;
+      p05_final_return?: number;
+      p95_final_return?: number;
+      probability_of_loss?: number;
+      mean_max_drawdown?: number;
+      p95_max_drawdown?: number;
+    };
+  };
+  trades?: TradeRecord[];
+  trade_logs?: TradeRecord[];
+  walk_forward?: unknown;
+  equity_curve?: Array<{ timestamp?: string | number | null; equity: number }>;
+}
+
+function normalizeCppResult(cppResult: CppBacktestResult, options: BacktestOptions, featureFrame: FeatureFrame) {
   const m = cppResult.metrics || {};
-  const mc = m.monte_carlo || {};
+  const mc = m.monte_carlo;
   const cppTrades = cppResult.trades || [];
   // Compute prop-firm suitability in JS using C++ trade data
   let propFirm = null;
   try {
     propFirm = assessPropFirmSuitability(m, cppTrades, {
-      propFirm: options.propFirm,
+      propFirm: options.propFirm ?? null,
       propFirmProfile: options.propFirmProfile,
     });
   } catch {}
   // Compute tail risk from trade returns
   let tailRisk = null;
   try {
-    const returns = cppTrades.map((t) => t.net_return).filter((r) => Number.isFinite(r));
+    const returns = cppTrades.map((t) => t.net_return).filter((r): r is number => typeof r === 'number' && Number.isFinite(r));
     if (returns.length > 0) tailRisk = historicalTailRisk(returns, options.tailAlpha || 0.05);
   } catch {}
-  const result = {
+  const result: Record<string, unknown> = {
     ok: cppResult.ok !== false,
     generated_at: new Date().toISOString(),
     strategy: options.strategy || '',
@@ -942,7 +1163,7 @@ function normalizeCppResult(cppResult, options, featureFrame) {
       daily_summary: null,
       prop_firm: propFirm,
       tail_risk: tailRisk,
-      monte_carlo: mc.runs > 0 ? {
+      monte_carlo: mc && mc.runs > 0 ? {
         runs: mc.runs,
         sample_size: mc.sample_size,
         mean_final_return: mc.mean_final_return,
@@ -967,14 +1188,20 @@ function normalizeCppResult(cppResult, options, featureFrame) {
 
   // Derive data_start / data_end from equity_curve so annualizedReturn works
   const eqPts = (cppResult.equity_curve || []).filter((p) => p.timestamp && p.timestamp !== 'start');
-  if (eqPts.length > 0) {
-    result.data_start = eqPts[0].timestamp;
-    result.data_end = eqPts[eqPts.length - 1].timestamp;
+  const firstEq = eqPts[0];
+  const lastEq = eqPts[eqPts.length - 1];
+  if (firstEq && lastEq) {
+    result.data_start = firstEq.timestamp;
+    result.data_end = lastEq.timestamp;
   }
   return result;
 }
 
-function withEngineProvenance(result, requestedEngine, fallbackReason = null) {
+function withEngineProvenance<T extends { engine?: string }>(
+  result: T,
+  requestedEngine: string,
+  fallbackReason: string | null = null,
+) {
   const actualEngine = result.engine || 'sovereign_js';
   return {
     ...result,
@@ -986,11 +1213,11 @@ function withEngineProvenance(result, requestedEngine, fallbackReason = null) {
   };
 }
 
-function runBacktestCppNative(featureFrame, options) {
+function runBacktestCppNative(featureFrame: FeatureFrame, options: BacktestOptions) {
   const bridge = require('../runtime/backend_bridge');
   const cachePath = STORAGE_TS_DIR || path.join(STORAGE_DATA_DIR, 'cache');
   const symbols = [...new Set(
-    (featureFrame.features || []).map((r) => r.symbol).filter(Boolean)
+    (featureFrame.features || []).map((r) => r.symbol).filter((s): s is string => Boolean(s))
   )];
   if (symbols.length === 0) {
     return withEngineProvenance(
@@ -1019,7 +1246,7 @@ function runBacktestCppNative(featureFrame, options) {
   if (options.from) args.push('--from', options.from);
   if (options.to)   args.push('--to', options.to);
 
-  const result = bridge.runBackendCommand(args);
+  const result = bridge.runBackendCommand(args) as CppBacktestResult | null;
   if (!result || !result.engine) {
     return withEngineProvenance(
       runBacktestJs(featureFrame, options),
@@ -1030,7 +1257,7 @@ function runBacktestCppNative(featureFrame, options) {
   return withEngineProvenance(normalizeCppResult(result, options, featureFrame), options.engine || 'auto');
 }
 
-function runBacktestCppFrame(featureFrame, options) {
+function runBacktestCppFrame(featureFrame: FeatureFrame, options: BacktestOptions) {
   const bridge = require('../runtime/backend_bridge');
   const { resolveModel: resolveMod } = require('../ml/models');
   const modelName = options.model || 'cnn_window_v0';
@@ -1087,7 +1314,7 @@ function runBacktestCppFrame(featureFrame, options) {
   const tmpPath = path.join(tmpDir, `sovereign_bt_frame_${process.pid}.json`);
   try {
     fs.writeFileSync(tmpPath, framePayload, 'utf8');
-    const result = bridge.runBackendCommand(['backtest', '--mode', 'frame', '--frame', tmpPath, '--json']);
+    const result = bridge.runBackendCommand(['backtest', '--mode', 'frame', '--frame', tmpPath, '--json']) as CppBacktestResult | null;
     if (!result || !result.engine) {
       return withEngineProvenance(
         runBacktestJs(featureFrame, options),
@@ -1101,7 +1328,7 @@ function runBacktestCppFrame(featureFrame, options) {
   }
 }
 
-function runBacktest(featureFrame, options = {}) {
+function runBacktest(featureFrame: FeatureFrame | null | undefined, options: BacktestOptions = {}) {
   // Fail closed if feature frame has no features or is invalid
   if (!featureFrame || !Array.isArray(featureFrame.features) || featureFrame.features.length === 0) {
     return {
@@ -1141,7 +1368,8 @@ function runBacktest(featureFrame, options = {}) {
         }
       }
     } catch (error) {
-      fallbackReason = `native_backend_error:${error.code || error.name || 'unknown'}`;
+      const errObj = error as { code?: string; name?: string } | null | undefined;
+      fallbackReason = `native_backend_error:${errObj?.code || errObj?.name || 'unknown'}`;
     }
   }
   return withEngineProvenance(runBacktestJs(featureFrame, options), engine, fallbackReason);

@@ -36,7 +36,112 @@ const OOS_DATE = '2023-01-01';
 // 100-iteration bisection is more than precise enough.
 // ══════════════════════════════════════════════════════════════════════════════
 
-function logGamma(x) {
+interface OhlcvBar {
+  timestamp: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume?: number | undefined;
+}
+
+type RsiDirection = 'below' | 'above';
+type TradeMode = 'long' | 'short';
+type SignalType = 'crossover' | 'recovery';
+type RegimeLabel = 'bull' | 'bear' | 'unknown';
+type TrustTier = 'DISCARD' | 'LOW' | 'MED' | 'HIGH';
+
+interface OutcomeRow {
+  pos: number;
+  raw_ret: number;
+  net_raw_ret: number;
+  max_ret: number;
+  mae: number;
+  norm_ret: number;
+  net_norm_ret: number;
+  max_norm: number;
+  mae_norm: number;
+  atr_pct: number;
+  hit: number;
+  net_hit: number;
+  regime: RegimeLabel;
+  duration: number;
+  dur_bucket: string;
+  signal_type: SignalType;
+  timestamp_ms?: number;
+}
+
+interface SummaryStats {
+  n: number;
+  ok: boolean;
+  tier?: TrustTier;
+  n_eff?: number;
+  hit_rate?: number;
+  avg_raw?: number;
+  med_raw?: number;
+  avg_norm?: number;
+  med_norm?: number;
+  avg_maxnorm?: number;
+  avg_atr_pct?: number;
+  std_norm?: number;
+  score?: number;
+  avg_win_norm?: number;
+  avg_loss_norm?: number;
+  payoff?: number;
+  kelly?: number;
+  expectancy?: number;
+  avg_mae_norm?: number;
+  p95_mae_norm?: number;
+  avg_net_norm?: number;
+  p_net_pos?: number;
+  b_hit_mean?: number;
+  b_hit_ci?: [number, number];
+  p_above_50?: number;
+  b_norm_mean?: number;
+  b_norm_ci?: [number, number];
+  p_positive?: number;
+}
+
+interface RsiSeriesAnalysis {
+  tf: string;
+  fwd: number;
+  bars: number;
+  oversold: SummaryStats;
+  overbought: SummaryStats;
+  os_recovery: SummaryStats;
+  ob_recovery: SummaryStats;
+  os_is: SummaryStats;
+  os_oos: SummaryStats;
+  ob_is: SummaryStats;
+  ob_oos: SummaryStats;
+  os_rec_is: SummaryStats;
+  os_rec_oos: SummaryStats;
+  ob_rec_is: SummaryStats;
+  ob_rec_oos: SummaryStats;
+}
+
+interface ActionableSignal {
+  asset: string;
+  timeframe: string;
+  condition: 'oversold' | 'overbought';
+  entry: 'crossover' | 'recovery';
+  n: number;
+  kelly: number | null;
+  quarter_kelly: number | null;
+  payoff: number | null;
+  expectancy: number | null;
+  mae_95_atr: number | null;
+  net_norm: number | null;
+  p_net_pos: number | null;
+  p_above_50: number | null;
+  hit_rate: number | null;
+  trust: TrustTier;
+  verdict: string;
+  oos_str: string;
+  oos_ok: boolean;
+}
+
+function logGamma(x: number): number {
   const cof = [
     76.18009172947146, -86.50532032941677, 24.01409824083091,
     -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5,
@@ -47,12 +152,12 @@ function logGamma(x) {
   let ser = 1.000000000190015;
   for (let j = 0; j < cof.length; j += 1) {
     y += 1;
-    ser += cof[j] / y;
+    ser += (cof[j] ?? 0) / y;
   }
   return -tmp + Math.log((2.5066282746310005 * ser) / x);
 }
 
-function betaContinuedFraction(x, a, b) {
+function betaContinuedFraction(x: number, a: number, b: number): number {
   const MAXIT = 200;
   const EPS = 3e-9;
   const FPMIN = 1e-300;
@@ -86,7 +191,7 @@ function betaContinuedFraction(x, a, b) {
   return h;
 }
 
-function regularizedIncompleteBeta(x, a, b) {
+function regularizedIncompleteBeta(x: number, a: number, b: number): number {
   if (x <= 0) return 0;
   if (x >= 1) return 1;
   const bt = Math.exp(
@@ -99,11 +204,11 @@ function regularizedIncompleteBeta(x, a, b) {
   return 1 - (bt * betaContinuedFraction(1 - x, b, a)) / b;
 }
 
-function betaCdf(x, a, b) {
+function betaCdf(x: number, a: number, b: number): number {
   return regularizedIncompleteBeta(x, a, b);
 }
 
-function betaPpf(p, a, b) {
+function betaPpf(p: number, a: number, b: number): number {
   if (p <= 0) return 0;
   if (p >= 1) return 1;
   let lo = 0;
@@ -118,14 +223,14 @@ function betaPpf(p, a, b) {
 // Student-t cdf via the incomplete-beta identity:
 //   F(t) = 1 - (1/2) I_x(df/2, 1/2)   for t > 0,  x = df / (df + t^2)
 //   F(t) =       (1/2) I_x(df/2, 1/2) for t <= 0
-function tCdf(t, df) {
+function tCdf(t: number, df: number): number {
   if (t === 0) return 0.5;
   const x = df / (df + t * t);
   const ib = regularizedIncompleteBeta(x, df / 2, 0.5);
   return t > 0 ? 1 - 0.5 * ib : 0.5 * ib;
 }
 
-function tPpf(p, df) {
+function tPpf(p: number, df: number): number {
   if (p <= 0) return -Infinity;
   if (p >= 1) return Infinity;
   if (p === 0.5) return 0;
@@ -138,35 +243,37 @@ function tPpf(p, df) {
   return (lo + hi) / 2;
 }
 
-function mean(values) {
+function mean(values: number[]): number {
   return values.length ? values.reduce((s, v) => s + v, 0) / values.length : NaN;
 }
 
-function stddevSample(values) {
+function stddevSample(values: number[]): number {
   if (values.length < 2) return NaN;
   const avg = mean(values);
   const sumSq = values.reduce((s, v) => s + (v - avg) ** 2, 0);
   return Math.sqrt(sumSq / (values.length - 1));
 }
 
-function median(values) {
+function median(values: number[]): number {
   if (!values.length) return NaN;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return sorted.length % 2 ? (sorted[mid] ?? NaN) : ((sorted[mid - 1] ?? NaN) + (sorted[mid] ?? NaN)) / 2;
 }
 
 // pandas .quantile() default: linear interpolation between closest ranks
-function quantile(values, q) {
+function quantile(values: number[], q: number): number {
   if (!values.length) return NaN;
   const sorted = [...values].sort((a, b) => a - b);
   const pos = (sorted.length - 1) * q;
   const base = Math.floor(pos);
   const rest = pos - base;
-  if (sorted[base + 1] !== undefined) {
-    return sorted[base] + rest * (sorted[base + 1] - sorted[base]);
+  const baseVal = sorted[base] ?? NaN;
+  const nextVal = sorted[base + 1];
+  if (nextVal !== undefined) {
+    return baseVal + rest * (nextVal - baseVal);
   }
-  return sorted[base];
+  return baseVal;
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -178,16 +285,16 @@ function quantile(values, q) {
 // notebook's signal timing, so it doesn't reuse them.
 // ══════════════════════════════════════════════════════════════════════════════
 
-function ewmSeries(values, period) {
+function ewmSeries(values: Array<number | null>, period: number): Array<number | null> {
   const alpha = 1 / period;
-  const out = new Array(values.length).fill(null);
-  let num = null;
-  let den = null;
+  const out: Array<number | null> = new Array(values.length).fill(null);
+  let num: number | null = null;
+  let den: number | null = null;
   let count = 0;
   for (let i = 0; i < values.length; i += 1) {
     const v = values[i];
-    if (v === null || Number.isNaN(v)) { out[i] = null; continue; }
-    if (num === null) { num = v; den = 1; } else {
+    if (v === undefined || v === null || Number.isNaN(v)) { out[i] = null; continue; }
+    if (num === null || den === null) { num = v; den = 1; } else {
       num = v + (1 - alpha) * num;
       den = 1 + (1 - alpha) * den;
     }
@@ -197,28 +304,30 @@ function ewmSeries(values, period) {
   return out;
 }
 
-function rsiSeries(closes, period = RSI_PERIOD) {
-  const gains = [null];
-  const losses = [null];
+function rsiSeries(closes: number[], period = RSI_PERIOD): Array<number | null> {
+  const gains: Array<number | null> = [null];
+  const losses: Array<number | null> = [null];
   for (let i = 1; i < closes.length; i += 1) {
-    const delta = closes[i] - closes[i - 1];
+    const curr = closes[i] ?? 0;
+    const prev = closes[i - 1] ?? 0;
+    const delta = curr - prev;
     gains.push(delta > 0 ? delta : 0);
     losses.push(delta < 0 ? -delta : 0);
   }
   const avgGain = ewmSeries(gains, period);
   const avgLoss = ewmSeries(losses, period);
   return closes.map((_, i) => {
-    const g = avgGain[i];
-    const l = avgLoss[i];
+    const g = avgGain[i] ?? null;
+    const l = avgLoss[i] ?? null;
     if (g === null || l === null || l === 0) return null;
     return 100 - 100 / (1 + g / l);
   });
 }
 
-function atrSeries(bars, period = ATR_PERIOD) {
+function atrSeries(bars: OhlcvBar[], period = ATR_PERIOD): Array<number | null> {
   const tr = bars.map((bar, i) => {
     if (i === 0) return bar.high - bar.low;
-    const prevClose = bars[i - 1].close;
+    const prevClose = bars[i - 1]?.close ?? bar.close;
     return Math.max(
       bar.high - bar.low,
       Math.abs(bar.high - prevClose),
@@ -229,12 +338,12 @@ function atrSeries(bars, period = ATR_PERIOD) {
 }
 
 // pandas .rolling(period, min_periods=...).mean()
-function rollingMeanSeries(values, period, minPeriods) {
-  const out = new Array(values.length).fill(null);
+function rollingMeanSeries(values: number[], period: number, minPeriods: number): Array<number | null> {
+  const out: Array<number | null> = new Array(values.length).fill(null);
   let sum = 0;
   for (let i = 0; i < values.length; i += 1) {
-    sum += values[i];
-    if (i >= period) sum -= values[i - period];
+    sum += values[i] ?? 0;
+    if (i >= period) sum -= values[i - period] ?? 0;
     const windowSize = Math.min(i + 1, period);
     if (windowSize >= minPeriods) out[i] = sum / windowSize;
   }
@@ -242,12 +351,13 @@ function rollingMeanSeries(values, period, minPeriods) {
 }
 
 // 'bull' = close above its ~200-session-equivalent MA, 'bear' = below, 'unknown' = MA not converged
-function regimeSeries(closes, maPeriod) {
+function regimeSeries(closes: number[], maPeriod: number): RegimeLabel[] {
   const minPeriods = Math.max(10, Math.floor(maPeriod / 4));
   const ma = rollingMeanSeries(closes, maPeriod, minPeriods);
   return closes.map((c, i) => {
-    if (ma[i] === null) return 'unknown';
-    return c > ma[i] ? 'bull' : 'bear';
+    const maVal = ma[i];
+    if (maVal == null) return 'unknown';
+    return c > maVal ? 'bull' : 'bear';
   });
 }
 
@@ -257,11 +367,11 @@ function regimeSeries(closes, maPeriod) {
 // (and vice-versa for 'recovery' = zone exit).
 // ══════════════════════════════════════════════════════════════════════════════
 
-function crossoverIndices(rsi, level, direction) {
-  const out = [];
+function crossoverIndices(rsi: Array<number | null>, level: number, direction: RsiDirection): number[] {
+  const out: number[] = [];
   for (let i = 1; i < rsi.length; i += 1) {
-    const curr = rsi[i];
-    const prev = rsi[i - 1];
+    const curr = rsi[i] ?? null;
+    const prev = rsi[i - 1] ?? null;
     if (curr === null || prev === null) continue;
     const fired = direction === 'below'
       ? (curr < level && prev >= level)
@@ -275,36 +385,36 @@ function crossoverIndices(rsi, level, direction) {
 //               crossover signals (fire at zone *entry*, episode runs forward)
 // backward[i] = consecutive bars before i that RSI was in zone — used by recovery
 //               signals (fire at zone *exit*, episode ran backward into i)
-function precomputeDurations(rsi, threshold, direction) {
+function precomputeDurations(rsi: Array<number | null>, threshold: number, direction: RsiDirection): { fwd: number[]; bwd: number[] } {
   const n = rsi.length;
   const inZone = rsi.map((v) => {
     if (v === null) return false;
     return direction === 'below' ? v < threshold : v > threshold;
   });
-  const fwd = new Array(n).fill(0);
+  const fwd: number[] = new Array(n).fill(0);
   for (let i = n - 2; i >= 0; i -= 1) {
-    if (inZone[i]) fwd[i] = 1 + fwd[i + 1];
+    if (inZone[i]) fwd[i] = 1 + (fwd[i + 1] ?? 0);
   }
   if (inZone[n - 1]) fwd[n - 1] = 1;
-  const bwd = new Array(n).fill(0);
+  const bwd: number[] = new Array(n).fill(0);
   for (let i = 1; i < n; i += 1) {
-    if (inZone[i - 1]) bwd[i] = 1 + bwd[i - 1];
+    if (inZone[i - 1]) bwd[i] = 1 + (bwd[i - 1] ?? 0);
   }
   return { fwd, bwd };
 }
 
 // Signals within fwd_bars of each other share a measurement window and aren't
 // independent observations — count distinct clusters instead of raw signal count.
-function countClusters(positions, fwdBars) {
+function countClusters(positions: number[], fwdBars: number): number {
   if (!positions.length) return 0;
   let clusters = 1;
   for (let i = 1; i < positions.length; i += 1) {
-    if (positions[i] - positions[i - 1] > fwdBars) clusters += 1;
+    if ((positions[i] ?? 0) - (positions[i - 1] ?? 0) > fwdBars) clusters += 1;
   }
   return clusters;
 }
 
-function durationBucket(duration) {
+function durationBucket(duration: number): string {
   if (duration <= 3) return '1-3 bars';
   if (duration <= 10) return '4-10 bars';
   return '11+ bars';
@@ -318,26 +428,41 @@ function durationBucket(duration) {
 
 function measureOutcomes({
   bars, signalIndices, fwdBars, atr, mode, regime, durations, signalType, costPct = COST_PCT,
-}) {
-  const rows = [];
+}: {
+  bars: OhlcvBar[];
+  signalIndices: number[];
+  fwdBars: number;
+  atr: Array<number | null>;
+  mode: TradeMode;
+  regime: RegimeLabel[];
+  durations: { fwd: number[]; bwd: number[] };
+  signalType: SignalType;
+  costPct?: number;
+}): OutcomeRow[] {
+  const rows: OutcomeRow[] = [];
   for (const i of signalIndices) {
     if (i + fwdBars >= bars.length) continue;
-    const ep = bars[i].close;
-    const xp = bars[i + fwdBars].close;
-    const atrVal = atr[i];
+    const entryBar = bars[i];
+    const exitBar = bars[i + fwdBars];
+    if (!entryBar || !exitBar) continue;
+    const ep = entryBar.close;
+    const xp = exitBar.close;
+    const atrVal = atr[i] ?? null;
     if (ep <= 0 || atrVal === null || Number.isNaN(atrVal) || atrVal <= 0) continue;
 
     const atrPct = atrVal / ep;
     let high = -Infinity;
     let low = Infinity;
     for (let k = i + 1; k <= i + fwdBars; k += 1) {
-      if (bars[k].high > high) high = bars[k].high;
-      if (bars[k].low < low) low = bars[k].low;
+      const barK = bars[k];
+      if (!barK) continue;
+      if (barK.high > high) high = barK.high;
+      if (barK.low < low) low = barK.low;
     }
 
-    let rawRet;
-    let maxRet;
-    let mae;
+    let rawRet: number;
+    let maxRet: number;
+    let mae: number;
     if (mode === 'long') {
       rawRet = (xp - ep) / ep;
       maxRet = (high - ep) / ep;
@@ -349,7 +474,7 @@ function measureOutcomes({
     }
 
     const netRawRet = rawRet - costPct;
-    const duration = signalType === 'crossover' ? durations.fwd[i] : durations.bwd[i];
+    const duration = signalType === 'crossover' ? (durations.fwd[i] ?? 0) : (durations.bwd[i] ?? 0);
 
     rows.push({
       pos: i,
@@ -379,7 +504,7 @@ function measureOutcomes({
 //   Norm return: non-informative prior p(mu,sigma^2) ~ 1/sigma^2 -> t_{n-1} posterior
 // ══════════════════════════════════════════════════════════════════════════════
 
-function bayesHitRate(h, n) {
+function bayesHitRate(h: number, n: number) {
   const a = BAYES_PRIOR_A + h;
   const b = BAYES_PRIOR_B + (n - h);
   return {
@@ -390,10 +515,10 @@ function bayesHitRate(h, n) {
   };
 }
 
-function bayesNormReturn(values) {
+function bayesNormReturn(values: number[]) {
   const n = values.length;
   if (n < 2) {
-    const v = n === 1 ? values[0] : NaN;
+    const v = n === 1 ? (values[0] ?? NaN) : NaN;
     return {
       post_mean: v, ci_low: NaN, ci_high: NaN, p_positive: NaN,
     };
@@ -423,7 +548,7 @@ function bayesNormReturn(values) {
 //   Expectancy = p*avg_win + (1-p)*avg_loss   (ATR units; positive = edge exists)
 // ══════════════════════════════════════════════════════════════════════════════
 
-function summarize(rows) {
+function summarize(rows: OutcomeRow[]): SummaryStats {
   if (rows.length < MIN_SIGNALS) return { n: rows.length, ok: false };
 
   const hitSum = rows.reduce((s, r) => s + r.hit, 0);
@@ -487,7 +612,7 @@ function summarize(rows) {
 // TRUST TIER & VERDICT
 // ══════════════════════════════════════════════════════════════════════════════
 
-function trustTier(nRaw, nEff, timeframe) {
+function trustTier(nRaw: number, nEff: number, timeframe: string): TrustTier {
   if (nRaw < MIN_SIGNALS) return 'DISCARD';
   if (timeframe === '1h') {
     // 1h is structurally capped at ~1 macro regime; n_eff corrects for clustering
@@ -498,9 +623,9 @@ function trustTier(nRaw, nEff, timeframe) {
   return 'MED';
 }
 
-function oosString(stats, oos) {
-  const isNet = stats.avg_net_norm;
-  const oosNet = oos && oos.ok ? oos.avg_net_norm : NaN;
+function oosString(stats: SummaryStats, oos: SummaryStats | null | undefined): string {
+  const isNet = stats.avg_net_norm ?? NaN;
+  const oosNet = oos && oos.ok ? (oos.avg_net_norm ?? NaN) : NaN;
   if (Number.isNaN(oosNet)) return 'N/A';
   const arrow = (oosNet > 0 && isNet > 0) ? '✓' : ((isNet > 0 && oosNet <= 0) ? '✗' : '~');
   return `${isNet >= 0 ? '+' : ''}${isNet.toFixed(2)}→${oosNet >= 0 ? '+' : ''}${oosNet.toFixed(2)} ${arrow}`;
@@ -508,10 +633,13 @@ function oosString(stats, oos) {
 
 // DEPLOY: Kelly > 0.10, P(net>0) > 0.80, HIGH trust   ·   CAUTION: Kelly > 0, P(net>0) > 0.60
 // MOMENTUM: historically precedes continuation, not reversal — trade the opposite or skip
-function verdict(stats, oos, tier) {
-  const { kelly, p_net_pos: pnet, score } = stats;
+function verdict(stats: SummaryStats, oos: SummaryStats | null | undefined, tier: TrustTier): { label: string; oos_ok: string } {
+  const kelly = stats.kelly ?? NaN;
+  const pnet = stats.p_net_pos ?? NaN;
+  const score = stats.score ?? NaN;
+  const pPositive = stats.p_positive ?? NaN;
 
-  if (score < -0.5 && !Number.isNaN(stats.p_positive) && stats.p_positive < 0.3) {
+  if (score < -0.5 && !Number.isNaN(pPositive) && pPositive < 0.3) {
     return { label: '⚠ MOMENTUM', oos_ok: '?' };
   }
   if (Number.isNaN(kelly) || Number.isNaN(pnet)) {
@@ -520,8 +648,8 @@ function verdict(stats, oos, tier) {
 
   let oosOk = '?';
   if (oos && oos.ok) {
-    const oosNet = oos.avg_net_norm;
-    const isNet = stats.avg_net_norm;
+    const oosNet = oos.avg_net_norm ?? NaN;
+    const isNet = stats.avg_net_norm ?? NaN;
     if (!Number.isNaN(oosNet) && !Number.isNaN(isNet)) {
       if (oosNet > 0 && isNet > 0) oosOk = '✓';
       else if (oosNet <= 0 && isNet > 0) oosOk = '✗ degraded';
@@ -529,7 +657,7 @@ function verdict(stats, oos, tier) {
     }
   }
 
-  let label;
+  let label: string;
   if (kelly > 0.10 && pnet > 0.80 && tier === 'HIGH') label = '✅ DEPLOY';
   else if (kelly > 0.0 && pnet > 0.60) label = '🟡 CAUTION';
   else if (kelly <= 0 || pnet < 0.50) label = '⬛ SKIP';
@@ -538,7 +666,7 @@ function verdict(stats, oos, tier) {
   return { label, oos_ok: oosOk };
 }
 
-function isActionable(verdictLabel) {
+function isActionable(verdictLabel: string): boolean {
   if (verdictLabel.includes('MOMENTUM') || verdictLabel.includes('SKIP') || verdictLabel.includes('INSUFFICIENT')) return false;
   return verdictLabel.includes('DEPLOY') || verdictLabel.includes('CAUTION');
 }
@@ -549,11 +677,11 @@ function isActionable(verdictLabel) {
 // intentionally not computed here (see module header) — only what verdicts need.
 // ══════════════════════════════════════════════════════════════════════════════
 
-function oosSplit(rows, oosDate) {
+function oosSplit(rows: OutcomeRow[], oosDate: string | null | undefined): [SummaryStats, SummaryStats] {
   if (!oosDate || !rows.length) return [summarize([]), summarize([])];
   const cutoff = Date.parse(`${oosDate}T00:00:00Z`);
-  const isRows = rows.filter((r) => r.timestamp_ms < cutoff);
-  const oosRows = rows.filter((r) => r.timestamp_ms >= cutoff);
+  const isRows = rows.filter((r) => (r.timestamp_ms ?? 0) < cutoff);
+  const oosRows = rows.filter((r) => (r.timestamp_ms ?? 0) >= cutoff);
   return [summarize(isRows), summarize(oosRows)];
 }
 
@@ -577,7 +705,14 @@ function oosSplit(rows, oosDate) {
  */
 function analyzeSeries({
   bars, timeframe, forwardBars, regimeMaPeriod, oosDate = OOS_DATE, costPct = COST_PCT,
-}) {
+}: {
+  bars: OhlcvBar[];
+  timeframe: string;
+  forwardBars: number;
+  regimeMaPeriod: number;
+  oosDate?: string | null;
+  costPct?: number;
+}): RsiSeriesAnalysis | null {
   if (!bars || bars.length < RSI_PERIOD * 3) return null;
 
   const closes = bars.map((b) => b.close);
@@ -593,7 +728,10 @@ function analyzeSeries({
   const osDur = precomputeDurations(rsi, OVERSOLD_TH, 'below');
   const obDur = precomputeDurations(rsi, OVERBOUGHT_TH, 'above');
 
-  const withTimestamps = (rows) => rows.map((r) => ({ ...r, timestamp_ms: Date.parse(bars[r.pos].timestamp) }));
+  const withTimestamps = (rows: OutcomeRow[]): OutcomeRow[] => rows.map((r) => ({
+    ...r,
+    timestamp_ms: Date.parse(bars[r.pos]?.timestamp ?? ''),
+  }));
 
   const osCrossRows = withTimestamps(measureOutcomes({
     bars, signalIndices: osCrossIdx, fwdBars: forwardBars, atr, mode: 'long', regime, durations: osDur, signalType: 'crossover', costPct,
@@ -648,7 +786,7 @@ function analyzeSeries({
 // into notebooks/signal_library.json (consumed by rsi_reversal_signal.js).
 // ══════════════════════════════════════════════════════════════════════════════
 
-const round = (v, d) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
+const round = (v: number | undefined, d: number): number | null => (v !== undefined && Number.isFinite(v) ? Number(v.toFixed(d)) : null);
 
 /**
  * @param {Array<{ asset: string, analysis: object|null }>} analyses  one entry per
@@ -656,19 +794,19 @@ const round = (v, d) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
  * Returns the sorted list of actionable (DEPLOY/CAUTION, OOS-clean) signal dicts —
  * same schema as notebooks/signal_library.json's `signals[]`.
  */
-function extractActionable(analyses) {
-  const out = [];
+function extractActionable(analyses: Array<{ asset: string; analysis: RsiSeriesAnalysis | null }>): ActionableSignal[] {
+  const out: ActionableSignal[] = [];
   for (const { asset, analysis: r } of analyses) {
     if (!r) continue;
     const groups = [
       { cond: 'oversold', oosKey: 'os_oos', recKey: 'os_recovery', recOosKey: 'os_rec_oos' },
       { cond: 'overbought', oosKey: 'ob_oos', recKey: 'ob_recovery', recOosKey: 'ob_rec_oos' },
-    ];
+    ] as const;
     for (const { cond, oosKey, recKey, recOosKey } of groups) {
-      const tier = r[cond].tier || 'DISCARD';
+      const tier: TrustTier = r[cond].tier || 'DISCARD';
       const entries = [
-        { entryLabel: 'crossover', statsKey: cond, oosKey },
-        { entryLabel: 'recovery', statsKey: recKey, oosKey: recOosKey },
+        { entryLabel: 'crossover' as const, statsKey: cond, oosKey },
+        { entryLabel: 'recovery' as const, statsKey: recKey, oosKey: recOosKey },
       ];
       for (const { entryLabel, statsKey, oosKey: oKey } of entries) {
         const stats = r[statsKey];
@@ -687,7 +825,7 @@ function extractActionable(analyses) {
           entry: entryLabel,
           n: stats.n,
           kelly: round(stats.kelly, 4),
-          quarter_kelly: Number.isFinite(stats.kelly) ? round(stats.kelly / 4, 4) : null,
+          quarter_kelly: stats.kelly !== undefined && Number.isFinite(stats.kelly) ? round(stats.kelly / 4, 4) : null,
           payoff: round(stats.payoff, 3),
           expectancy: round(stats.expectancy, 3),
           mae_95_atr: round(stats.p95_mae_norm, 2),

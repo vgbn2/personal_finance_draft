@@ -11,10 +11,27 @@
  * Numerical method: 25-delta nearest-neighbor option selection via linear search (O(N) search over strikes).
  */
 
-function findNearestOption(records = [], targetDelta, optionType = null) {
+interface SmileRecord {
+  mark_iv?: number | string | null | undefined;
+  delta?: number | string | null | undefined;
+  option_type?: string | null | undefined;
+  [key: string]: unknown;
+}
+
+interface WhalleyWilmottOptions {
+  transactionCost?: number | undefined;
+  riskAversion?: number | undefined;
+  netDelta?: number | undefined;
+}
+
+function findNearestOption(
+  records: SmileRecord[] = [],
+  targetDelta: number,
+  optionType: string | null = null,
+): SmileRecord | null {
   if (!Array.isArray(records) || records.length === 0) return null;
 
-  let best = null;
+  let best: SmileRecord | null = null;
   let minDiff = Infinity;
 
   for (const r of records) {
@@ -35,7 +52,7 @@ function findNearestOption(records = [], targetDelta, optionType = null) {
   return best;
 }
 
-function calculate25DeltaSkew(smileRecords = []) {
+function calculate25DeltaSkew(smileRecords: SmileRecord[] = []) {
   if (!Array.isArray(smileRecords) || smileRecords.length === 0) {
     return {
       rr25: 0,
@@ -73,7 +90,7 @@ function calculate25DeltaSkew(smileRecords = []) {
   };
 }
 
-function calculateSkewZScore(currentRR, rollingMean = 0, rollingStd = 1) {
+function calculateSkewZScore(currentRR: number, rollingMean = 0, rollingStd = 1): number {
   const std = Number(rollingStd);
   if (!Number.isFinite(std) || std <= 1e-9) return 0;
   return (Number(currentRR || 0) - Number(rollingMean || 0)) / std;
@@ -90,7 +107,11 @@ function calculateSkewZScore(currentRR, rollingMean = 0, rollingStd = 1) {
  *
  * Mathematical formulation: Whalley-Wilmott asymptotic expansion for proportional transaction costs.
  */
-function calculateWhalleyWilmottBand(gammaNet, spotPrice, options = {}) {
+function calculateWhalleyWilmottBand(
+  gammaNet: number,
+  spotPrice: number,
+  options: WhalleyWilmottOptions = {},
+) {
   const gamma = Math.abs(Number(gammaNet) || 0);
   const spot = Math.max(1.0, Number(spotPrice) || 1.0);
   const lambda = Number(options.transactionCost ?? 0.0005);
@@ -139,7 +160,11 @@ function calculateWhalleyWilmottBand(gammaNet, spotPrice, options = {}) {
  *
  * Contract calculation: integer contract rounding with discrete contract notional multiplier.
  */
-function calculateInverseHedgeContracts(netDeltaCoin, spotPrice, contractNotionalUsd = 10) {
+function calculateInverseHedgeContracts(
+  netDeltaCoin: number,
+  spotPrice: number,
+  contractNotionalUsd = 10,
+) {
   const deltaCoin = Number(netDeltaCoin) || 0;
   const spot = Number(spotPrice) || 0;
   const netDeltaUsd = deltaCoin * spot;

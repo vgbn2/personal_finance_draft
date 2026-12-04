@@ -1,9 +1,9 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
-const { spawnSync } = require('node:child_process');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
+const crypto = require('node:crypto') as typeof import('node:crypto');
+const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
 
 const { REPO_ROOT, STORAGE_DATA_DIR, STORAGE_TS_DIR } = require('../runtime/paths');
 const { calculateRollingFeatureFrame, generateSampleBars } = require('../market/indicators');
@@ -49,29 +49,269 @@ const VALID_STRATEGY_FAMILIES = Object.freeze([
   'orderflow', // backward-compatible alias for microstructure
 ]);
 
-function formatDdMmYy(dateOrIso) {
+interface RiskConfig {
+  risk_weight?: number;
+  max_holding_days?: number;
+  signal_threshold?: number;
+  max_drawdown_limit?: number;
+  stop_loss_pct?: number;
+  take_profit_pct?: number;
+  min_notional_floor?: number;
+  min_notional_equity_fraction?: number;
+  fail_closed?: boolean;
+  [key: string]: unknown;
+}
+
+interface RiskBounds {
+  min_risk_weight?: number;
+  max_risk_weight?: number;
+  min_holding_days?: number;
+  max_holding_days?: number;
+  min_signal_threshold?: number;
+  max_signal_threshold?: number;
+  min_drawdown_limit?: number;
+  max_drawdown_limit?: number;
+  min_sharpe?: number;
+  min_profit_factor?: number;
+  max_stop_loss_pct?: number;
+  min_notional_floor?: number;
+  min_notional_equity_fraction?: number;
+  min_trades?: number;
+}
+
+interface StrategyArchetype {
+  readonly archetype: string;
+  readonly family: string;
+  readonly signal_core: string;
+  readonly model: string;
+  readonly timeframe: string;
+  readonly universe: readonly string[];
+  readonly indicators: Readonly<Record<string, boolean>>;
+  readonly indicator_periods: Readonly<Record<string, number>>;
+  readonly default_risk: Readonly<RiskConfig>;
+  readonly hypothesis: string;
+  readonly entry_signal: string;
+  readonly exit_signal: string;
+}
+
+interface StrategySpec {
+  name?: string;
+  archetype?: string;
+  kind?: string;
+  family?: string;
+  signal_core?: string;
+  model?: string;
+  timeframe?: string;
+  universe?: string | readonly string[];
+  indicators?: Record<string, boolean>;
+  indicator_periods?: Record<string, number>;
+  cost_bps?: number;
+  risk?: RiskConfig;
+  risk_weight?: number;
+  max_holding_days?: number;
+  horizon?: number;
+  signal_threshold?: number;
+  threshold?: number;
+  max_drawdown_limit?: number;
+  stop_loss_pct?: number;
+  take_profit_pct?: number;
+  hypothesis?: string;
+  entry_signal?: string;
+  exit_signal?: string;
+  ai_generated?: boolean;
+  ai_model?: string;
+  ai_usage?: unknown;
+  created_at?: string;
+  checksum?: string;
+  [key: string]: unknown;
+}
+
+interface CandidateGenerateOptions {
+  family?: string | null;
+  archetype?: string | null;
+  seed?: string | number | null;
+  signal_core?: string | null;
+  prefix?: string | null;
+  name?: string | null;
+  model?: string | null;
+  timeframe?: string | null;
+  allMarkets?: boolean;
+  universe?: string | readonly string[] | null;
+  indicators?: Record<string, boolean> | null;
+  indicator_periods?: Record<string, number> | null;
+  cost_bps?: number | null;
+  risk?: RiskConfig | null;
+  hypothesis?: string | null;
+  entry_signal?: string | null;
+  exit_signal?: string | null;
+}
+
+interface MarketBar {
+  family?: string;
+  provider?: string;
+  symbol?: string;
+  timeframe?: string;
+  timestamp?: string | number | undefined;
+  as_of?: string | number | undefined;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  [key: string]: unknown;
+}
+
+interface StrategyMetrics {
+  trades?: number;
+  trade_count?: number;
+  tradeCount?: number;
+  total_trades?: number;
+  sharpe_ratio?: number;
+  sharpeRatio?: number;
+  max_drawdown?: number;
+  maxDrawdown?: number;
+  profit_factor?: number | null;
+  profitFactor?: number | null;
+  net_return?: number;
+  netReturn?: number;
+  gross_return?: number;
+  sortino_ratio?: number;
+  win_rate?: number;
+  winRate?: number;
+  engine?: string;
+  first_trade_enter?: string | null;
+  last_trade_exit?: string | null;
+  trading_window?: string | null;
+  [key: string]: unknown;
+}
+
+interface MlMetaInfo {
+  enabled: boolean;
+  model: string;
+  serving_manifest: string;
+  feature_frame: string;
+  prediction_backend: string;
+  feature_columns: number;
+  accuracy?: number;
+  class_counts?: Record<string, number>;
+  filter: string;
+  status: string;
+}
+
+interface CandidateInput {
+  spec?: StrategySpec;
+  evaluation?: StrategyMetrics;
+  metrics?: StrategyMetrics;
+  score?: number;
+  checksum?: string;
+  strategy_id?: string;
+  [key: string]: unknown;
+}
+
+interface EvaluateOptions {
+  allMarkets?: boolean;
+  universe?: string | readonly string[] | null;
+  barCount?: number;
+  from?: string | null;
+  startDate?: string | null;
+  to?: string | null;
+  endDate?: string | null;
+  engine?: string;
+  fixtureBars?: readonly MarketBar[] | null;
+}
+
+interface StageOptions {
+  bounds?: RiskBounds;
+  min_sharpe?: number;
+  minSharpe?: number;
+  max_drawdown?: number;
+  maxDrawdown?: number;
+  min_trades?: number;
+  minTrades?: number;
+  min_profit_factor?: number;
+  minProfitFactor?: number;
+  candidatesDir?: string;
+  yamlDir?: string;
+  writeYaml?: boolean;
+  yamlFileName?: string;
+}
+
+interface CycleResult {
+  success: boolean;
+  spec: StrategySpec;
+  evaluation?: StrategyMetrics;
+  score?: number;
+  staged?: boolean;
+  stagedPath?: string | null;
+  yamlPath?: string | null;
+  reason?: string | null;
+  errors?: string[];
+  checksum?: string | undefined;
+  timestamp?: string;
+}
+
+interface IntervalEngineOptions {
+  intervalSecs?: number;
+  interval?: number;
+  candidatesDir?: string;
+  yamlDir?: string;
+  archetype?: string | null;
+  family?: string | null;
+  fixtureBars?: MarketBar[] | null;
+  universe?: string | readonly string[] | null;
+  allMarkets?: boolean;
+  from?: string | null;
+  startDate?: string | null;
+  to?: string | null;
+  endDate?: string | null;
+  engine?: string;
+  minSharpe?: number;
+  maxDrawdown?: number;
+  minTrades?: number;
+  min_trades?: number;
+  useAi?: boolean;
+  ai?: boolean;
+  logger?: ((message: string) => void) | null;
+  onCandidate?: ((result: CycleResult) => void) | null;
+}
+
+function formatDdMmYy(dateOrIso: string | number | Date | null | undefined): string {
   if (!dateOrIso) return 'N/A';
   const d = new Date(dateOrIso);
   return isNaN(d.getTime()) ? 'N/A' : `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCFullYear()).slice(-2)}`;
 }
 
-function formatTradeWindow(firstEntry, lastExit) {
+function formatTradeWindow(firstEntry: string | number | Date | null | undefined, lastExit: string | number | Date | null | undefined): string {
   const start = formatDdMmYy(firstEntry);
   const end = formatDdMmYy(lastExit);
   return (start === 'N/A' || end === 'N/A') ? 'N/A' : `${start} to ${end}`;
 }
 
-function parseDdMmYy(str) {
+function parseDdMmYy(str: string | Date | null | undefined): string | null {
   if (!str) return null;
   const m = String(str).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
-  const d = m ? new Date(Date.UTC((+m[3] < 100 ? +m[3] + 2000 : +m[3]), +m[2] - 1, +m[1])) : new Date(str);
+  const d = m && m[1] !== undefined && m[2] !== undefined && m[3] !== undefined
+    ? new Date(Date.UTC((+m[3] < 100 ? +m[3] + 2000 : +m[3]), +m[2] - 1, +m[1]))
+    : new Date(str);
   return isNaN(d.getTime()) ? null : d.toISOString();
 }
 
 const DEF_PERIODS = Object.freeze({ returnFast: 1, returnSlow: 5, volatility: 20, rsi: 14, atr: 14, bollinger: 20 });
 const DEF_RISK = Object.freeze({ min_notional_floor: 150.0, min_notional_equity_fraction: 0.007, fail_closed: true, max_drawdown_limit: 0.20 });
 
-function formatStrategyName({ prefix = 'auto', family, signal_core, timeframe, seed = null }) {
+function formatStrategyName({
+  prefix = 'auto',
+  family,
+  signal_core,
+  timeframe,
+  seed = null,
+}: {
+  prefix?: string | null | undefined;
+  family?: string | null | undefined;
+  signal_core?: string | null | undefined;
+  timeframe?: string | null | undefined;
+  seed?: string | number | null | undefined;
+}): string {
   const p = (prefix || 'auto').toLowerCase();
   const f = (family || 'uncategorized').toLowerCase();
   const c = (signal_core || 'signal').toLowerCase();
@@ -82,18 +322,30 @@ function formatStrategyName({ prefix = 'auto', family, signal_core, timeframe, s
   return `${p}_${f}_${c}_${tf}`;
 }
 
-function mkArch(archetype, family, model, timeframe, universe, risk, indKeys, hypothesis, entry_signal, exit_signal, signal_core = null) {
+function mkArch(
+  archetype: string,
+  family: string,
+  model: string,
+  timeframe: string,
+  universe: readonly string[],
+  risk: RiskConfig,
+  indKeys: readonly string[],
+  hypothesis: string,
+  entry_signal: string,
+  exit_signal: string,
+  signal_core: string | null = null
+): StrategyArchetype {
   const sc = signal_core || archetype;
   return Object.freeze({
     archetype, family, signal_core: sc, model, timeframe, universe,
-    indicators: Object.freeze(Object.fromEntries(indKeys.map((k) => [k, true]))),
+    indicators: Object.freeze(Object.fromEntries(indKeys.map((k: string) => [k, true]))),
     indicator_periods: DEF_PERIODS,
     default_risk: Object.freeze({ ...DEF_RISK, ...risk }),
     hypothesis, entry_signal, exit_signal,
   });
 }
 
-const STRATEGY_ARCHETYPES = Object.freeze({
+const STRATEGY_ARCHETYPES: Readonly<Record<string, StrategyArchetype>> = Object.freeze({
   // 1. Momentum Family
   ema_macd_trend: mkArch(
     'ema_macd_trend', 'momentum', 'momentum_baseline_v0', '1h', ['SPY', 'QQQ', 'NVDA', 'AAPL'],
@@ -315,31 +567,31 @@ const NON_TRADEABLE_SERIES = Object.freeze(new Set([
   'US02YIELD',
 ]));
 
-function readStorageSymbols(storageDir) {
+function readStorageSymbols(storageDir: string): string[] {
   if (!fs.existsSync(storageDir)) return [];
   try {
     return fs.readdirSync(storageDir)
-      .filter((file) => file.endsWith('.bin'))
-      .map((file) => file.slice(0, file.lastIndexOf('_')))
-      .filter((sym) => sym && /^[A-Z0-9=.-]{2,20}$/i.test(sym))
-      .map((sym) => sym.toUpperCase())
-      .filter((sym) => !NON_TRADEABLE_SERIES.has(sym));
+      .filter((file: string) => file.endsWith('.bin'))
+      .map((file: string) => file.slice(0, file.lastIndexOf('_')))
+      .filter((sym: string) => sym && /^[A-Z0-9=.-]{2,20}$/i.test(sym))
+      .map((sym: string) => sym.toUpperCase())
+      .filter((sym: string) => !NON_TRADEABLE_SERIES.has(sym));
   } catch {
     return [];
   }
 }
 
-function readMappedSymbols(mappingPath, options = {}) {
+function readMappedSymbols(mappingPath: string, options: { includeMacro?: boolean } = {}): string[] {
   if (!fs.existsSync(mappingPath)) return [];
   try {
-    const parsed = JSON.parse(fs.readFileSync(mappingPath, 'utf8'));
-    const mapping = parsed.mapping || parsed;
-    const symbols = [];
+    const parsed = JSON.parse(fs.readFileSync(mappingPath, 'utf8')) as Record<string, unknown>;
+    const mapping = (parsed.mapping || parsed) as Record<string, unknown>;
+    const symbols: string[] = [];
     for (const [category, catSymbols] of Object.entries(mapping)) {
       // Exclude non-tradeable macro reference category unless explicitly requested
       if (category.toLowerCase() === 'macro' && !options.includeMacro) continue;
       if (Array.isArray(catSymbols)) {
-        symbols.push(...catSymbols);
+        symbols.push(...(catSymbols as string[]));
       }
     }
     return symbols
@@ -352,12 +604,12 @@ function readMappedSymbols(mappingPath, options = {}) {
 }
 
 // Retrieve tradeable symbols for a specific market asset class or sector
-function getCategorySymbols(category) {
+function getCategorySymbols(category: string): string[] {
   const mappingPath = path.join(REPO_ROOT, 'configs', 'asset_mapping.json');
   if (!fs.existsSync(mappingPath)) return [];
   try {
-    const parsed = JSON.parse(fs.readFileSync(mappingPath, 'utf8'));
-    const mapping = parsed.mapping || parsed;
+    const parsed = JSON.parse(fs.readFileSync(mappingPath, 'utf8')) as Record<string, unknown>;
+    const mapping = (parsed.mapping || parsed) as Record<string, unknown>;
     const target = String(category || '').toLowerCase().trim();
     for (const [cat, syms] of Object.entries(mapping)) {
       const c = cat.toLowerCase();
@@ -381,8 +633,8 @@ function getCategorySymbols(category) {
 }
 
 // Dynamically discovers market symbols from storage and asset mappings
-function discoverAllMarketSymbols(options = {}) {
-  const symbols = new Set([
+function discoverAllMarketSymbols(options: { includeMacro?: boolean } = {}): string[] {
+  const symbols = new Set<string>([
     ...readStorageSymbols(STORAGE_TS_DIR),
     ...readMappedSymbols(path.join(REPO_ROOT, 'configs', 'asset_mapping.json'), options),
   ]);
@@ -400,7 +652,10 @@ function discoverAllMarketSymbols(options = {}) {
 }
 
 // Resolves universe argument: named category ('crypto', 'equities'), 'all', or explicit list
-function resolveUniverse(universeOpt, defaultUniverse = ['SPY', 'QQQ', 'BTCUSDT']) {
+function resolveUniverse(
+  universeOpt: string | readonly string[] | null | undefined,
+  defaultUniverse: readonly string[] = ['SPY', 'QQQ', 'BTCUSDT']
+): string[] {
   if (!universeOpt) {
     return Array.isArray(defaultUniverse) && defaultUniverse.length > 0
       ? defaultUniverse.map((s) => String(s).toUpperCase()).filter((s) => !NON_TRADEABLE_SERIES.has(s))
@@ -426,18 +681,19 @@ function resolveUniverse(universeOpt, defaultUniverse = ['SPY', 'QQQ', 'BTCUSDT'
   return [...defaultUniverse].filter((s) => !NON_TRADEABLE_SERIES.has(s));
 }
 
-function canonicalizeJson(obj) {
+function canonicalizeJson(obj: unknown): string {
   if (obj === null || typeof obj !== 'object') {
     return JSON.stringify(obj);
   }
   if (Array.isArray(obj)) {
     return '[' + obj.map(canonicalizeJson).join(',') + ']';
   }
-  const keys = Object.keys(obj).sort();
-  return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalizeJson(obj[k])).join(',') + '}';
+  const record = obj as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalizeJson(record[k])).join(',') + '}';
 }
 
-function computeSpecChecksum(spec = {}) {
+function computeSpecChecksum(spec: StrategySpec = {}): string {
   const norm = {
     archetype: spec.archetype || spec.kind || spec.family || 'custom',
     family: spec.family || 'uncategorized',
@@ -461,13 +717,13 @@ function computeSpecChecksum(spec = {}) {
   return crypto.createHash('sha256').update(canonicalizeJson(norm)).digest('hex');
 }
 
-function validateRiskBounds(spec, customBounds = {}) {
+function validateRiskBounds(spec: StrategySpec | null | undefined, customBounds: RiskBounds = {}): { valid: boolean; errors: string[] } {
   const bounds = { ...DEFAULT_RISK_BOUNDS, ...customBounds };
-  const errors = [];
+  const errors: string[] = [];
   if (!spec || typeof spec !== 'object') return { valid: false, errors: ['spec_must_be_object'] };
-  const risk = spec.risk && typeof spec.risk === 'object' ? spec.risk : spec;
+  const risk: RiskConfig = spec.risk && typeof spec.risk === 'object' ? spec.risk : spec;
 
-  const check = (name, val, min, max, isInt = false) => {
+  const check = (name: string, val: unknown, min: number, max: number, isInt = false): void => {
     const n = Number(val);
     if (val === null || val === undefined || !Number.isFinite(n) || (isInt && !Number.isInteger(n))) {
       errors.push(isInt ? `${name}_must_be_integer` : `${name}_must_be_finite_number`);
@@ -492,13 +748,18 @@ function validateRiskBounds(spec, customBounds = {}) {
 
   if (spec.family !== undefined) {
     const fam = String(spec.family).toLowerCase().trim();
-    if (!VALID_STRATEGY_FAMILIES.includes(fam)) errors.push(`invalid_strategy_family:got:${spec.family}:valid:[${VALID_STRATEGY_FAMILIES.join(',')}]`);
+    if (!VALID_STRATEGY_FAMILIES.includes(fam as (typeof VALID_STRATEGY_FAMILIES)[number])) {
+      errors.push(`invalid_strategy_family:got:${spec.family}:valid:[${VALID_STRATEGY_FAMILIES.join(',')}]`);
+    }
   }
 
-  if (spec.archetype && STRATEGY_ARCHETYPES[spec.archetype]) {
-    const expectedFamily = STRATEGY_ARCHETYPES[spec.archetype].family;
-    if (spec.family && spec.family !== expectedFamily) {
-      errors.push(`archetype_family_mismatch:archetype_${spec.archetype}_belongs_to_${expectedFamily}:got:${spec.family}`);
+  if (spec.archetype) {
+    const arch = STRATEGY_ARCHETYPES[spec.archetype];
+    if (arch) {
+      const expectedFamily = arch.family;
+      if (spec.family && spec.family !== expectedFamily) {
+        errors.push(`archetype_family_mismatch:archetype_${spec.archetype}_belongs_to_${expectedFamily}:got:${spec.family}`);
+      }
     }
   }
 
@@ -510,20 +771,21 @@ function validateRiskBounds(spec, customBounds = {}) {
   return { valid: errors.length === 0, errors };
 }
 
-function generateCandidateSpec(options = {}) {
+function generateCandidateSpec(options: CandidateGenerateOptions = {}): StrategySpec {
   const archetypeKeys = Object.keys(STRATEGY_ARCHETYPES);
-  let requestedFamily = options.family || null;
+  let requestedFamily: string | null = options.family || null;
 
-  let selectedArchetypeKey = null;
+  let selectedArchetypeKey: string | null = null;
   if (options.archetype) {
-    if (STRATEGY_ARCHETYPES[options.archetype]) {
+    const matchedArch = STRATEGY_ARCHETYPES[options.archetype];
+    if (matchedArch) {
       selectedArchetypeKey = options.archetype;
-      const archFamily = STRATEGY_ARCHETYPES[options.archetype].family;
+      const archFamily = matchedArch.family;
       if (requestedFamily && requestedFamily !== archFamily) {
         throw new Error(`Conflicting family and archetype: family '${requestedFamily}' does not match archetype '${options.archetype}' (family '${archFamily}')`);
       }
       requestedFamily = archFamily;
-    } else if (VALID_STRATEGY_FAMILIES.includes(options.archetype)) {
+    } else if (VALID_STRATEGY_FAMILIES.includes(options.archetype as (typeof VALID_STRATEGY_FAMILIES)[number])) {
       // Archetype passed as family name
       if (requestedFamily && requestedFamily !== options.archetype) {
         throw new Error(`Conflicting family selections: '${requestedFamily}' vs '${options.archetype}'`);
@@ -535,21 +797,24 @@ function generateCandidateSpec(options = {}) {
   }
 
   if (requestedFamily) {
-    if (!VALID_STRATEGY_FAMILIES.includes(requestedFamily)) {
+    if (!VALID_STRATEGY_FAMILIES.includes(requestedFamily as (typeof VALID_STRATEGY_FAMILIES)[number])) {
       throw new Error(`Unknown strategy family: ${requestedFamily}`);
     }
-    const familyArchetypes = archetypeKeys.filter((k) => STRATEGY_ARCHETYPES[k].family === requestedFamily);
+    const familyArchetypes = archetypeKeys.filter((k) => STRATEGY_ARCHETYPES[k]?.family === requestedFamily);
     if (familyArchetypes.length === 0) {
       throw new Error(`No archetypes registered for family: ${requestedFamily}`);
     }
     if (!selectedArchetypeKey) {
-      selectedArchetypeKey = familyArchetypes[Math.floor(Math.random() * familyArchetypes.length)];
+      selectedArchetypeKey = familyArchetypes[Math.floor(Math.random() * familyArchetypes.length)] ?? null;
     }
   } else if (!selectedArchetypeKey) {
-    selectedArchetypeKey = archetypeKeys[Math.floor(Math.random() * archetypeKeys.length)];
+    selectedArchetypeKey = archetypeKeys[Math.floor(Math.random() * archetypeKeys.length)] ?? null;
   }
 
-  const base = STRATEGY_ARCHETYPES[selectedArchetypeKey];
+  const base = selectedArchetypeKey ? STRATEGY_ARCHETYPES[selectedArchetypeKey] : undefined;
+  if (!base) {
+    throw new Error(`Unknown strategy archetype: ${selectedArchetypeKey}`);
+  }
   const uniqueSuffix = options.seed
     ? String(options.seed)
     : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -564,7 +829,7 @@ function generateCandidateSpec(options = {}) {
     seed: uniqueSuffix,
   });
 
-  const spec = {
+  const spec: StrategySpec = {
     name,
     archetype: base.archetype,
     family: base.family,
@@ -592,9 +857,10 @@ function generateCandidateSpec(options = {}) {
   return spec;
 }
 
-async function generateAiCandidateSpec(options = {}) {
+async function generateAiCandidateSpec(options: CandidateGenerateOptions = {}): Promise<StrategySpec | null> {
   try {
-    const aiResult = await synthesizeStrategyWithAi(options);
+    const aiOptions: { family?: string } = options.family ? { family: options.family } : {};
+    const aiResult = await synthesizeStrategyWithAi(aiOptions);
     if (!aiResult) return null;
 
     const baseFamily = options.family || (CANONICAL_STRATEGY_FAMILIES.includes(aiResult.family)
@@ -619,8 +885,8 @@ async function generateAiCandidateSpec(options = {}) {
       seed: uniqueSuffix,
     });
 
-    const candidateUniverse = (Array.isArray(aiResult.universe) && aiResult.universe.length > 0)
-      ? aiResult.universe.map((s) => String(s).toUpperCase())
+    const candidateUniverse: string[] = (Array.isArray(aiResult.universe) && aiResult.universe.length > 0)
+      ? (aiResult.universe as unknown[]).map((s: unknown) => String(s).toUpperCase())
       : (baseFamily === 'prediction' ? ['CLOB_TRUMP_2024', 'FED_RATE_CUT'] : ['SPY', 'QQQ', 'BTCUSDT']);
 
     const universe = options.allMarkets || options.universe === 'all'
@@ -634,7 +900,7 @@ async function generateAiCandidateSpec(options = {}) {
     const clampedHoldingDays = Math.min(30, Math.max(1, Math.round(Number(risk.max_holding_days ?? 5))));
     const clampedThreshold = Math.min(0.90, Math.max(0.50, Number(risk.signal_threshold ?? 0.60)));
 
-    const spec = {
+    const spec: StrategySpec = {
       name,
       archetype: rawArch,
       family: baseFamily,
@@ -676,13 +942,13 @@ async function generateAiCandidateSpec(options = {}) {
   }
 }
 
-let cachedFixtureData = null;
-function getCachedFixtureBars() {
+let cachedFixtureData: MarketBar[] | null = null;
+function getCachedFixtureBars(): MarketBar[] {
   if (cachedFixtureData) return cachedFixtureData;
   const fixturePath = path.join(REPO_ROOT, 'tests', 'fixtures', 'real_bars_btc.json');
   if (fs.existsSync(fixturePath)) {
     try {
-      const data = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
+      const data = JSON.parse(fs.readFileSync(fixturePath, 'utf8')) as MarketBar[] | { sources?: MarketBar[] };
       cachedFixtureData = Array.isArray(data) ? data : (data.sources || []);
     } catch {
       cachedFixtureData = [];
@@ -693,7 +959,7 @@ function getCachedFixtureBars() {
   return cachedFixtureData;
 }
 
-function loadLocalFixtureBars(symbol = 'BTCUSDT', timeframe = '1h', minCount = 1000) {
+function loadLocalFixtureBars(symbol = 'BTCUSDT', timeframe = '1h', minCount = 1000): MarketBar[] {
   // 1. Try real binary time-series index from storage/data/ts/
   try {
     const tsBars = readTsIndex(STORAGE_TS_DIR, symbol, timeframe);
@@ -719,15 +985,15 @@ function loadLocalFixtureBars(symbol = 'BTCUSDT', timeframe = '1h', minCount = 1
     }));
   }
 
-  const sample = generateSampleBars(symbol, minCount, timeframe);
-  return sample.map((b) => ({
+  const sample = generateSampleBars(symbol, minCount, timeframe) as MarketBar[];
+  return sample.map((b: MarketBar) => ({
     ...b,
     family: symbol.includes('USDT') || symbol.includes('BTC') ? 'crypto' : 'equities',
     timeframe,
   }));
 }
 
-function calculateRiskAdjustedScore(metrics = {}) {
+function calculateRiskAdjustedScore(metrics: StrategyMetrics = {}): number {
   const trades = Number(metrics.trades ?? metrics.trade_count ?? metrics.tradeCount ?? 0);
   if (!Number.isFinite(trades) || trades <= 0) return 0;
 
@@ -756,7 +1022,7 @@ function calculateRiskAdjustedScore(metrics = {}) {
   return Number((sharpePoints + pfPoints + ddPoints + winPoints).toFixed(4));
 }
 
-function rankCandidates(candidates = []) {
+function rankCandidates<T extends CandidateInput>(candidates: readonly T[] = []): T[] {
   return [...candidates].sort((a, b) => {
     const scoreA = Number(a.score ?? calculateRiskAdjustedScore(a.evaluation ?? a.metrics ?? {}));
     const scoreB = Number(b.score ?? calculateRiskAdjustedScore(b.evaluation ?? b.metrics ?? {}));
@@ -764,11 +1030,16 @@ function rankCandidates(candidates = []) {
   });
 }
 
-function collectFallbackBars(optionsFixtureBars, symbols, timeframe, barCount) {
+function collectFallbackBars(
+  optionsFixtureBars: readonly MarketBar[] | null | undefined,
+  symbols: readonly string[],
+  timeframe: string,
+  barCount: number
+): MarketBar[] {
   if (Array.isArray(optionsFixtureBars) && optionsFixtureBars.length > 0) {
     return [...optionsFixtureBars];
   }
-  const bars = [];
+  const bars: MarketBar[] = [];
   for (const sym of symbols) {
     const symBars = loadLocalFixtureBars(sym, timeframe, barCount);
     if (Array.isArray(symBars) && symBars.length > 0) {
@@ -778,12 +1049,12 @@ function collectFallbackBars(optionsFixtureBars, symbols, timeframe, barCount) {
   return bars;
 }
 
-async function evaluateStrategy(spec, options = {}) {
-  let symbols = [];
+async function evaluateStrategy(spec: StrategySpec, options: EvaluateOptions = {}): Promise<StrategyMetrics> {
+  let symbols: string[] = [];
   if (options.allMarkets || spec.universe === 'all' || (Array.isArray(spec.universe) && spec.universe.includes('all'))) {
     symbols = discoverAllMarketSymbols();
   } else if (options.universe) {
-    symbols = resolveUniverse(options.universe, spec.universe);
+    symbols = resolveUniverse(options.universe, Array.isArray(spec.universe) ? spec.universe : ['SPY']);
   } else if (spec.universe) {
     symbols = resolveUniverse(spec.universe, ['SPY']);
   } else {
@@ -798,8 +1069,8 @@ async function evaluateStrategy(spec, options = {}) {
   const bridge = require('../runtime/backend_bridge');
   const engineChoice = options.engine || 'cpp_native';
 
-  let backtestResult = null;
-  let allBars = [];
+  let backtestResult: Record<string, unknown> | null = null;
+  let allBars: MarketBar[] = [];
 
   if (engineChoice === 'cpp_native' || engineChoice === 'auto') {
     bridge.resolveEngineExecution('interval_discovery');
@@ -836,8 +1107,9 @@ async function evaluateStrategy(spec, options = {}) {
       allBars = allBars.filter((b) => {
         const stamp = b.timestamp || b.as_of;
         if (!stamp) return true;
-        if (fromIso && stamp < fromIso) return false;
-        if (toIso && stamp > toIso) return false;
+        const stampStr = String(stamp);
+        if (fromIso && stampStr < fromIso) return false;
+        if (toIso && stampStr > toIso) return false;
         return true;
       });
     }
@@ -850,7 +1122,7 @@ async function evaluateStrategy(spec, options = {}) {
       volatility: spec.indicators?.volatility ? (periods.volatility || 20) : undefined,
     });
 
-    frame.features.forEach((f) => {
+    (frame.features as Array<{ family?: string; symbol?: string; timeframe?: string }>).forEach((f) => {
       if (!f.family) {
         f.family = (f.symbol?.includes('USDT') || f.symbol?.includes('BTC')) ? 'crypto' : 'equities';
       }
@@ -872,33 +1144,35 @@ async function evaluateStrategy(spec, options = {}) {
     });
   }
 
-  const m = backtestResult.metrics || {};
-  const trades = Array.isArray(backtestResult.trade_logs) && backtestResult.trade_logs.length > 0
+  const m = (backtestResult?.metrics || {}) as StrategyMetrics;
+  const trades = (Array.isArray(backtestResult?.trade_logs) && backtestResult.trade_logs.length > 0
     ? backtestResult.trade_logs
-    : (Array.isArray(backtestResult.trades) ? backtestResult.trades : []);
+    : (Array.isArray(backtestResult?.trades) ? backtestResult.trades : [])) as Array<Record<string, unknown>>;
 
-  let firstTradeEnter = null;
-  let lastTradeExit = null;
+  let firstTradeEnter: string | null = null;
+  let lastTradeExit: string | null = null;
   if (trades.length > 0) {
-    firstTradeEnter = trades[0].entry_time || trades[0].entryTime || null;
+    const firstTrade = trades[0];
+    firstTradeEnter = (firstTrade?.entry_time ?? firstTrade?.entryTime ?? null) as string | null;
     for (const t of trades) {
-      const exit = t.exit_time || t.exitTime;
+      const exit = (t.exit_time ?? t.exitTime) as string | undefined;
       if (exit && (!lastTradeExit || exit > lastTradeExit)) {
         lastTradeExit = exit;
       }
     }
-    if (!lastTradeExit && trades[trades.length - 1]) {
-      lastTradeExit = trades[trades.length - 1].exit_time || trades[trades.length - 1].exitTime;
+    const lastTrade = trades[trades.length - 1];
+    if (!lastTradeExit && lastTrade) {
+      lastTradeExit = (lastTrade.exit_time ?? lastTrade.exitTime ?? null) as string | null;
     }
   }
 
   const tradeWindow = formatTradeWindow(firstTradeEnter, lastTradeExit);
 
   return {
-    symbol: symbols.length === 1 ? symbols[0] : `${symbols.length} markets (${symbols.join(', ')})`,
+    symbol: symbols.length === 1 ? (symbols[0] ?? '') : `${symbols.length} markets (${symbols.join(', ')})`,
     universe: symbols,
     bar_count: allBars.length,
-    engine: backtestResult.engine || 'sovereign_cpp_core',
+    engine: (backtestResult?.engine as string | undefined) || 'sovereign_cpp_core',
     trades: m.trades || 0,
     trade_count: m.trades || 0,
     first_trade_enter: firstTradeEnter,
@@ -916,7 +1190,7 @@ async function evaluateStrategy(spec, options = {}) {
   };
 }
 
-function queryMlMetaLabeling(options = {}) {
+function queryMlMetaLabeling(options: { framePath?: string; model?: string; limit?: number } = {}): MlMetaInfo {
   const binaryPath = path.join(REPO_ROOT, 'build', 'core', 'sovereign_wealth');
   const framePath = options.framePath || path.join(REPO_ROOT, 'storage', 'data', 'ml', 'feature_frame.csv');
   const model = options.model || 'xgboost_v1';
@@ -932,17 +1206,17 @@ function queryMlMetaLabeling(options = {}) {
       ], { encoding: 'utf8', timeout: 5000 });
 
       if (res.stdout) {
-        const parsed = JSON.parse(res.stdout);
+        const parsed = JSON.parse(res.stdout) as { results?: Array<Record<string, unknown>> };
         const modelResult = parsed.results?.[0] || {};
         return {
           enabled: true,
-          model: modelResult.model || model,
+          model: (modelResult.model as string | undefined) || model,
           serving_manifest: 'storage/models/serving_manifest.txt',
           feature_frame: 'storage/data/ml/feature_frame.csv',
-          prediction_backend: modelResult.backend || 'deterministic_baseline',
-          feature_columns: modelResult.n_features || 38,
-          accuracy: modelResult.accuracy ?? 0.1,
-          class_counts: modelResult.class_counts || { '0': limit },
+          prediction_backend: (modelResult.backend as string | undefined) || 'deterministic_baseline',
+          feature_columns: (modelResult.n_features as number | undefined) || 38,
+          accuracy: (modelResult.accuracy as number | undefined) ?? 0.1,
+          class_counts: (modelResult.class_counts as Record<string, number> | undefined) || { '0': limit },
           filter: 'meta_label != 0',
           status: 'verified_cpp_onnx',
         };
@@ -962,7 +1236,7 @@ function queryMlMetaLabeling(options = {}) {
   };
 }
 
-function formatStrategyYaml(spec, evaluation = {}, mlMeta = null) {
+function formatStrategyYaml(spec: StrategySpec, evaluation: StrategyMetrics = {}, mlMeta: MlMetaInfo | null = null): string {
   const name = spec.name;
   const archetype = spec.archetype || 'custom';
   const family = spec.family || 'momentum';
@@ -973,7 +1247,7 @@ function formatStrategyYaml(spec, evaluation = {}, mlMeta = null) {
   const indicators = spec.indicators || {};
   const periods = spec.indicator_periods || {};
 
-  const univList = universe.map((sym) => `    - ${JSON.stringify(sym)}`).join('\n');
+  const univList = universe.map((sym: string) => `    - ${JSON.stringify(sym)}`).join('\n');
   const techList = Object.keys(indicators).filter((k) => indicators[k]).map((k) => `      - ${JSON.stringify(k)}`).join('\n');
   const indList = Object.keys(indicators).map((k) => `    ${k}: ${Boolean(indicators[k])}`).join('\n');
   const perList = Object.keys(periods).map((k) => `    ${k}: ${periods[k]}`).join('\n');
@@ -1059,8 +1333,8 @@ ${spec.ai_generated ? `  synthesis:
 `;
 }
 
-function stageCandidate(candidate, options = {}) {
-  const spec = candidate.spec || candidate;
+function stageCandidate(candidate: CandidateInput, options: StageOptions = {}) {
+  const spec = (candidate.spec || candidate) as StrategySpec;
   const validation = validateRiskBounds(spec, options.bounds);
   if (!validation.valid) {
     return {
@@ -1070,7 +1344,7 @@ function stageCandidate(candidate, options = {}) {
     };
   }
 
-  const evaluation = candidate.evaluation || candidate.metrics || {};
+  const evaluation = (candidate.evaluation || candidate.metrics || {}) as StrategyMetrics;
 
   const minSharpe = options.min_sharpe !== undefined ? options.min_sharpe : options.minSharpe;
   if (minSharpe !== undefined) {
@@ -1125,7 +1399,9 @@ function stageCandidate(candidate, options = {}) {
   }
 
   const checksum = candidate.checksum || spec.checksum || computeSpecChecksum(spec);
-  const score = Number.isFinite(candidate.score) ? candidate.score : calculateRiskAdjustedScore(evaluation);
+  const score = typeof candidate.score === 'number' && Number.isFinite(candidate.score)
+    ? candidate.score
+    : calculateRiskAdjustedScore(evaluation);
   const signalCore = spec.signal_core || spec.archetype || 'signal';
   const autoName = formatStrategyName({ prefix: 'auto', family: spec.family, signal_core: signalCore, timeframe: spec.timeframe });
 
@@ -1135,7 +1411,7 @@ function stageCandidate(candidate, options = {}) {
   }
 
   const mlMeta = queryMlMetaLabeling();
-  let yamlPath = null;
+  let yamlPath: string | null = null;
   const yamlDir = options.yamlDir || DEFAULT_AUTOMATED_STRATEGIES_DIR;
 
   if (options.writeYaml !== false) {
@@ -1196,7 +1472,28 @@ function stageCandidate(candidate, options = {}) {
 }
 
 class IntervalStrategyEngine {
-  constructor(options = {}) {
+  intervalSecs: number;
+  candidatesDir: string;
+  yamlDir: string;
+  archetype: string | null;
+  family: string | null;
+  fixtureBars: MarketBar[] | null;
+  universe: string | readonly string[] | null;
+  allMarkets: boolean;
+  from: string | null;
+  to: string | null;
+  engine: string;
+  minSharpe: number;
+  maxDrawdown: number;
+  minTrades: number;
+  useAi: boolean;
+  logger: ((message: string) => void) | null;
+  onCandidate: ((result: CycleResult) => void) | null;
+  timer: ReturnType<typeof setInterval> | null;
+  running: boolean;
+  history: CycleResult[];
+
+  constructor(options: IntervalEngineOptions = {}) {
     this.intervalSecs = Number(options.intervalSecs || options.interval || 30);
     this.candidatesDir = options.candidatesDir || DEFAULT_CANDIDATES_DIR;
     this.yamlDir = options.yamlDir || DEFAULT_AUTOMATED_STRATEGIES_DIR;
@@ -1212,20 +1509,20 @@ class IntervalStrategyEngine {
     this.maxDrawdown = options.maxDrawdown ?? DEFAULT_RISK_BOUNDS.max_drawdown_limit;
     this.minTrades = options.minTrades ?? options.min_trades ?? DEFAULT_RISK_BOUNDS.min_trades ?? 200;
     this.useAi = options.useAi ?? options.ai ?? true;
-    this.logger = options.logger || console.log;
+    this.logger = options.logger ?? console.log;
     this.onCandidate = options.onCandidate || null;
     this.timer = null;
     this.running = false;
     this.history = [];
   }
 
-  log(message) {
+  log(message: string): void {
     if (typeof this.logger === 'function') {
       this.logger(message);
     }
   }
 
-  async resolveCycleSpec(customSpec = null) {
+  async resolveCycleSpec(customSpec: StrategySpec | null = null): Promise<StrategySpec> {
     if (customSpec) return customSpec;
 
     if (!this.archetype && this.useAi !== false) {
@@ -1240,7 +1537,8 @@ class IntervalStrategyEngine {
           return aiSpec;
         }
       } catch (err) {
-        this.log(`[INTERVAL-DISCOVERY] AI generation failed, falling back to algorithmic: ${err.message}`);
+        const msg = err instanceof Error ? err.message : String(err);
+        this.log(`[INTERVAL-DISCOVERY] AI generation failed, falling back to algorithmic: ${msg}`);
       }
     }
 
@@ -1252,7 +1550,7 @@ class IntervalStrategyEngine {
     });
   }
 
-  async runCycle(customSpec = null) {
+  async runCycle(customSpec: StrategySpec | null = null): Promise<CycleResult> {
     const spec = await this.resolveCycleSpec(customSpec);
     const validation = validateRiskBounds(spec);
     if (!validation.valid) {
@@ -1286,7 +1584,7 @@ class IntervalStrategyEngine {
       min_trades: this.minTrades,
     });
 
-    const cycleResult = {
+    const cycleResult: CycleResult = {
       success: true,
       spec,
       evaluation,
@@ -1304,14 +1602,15 @@ class IntervalStrategyEngine {
       try {
         this.onCandidate(cycleResult);
       } catch (err) {
-        this.log(`[INTERVAL-DISCOVERY] onCandidate callback error: ${err.message}`);
+        const msg = err instanceof Error ? err.message : String(err);
+        this.log(`[INTERVAL-DISCOVERY] onCandidate callback error: ${msg}`);
       }
     }
 
     return cycleResult;
   }
 
-  async start() {
+  async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
     this.log(`[INTERVAL-DISCOVERY] Autonomous interval discovery started (${this.intervalSecs}s loop)...`);
@@ -1319,19 +1618,21 @@ class IntervalStrategyEngine {
     try {
       await this.runCycle();
     } catch (err) {
-      this.log(`[INTERVAL-DISCOVERY] Cycle error: ${err.message}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      this.log(`[INTERVAL-DISCOVERY] Cycle error: ${msg}`);
     }
 
     this.timer = setInterval(async () => {
       try {
         await this.runCycle();
       } catch (err) {
-        this.log(`[INTERVAL-DISCOVERY] Interval cycle error: ${err.message}`);
+        const msg = err instanceof Error ? err.message : String(err);
+        this.log(`[INTERVAL-DISCOVERY] Interval cycle error: ${msg}`);
       }
     }, this.intervalSecs * 1000);
   }
 
-  stop() {
+  stop(): void {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;

@@ -15,7 +15,7 @@ const {
   buildResearchRunSpec,
   buildStrategyCapabilityRegistry,
   selectInternalEvaluators,
-} = require('../../../../shared/lib/strategy/sweep_contracts.js');
+} = require('../../../../shared/lib/strategy/sweep_contracts.ts');
 const {
   buildResearchDatasetCatalog,
 } = require('../../../../shared/lib/market/research_dataset_catalog.ts');

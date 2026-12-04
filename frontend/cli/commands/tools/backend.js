@@ -760,7 +760,7 @@ async function runBackendOptionsBotRunner(args = []) {
 }
 
 async function runBackendPolymarketBundle(args = []) {
-  const { detectSumToOneArbitrage } = require('../../../../shared/lib/strategy/polymarket_clob_model.js');
+  const { detectSumToOneArbitrage } = require('../../../../shared/lib/strategy/polymarket_clob_model.ts');
   require('ts-node').register({
     transpileOnly: true,
     skipProject: true,
