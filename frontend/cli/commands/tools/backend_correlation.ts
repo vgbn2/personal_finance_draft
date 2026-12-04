@@ -1,19 +1,94 @@
 'use strict';
-const path = require('node:path');
-const os = require('node:os');
-const fs = require('node:fs');
-const utils = require('../../lib/utils.ts');
+const path = require('node:path') as typeof import('node:path');
+const os = require('node:os') as typeof import('node:os');
+const fs = require('node:fs') as typeof import('node:fs');
+
+interface UniverseEntry {
+  symbol: string;
+  family?: string;
+  market?: string;
+  sector?: string;
+}
+
+interface SourceRecord {
+  symbol?: string;
+  series?: string;
+  series_id?: string;
+  family?: string;
+  timeframe?: string;
+  timestamp: string;
+  open?: number;
+  high?: number;
+  low?: number;
+  close?: number;
+  price?: number;
+  value?: number;
+  volume?: number;
+  source?: string;
+}
+
+interface CliUtils {
+  REPO_ROOT: string;
+  DEFAULT_HISTORY: string;
+  optionValue(args: string[], name: string, fallback: string): string;
+  optionValue(args: string[], name: string, fallback?: string | null): string | null;
+  hasFlag: (args: string[], name: string) => boolean;
+  isRichTerminal: () => boolean;
+  get_Current_Universe_Symbols: () => UniverseEntry[];
+  resolveSymbols: (symbols: string, universe: UniverseEntry[]) => string[];
+}
+
+const utils = require('../../lib/utils.ts') as CliUtils;
 const {
   optionValue,
   hasFlag,
   DEFAULT_HISTORY,
 } = utils;
-const { readTsIndex } = require('../../../../shared/lib/market/validation.js');
+const { readTsIndex } = require('../../../../shared/lib/market/validation.js') as {
+  readTsIndex: (tsIndexPath: string, symbol: string, timeframe: string) => SourceRecord[] | null | undefined;
+};
 const DEFAULT_TS_INDEX = path.join(utils.REPO_ROOT, 'storage', 'data', 'ts');
 
 // Session-scoped timing record: last actual correlation duration per symbol count.
 // Used to calibrate the progress bar estimate on repeated runs.
-const _correlationTimingMs = new Map();
+const _correlationTimingMs = new Map<number, number>();
+
+interface FormulaConfig {
+  components: string[];
+  calculate: (c: Record<string, number>) => number;
+}
+
+interface SymbolCoverage {
+  dates: number;
+  first: string | null;
+  last: string | null;
+}
+
+interface CorrelationPreflightPayload {
+  ok: false;
+  type: string;
+  engine: string;
+  schema_version: number;
+  code: string;
+  error: string;
+  timeframe: string;
+  symbols: string[];
+  quality: {
+    ok: false;
+    coverage: Record<string, SymbolCoverage>;
+    hint?: string;
+    blockers?: string[];
+    [key: string]: unknown;
+  };
+}
+
+interface FocusedSnapshotResult {
+  tmpPath: string;
+  lastPrices: Record<string, number>;
+  symbols: string[];
+  droppedSymbols: string[];
+  coverage: Record<string, SymbolCoverage>;
+}
 
 // Load equity symbols from data sources config
 function getDefaultEquitySymbols() {
@@ -22,7 +97,7 @@ function getDefaultEquitySymbols() {
     const content = fs.readFileSync(configPath, 'utf8');
     // Parse YAML section: equities.symbols: [...]
     const match = content.match(/equities:\s*[\s\S]*?symbols:\s*\[([\s\S]*?)\]/);
-    if (!match) return 'AAPL,MSFT,SPY';
+    if (!match || !match[1]) return 'AAPL,MSFT,SPY';
     const symbolsStr = match[1];
     const symbols = symbolsStr
       .split(',')
@@ -40,23 +115,27 @@ function getDefaultEquitySymbols() {
  * step-function series that the C++ correlation engine can process.
  */
 //
-function synthesizeDailyMacroBars(allSources, symbolSet, timeframe) {
+function synthesizeDailyMacroBars(allSources: SourceRecord[], symbolSet: Set<string>, timeframe: string): SourceRecord[] {
   if (timeframe !== '1d') return allSources;
 
   const scalarFamilies = new Set(['macro', 'pmi', 'macro_alt', 'sentiment']);
   const macroRecords = allSources.filter(s => {
-    const sym = s.symbol || s.series || s.series_id;
-    return symbolSet.has(sym) && (scalarFamilies.has(s.family) || (!s.open && !s.close && typeof s.value === 'number'));
+    const sym = s.symbol || s.series || s.series_id || '';
+    return symbolSet.has(sym) && (scalarFamilies.has(s.family || '') || (!s.open && !s.close && typeof s.value === 'number'));
   });
 
   if (macroRecords.length === 0) return allSources;
 
   const nonMacroRecords = allSources.filter(s => !macroRecords.includes(s));
-  const bySymbol = {};
+  const bySymbol: Record<string, SourceRecord[]> = {};
   for (const s of macroRecords) {
-    const sym = s.symbol || s.series || s.series_id;
-    if (!bySymbol[sym]) bySymbol[sym] = [];
-    bySymbol[sym].push(s);
+    const sym = s.symbol || s.series || s.series_id || '';
+    let bucket = bySymbol[sym];
+    if (!bucket) {
+      bucket = [];
+      bySymbol[sym] = bucket;
+    }
+    bucket.push(s);
   }
 
   const synthesized = [...nonMacroRecords];
@@ -64,7 +143,7 @@ function synthesizeDailyMacroBars(allSources, symbolSet, timeframe) {
 
   for (const [sym, records] of Object.entries(bySymbol)) {
     // Dedup by timestamp to avoid double-synthesis
-    const seen = new Set();
+    const seen = new Set<number>();
     const uniqueRecords = records.filter(r => {
       const ts = new Date(r.timestamp).getTime();
       if (seen.has(ts)) return false;
@@ -72,11 +151,12 @@ function synthesizeDailyMacroBars(allSources, symbolSet, timeframe) {
       return true;
     });
 
-    uniqueRecords.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    uniqueRecords.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
     for (let i = 0; i < uniqueRecords.length; i++) {
       const current = uniqueRecords[i];
-      const next = uniqueRecords[i+1];
+      if (!current) continue;
+      const next = uniqueRecords[i + 1];
       const val = typeof current.value === 'number' ? current.value : (current.close || 0);
 
       const startDate = new Date(current.timestamp);
@@ -85,7 +165,7 @@ function synthesizeDailyMacroBars(allSources, symbolSet, timeframe) {
 
       // Limit forward fill to avoid extreme extrapolation if series is stale
       const maxFillMs = 45 * 24 * 60 * 60 * 1000; // 45 days
-      if (!next && (now - startDate) > maxFillMs) {
+      if (!next && (now.getTime() - startDate.getTime()) > maxFillMs) {
           endDate = new Date(startDate.getTime() + maxFillMs);
       }
 
@@ -115,58 +195,58 @@ function synthesizeDailyMacroBars(allSources, symbolSet, timeframe) {
  * Registry of synthetic formula-based series.
  * Components must exist in the standard universe or be other formulas.
  */
-const FORMULA_REGISTRY = {
+const FORMULA_REGISTRY: Record<string, FormulaConfig> = {
   'DXY': {
     components: ['EURUSD', 'USDJPY', 'GBPUSD', 'USDCAD', 'USDSEK', 'USDCHF'],
     calculate: (c) => 50.14348112 *
-      Math.pow(c.EURUSD, -0.576) *
-      Math.pow(c.USDJPY, 0.136) *
-      Math.pow(c.GBPUSD, -0.119) *
-      Math.pow(c.USDCAD, 0.091) *
-      Math.pow(c.USDSEK, 0.042) *
-      Math.pow(c.USDCHF, 0.036)
+      Math.pow(c.EURUSD!, -0.576) *
+      Math.pow(c.USDJPY!, 0.136) *
+      Math.pow(c.GBPUSD!, -0.119) *
+      Math.pow(c.USDCAD!, 0.091) *
+      Math.pow(c.USDSEK!, 0.042) *
+      Math.pow(c.USDCHF!, 0.036)
   },
   'EURJPY': {
     components: ['EURUSD', 'USDJPY'],
-    calculate: (c) => c.EURUSD * c.USDJPY
+    calculate: (c) => c.EURUSD! * c.USDJPY!
   },
   'GBPJPY': {
     components: ['GBPUSD', 'USDJPY'],
-    calculate: (c) => c.GBPUSD * c.USDJPY
+    calculate: (c) => c.GBPUSD! * c.USDJPY!
   },
   'EURGBP': {
     components: ['EURUSD', 'GBPUSD'],
-    calculate: (c) => c.EURUSD / c.GBPUSD
+    calculate: (c) => c.EURUSD! / c.GBPUSD!
   },
   'AUDJPY': {
     components: ['AUDUSD', 'USDJPY'],
-    calculate: (c) => c.AUDUSD * c.USDJPY
+    calculate: (c) => c.AUDUSD! * c.USDJPY!
   },
   'GOLDSILVER': {
     components: ['XAUUSD', 'XAGUSD'],
-    calculate: (c) => c.XAUUSD / c.XAGUSD
+    calculate: (c) => c.XAUUSD! / c.XAGUSD!
   },
   'GOLD_OIL': {
     components: ['XAUUSD', 'USOIL'],
-    calculate: (c) => c.XAUUSD / c.USOIL
+    calculate: (c) => c.XAUUSD! / c.USOIL!
   },
   'EXY': {
     // Euro Index: Weighted geometric mean of EUR against 5 major currencies
     components: ['EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'USDSEK'],
     calculate: (c) => 34.38805726 *
-      Math.pow(c.EURUSD, 0.3155) *
-      Math.pow(c.EURUSD / c.GBPUSD, 0.3056) *
-      Math.pow(c.EURUSD * c.USDJPY, 0.1891) *
-      Math.pow(c.EURUSD * c.USDCHF, 0.1113) *
-      Math.pow(c.EURUSD * c.USDSEK, 0.0785)
+      Math.pow(c.EURUSD!, 0.3155) *
+      Math.pow(c.EURUSD! / c.GBPUSD!, 0.3056) *
+      Math.pow(c.EURUSD! * c.USDJPY!, 0.1891) *
+      Math.pow(c.EURUSD! * c.USDCHF!, 0.1113) *
+      Math.pow(c.EURUSD! * c.USDSEK!, 0.0785)
   },
   'JXY': {
     // JPY Index: Simple inverse of USDJPY, EURJPY, GBPJPY weights
     components: ['USDJPY', 'EURUSD', 'GBPUSD'],
     calculate: (c) => 10000 / (
-      Math.pow(c.USDJPY, 0.4) *
-      Math.pow(c.EURUSD * c.USDJPY, 0.3) *
-      Math.pow(c.GBPUSD * c.USDJPY, 0.3)
+      Math.pow(c.USDJPY!, 0.4) *
+      Math.pow(c.EURUSD! * c.USDJPY!, 0.3) *
+      Math.pow(c.GBPUSD! * c.USDJPY!, 0.3)
     )
   }
 };
@@ -175,7 +255,7 @@ const FORMULA_REGISTRY = {
  * Synthesizes series based on mathematical formulas (e.g. DXY, Cross-rates).
  * Aligns component timestamps and computes daily OHLC bars.
  */
-function synthesizeFormulaSeries(allSources, symbolSet, timeframe) {
+function synthesizeFormulaSeries(allSources: SourceRecord[], symbolSet: Set<string>, timeframe: string): SourceRecord[] {
   const requestedFormulas = [...symbolSet].filter(s => FORMULA_REGISTRY[s]);
   if (requestedFormulas.length === 0) return allSources;
 
@@ -183,19 +263,24 @@ function synthesizeFormulaSeries(allSources, symbolSet, timeframe) {
 
   // Group available data by symbol then timestamp for fast lookup
   // Use YYYY-MM-DD as key for daily alignment to avoid string format micro-mismatches
-  const dataMap = {};
+  const dataMap: Record<string, Record<string, { val: number; fullTs: string }>> = {};
   for (const s of allSources) {
-    const sym = s.symbol || s.series || s.series_id;
-    if (!dataMap[sym]) dataMap[sym] = {};
-    const dateKey = s.timestamp.split('T')[0];
-    dataMap[sym][dateKey] = {
-        val: s.close || s.price || s.value || 0,
-        fullTs: s.timestamp
+    const sym = s.symbol || s.series || s.series_id || '';
+    let symMap = dataMap[sym];
+    if (!symMap) {
+      symMap = {};
+      dataMap[sym] = symMap;
+    }
+    const dateKey = s.timestamp.split('T')[0] || '';
+    symMap[dateKey] = {
+      val: s.close || s.price || s.value || 0,
+      fullTs: s.timestamp
     };
   }
 
   for (const formulaSym of requestedFormulas) {
     const config = FORMULA_REGISTRY[formulaSym];
+    if (!config) continue;
     const components = config.components;
 
     // Find common dates across all components
@@ -206,9 +291,10 @@ function synthesizeFormulaSeries(allSources, symbolSet, timeframe) {
     ).sort();
 
     for (const dateKey of commonDates) {
-      const values = {};
-      components.forEach(c => { values[c] = dataMap[c][dateKey].val; });
-      const fullTs = dataMap[components[0]][dateKey].fullTs;
+      const values: Record<string, number> = {};
+      components.forEach(c => { values[c] = dataMap[c]![dateKey]!.val; });
+      const firstCompName = components[0];
+      const fullTs = firstCompName ? dataMap[firstCompName]![dateKey]!.fullTs : '';
 
       try {
         const result = config.calculate(values);
@@ -234,10 +320,10 @@ function synthesizeFormulaSeries(allSources, symbolSet, timeframe) {
   return synthesized;
 }
 
-function summarizeCoverage(symbols, bySym) {
-  const coverage = {};
+function summarizeCoverage(symbols: string[], bySym: Record<string, Set<string>>): Record<string, SymbolCoverage> {
+  const coverage: Record<string, SymbolCoverage> = {};
   for (const sym of symbols) {
-    const dates = [...(bySym[sym] || new Set())].sort();
+    const dates = [...(bySym[sym] || new Set<string>())].sort();
     coverage[sym] = {
       dates: dates.length,
       first: dates[0] || null,
@@ -247,10 +333,10 @@ function summarizeCoverage(symbols, bySym) {
   return coverage;
 }
 
-function commonDateCount(symbols, bySym) {
-  let common = null;
+function commonDateCount(symbols: string[], bySym: Record<string, Set<string>>): number {
+  let common: Set<string> | null = null;
   for (const sym of symbols) {
-    const dates = bySym[sym] || new Set();
+    const dates = bySym[sym] || new Set<string>();
     if (common === null) {
       common = new Set(dates);
       continue;
@@ -262,15 +348,15 @@ function commonDateCount(symbols, bySym) {
   return common ? common.size : 0;
 }
 
-function noOverlapBlockers(symbols, bySym) {
+function noOverlapBlockers(symbols: string[], bySym: Record<string, Set<string>>): string[] {
   if (symbols.length <= 2) return symbols;
   return symbols.filter((sym) => commonDateCount(symbols.filter((s) => s !== sym), bySym) > 0);
 }
 
-function commonDatesFor(symbols, bySym) {
-  let common = null;
+function commonDatesFor(symbols: string[], bySym: Record<string, Set<string>>): Set<string> | null {
+  let common: Set<string> | null = null;
   for (const sym of symbols) {
-    const dates = bySym[sym] || new Set();
+    const dates = bySym[sym] || new Set<string>();
     if (common === null) {
       common = new Set(dates);
       continue;
@@ -282,7 +368,14 @@ function commonDatesFor(symbols, bySym) {
   return common;
 }
 
-function focusedCorrelationError(code, error, symbols, timeframe, bySym, extra = {}) {
+function focusedCorrelationError(
+  code: string,
+  error: string,
+  symbols: string[],
+  timeframe: string,
+  bySym: Record<string, Set<string>>,
+  extra: Record<string, unknown> = {},
+): CorrelationPreflightPayload {
   return {
     ok: false,
     type: 'correlation_matrix',
@@ -300,8 +393,8 @@ function focusedCorrelationError(code, error, symbols, timeframe, bySym, extra =
   };
 }
 
-function renderCorrelationPreflightError(payload) {
-  const lines = [];
+function renderCorrelationPreflightError(payload: CorrelationPreflightPayload): string {
+  const lines: string[] = [];
   lines.push('Correlation preflight failed');
   lines.push(`Reason: ${payload.error || payload.code || 'unknown'}`);
   if (payload.quality?.hint) lines.push(`Hint: ${payload.quality.hint}`);
@@ -315,7 +408,7 @@ function renderCorrelationPreflightError(payload) {
     lines.push('Coverage:');
     lines.push('symbol           dates  first        last');
     for (const sym of symbols) {
-      const c = coverage[sym] || {};
+      const c = coverage[sym] || { dates: 0, first: null, last: null };
       lines.push(`${sym.padEnd(15)} ${String(c.dates || 0).padStart(5)}  ${c.first || '-'}  ${c.last || '-'}`);
     }
   }
@@ -324,12 +417,12 @@ function renderCorrelationPreflightError(payload) {
   return lines.join('\n');
 }
 
-function renderDroppedCorrelationSymbols(symbols = []) {
+function renderDroppedCorrelationSymbols(symbols: string[] = []): string {
   if (!symbols.length) return '';
   return `Dropped non-overlapping symbols: ${symbols.join(', ')}`;
 }
 
-function expandFormulaComponents(symbolSet) {
+function expandFormulaComponents(symbolSet: Set<string>): Set<string> {
   const expandedSet = new Set(symbolSet);
   for (const symbol of symbolSet) {
     const formula = FORMULA_REGISTRY[symbol];
@@ -339,9 +432,9 @@ function expandFormulaComponents(symbolSet) {
   return expandedSet;
 }
 
-function loadIndexedSources(expandedSet, timeframe, tsIndexPath) {
-  const sources = [];
-  const missingSymbols = new Set();
+function loadIndexedSources(expandedSet: Set<string>, timeframe: string, tsIndexPath: string) {
+  const sources: SourceRecord[] = [];
+  const missingSymbols = new Set<string>();
   if (!fs.existsSync(tsIndexPath)) {
     for (const symbol of expandedSet) missingSymbols.add(symbol);
     return { sources, missingSymbols };
@@ -358,8 +451,8 @@ function loadIndexedSources(expandedSet, timeframe, tsIndexPath) {
   return { sources, missingSymbols };
 }
 
-function fallbackFamilies(missingSymbols, universe) {
-  const families = new Set();
+function fallbackFamilies(missingSymbols: Set<string>, universe: UniverseEntry[]): Set<string> {
+  const families = new Set<string>();
   for (const item of universe) {
     if (missingSymbols.has(item.symbol) && item.family) families.add(item.family);
   }
@@ -368,20 +461,26 @@ function fallbackFamilies(missingSymbols, universe) {
   return families;
 }
 
-function loadFallbackSources(missingSymbols, expandedSet, timeframe, universe, historyPath) {
+function loadFallbackSources(
+  missingSymbols: Set<string>,
+  expandedSet: Set<string>,
+  timeframe: string,
+  universe: UniverseEntry[],
+  historyPath: string,
+): SourceRecord[] {
   if (missingSymbols.size === 0 || !fs.existsSync(historyPath)
       || !fs.statSync(historyPath).isDirectory()) return [];
 
-  const sources = [];
+  const sources: SourceRecord[] = [];
   const families = fallbackFamilies(missingSymbols, universe);
   const familiesToScan = families.size > 0 ? [...families] : fs.readdirSync(historyPath);
   for (const family of familiesToScan) {
     const familyHistory = path.join(historyPath, family, 'backtest_history.json');
     if (!fs.existsSync(familyHistory)) continue;
     try {
-      const data = JSON.parse(fs.readFileSync(familyHistory, 'utf8'));
+      const data = JSON.parse(fs.readFileSync(familyHistory, 'utf8')) as { sources?: SourceRecord[] };
       for (const source of (data.sources || [])) {
-        const symbol = source.symbol || source.series || source.series_id;
+        const symbol = source.symbol || source.series || source.series_id || '';
         const matchesTimeframe = !timeframe || !source.timeframe
           || source.timeframe === timeframe || source.timeframe === 'point';
         if (expandedSet.has(symbol) && matchesTimeframe) sources.push(source);
@@ -391,7 +490,12 @@ function loadFallbackSources(missingSymbols, expandedSet, timeframe, universe, h
   return sources;
 }
 
-function loadFocusedSources(symbolSet, timeframe, universe, options) {
+function loadFocusedSources(
+  symbolSet: Set<string>,
+  timeframe: string,
+  universe: UniverseEntry[],
+  options: { tsIndexPath: string; historyPath: string },
+) {
   const expandedSet = expandFormulaComponents(symbolSet);
   const indexed = loadIndexedSources(expandedSet, timeframe, options.tsIndexPath);
   const fallback = loadFallbackSources(
@@ -404,21 +508,33 @@ function loadFocusedSources(symbolSet, timeframe, universe, options) {
   return { expandedSet, sources: [...indexed.sources, ...fallback] };
 }
 
-function indexCorrelationDates(symbolSet, sources) {
-  const bySymbol = {};
-  for (const symbol of symbolSet) bySymbol[symbol] = new Set();
+function indexCorrelationDates(symbolSet: Set<string>, sources: SourceRecord[]): Record<string, Set<string>> {
+  const bySymbol: Record<string, Set<string>> = {};
+  for (const symbol of symbolSet) bySymbol[symbol] = new Set<string>();
   for (const source of sources) {
-    const symbol = source.symbol || source.series || source.series_id;
-    if (symbolSet.has(symbol)) bySymbol[symbol].add(source.timestamp.split('T')[0]);
+    const symbol = source.symbol || source.series || source.series_id || '';
+    const dateKey = source.timestamp.split('T')[0];
+    if (symbolSet.has(symbol) && dateKey) bySymbol[symbol]?.add(dateKey);
   }
   return bySymbol;
 }
 
-function alignEligibleSymbols(symbolSet, timeframe, bySymbol, dropNonOverlap, vlog, vwarn) {
+type AlignEligibleResult =
+  | { complete: true; result: CorrelationPreflightPayload | null }
+  | { complete: false; commonDates: Set<string>; droppedSymbols: string[] };
+
+function alignEligibleSymbols(
+  symbolSet: Set<string>,
+  timeframe: string,
+  bySymbol: Record<string, Set<string>>,
+  dropNonOverlap: boolean,
+  vlog: (...args: unknown[]) => void,
+  vwarn: (...args: unknown[]) => void,
+): AlignEligibleResult {
   const minimumDates = 30;
-  const thinSymbols = [...symbolSet].filter((symbol) => bySymbol[symbol].size < minimumDates);
-  let eligibleSymbols = [...symbolSet].filter((symbol) => bySymbol[symbol].size >= minimumDates);
-  const droppedSymbols = [];
+  const thinSymbols = [...symbolSet].filter((symbol) => (bySymbol[symbol]?.size ?? 0) < minimumDates);
+  let eligibleSymbols = [...symbolSet].filter((symbol) => (bySymbol[symbol]?.size ?? 0) >= minimumDates);
+  const droppedSymbols: string[] = [];
 
   if (thinSymbols.length > 0) {
     vwarn(`[VISIBILITY] Excluded ${thinSymbols.length} symbols with < ${minimumDates} dates: ${thinSymbols.join(', ')}`);
@@ -442,16 +558,17 @@ function alignEligibleSymbols(symbolSet, timeframe, bySymbol, dropNonOverlap, vl
     return { complete: true, result };
   }
 
-  let commonDates = null;
+  let commonDates: Set<string> | null = null;
   for (const symbol of eligibleSymbols) {
+    const symDates = bySymbol[symbol] || new Set<string>();
     if (commonDates === null) {
-      commonDates = new Set(bySymbol[symbol]);
+      commonDates = new Set(symDates);
     } else {
       for (const date of commonDates) {
-        if (!bySymbol[symbol].has(date)) commonDates.delete(date);
+        if (!symDates.has(date)) commonDates.delete(date);
       }
     }
-    vlog(`[VISIBILITY] Aligned ${symbol}: ${bySymbol[symbol].size} dates, Intersection so far: ${commonDates.size}`);
+    vlog(`[VISIBILITY] Aligned ${symbol}: ${symDates.size} dates, Intersection so far: ${commonDates.size}`);
   }
 
   if (!commonDates || commonDates.size === 0) {
@@ -491,11 +608,11 @@ function alignEligibleSymbols(symbolSet, timeframe, bySymbol, dropNonOverlap, vl
   return { complete: false, commonDates, droppedSymbols };
 }
 
-function buildAlignedSources(sources, symbolSet, commonDates) {
-  const finalMap = {};
+function buildAlignedSources(sources: SourceRecord[], symbolSet: Set<string>, commonDates: Set<string>): SourceRecord[] {
+  const finalMap: Record<string, SourceRecord> = {};
   for (const source of sources) {
-    const symbol = source.symbol || source.series || source.series_id;
-    const date = source.timestamp.split('T')[0];
+    const symbol = source.symbol || source.series || source.series_id || '';
+    const date = source.timestamp.split('T')[0] || '';
     if (!symbolSet.has(symbol) || !commonDates.has(date)) continue;
     const key = `${symbol}:${date}`;
     const existing = finalMap[key];
@@ -507,15 +624,16 @@ function buildAlignedSources(sources, symbolSet, commonDates) {
   return Object.values(finalMap);
 }
 
-function lastAlignedPrices(symbolSet, alignedSources) {
-  const lastPrices = {};
+function lastAlignedPrices(symbolSet: Set<string>, alignedSources: SourceRecord[]): Record<string, number> {
+  const lastPrices: Record<string, number> = {};
   for (const symbol of symbolSet) {
     const bars = alignedSources.filter((source) => (
       source.symbol === symbol && typeof source.close === 'number' && isFinite(source.close)
     ));
     if (bars.length === 0) continue;
     bars.sort((left, right) => (left.timestamp < right.timestamp ? -1 : 1));
-    lastPrices[symbol] = bars[bars.length - 1].close;
+    const lastBar = bars[bars.length - 1];
+    if (lastBar && typeof lastBar.close === 'number') lastPrices[symbol] = lastBar.close;
   }
   return lastPrices;
 }
@@ -527,9 +645,15 @@ function lastAlignedPrices(symbolSet, alignedSources) {
  *   2. Family JSON partition fallback — for symbols not yet indexed
  * Returns { tmpPath, lastPrices } or null if no data found.
  */
-function buildFocusedSnapshot(symbolSet, timeframe, universe = [], verbose = false, options = {}) {
-  const vlog = (...args) => { if (verbose) console.log(...args); };
-  const vwarn = (...args) => { if (verbose) console.warn(...args); };
+function buildFocusedSnapshot(
+  symbolSet: Set<string>,
+  timeframe: string,
+  universe: UniverseEntry[] = [],
+  verbose = false,
+  options: { tsIndexPath?: string; historyPath?: string; dropNonOverlap?: boolean } = {},
+): FocusedSnapshotResult | CorrelationPreflightPayload | null {
+  const vlog = (...args: unknown[]) => { if (verbose) console.log(...args); };
+  const vwarn = (...args: unknown[]) => { if (verbose) console.warn(...args); };
   const sourceOptions = {
     tsIndexPath: options.tsIndexPath || DEFAULT_TS_INDEX,
     historyPath: options.historyPath || DEFAULT_HISTORY,
@@ -576,19 +700,19 @@ function buildFocusedSnapshot(symbolSet, timeframe, universe = [], verbose = fal
   };
 }
 
-function familyForSymbol(symbol, universe = []) {
+function familyForSymbol(symbol: string, universe: UniverseEntry[] = []): string | null {
   const match = universe.find(u => u.symbol === symbol);
-  return match ? match.family : null;
+  return match?.family ?? null;
 }
 
-function defaultCorrelationMethod(symbols, universe = []) {
+function defaultCorrelationMethod(symbols: string[], universe: UniverseEntry[] = []): string {
   if (symbols.length > 0 && symbols.every(symbol => familyForSymbol(symbol, universe) === 'fx')) {
     return 'fx-returns';
   }
   return 'pearson-returns';
 }
 
-function resolveCorrelationMethod(symbols, universe = [], requestedMethod = null) {
+function resolveCorrelationMethod(symbols: string[], universe: UniverseEntry[] = [], requestedMethod: string | null = null): string {
   const allFx = symbols.length > 0 && symbols.every(symbol => familyForSymbol(symbol, universe) === 'fx');
   if (requestedMethod === 'fx-returns' && !allFx) {
     return 'pearson-returns';
@@ -599,9 +723,10 @@ function resolveCorrelationMethod(symbols, universe = [], requestedMethod = null
 /**
  * Internal helper to group symbols hierarchically (Family: Market -> Sector).
  */
-function groupUniverseHierarchically(rawUniverse, selectedFamilies = [], filterFamilies = false) {
-  const groups = {};
+function groupUniverseHierarchically(rawUniverse: UniverseEntry[], selectedFamilies: string[] = [], filterFamilies = false) {
+  const groups: Record<string, Record<string, UniverseEntry[]>> = {};
   rawUniverse.forEach(u => {
+    if (!u.family) return;
     if (filterFamilies && !selectedFamilies.includes(u.family)) return;
     if (u.symbol.includes('_CALL') || u.symbol.includes('_PUT')) return;
 
@@ -610,23 +735,42 @@ function groupUniverseHierarchically(rawUniverse, selectedFamilies = [], filterF
     const category = `${familyKey}: ${marketKey}`;
     const sector = u.sector || u.family || 'Uncategorized';
 
-    if (!groups[category]) groups[category] = {};
-    if (!groups[category][sector]) groups[category][sector] = [];
-    groups[category][sector].push(u);
+    let categoryGroup = groups[category];
+    if (!categoryGroup) {
+      categoryGroup = {};
+      groups[category] = categoryGroup;
+    }
+    let sectorList = categoryGroup[sector];
+    if (!sectorList) {
+      sectorList = [];
+      categoryGroup[sector] = sectorList;
+    }
+    sectorList.push(u);
   });
   return groups;
 }
 
-async function runBackendCorrelation(args = [], preSelectedSymbol = null) {
+async function runBackendCorrelation(args: string[] = [], preSelectedSymbol: string | null = null) {
   // Lazy-require parent to get runBackendCommandAsync and backendAvailability
   // without a circular dependency at module load time.
-  const parent = require('./backend.js');
+  const parent = require('./backend.ts') as {
+    runBackendCommandAsync: (
+      backendArgs: string[],
+      label: string,
+      estimatedMs: number,
+      symCount: number,
+      onDone?: (actualMs: number) => void,
+    ) => Promise<Record<string, unknown> | null>;
+    backendAvailability: () => Record<string, unknown>;
+  };
   const { runBackendCommandAsync, backendAvailability } = parent;
 
   let symbols = optionValue(args, '--symbols', null);
 
   if (!symbols && utils.isRichTerminal()) {
-    const { pickAssets } = require('../../../tui/asset_picker.ts');
+    const { pickAssets } = require('../../../tui/asset_picker.ts') as {
+      pickAssets: (opts: { multi: boolean; label: string; min: number; prompt: string }) => Promise<string[] | null>;
+    };
     if (preSelectedSymbol) {
       console.log(`\x1b[90mPrimary from data summary: \x1b[36m${preSelectedSymbol}\x1b[90m (auto-included)\x1b[0m`);
     }
@@ -674,14 +818,14 @@ async function runBackendCorrelation(args = [], preSelectedSymbol = null) {
   // Build a focused temp snapshot: only requested symbols+timeframe.
   // Reduces C++ I/O from ~186MB full archive to a few MB of relevant records.
   let inputPath = userInput || DEFAULT_HISTORY;
-  let tmpSnapshot = null;
-  let lastPrices = {};
-  let droppedSymbols = [];
+  let tmpSnapshot: string | null = null;
+  let lastPrices: Record<string, number> = {};
+  let droppedSymbols: string[] = [];
   if (!userInput) {
     const focused = buildFocusedSnapshot(new Set(available), requestedTimeframe, cachedUniverse, process.argv.includes('--verbose'), {
       dropNonOverlap: hasFlag(args, '--drop-non-overlap'),
     });
-    if (focused && focused.error) {
+    if (focused && 'error' in focused) {
       return {
         ...backendAvailability(),
         exit_code: 1,
@@ -689,7 +833,7 @@ async function runBackendCorrelation(args = [], preSelectedSymbol = null) {
         ...focused,
       };
     }
-    if (focused) {
+    if (focused && 'tmpPath' in focused) {
       tmpSnapshot = focused.tmpPath;
       lastPrices = focused.lastPrices;
       inputPath = tmpSnapshot;
@@ -733,7 +877,7 @@ async function runBackendCorrelation(args = [], preSelectedSymbol = null) {
     ? Math.round(prevMs * 1.1)            // 10% buffer after real measurement
     : Math.max(1200, pairCount * 30);     // first-run: N(N-1)/2 * 30ms per pair
 
-  let result;
+  let result: Record<string, unknown> | null;
   try {
     result = await runBackendCommandAsync(backendArgs, `Computing ${symCount}x${symCount} correlation matrix`, estimatedMs, symCount,
       (actualMs) => { _correlationTimingMs.set(symCount, actualMs); });

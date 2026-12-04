@@ -1,7 +1,7 @@
 'use strict';
 
 const { optionValue, hasFlag, printPayload, get_Full_Universe_Symbols } = require('../../lib/utils.ts');
-const { analyzeTimeframe, aggregateBias, TF_CONFIG } = require('./bias.js');
+const { analyzeTimeframe, aggregateBias, TF_CONFIG } = require('./bias.ts');
 const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
 const { readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
 const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../../shared/lib/analysis/services/equity_3m_shadow.js');

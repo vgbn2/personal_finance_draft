@@ -9,7 +9,7 @@ const { guardEquitySessionBars } = require('../../../../shared/lib/market/equity
 
 const { readSnapshot, validateSnapshot, readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
 
-const { loadResearchConfig } = require('../../lib/research_config.js');
+const { loadResearchConfig } = require('../../lib/research_config.ts');
 
 const utils = require('../../lib/utils.ts');
 

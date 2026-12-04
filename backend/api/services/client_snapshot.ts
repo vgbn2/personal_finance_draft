@@ -26,7 +26,7 @@ const { errorCode } = require('../../../shared/lib/runtime/service_heartbeat') a
 };
 const {
   computeCachedBias,
-} = require('../../../frontend/cli/commands/research/bias') as {
+} = require('../../../frontend/cli/commands/research/bias.ts') as {
   computeCachedBias: (symbol: string, options: Record<string, unknown>) => Promise<Record<string, unknown>>;
 };
 const {

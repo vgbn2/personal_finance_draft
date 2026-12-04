@@ -2,7 +2,7 @@
 'use strict';
 
 // What: Canonical TypeScript CLI/TUI entrypoint invoked by root `./sv`.
-// Does: Handles fast-path `--version`/`-v` and delegates command dispatch and TUI dashboard launch to `sovereign_cli.js`.
+// Does: Handles fast-path `--version`/`-v` and delegates command dispatch and TUI dashboard launch to `sovereign_cli.ts`.
 // Why: Mirrors the `personal_finance/frontend/cli/main.ts` entrypoint contract so `./sv` boots cleanly under Node 24 without a build step.
 interface CliEntryModule {
   main: () => Promise<number>;
@@ -15,7 +15,7 @@ if (process.argv[2] === '--version' || process.argv[2] === '-v') {
   process.exit(0);
 }
 
-const cli = require('./sovereign_cli.js') as CliEntryModule;
+const cli = require('./sovereign_cli.ts') as CliEntryModule;
 
 if (require.main === module) {
   cli.main()

@@ -18,7 +18,7 @@ interface CombinedEnvelope {
   policy_version: string;
 }
 
-const { buildCachedCombinedResearch } = require('../../../../frontend/cli/commands/research/combined') as {
+const { buildCachedCombinedResearch } = require('../../../../frontend/cli/commands/research/combined.ts') as {
   buildCachedCombinedResearch: (opts: { assetId: string; decisionAt: string; timeframes: string }) => Promise<CombinedEnvelope>;
 };
 const {

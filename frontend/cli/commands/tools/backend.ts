@@ -48,27 +48,85 @@ const {
   defaultCorrelationMethod,
   resolveCorrelationMethod,
   runBackendCorrelation,
-} = require('./backend_correlation.js');
+} = require('./backend_correlation.ts');
 
-const { reportSnapshotIntegrity, runBackendIntegrity } = require('./backend_integrity.js');
+const { reportSnapshotIntegrity, runBackendIntegrity } = require('./backend_integrity.ts');
 
-const { sigmaPrediction, computeSigmaState, renderSigmaFrame, visualLineCount, runBackendVisualize } = require('./backend_visualize.js');
+const { sigmaPrediction, computeSigmaState, renderSigmaFrame, visualLineCount, runBackendVisualize } = require('./backend_visualize.ts');
 
 const { findBackendBinary } = require('../../../../shared/lib/runtime/paths.js');
 const { backendAvailable } = require('../../../../shared/lib/runtime/backend_bridge.js');
 
+interface BackendCommandResult {
+  available?: boolean;
+  ok?: boolean;
+  path?: string;
+  exit_code?: number | null;
+  error?: string;
+  searched?: string[];
+  stdout?: string;
+  stderr?: string;
+  [key: string]: unknown;
+}
+
+interface UniverseEntry {
+  symbol?: string;
+  records?: number;
+  timeframes?: string[];
+}
+
+interface BackendUniversePayload {
+  available?: boolean;
+  error?: string;
+  input?: string;
+  entries?: UniverseEntry[];
+  quality?: { rejected_records?: number };
+}
+
+interface BackendStatusPayload {
+  available?: boolean;
+  ok?: boolean;
+  engine?: string;
+  schema_version?: number;
+  path?: string;
+  status_scope?: string;
+  snapshot?: { path?: string; exists?: boolean; bytes?: number };
+  quality_report?: { path?: string; exists?: boolean; bytes?: number };
+  error?: string;
+}
+
+interface BackendStatsPayload {
+  ok?: boolean;
+  error?: string;
+  equity_source?: string | null;
+  observations?: number;
+  cumulative_return?: number | null;
+  annualized_return?: number | null;
+  volatility?: number | null;
+  max_drawdown?: number | null;
+  sharpe?: number | null;
+  sortino?: number | null;
+  calmar?: number | null;
+  drawdown?: {
+    peak_index?: number | null;
+    trough_index?: number | null;
+    recovery_index?: number | null;
+    recovered?: boolean;
+  };
+}
+
 /**
  * Locates the C++ backend binary among known candidate paths.
  */
-function locateBackendBinary() {
+function locateBackendBinary(): string | null {
   backendAvailable();
-  return findBackendBinary() || BACKEND_CANDIDATES.find((candidate) => fs.existsSync(candidate)) || null;
+  return findBackendBinary() || BACKEND_CANDIDATES.find((candidate: string) => fs.existsSync(candidate)) || null;
 }
 
 /**
  * Runs a command against the C++ backend binary.
  */
-function runBackendCommand(commandArgs) {
+function runBackendCommand(commandArgs: string[]): BackendCommandResult {
   const binary = locateBackendBinary();
   if (!binary) {
     return {
@@ -113,13 +171,13 @@ function runBackendCommand(commandArgs) {
       exit_code: result.status,
       ...parsed,
     };
-  } catch (error) {
+  } catch (error: unknown) {
     return {
       available: true,
       ok: false,
       path: binary,
       exit_code: result.status,
-      error: `Unable to parse backend JSON: ${error.message}`,
+      error: `Unable to parse backend JSON: ${error instanceof Error ? error.message : String(error)}`,
       stdout: result.stdout,
       stderr: result.stderr,
     };
@@ -141,7 +199,14 @@ function runBackendCommand(commandArgs) {
  * symCount: number of symbols (drives the triangular easing curve). 0 = generic linear ease.
  * onDuration: optional callback(actualMs) for adaptive timing calibration.
  */
-async function runBackendCommandAsync(commandArgs, label = 'Calculating', estimatedMs = 3000, symCount = 0, onDuration = null) {
+async function runBackendCommandAsync(
+  commandArgs: string[],
+  label = 'Calculating',
+  estimatedMs = 3000,
+  symCount = 0,
+  onDuration: ((actualMs: number) => void) | null = null
+): Promise<BackendCommandResult> {
+  void symCount;
   const binary = locateBackendBinary();
   if (!binary) {
     return { available: false, ok: false, error: 'C++ backend executable not found', searched: BACKEND_CANDIDATES };
@@ -153,18 +218,18 @@ async function runBackendCommandAsync(commandArgs, label = 'Calculating', estima
   const BAR_WIDTH = 20;
   const FRAMES = ['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏'];
   let frame = 0;
-  let intervalId = null;
+  let intervalId: ReturnType<typeof setInterval> | null = null;
   const isTTY = process.stdout.isTTY;
   const startWall = Date.now();
 
   // Linear progress mapping: matches the O(N^2) work pattern of the C++ backend.
   // We assume constant pair-processing speed. Since estimatedMs is pair-calibrated,
   // this provides an accurate and efficient simulation of progress.
-  const triangularRatio = (elapsed) => {
+  const triangularRatio = (elapsed: number): number => {
     return Math.min(0.95, elapsed / estimatedMs);
   };
 
-  const renderBar = (ratio) => {
+  const renderBar = (ratio: number): string => {
     const filled = Math.round(ratio * BAR_WIDTH);
     const empty = BAR_WIDTH - filled;
     const pct = Math.round(ratio * 100);
@@ -189,10 +254,10 @@ async function runBackendCommandAsync(commandArgs, label = 'Calculating', estima
     let stdout = '';
     let stderr = '';
     const child = spawn(binary, passedArgs, { cwd: utils.REPO_ROOT, shell: false });
-    child.stdout.on('data', d => { stdout += d; });
-    child.stderr.on('data', d => { stderr += d; });
+    child.stdout.on('data', (d: Buffer | string) => { stdout += d; });
+    child.stderr.on('data', (d: Buffer | string) => { stderr += d; });
 
-    const finish = (code, errObj) => {
+    const finish = (code: number | null, errObj: Error | null) => {
       const actualMs = Date.now() - startWall;
       if (onDuration) onDuration(actualMs);
       if (process.argv.includes('--verbose') && stderr) process.stderr.write(stderr);
@@ -203,8 +268,16 @@ async function runBackendCommandAsync(commandArgs, label = 'Calculating', estima
           const parsed = JSON.parse(stdout);
           const isOk = parsed.ok !== undefined ? parsed.ok : (code === 0 && !parsed.error);
           resolve({ available: true, ok: isOk, path: binary, exit_code: code, ...parsed });
-        } catch (e) {
-          resolve({ available: true, ok: false, path: binary, exit_code: code, error: `Unable to parse backend JSON: ${e.message}`, stdout, stderr });
+        } catch (e: unknown) {
+          resolve({
+            available: true,
+            ok: false,
+            path: binary,
+            exit_code: code,
+            error: `Unable to parse backend JSON: ${e instanceof Error ? e.message : String(e)}`,
+            stdout,
+            stderr,
+          });
         }
       };
 
@@ -227,12 +300,12 @@ async function runBackendCommandAsync(commandArgs, label = 'Calculating', estima
       emit();
     };
 
-    child.on('close', code => finish(code, null));
-    child.on('error', err => finish(null, err));
+    child.on('close', (code: number | null) => finish(code, null));
+    child.on('error', (err: Error) => finish(null, err));
   });
 }
 
-function runBackendStatus(args = []) {
+function runBackendStatus(args: string[] = []) {
   return runBackendCommand([
     'status',
     '--snapshot',
@@ -243,7 +316,7 @@ function runBackendStatus(args = []) {
   ]);
 }
 
-function runBackendStats(args = []) {
+function runBackendStats(args: string[] = []) {
   let equityCsv = optionValue(args, '--equity', null);
   let equitySource = equityCsv ? 'argument' : null;
   if (!equityCsv) {
@@ -251,7 +324,7 @@ function runBackendStats(args = []) {
     try {
       const backtest = JSON.parse(fs.readFileSync(inputPath, 'utf8'));
       if (backtest && backtest.equity_curve && Array.isArray(backtest.equity_curve)) {
-        equityCsv = backtest.equity_curve.map(point => (point.equity * 100).toFixed(2)).join(',');
+        equityCsv = backtest.equity_curve.map((point: { equity: number }) => (point.equity * 100).toFixed(2)).join(',');
         equitySource = inputPath;
       }
     } catch (e) {
@@ -281,7 +354,7 @@ function runBackendStats(args = []) {
   };
 }
 
-function runBackendPortfolio(args = []) {
+function runBackendPortfolio(args: string[] = []) {
   return runBackendCommand([
     'portfolio',
     '--cash',
@@ -292,7 +365,7 @@ function runBackendPortfolio(args = []) {
   ]);
 }
 
-function buildCanonicalDataSummary(symbol, timeframe, tsDir = DEFAULT_TS_INDEX) {
+function buildCanonicalDataSummary(symbol: string, timeframe: string, tsDir = DEFAULT_TS_INDEX) {
   const displayInput = tsDir === DEFAULT_TS_INDEX ? 'storage/data/ts' : tsDir;
   let latest;
   try {
@@ -353,7 +426,7 @@ function buildCanonicalDataSummary(symbol, timeframe, tsDir = DEFAULT_TS_INDEX) 
     family: record.family,
     timeframe,
   });
-  const freshnessState = Number.isFinite(ageMs) && Number.isFinite(freshnessThresholdMs)
+  const freshnessState = ageMs !== null && Number.isFinite(freshnessThresholdMs)
     ? ageMs <= freshnessThresholdMs / 2
       ? 'fresh'
       : ageMs <= freshnessThresholdMs
@@ -402,7 +475,7 @@ function buildCanonicalDataSummary(symbol, timeframe, tsDir = DEFAULT_TS_INDEX) 
   };
 }
 
-async function runBackendDataSummary(args = []) {
+async function runBackendDataSummary(args: string[] = []) {
   let symbol = optionValue(args, '--symbol', null);
 
   if (!symbol && utils.isRichTerminal()) {
@@ -410,7 +483,7 @@ async function runBackendDataSummary(args = []) {
     const rawUniverse = await get_Full_Universe_Symbols();
     const groups = groupUniverseHierarchically(rawUniverse);
 
-    const choices = [];
+    const choices: Array<{ label: string; value: string; category: string }> = [];
     Object.keys(groups).sort().forEach(category => {
       const sectors = groups[category];
       Object.keys(sectors).sort().forEach(sector => {
@@ -420,7 +493,7 @@ async function runBackendDataSummary(args = []) {
           category
         });
 
-        sectors[sector].sort().forEach(symEntry => {
+        sectors[sector].sort().forEach((symEntry: { symbol: string }) => {
           choices.push({
             label: `  ${symEntry.symbol}`,
             value: symEntry.symbol,
@@ -475,7 +548,7 @@ async function runBackendDataSummary(args = []) {
   return result;
 }
 
-function runBackendUniverse(args = []) {
+function runBackendUniverse(args: string[] = []) {
   return runBackendCommand([
     'universe',
     '--input',
@@ -486,10 +559,10 @@ function runBackendUniverse(args = []) {
   ]);
 }
 
-function summarizeUniverseTimeframes(entries = []) {
-  const counts = new Map();
-  entries.forEach((entry) => {
-    (entry.timeframes || []).forEach((timeframe) => {
+function summarizeUniverseTimeframes(entries: UniverseEntry[] = []): string[] {
+  const counts = new Map<string, number>();
+  entries.forEach((entry: UniverseEntry) => {
+    (entry.timeframes || []).forEach((timeframe: string) => {
       counts.set(timeframe, (counts.get(timeframe) || 0) + 1);
     });
   });
@@ -498,14 +571,14 @@ function summarizeUniverseTimeframes(entries = []) {
     .map(([timeframe, count]) => `${timeframe}:${count}`);
 }
 
-function renderBackendUniverse(payload = {}) {
+function renderBackendUniverse(payload: BackendUniversePayload = {}): string {
   if (!payload || payload.available === false) {
     return `Backend universe unavailable: ${payload?.error || 'backend executable not found'}`;
   }
 
   const entries = Array.isArray(payload.entries) ? payload.entries : [];
   const timeframeSummary = summarizeUniverseTimeframes(entries);
-  const totalRecords = entries.reduce((sum, entry) => sum + Number(entry.records || 0), 0);
+  const totalRecords = entries.reduce((sum: number, entry: UniverseEntry) => sum + Number(entry.records || 0), 0);
   const lines = [
     '\x1b[1;36mBackend Universe\x1b[0m',
     '\x1b[90m' + '='.repeat(80) + '\x1b[0m',
@@ -516,7 +589,7 @@ function renderBackendUniverse(payload = {}) {
     '  Inventory',
   ];
 
-  entries.slice(0, 12).forEach((entry, index) => {
+  entries.slice(0, 12).forEach((entry: UniverseEntry, index: number) => {
     const tfLabel = (entry.timeframes || []).join(', ') || 'n/a';
     lines.push(`    ${String(index + 1).padStart(2)}. ${String(entry.symbol || 'unknown').padEnd(12)} ${String(entry.records || 0).padStart(7)} records   [${tfLabel}]`);
   });
@@ -530,14 +603,14 @@ function renderBackendUniverse(payload = {}) {
   return lines.join('\n');
 }
 
-function runBackendIndicators(args = []) {
+function runBackendIndicators(args: string[] = []) {
   const symbol = optionValue(args, '--symbol', 'AAPL');
   const timeframe = optionValue(args, '--timeframe', '1d');
   const input = optionValue(args, '--input', DEFAULT_HISTORY);
   const maxBars = optionValue(args, '--max-bars', '0');
   const showLast = optionValue(args, '--show-last', '5');
 
-  const indicatorArgs = [
+  const indicatorArgs: string[] = [
     'indicators',
     '--symbol', symbol,
     '--timeframe', timeframe,
@@ -571,7 +644,7 @@ function runBackendIndicators(args = []) {
 
       for (const [key, regex] of Object.entries(mapping)) {
         const match = content.match(regex);
-        if (match) {
+        if (match && match[1]) {
           const flag = '--' + key.replace(/_/g, '-');
           if (!args.includes(flag)) {
             indicatorArgs.push(flag, match[1]);
@@ -585,9 +658,11 @@ function runBackendIndicators(args = []) {
 
   // Add any explicit overrides from CLI
   for (let i = 0; i < args.length; i++) {
-    if (args[i].startsWith('--') && !['--symbol', '--timeframe', '--input', '--max-bars', '--show-last'].includes(args[i])) {
-      if (i + 1 < args.length && !args[i+1].startsWith('--')) {
-         indicatorArgs.push(args[i], args[i+1]);
+    const arg = args[i];
+    if (arg && arg.startsWith('--') && !['--symbol', '--timeframe', '--input', '--max-bars', '--show-last'].includes(arg)) {
+      const nextArg = args[i + 1];
+      if (nextArg !== undefined && !nextArg.startsWith('--')) {
+         indicatorArgs.push(arg, nextArg);
          i++;
       }
     }
@@ -599,7 +674,7 @@ function runBackendIndicators(args = []) {
 /**
  * Runs a performance benchmark on the backend.
  */
-function runBackendBenchmark(args = []) {
+function runBackendBenchmark(args: string[] = []) {
   const iterations = numericOption(args, '--iterations', 10);
   const cmd = args[0] || 'status';
 
@@ -615,7 +690,7 @@ function runBackendBenchmark(args = []) {
   console.log(`[BENCHMARK] Running ${iterations} iterations of backend '${cmd}'...`);
 
   const startTotal = process.hrtime.bigint();
-  const times = [];
+  const times: number[] = [];
 
   for (let i = 0; i < iterations; i++) {
     const start = process.hrtime.bigint();
@@ -651,7 +726,7 @@ function backendAvailability() {
   return { available: false, path: null };
 }
 
-function renderBackendStatus(payload) {
+function renderBackendStatus(payload: BackendStatusPayload): string {
   const line = '-'.repeat(72);
   const lines = [`\n=== BACKEND RUNTIME STATUS ===`];
   
@@ -669,14 +744,14 @@ function renderBackendStatus(payload) {
     const s = payload.snapshot;
     lines.push(`\n[SNAPSHOT]`);
     lines.push(`  Path:   ${s.path}`);
-    lines.push(`  Status: ${s.exists ? `Found (${(s.bytes/1024).toFixed(1)} KB)` : 'MISSING'}`);
+    lines.push(`  Status: ${s.exists ? `Found (${((s.bytes ?? 0)/1024).toFixed(1)} KB)` : 'MISSING'}`);
   }
 
   if (payload.quality_report) {
     const q = payload.quality_report;
     lines.push(`\n[QUALITY REPORT]`);
     lines.push(`  Path:   ${q.path}`);
-    lines.push(`  Status: ${q.exists ? `Found (${(q.bytes/1024).toFixed(1)} KB)` : 'MISSING'}`);
+    lines.push(`  Status: ${q.exists ? `Found (${((q.bytes ?? 0)/1024).toFixed(1)} KB)` : 'MISSING'}`);
   }
 
   if (payload.error) {
@@ -687,7 +762,7 @@ function renderBackendStatus(payload) {
   return lines.join('\n');
 }
 
-function renderBackendStats(payload) {
+function renderBackendStats(payload: BackendStatsPayload): string {
   const line = '-'.repeat(72);
   const lines = [`\n=== PERFORMANCE STATS ===`];
   
@@ -699,8 +774,8 @@ function renderBackendStats(payload) {
   lines.push(`Source:        ${payload.equity_source || 'unknown'}`);
   lines.push(`Observations:  ${payload.observations || 0}`);
   
-  const toPct = (val) => val != null ? (val * 100).toFixed(2) + '%' : 'N/A';
-  const toNum = (val) => val != null ? val.toFixed(3) : 'N/A';
+  const toPct = (val: number | null | undefined) => val != null ? (val * 100).toFixed(2) + '%' : 'N/A';
+  const toNum = (val: number | null | undefined) => val != null ? val.toFixed(3) : 'N/A';
 
   lines.push(`\n[METRICS]`);
   lines.push(`  Cumulative Return: ${toPct(payload.cumulative_return)}`);
@@ -723,9 +798,9 @@ function renderBackendStats(payload) {
   return lines.join('\n');
 }
 
-const { runBackendChart } = require('./backend_chart.js');
+const { runBackendChart } = require('./backend_chart.ts');
 
-async function runBackendVolatilitySmile(args = []) {
+async function runBackendVolatilitySmile(args: string[] = []) {
   const currency = optionValue(args, '--currency', 'BTC');
   const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.ts');
   const db = getDefaultAnalyticsEngine();
@@ -737,7 +812,7 @@ async function runBackendVolatilitySmile(args = []) {
   };
 }
 
-async function runBackendNetGreeks(args = []) {
+async function runBackendNetGreeks(args: string[] = []) {
   const currency = optionValue(args, '--currency', 'BTC');
   const { getDefaultAnalyticsEngine } = require('../../../../shared/lib/storage/sqlite_analytics.ts');
   const db = getDefaultAnalyticsEngine();
@@ -749,7 +824,7 @@ async function runBackendNetGreeks(args = []) {
   };
 }
 
-async function runBackendOptionsBotRunner(args = []) {
+async function runBackendOptionsBotRunner(args: string[] = []) {
   const { runOptionsBotCycle } = require('../strategies/options_bot_runner.js');
   const currency = optionValue(args, '--currency', 'BTC');
   const maxGamma = numericOption(args, '--max-gamma', 50.0);
@@ -759,7 +834,7 @@ async function runBackendOptionsBotRunner(args = []) {
   return runOptionsBotCycle({ currency, maxGamma, maxVega, maxDelta, dryRun });
 }
 
-async function runBackendPolymarketBundle(args = []) {
+async function runBackendPolymarketBundle(args: string[] = []) {
   const { detectSumToOneArbitrage } = require('../../../../shared/lib/strategy/polymarket_clob_model.js');
   require('ts-node').register({
     transpileOnly: true,
@@ -773,7 +848,7 @@ async function runBackendPolymarketBundle(args = []) {
   const dryRun = !hasFlag(args, '--live') || hasFlag(args, '--dry-run');
   const rawOutcomes = optionValue(args, '--outcomes', 'Candidate A:0.32,Candidate B:0.34,Candidate C:0.28');
 
-  const outcomes = rawOutcomes.split(',').map((item, idx) => {
+  const outcomes = rawOutcomes.split(',').map((item: string, idx: number) => {
     const [name, priceStr] = item.split(':');
     const price = Number(priceStr ?? 0.33);
     return {
@@ -790,7 +865,7 @@ async function runBackendPolymarketBundle(args = []) {
 
   if (arb.hasArbitrage && !dryRun) {
     const adapter = new PolymarketAdapter({ simulateIfMissingCredentials: true });
-    const orders = arb.legs.map(leg => ({
+    const orders = arb.legs.map((leg: { tokenId: string; filledShares: number; vwap: number }) => ({
       instrumentId: leg.tokenId,
       side: 'buy',
       quantity: leg.filledShares,
@@ -810,28 +885,28 @@ async function runBackendPolymarketBundle(args = []) {
   };
 }
 
-async function commandBackend(args) {
+async function commandBackend(args: string[]): Promise<number> {
   const subcommand = args[0] || 'status';
 
-  const subcommands = {
-    status: (a) => runBackendStatus(a),
-    chart: (a) => runBackendChart(a),
-    stats: (a) => runBackendStats(a),
-    portfolio: (a) => runBackendPortfolio(a),
-    correlation: (a) => runBackendCorrelation(a),
-    visualize: (a) => runBackendVisualize(a),
-    smile: (a) => runBackendVolatilitySmile(a),
-    'volatility-smile': (a) => runBackendVolatilitySmile(a),
-    greeks: (a) => runBackendNetGreeks(a),
-    'net-greeks': (a) => runBackendNetGreeks(a),
-    'options-bot': (a) => runBackendOptionsBotRunner(a),
-    'options-bot-runner': (a) => runBackendOptionsBotRunner(a),
-    'polymarket-bundle': (a) => runBackendPolymarketBundle(a),
-    universe: (a) => runBackendUniverse(a),
-    integrity: (a) => runBackendIntegrity(a),
-    benchmark: (a) => runBackendBenchmark(a),
-    indicators: (a) => runBackendIndicators(a),
-    data: (a) => {
+  const subcommands: Record<string, (a: string[]) => any> = {
+    status: (a: string[]) => runBackendStatus(a),
+    chart: (a: string[]) => runBackendChart(a),
+    stats: (a: string[]) => runBackendStats(a),
+    portfolio: (a: string[]) => runBackendPortfolio(a),
+    correlation: (a: string[]) => runBackendCorrelation(a),
+    visualize: (a: string[]) => runBackendVisualize(a),
+    smile: (a: string[]) => runBackendVolatilitySmile(a),
+    'volatility-smile': (a: string[]) => runBackendVolatilitySmile(a),
+    greeks: (a: string[]) => runBackendNetGreeks(a),
+    'net-greeks': (a: string[]) => runBackendNetGreeks(a),
+    'options-bot': (a: string[]) => runBackendOptionsBotRunner(a),
+    'options-bot-runner': (a: string[]) => runBackendOptionsBotRunner(a),
+    'polymarket-bundle': (a: string[]) => runBackendPolymarketBundle(a),
+    universe: (a: string[]) => runBackendUniverse(a),
+    integrity: (a: string[]) => runBackendIntegrity(a),
+    benchmark: (a: string[]) => runBackendBenchmark(a),
+    indicators: (a: string[]) => runBackendIndicators(a),
+    data: (a: string[]) => {
       const nested = a[0] || 'summary';
       if (nested !== 'summary') throw new Error(`Unsupported backend data command: ${nested}`);
       return runBackendDataSummary(a.slice(1));
@@ -937,8 +1012,8 @@ async function commandBackend(args) {
     }
 
     return payload.available !== false && payload.ok ? 0 : 1;
-  } catch (e) {
-    printPayload({ error: e.message }, args);
+  } catch (e: unknown) {
+    printPayload({ error: e instanceof Error ? e.message : String(e) }, args);
     return 1;
   }
 }

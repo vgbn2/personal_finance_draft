@@ -115,7 +115,7 @@ const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_b
 // @ts-ignore
 const { resolveRuntimePolicy } = require('../../../shared/lib/settings/runtime_policy.ts');
 // @ts-ignore
-const { verifyPin } = require('../../../frontend/cli/lib/auth.js');
+const { verifyPin } = require('../../../frontend/cli/lib/auth.ts');
 // @ts-ignore
 const { getActivePropFirmProfile } = require('../../../shared/lib/profiles/prop_firms.ts');
 

@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { buildMassBackfillExecutionPlan } = require('../../../frontend/cli/commands/data/data.js');
-const { renderBackendUniverse } = require('../../../frontend/cli/commands/tools/backend.js');
+const { buildMassBackfillExecutionPlan } = require('../../../frontend/cli/commands/data/data.ts');
+const { renderBackendUniverse } = require('../../../frontend/cli/commands/tools/backend.ts');
 const { inspectMt5Setup } = require('../../../frontend/cli/commands/trade/trade.js');
 
 test('mass backfill plan skips fresh jobs without hiding stale ones', () => {

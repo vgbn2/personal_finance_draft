@@ -20,7 +20,7 @@ const { compareModels } = require('../../../shared/lib/ml/models') as {
 const { parseScorecardOptions } = require('../../../frontend/cli/commands/research/scorecard') as {
   parseScorecardOptions: (args: string[]) => { ok: boolean; tfConfigs: unknown[] };
 };
-const { buildCachedCombinedResearch } = require('../../../frontend/cli/commands/research/combined') as {
+const { buildCachedCombinedResearch } = require('../../../frontend/cli/commands/research/combined.ts') as {
   buildCachedCombinedResearch: (options: { assetId: string; decisionAt: string; timeframes: string }) => Promise<Record<string, unknown>>;
 };
 const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../shared/lib/analysis/services/equity_3m_shadow') as {

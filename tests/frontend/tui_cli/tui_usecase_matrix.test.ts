@@ -9,7 +9,7 @@ const { spawnSync } = require('node:child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const DASHBOARD_PATH = path.join(REPO_ROOT, 'frontend/tui/sovereign_dashboard.mjs');
-const CLI_PATH = path.join(REPO_ROOT, 'frontend/cli/sovereign_cli.js');
+const CLI_PATH = path.join(REPO_ROOT, 'frontend/cli/sovereign_cli.ts');
 const { dashboardLayout } = require('../../../frontend/tui/dashboard_layout.ts');
 const { evaluateCaseAttribution, summarizeEvents, parseJsonl } = require('../../../tools/loggers/compute_monitor.ts');
 const { validateOptionsGreeks } = require('../../../shared/lib/risk/options_greek_risk.ts');
@@ -272,7 +272,7 @@ test('AC-6: C++ vs JS computation monitor verifies native C++ execution and catc
       use_case: 'Tools',
       command: 'risk check',
       expected_engine: 'cpp_required',
-      replay_cmd: 'node frontend/cli/sovereign_cli.js risk check --notional 1000 --equity 50000 --json',
+      replay_cmd: 'node frontend/cli/sovereign_cli.ts risk check --notional 1000 --equity 50000 --json',
     }) + '\n');
 
     // 2. Native C++ options Greek risk must emit native_cpp trace and PASS

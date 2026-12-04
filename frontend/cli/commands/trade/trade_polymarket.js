@@ -8,7 +8,7 @@ const utils = require('../../lib/utils.ts');
 const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/brokers/capabilities.js');
 const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
 const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../shared/lib/runtime/backend_bridge.js');
-const { requireAuth, verifyPin } = require('../../lib/auth.js');
+const { requireAuth, verifyPin } = require('../../lib/auth.ts');
 const A = require('../../../../shared/lib/ui/ansi.ts');
 const {
   pageText,

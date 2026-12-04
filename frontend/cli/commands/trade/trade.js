@@ -1,6 +1,6 @@
 const path = require('node:path');
 const A = require('../../../../shared/lib/ui/ansi.ts');
-const { verifyPin, requireAuth } = require('../../lib/auth.js');
+const { verifyPin, requireAuth } = require('../../lib/auth.ts');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const utils = require('../../lib/utils.ts');

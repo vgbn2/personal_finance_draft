@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { loadResearchConfig } = require('../../lib/research_config.js');
+const { loadResearchConfig } = require('../../lib/research_config.ts');
 const utils = require('../../lib/utils.ts');
 const {
   optionValue,

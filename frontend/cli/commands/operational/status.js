@@ -25,7 +25,7 @@ const utils = require('../../lib/utils.ts');
 const { usage, helpText, pageText, optionValue, hasFlag, printPayload, currentPhaseLabel, formatHumanNumber, formatHumanPayload, renderHumanValue, safeReadJson, labelState, numericOption } = utils;
 const { REPO_ROOT, DEFAULT_SNAPSHOT, DEFAULT_QUALITY_REPORT, DEFAULT_HISTORY, DEFAULT_FEATURES, DEFAULT_MODEL_REPORT, DEFAULT_BACKTEST, DEFAULT_STATE_PATH, BACKEND_CANDIDATES, HELP_TOPICS } = utils;
 
-const { backendAvailability, runBackendStatus } = require('../tools/backend.js');
+const { backendAvailability, runBackendStatus } = require('../tools/backend.ts');
 
 
 

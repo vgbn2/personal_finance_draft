@@ -9,7 +9,7 @@ import { CommandInput } from './command_input.mjs';
 
 const h = React.createElement;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CLI_ENTRY = path.resolve(__dirname, '../cli/sovereign_cli.js');
+const CLI_ENTRY = path.resolve(__dirname, '../cli/sovereign_cli.ts');
 const require = createRequire(import.meta.url);
 require('../../shared/lib/runtime/env.ts');
 const {
@@ -18,7 +18,7 @@ const {
   loadFullSymbolUniverse, buildSymbolPickerRows, groupValuesFor, toggleSet, firstSelectableIndex,
   readDaemonStatus, renderProgressBar,
 } = require('./dashboard_exec.ts');
-const { DAEMON_STATUS_PATH } = require('../cli/commands/data/backfill_daemon.js');
+const { DAEMON_STATUS_PATH } = require('../cli/commands/data/backfill_daemon.ts');
 const { parseChatInput, suggestCommands } = require('./chat_parser.ts');
 const { resolveWithLLM } = require('./chat_llm_fallback.ts');
 const { dashboardLayout, windowedRange } = require('./dashboard_layout.ts');

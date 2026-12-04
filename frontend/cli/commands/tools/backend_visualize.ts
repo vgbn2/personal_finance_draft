@@ -2,9 +2,40 @@
 const utils = require('../../lib/utils.ts');
 const { optionValue, hasFlag, DEFAULT_HISTORY } = utils;
 const { readSnapshot, readTsIndex } = require('../../../../shared/lib/market/validation.js');
-const { DEFAULT_TS_DIR } = require('../data/data_rollup.js');
+const { DEFAULT_TS_DIR } = require('../data/data_rollup.ts');
 
-function sigmaPrediction(sigmas, bandwidth, currentPrice) {
+interface SigmaBar {
+  symbol?: string;
+  timeframe?: string;
+  timestamp?: string | number;
+  close: number;
+  [key: string]: unknown;
+}
+
+interface SigmaPrediction {
+  direction: string;
+  confidence: number;
+  reason: string;
+  sigmas: number;
+}
+
+interface SigmaState {
+  bars: number;
+  closes: number[];
+  mean: number;
+  stddev: number;
+  currentPrice: number;
+  prevPrice: number;
+  sigmas: number;
+  upper: number;
+  lower: number;
+  bandwidth: number;
+  position: number;
+  lastTimestamp: string | number | undefined;
+  prediction: SigmaPrediction;
+}
+
+function sigmaPrediction(sigmas: number, bandwidth: number, currentPrice: number): SigmaPrediction {
   const absS = Math.abs(sigmas);
   const bwPct = bandwidth / (currentPrice || 1);
 
@@ -27,28 +58,29 @@ function sigmaPrediction(sigmas, bandwidth, currentPrice) {
   return { direction, confidence: Number(confidence.toFixed(3)), reason, sigmas: Number(sigmas.toFixed(4)) };
 }
 
-function computeSigmaState(symbol, timeframe, windowSize) {
-  const tsBars = readTsIndex(DEFAULT_TS_DIR, symbol, timeframe);
-  let bars;
+function computeSigmaState(symbol: string, timeframe: string, windowSize: number): SigmaState | null {
+  const tsBars = readTsIndex(DEFAULT_TS_DIR, symbol, timeframe) as SigmaBar[] | null | undefined;
+  let bars: SigmaBar[];
   if (tsBars && tsBars.length > 0) {
-    bars = tsBars.filter(s => typeof s.close === 'number' && isFinite(s.close));
+    bars = tsBars.filter((s: SigmaBar) => typeof s.close === 'number' && isFinite(s.close));
   } else {
     const snapshot = readSnapshot(DEFAULT_HISTORY);
     if (!snapshot) return null;
-    bars = (snapshot.sources || []).filter(s =>
+    bars = ((snapshot.sources || []) as SigmaBar[]).filter((s: SigmaBar) =>
       s.symbol === symbol &&
       (!s.timeframe || s.timeframe === timeframe) &&
       typeof s.close === 'number' && isFinite(s.close)
-    ).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
+    ).sort((a: SigmaBar, b: SigmaBar) => ((a.timestamp ?? '') < (b.timestamp ?? '') ? -1 : 1));
   }
 
   if (bars.length < windowSize) return null;
 
   const recent = bars.slice(-windowSize);
-  const closes = recent.map(s => s.close);
-  const mean = closes.reduce((a, b) => a + b, 0) / closes.length;
-  const stddev = Math.sqrt(closes.map(x => (x - mean) ** 2).reduce((a, b) => a + b, 0) / closes.length);
+  const closes = recent.map((s: SigmaBar) => s.close);
+  const mean = closes.reduce((a: number, b: number) => a + b, 0) / closes.length;
+  const stddev = Math.sqrt(closes.map((x: number) => (x - mean) ** 2).reduce((a: number, b: number) => a + b, 0) / closes.length);
   const currentPrice = closes[closes.length - 1];
+  if (currentPrice === undefined) return null;
   const prevPrice = closes[closes.length - 2] ?? currentPrice;
   const sigmas = (currentPrice - mean) / (stddev || 1);
   const upper = mean + 2 * stddev;
@@ -59,12 +91,20 @@ function computeSigmaState(symbol, timeframe, windowSize) {
   return {
     bars: bars.length, closes, mean, stddev, currentPrice, prevPrice,
     sigmas, upper, lower, bandwidth, position,
-    lastTimestamp: bars[bars.length - 1].timestamp,
+    lastTimestamp: bars[bars.length - 1]?.timestamp,
     prediction: sigmaPrediction(sigmas, bandwidth, currentPrice),
   };
 }
 
-function renderSigmaFrame(symbol, timeframe, windowSize, state, pollIntervalSec, nextRefreshIn, tickCount) {
+function renderSigmaFrame(
+  symbol: string,
+  timeframe: string,
+  windowSize: number,
+  state: SigmaState,
+  pollIntervalSec: number,
+  nextRefreshIn: number,
+  tickCount: number
+): string {
   const A_ESC = '\x1b';
   const CYAN = `${A_ESC}[1;36m`;
   const BOLD = `${A_ESC}[1m`;
@@ -142,7 +182,7 @@ function renderSigmaFrame(symbol, timeframe, windowSize, state, pollIntervalSec,
   return buf;
 }
 
-function visualLineCount(buf) {
+function visualLineCount(buf: string): number {
   const cols = process.stdout.columns || 80;
   const stripped = buf.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
   const lines = stripped.split('\n');
@@ -154,7 +194,7 @@ function visualLineCount(buf) {
   return count;
 }
 
-async function runBackendVisualize(args = []) {
+async function runBackendVisualize(args: string[] = []) {
   let symbol = optionValue(args, '--symbol', null);
   let timeframe = optionValue(args, '--timeframe', '1d');
   let windowSize = parseInt(optionValue(args, '--window', '20'), 10) || 20;
@@ -209,6 +249,7 @@ async function runBackendVisualize(args = []) {
   let stopped = false;
 
   function redraw() {
+    if (!state) return;
     const buf = renderSigmaFrame(symbol, timeframe, windowSize, state, pollSec, nextRefreshAt - Date.now(), tickCount);
     let writeBuf = '\x1b[?25l\x1b[?2026h';
     if (prevLineCount > 0) writeBuf += `\x1b[${prevLineCount}A\x1b[J`;
@@ -219,7 +260,7 @@ async function runBackendVisualize(args = []) {
   }
 
   // Key handler: q exits, r refreshes immediately
-  const onKey = (chunk) => {
+  const onKey = (chunk: Buffer | string) => {
     const key = String(chunk);
     if (key === 'q' || key === 'Q' || key === '\x03') {
       stopped = true;

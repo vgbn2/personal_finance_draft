@@ -1,7 +1,7 @@
 'use strict';
 
 const { hasFlag, optionValue, printPayload } = require('../../lib/utils.ts');
-const { loadRemoteConfig, requestRemote } = require('../../lib/remote_client.js');
+const { loadRemoteConfig, requestRemote } = require('../../lib/remote_client.ts');
 
 const ENDPOINTS = {
   status: '/api/client/status',

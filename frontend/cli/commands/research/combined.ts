@@ -12,9 +12,51 @@ const { optionValue, printPayload } = require('../../lib/utils.ts');
 const ENGINE_CONFIG_PATH = path.join(REPO_ROOT, 'configs', 'analysis', 'combined_assets.json');
 const MARKET_CONFIG_PATH = path.join(REPO_ROOT, 'configs', 'markets', 'data_sources.yaml');
 
-function readJson(filePath, fallback) {
+interface MarketAsset {
+  asset_id: string;
+  provider_ids: { legacy_symbol: string };
+  taxonomy_source: { legacy_family: string };
+  market?: string;
+  sector?: string;
+}
+
+interface MarketInventory {
+  assets: MarketAsset[];
+  identity_conflicts: Array<{ asset_id: string }>;
+}
+
+interface TechnicalScorecardRow {
+  symbol: string;
+  [key: string]: unknown;
+}
+
+interface SnapshotRecord {
+  family?: string;
+  [key: string]: unknown;
+}
+
+interface SnapshotPayload {
+  sources?: SnapshotRecord[];
+}
+
+interface EngineConfigPayload {
+  policy_version?: string;
+  assets?: Record<string, unknown>;
+}
+
+interface BuildCachedCombinedResearchOptions {
+  assetId?: string;
+  decisionAt?: string;
+  timeframes?: string;
+  tsDir?: string;
+  snapshotPath?: string;
+  marketConfigPath?: string;
+  engineConfigPath?: string;
+}
+
+function readJson<T>(filePath: string, fallback: T): T {
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
   } catch {
     return fallback;
   }
@@ -28,7 +70,7 @@ async function buildCachedCombinedResearch({
   snapshotPath = DEFAULT_SNAPSHOT,
   marketConfigPath = MARKET_CONFIG_PATH,
   engineConfigPath = ENGINE_CONFIG_PATH,
-} = {}) {
+}: BuildCachedCombinedResearchOptions = {}): Promise<Record<string, unknown>> {
   const decisionMs = Date.parse(decisionAt);
   if (!assetId || !String(assetId).includes(':') || !Number.isFinite(decisionMs)) {
     return rejectedEnvelope({
@@ -40,9 +82,10 @@ async function buildCachedCombinedResearch({
   }
 
   const marketConfig = await loadMarketConfig(marketConfigPath);
-  const inventory = inventoryMarketConfig(marketConfig);
-  const matches = inventory.assets.filter((asset) => asset.asset_id === assetId);
-  if (matches.length !== 1) {
+  const inventory = inventoryMarketConfig(marketConfig) as MarketInventory;
+  const matches = inventory.assets.filter((asset: MarketAsset) => asset.asset_id === assetId);
+  const asset = matches[0];
+  if (matches.length !== 1 || !asset) {
     return rejectedEnvelope({
       assetId,
       decisionAt,
@@ -50,8 +93,7 @@ async function buildCachedCombinedResearch({
       reasons: [matches.length === 0 ? 'unknown_exact_asset' : 'duplicate_exact_asset'],
     });
   }
-  const asset = matches[0];
-  const conflict = inventory.identity_conflicts.find((item) => item.asset_id === assetId);
+  const conflict = inventory.identity_conflicts.find((item: { asset_id: string }) => item.asset_id === assetId);
   if (conflict) {
     return rejectedEnvelope({
       assetId,
@@ -78,14 +120,14 @@ async function buildCachedCombinedResearch({
     }],
   });
   const technicalRow = technical.ok && Array.isArray(technical.rows)
-    ? technical.rows.find((row) => row.symbol === asset.provider_ids.legacy_symbol)
+    ? (technical.rows as TechnicalScorecardRow[]).find((row: TechnicalScorecardRow) => row.symbol === asset.provider_ids.legacy_symbol)
     : null;
 
-  const snapshot = readJson(snapshotPath, {});
+  const snapshot = readJson<SnapshotPayload>(snapshotPath, {});
   const macroRecords = Array.isArray(snapshot.sources)
-    ? snapshot.sources.filter((row) => row && (row.family === 'macro' || row.family === 'pmi'))
+    ? snapshot.sources.filter((row: SnapshotRecord) => Boolean(row && (row.family === 'macro' || row.family === 'pmi')))
     : [];
-  const engineConfig = readJson(engineConfigPath, { policy_version: 'exact-asset-v1', assets: {} });
+  const engineConfig = readJson<EngineConfigPayload>(engineConfigPath, { policy_version: 'exact-asset-v1', assets: {} });
 
   return composeCombinedExactAsset({
     asset,
@@ -97,7 +139,7 @@ async function buildCachedCombinedResearch({
   });
 }
 
-async function commandCombined(args) {
+async function commandCombined(args: string[]): Promise<number> {
   const result = await buildCachedCombinedResearch({
     assetId: optionValue(args, '--asset-id', ''),
     decisionAt: optionValue(args, '--decision-at', new Date().toISOString()),

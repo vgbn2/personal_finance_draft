@@ -1,17 +1,17 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseYamlRecursive } = require('../../../shared/lib/runtime/config_loader');
+const { parseYamlRecursive } = require('../../../shared/lib/runtime/config_loader.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const RESEARCH_CONFIG_PATH = path.join(REPO_ROOT, 'configs', 'trading', 'research.yaml');
 
-function coerceNumbers(obj) {
+function coerceNumbers(obj: unknown): unknown {
   if (Array.isArray(obj)) return obj.map(coerceNumbers);
   if (obj === null || typeof obj !== 'object') {
-    if (typeof obj === 'string' && obj !== '' && !isNaN(obj)) return Number(obj);
+    if (typeof obj === 'string' && obj !== '' && !Number.isNaN(Number(obj))) return Number(obj);
     return obj;
   }
-  const out = {};
+  const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj)) {
     out[k] = coerceNumbers(v);
   }
@@ -27,7 +27,7 @@ function loadResearchConfig() {
     const [config] = parseYamlRecursive(lines);
     return coerceNumbers(config);
   } catch (err) {
-    console.error(`[WARN] Failed to load research config: ${err.message}`);
+    console.error(`[WARN] Failed to load research config: ${(err instanceof Error ? err.message : String(err))}`);
     return {};
   }
 }

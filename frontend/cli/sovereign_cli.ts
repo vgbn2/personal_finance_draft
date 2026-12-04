@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
 if (process.argv[2] === '--version' || process.argv[2] === '-v') {
-  process.stdout.write(`v${require('../../package.json').version}\n`);
+  const pkg = require('../../package.json') as { version: string };
+  process.stdout.write(`v${pkg.version}\n`);
   process.exit(0);
 }
 
 require('../../shared/lib/runtime/ts_register.js');
 require('../../shared/lib/runtime/env.ts');
-global.suppressLogs = false;
+(globalThis as typeof globalThis & { suppressLogs?: boolean }).suppressLogs = false;
 const utils = require('./lib/utils.ts');
 const { pageText, helpText, printPayload, logger } = utils;
 
@@ -17,31 +18,31 @@ const { commandMarket } = require('./commands/operational/market_monitor.js');
 const { commandRemote } = require('./commands/operational/remote.js');
 const { commandSetup, commandDoctor } = require('./commands/operational/setup.js');
 const { commandUpdate } = require('./commands/operational/update.ts');
-const { commandBackend } = require('./commands/tools/backend.js');
+const { commandBackend } = require('./commands/tools/backend.ts');
 const { commandQuotes } = require('./commands/quotes/quotes.js');
 const { commandStrategyMenu, commandPropFirmMenu } = require('./commands/strategies/strategy.js');
 const { commandBacktest, commandOptimize, commandEdgeDecay, commandSweep, commandDemo, commandIndicators, commandModelCompare } = require('./commands/research/research.js');
 const { commandMassBt } = require('./commands/research/research_mass_bt.js');
-const { commandWatch, commandIngest, commandBackfill, commandMassBackfill, commandCacheClean, commandClearApiCache, commandValidate, commandPrune, commandLoc, commandUniverse } = require('./commands/data/data.js');
-const { commandBackfillDaemon, commandStopBackfillDaemon } = require('./commands/data/backfill_daemon.js');
+const { commandWatch, commandIngest, commandBackfill, commandMassBackfill, commandCacheClean, commandClearApiCache, commandValidate, commandPrune, commandLoc, commandUniverse } = require('./commands/data/data.ts');
+const { commandBackfillDaemon, commandStopBackfillDaemon } = require('./commands/data/backfill_daemon.ts');
 const { commandTrade, buildTradeGatewayLaunch, commandMt5, commandMt5Profile, commandMt5Connect, commandMt5Bridge, commandAutoTrade, commandAddPlatform, commandAgent, commandPolymarket, commandBot } = require('./commands/trade/trade.js');
-const { commandAuth, commandLogin, commandRegister, commandLogout, commandAuthStatus } = require('./commands/account/auth.js');
+const { commandAuth, commandLogin, commandRegister, commandLogout, commandAuthStatus } = require('./commands/account/auth.ts');
 const { commandSettings } = require('./commands/settings/settings.js');
 const { commandSecret } = require('./commands/settings/secret.js');
 const { commandRunnerMenu } = require('./commands/runner/run.js');
 const { commandMl } = require('./commands/research/ml.js');
-const { commandBias } = require('./commands/research/bias.js');
+const { commandBias } = require('./commands/research/bias.ts');
 const { commandScorecard } = require('./commands/research/scorecard.js');
-const { commandCombined } = require('./commands/research/combined.js');
+const { commandCombined } = require('./commands/research/combined.ts');
 const { commandKillSwitch } = require('./commands/tools/kill_switch.ts');
 const { commandRiskCheck } = require('./commands/tools/risk.ts');
 const { commandMlPredict } = require('./commands/research/ml_predict.ts');
-const { commandCluster } = require('./commands/operational/health.js');
-const { installDoubleCtrlCExit } = require('./lib/exit_guard.js');
+const { commandCluster } = require('./commands/operational/health.ts');
+const { installDoubleCtrlCExit } = require('./lib/exit_guard.ts');
 
 installDoubleCtrlCExit();
 
-async function handleCommand(args) {
+async function handleCommand(args: string[]): Promise<number> {
   const isDebug = args.includes('--debug') || process.env.SOVEREIGN_DEBUG === 'true';
   if (isDebug) logger.info('Debug mode active');
 
@@ -53,88 +54,89 @@ async function handleCommand(args) {
   }
   // Canonical names match the COMMAND_MANIFEST in tui/manifest.ts.
   // Aliases below are CLI-only shorthands not shown in the TUI menu.
-  const handlers = {
+  type CommandHandler = (a: string[]) => Promise<number> | number;
+  const handlers: Record<string, CommandHandler> = {
     // --- Operational (manifest: op) ---
-    status:           (a) => commandStatus(a),
-    cluster:          (a) => commandCluster(a),
-    remote:           (a) => commandRemote(a),
-    setup:            (a) => commandSetup(a),
-    update:           (a) => commandUpdate(a),
-    doctor:           (a) => commandDoctor(a),
-    cockpit:          (a) => commandCockpit(a),
-    watch:            (a) => commandWatch(a),
-    ingest:           (a) => commandIngest(a),
-    backfill:         (a) => commandBackfill(a),
-    'mass-backfill':         (a) => commandMassBackfill(a),
-    'backfill-daemon':       (a) => commandBackfillDaemon(a),
-    'stop-backfill-daemon':  (a) => commandStopBackfillDaemon(a),
-    'portfolio-monitor':     (a) => commandPortfolioMonitor(a),
-    market:           (a) => commandMarket(a),
-    'cache-clean':           (a) => commandCacheClean(a),
-    'clear-api-cache':       (a) => commandClearApiCache(a),
-    universe:         (a) => commandUniverse(a),
-    check:            (a) => commandValidate(a),
+    status:           (a: string[]) => commandStatus(a),
+    cluster:          (a: string[]) => commandCluster(a),
+    remote:           (a: string[]) => commandRemote(a),
+    setup:            (a: string[]) => commandSetup(a),
+    update:           (a: string[]) => commandUpdate(a),
+    doctor:           (a: string[]) => commandDoctor(a),
+    cockpit:          (a: string[]) => commandCockpit(a),
+    watch:            (a: string[]) => commandWatch(a),
+    ingest:           (a: string[]) => commandIngest(a),
+    backfill:         (a: string[]) => commandBackfill(a),
+    'mass-backfill':         (a: string[]) => commandMassBackfill(a),
+    'backfill-daemon':       (a: string[]) => commandBackfillDaemon(a),
+    'stop-backfill-daemon':  (a: string[]) => commandStopBackfillDaemon(a),
+    'portfolio-monitor':     (a: string[]) => commandPortfolioMonitor(a),
+    market:           (a: string[]) => commandMarket(a),
+    'cache-clean':           (a: string[]) => commandCacheClean(a),
+    'clear-api-cache':       (a: string[]) => commandClearApiCache(a),
+    universe:         (a: string[]) => commandUniverse(a),
+    check:            (a: string[]) => commandValidate(a),
     // --- Backend (manifest: backend) ---
-    backend:          (a) => commandBackend(a),
-    'kill-switch':    (a) => commandKillSwitch(a),
-    risk:             (a) => commandRiskCheck(a),
-    'risk-check':     (a) => commandRiskCheck(a),
+    backend:          (a: string[]) => commandBackend(a),
+    'kill-switch':    (a: string[]) => commandKillSwitch(a),
+    risk:             (a: string[]) => commandRiskCheck(a),
+    'risk-check':     (a: string[]) => commandRiskCheck(a),
     // --- Research (manifest: research) ---
-    bias:             (a) => commandBias(a),
-    scorecard:        (a) => commandScorecard(a),
-    combined:         (a) => commandCombined(a),
-    bt:               (a) => commandBacktest(a),
-    'mass-bt':        (a) => commandMassBt(a),
-    massbt:           (a) => commandMassBt(a),
-    'bt-matrix':      (a) => commandMassBt(a),
-    features:         (a) => commandIndicators(a),
-    ml:               (a) => commandMl(a),
-    'ml-predict':     (a) => commandMlPredict(a),
-    'ml-compare':     (a) => commandMlPredict(a),
-    models:           (a) => commandModelCompare(a),
-    'strategy-explore': (a) => commandStrategyMenu(['explore', ...a]),
-    optimize:         (a) => commandOptimize(a),
-    sweep:            (a) => commandSweep(a),
-    'edge-decay':     (a) => commandEdgeDecay(a),
+    bias:             (a: string[]) => commandBias(a),
+    scorecard:        (a: string[]) => commandScorecard(a),
+    combined:         (a: string[]) => commandCombined(a),
+    bt:               (a: string[]) => commandBacktest(a),
+    'mass-bt':        (a: string[]) => commandMassBt(a),
+    massbt:           (a: string[]) => commandMassBt(a),
+    'bt-matrix':      (a: string[]) => commandMassBt(a),
+    features:         (a: string[]) => commandIndicators(a),
+    ml:               (a: string[]) => commandMl(a),
+    'ml-predict':     (a: string[]) => commandMlPredict(a),
+    'ml-compare':     (a: string[]) => commandMlPredict(a),
+    models:           (a: string[]) => commandModelCompare(a),
+    'strategy-explore': (a: string[]) => commandStrategyMenu(['explore', ...a]),
+    optimize:         (a: string[]) => commandOptimize(a),
+    sweep:            (a: string[]) => commandSweep(a),
+    'edge-decay':     (a: string[]) => commandEdgeDecay(a),
     // --- Strategy (manifest: trade — sub-menu under Execution & Trading) ---
-    strategy:         (a) => commandStrategyMenu(a),
-    'prop-firms':     (a) => commandPropFirmMenu(a),
+    strategy:         (a: string[]) => commandStrategyMenu(a),
+    'prop-firms':     (a: string[]) => commandPropFirmMenu(a),
     // --- Trade (manifest: trade) ---
-    trade:            (a) => commandTrade(a),
-    positions:        (a) => commandTrade(['positions', ...a]),
-    portfolio:        (a) => commandTrade(['aggregate_portfolio', ...a]),
-    alpaca:           (a) => commandTrade(a),
-    mt5:              (a) => commandMt5(a),
-    'add-platform':   (a) => commandAddPlatform(a),
-    'auto-trade':     (a) => commandAutoTrade(a),
-    agent:            (a) => commandAgent(a),
-    polymarket:       (a) => commandPolymarket(a),
-    bot:              (a) => commandBot(a),
+    trade:            (a: string[]) => commandTrade(a),
+    positions:        (a: string[]) => commandTrade(['positions', ...a]),
+    portfolio:        (a: string[]) => commandTrade(['aggregate_portfolio', ...a]),
+    alpaca:           (a: string[]) => commandTrade(a),
+    mt5:              (a: string[]) => commandMt5(a),
+    'add-platform':   (a: string[]) => commandAddPlatform(a),
+    'auto-trade':     (a: string[]) => commandAutoTrade(a),
+    agent:            (a: string[]) => commandAgent(a),
+    polymarket:       (a: string[]) => commandPolymarket(a),
+    bot:              (a: string[]) => commandBot(a),
     // --- Runner (manifest: trade — sub-menu under Execution & Trading) ---
-    run:              (a) => commandRunnerMenu(a),
+    run:              (a: string[]) => commandRunnerMenu(a),
     // --- Settings (manifest: settings) ---
-    settings:         (a) => commandSettings(a),
-    secret:           (a) => commandSecret(a),
-    secrets:          (a) => commandSecret(a),
+    settings:         (a: string[]) => commandSettings(a),
+    secret:           (a: string[]) => commandSecret(a),
+    secrets:          (a: string[]) => commandSecret(a),
     // --- Account (manifest: account) ---
-    login:            (a) => commandLogin(a),
-    register:         (a) => commandRegister(a),
+    login:            (a: string[]) => commandLogin(a),
+    register:         (a: string[]) => commandRegister(a),
     logout:           () =>  commandLogout(),
     'auth-status':    () =>  commandAuthStatus(),
-    auth:             (a) => commandAuth(a),
+    auth:             (a: string[]) => commandAuth(a),
     // --- CLI-only aliases (not in TUI manifest) ---
-    clean:            (a) => commandCacheClean(a),   // alias: cache-clean
-    validate:         (a) => commandValidate(a),      // alias: check
-    backtest:         (a) => commandBacktest(a),      // alias: bt
-    indicators:       (a) => commandIndicators(a),    // alias: features
-    quotes:           (a) => commandQuotes(a),
-    'mt5-profile':    (a) => commandMt5Profile(a),
-    'mt5-connect':    (a) => commandMt5Connect(a),
-    'mt5-bridge':     (a) => commandMt5Bridge(a),
-    prune:            (a) => commandPrune(a),
-    'db-prune':       (a) => commandPrune(a),
-    demo:             (a) => commandDemo(a),
-    loc:              (a) => commandLoc(a),
+    clean:            (a: string[]) => commandCacheClean(a),   // alias: cache-clean
+    validate:         (a: string[]) => commandValidate(a),      // alias: check
+    backtest:         (a: string[]) => commandBacktest(a),      // alias: bt
+    indicators:       (a: string[]) => commandIndicators(a),    // alias: features
+    quotes:           (a: string[]) => commandQuotes(a),
+    'mt5-profile':    (a: string[]) => commandMt5Profile(a),
+    'mt5-connect':    (a: string[]) => commandMt5Connect(a),
+    'mt5-bridge':     (a: string[]) => commandMt5Bridge(a),
+    prune:            (a: string[]) => commandPrune(a),
+    'db-prune':       (a: string[]) => commandPrune(a),
+    demo:             (a: string[]) => commandDemo(a),
+    loc:              (a: string[]) => commandLoc(a),
     whoami:           () =>  commandAuthStatus(),     // alias: auth-status
   };
 
@@ -156,8 +158,8 @@ async function handleCommand(args) {
 // real-world source of a transient stdin transport error. One guard here
 // covers every prompt call site in the whole CLI, since they all share this
 // one process's process.stdin.
-function installStdinErrorGuard() {
-  process.stdin.on('error', (err) => {
+function installStdinErrorGuard(): void {
+  process.stdin.on('error', (err: Error) => {
     console.error(`\n✖ stdin error: ${err && err.message ? err.message : err}`);
   });
 }
@@ -166,10 +168,10 @@ function installStdinErrorGuard() {
 // runInteractiveMenu), distinct from sovereign_dashboard.mjs's grid+chat
 // renderer -- this is what `LEGACY_TUI=1` and Settings > Layout > legacy
 // both point to.
-async function runLegacyMenu() {
+async function runLegacyMenu(): Promise<void> {
   const { runInteractiveMenu, buildStatusLine } = utils;
   const { setAuthEmail, setStatusLine } = require('../tui/engine/engine.ts');
-  const authLib = require('./lib/auth.js');
+  const authLib = require('./lib/auth.ts');
   // TUI boot should stay local-only; expired auth refresh belongs to explicit auth flows.
   const user = await authLib.getAuthenticatedUser({ refreshExpired: false }).catch(() => null);
   if (user?.email) setAuthEmail(user.email);
@@ -177,7 +179,7 @@ async function runLegacyMenu() {
   await runInteractiveMenu(handleCommand);
 }
 
-async function main() {
+async function main(): Promise<number> {
   installStdinErrorGuard();
   const args = process.argv.slice(2);
   if (args.length > 0) {
@@ -226,11 +228,11 @@ async function main() {
 
 if (require.main === module) {
   main()
-    .then((code) => {
+    .then((code: number) => {
       process.exitCode = Number.isInteger(code) ? code : 0;
     })
-    .catch((error) => {
-      console.error(error.stack || error.message);
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? (error.stack || error.message) : String(error));
       process.exitCode = 1;
     });
 }

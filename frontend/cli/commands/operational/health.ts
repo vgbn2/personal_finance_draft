@@ -12,9 +12,40 @@ const utils = require('../../lib/utils.ts');
 const { printPayload, pageText } = utils;
 const { getDefaultClusterCoordinator } = require('../../../../shared/lib/runtime/cluster_coordinator.js');
 
-async function commandCluster(args) {
+interface ClusterNode {
+  node_id: string;
+  priority: number;
+  role: string;
+  status: string;
+}
+
+interface RemotePeerResult {
+  peer: string;
+  ok: boolean;
+  latency_ms: number;
+  error?: string;
+}
+
+interface ClusterLeader {
+  leader_id: string;
+  expires_ms: number;
+}
+
+interface ClusterCoordinator {
+  nodeId: string;
+  priority: number;
+  role: string;
+  getClusterNodes: () => ClusterNode[];
+  getLeader: () => ClusterLeader | null;
+  isLeader: () => boolean;
+  pollRemotePeers: (timeoutMs: number) => Promise<RemotePeerResult[]>;
+  evaluateElection: (opts: { force: boolean }) => { ok: boolean };
+  stepDown: () => { ok: boolean };
+}
+
+async function commandCluster(args: string[]): Promise<number> {
   const sub = String(args[0] || 'status').toLowerCase();
-  const coordinator = getDefaultClusterCoordinator();
+  const coordinator = getDefaultClusterCoordinator() as ClusterCoordinator;
 
   if (sub === 'status' || sub === 'list') {
     const nodes = coordinator.getClusterNodes();
@@ -79,23 +110,23 @@ async function commandCluster(args) {
     const nodes = coordinator.getClusterNodes();
     const leader = coordinator.getLeader();
     const remote = await coordinator.pollRemotePeers(2000);
-    const issues = [];
+    const issues: string[] = [];
 
     if (!leader) issues.push('No active leader lease found in cluster');
-    if (nodes.filter((n) => n.status === 'healthy').length < 1) {
+    if (nodes.filter((n: ClusterNode) => n.status === 'healthy').length < 1) {
       issues.push('Zero healthy cluster nodes reporting heartbeats');
     }
-    const offlinePeers = remote.filter((r) => !r.ok);
+    const offlinePeers = remote.filter((r: RemotePeerResult) => !r.ok);
     if (offlinePeers.length > 0) {
-      issues.push(`${offlinePeers.length} remote peers unreachable: ${offlinePeers.map((p) => p.peer).join(', ')}`);
+      issues.push(`${offlinePeers.length} remote peers unreachable: ${offlinePeers.map((p: RemotePeerResult) => p.peer).join(', ')}`);
     }
 
     const report = {
       ok: issues.length === 0,
-      healthy_nodes: nodes.filter((n) => n.status === 'healthy').length,
+      healthy_nodes: nodes.filter((n: ClusterNode) => n.status === 'healthy').length,
       leader_elected: Boolean(leader),
       leader_id: leader ? leader.leader_id : null,
-      reachable_peers: remote.filter((r) => r.ok).length,
+      reachable_peers: remote.filter((r: RemotePeerResult) => r.ok).length,
       unreachable_peers: offlinePeers.length,
       issues,
     };

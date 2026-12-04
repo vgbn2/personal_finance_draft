@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 test('paper-only CLI callers load execution adapters without dist/ and execute without credentials or orders', async () => {
-  const { commandBackend } = require(path.join(REPO_ROOT, 'frontend/cli/commands/tools/backend.js'));
+  const { commandBackend } = require(path.join(REPO_ROOT, 'frontend/cli/commands/tools/backend.ts'));
   const polyExit = await commandBackend(['polymarket-bundle', '--dry-run', '--json']);
   assert.equal(polyExit, 0);
 

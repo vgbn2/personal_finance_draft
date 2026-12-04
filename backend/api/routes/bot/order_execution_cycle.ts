@@ -7,7 +7,7 @@ const { CAPABILITIES, authorize } = require('../../../../shared/lib/auth/access_
   CAPABILITIES: { LIVE_EXECUTE: string };
   authorize: (principal: unknown, required: string[]) => { allowed: boolean };
 };
-const { verifyPin } = require('../../../../frontend/cli/lib/auth.js') as {
+const { verifyPin } = require('../../../../frontend/cli/lib/auth.ts') as {
   verifyPin: (pin: string, expected: string) => boolean;
 };
 

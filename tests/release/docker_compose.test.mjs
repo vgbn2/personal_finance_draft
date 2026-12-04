@@ -22,7 +22,7 @@ test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-clos
   for (const rel of [
     'backend/go/go.mod',
     'backend/api/app.ts',
-    'frontend/cli/sovereign_cli.js',
+    'frontend/cli/sovereign_cli.ts',
     'backend/scripts/ops/host_health.ts',
     'backend/scripts/ops/host_backup.ts',
     'backend/scripts/ops/quant_research_harness.ts',

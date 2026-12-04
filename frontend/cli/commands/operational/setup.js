@@ -5,7 +5,7 @@ const A = require('../../../../shared/lib/ui/ansi.ts');
 const utils = require('../../lib/utils.ts');
 const { pageText, printPayload, hasFlag, optionValue } = utils;
 const { promptSelect, promptText } = require('../../../tui/index.ts');
-const { promptPassword } = require('../../lib/auth.js');
+const { promptPassword } = require('../../lib/auth.ts');
 const { listBrokers, getBrokerSpec, buildBrokerReport } = require('../../../../shared/lib/brokers/index.js');
 const { upsertEnvFile, getEnvValue } = require('../../../../shared/lib/brokers/common.js');
 const { redactedSettings, runAlpacaPaperAuthDiagnostic } = require('../../../../shared/lib/brokers/alpaca_paper_auth_diagnostic.js');
@@ -267,8 +267,8 @@ async function commandDoctor(args) {
       node: process.version,
       platform: process.platform,
       repo_root: utils.REPO_ROOT,
-      cli_entry: path.join(utils.REPO_ROOT, 'frontend', 'cli', 'sovereign_cli.js'),
-      gateway_launcher: fs.existsSync(path.join(utils.REPO_ROOT, 'frontend', 'cli', 'lib', 'run_trade_gateway.js')),
+      cli_entry: path.join(utils.REPO_ROOT, 'frontend', 'cli', 'sovereign_cli.ts'),
+      gateway_launcher: fs.existsSync(path.join(utils.REPO_ROOT, 'frontend', 'cli', 'lib', 'run_trade_gateway.ts')),
       package_json: fs.existsSync(path.join(utils.REPO_ROOT, 'package.json')),
       node_modules: fs.existsSync(path.join(utils.REPO_ROOT, 'node_modules')),
     };

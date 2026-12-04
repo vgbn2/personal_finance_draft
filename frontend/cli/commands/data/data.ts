@@ -40,18 +40,18 @@ const {
   summarizeMassBackfillByFamily,
   renderMassBackfillReport,
   commandMassBackfill,
-} = require('./data_mass_backfill.js');
+} = require('./data_mass_backfill.ts');
 
-const { rollupFromBase, rollupTargetsAboveBase, writeDeadSymbolMarker, listDeepSymbols, listDeepFiveMinSymbols, readBinFamily, readFiveMinBinFamily, rollupFiveMinForSymbol, commandIntradayRollup, INTRADAY_TF_ORDER, FULL_TF_ORDER, FAMILY_BASE_TF } = require('./data_rollup.js');
-const { equityUniverseEntries, alpacaEquity5mSkipReason, buildEquityDeepBackfillPlan, estimateEquity5mApiCalls, commandCryptoDeepBackfill, commandEquityDeepBackfill } = require('./data_deep_backfill.js');
-const { buildFiveMinAccumulatePlan, commandFiveMinAccumulate, buildIntradayAccumulatePlan, commandIntradayAccumulate, commandUniverse } = require('./data_accumulate.js');
+const { rollupFromBase, rollupTargetsAboveBase, writeDeadSymbolMarker, listDeepSymbols, listDeepFiveMinSymbols, readBinFamily, readFiveMinBinFamily, rollupFiveMinForSymbol, commandIntradayRollup, INTRADAY_TF_ORDER, FULL_TF_ORDER, FAMILY_BASE_TF } = require('./data_rollup.ts');
+const { equityUniverseEntries, alpacaEquity5mSkipReason, buildEquityDeepBackfillPlan, estimateEquity5mApiCalls, commandCryptoDeepBackfill, commandEquityDeepBackfill } = require('./data_deep_backfill.ts');
+const { buildFiveMinAccumulatePlan, commandFiveMinAccumulate, buildIntradayAccumulatePlan, commandIntradayAccumulate, commandUniverse } = require('./data_accumulate.ts');
 
-function backtestHistoryFiles(inputPath) {
+function backtestHistoryFiles(inputPath: string): string[] {
   if (!inputPath || !fs.existsSync(inputPath)) return [];
   const stat = fs.statSync(inputPath);
   if (stat.isFile()) return [inputPath];
-  const files = [];
-  const scan = (dir) => {
+  const files: string[] = [];
+  const scan = (dir: string) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
@@ -66,11 +66,11 @@ function backtestHistoryFiles(inputPath) {
   return files;
 }
 
-function compactIssueCodes(issues) {
-  return [...new Set((issues || []).map((issue) => issue.code).filter(Boolean))];
+function compactIssueCodes(issues: Array<{ code?: string }> | null | undefined): string[] {
+  return [...new Set((issues || []).map((issue) => issue.code).filter((c): c is string => Boolean(c)))];
 }
 
-function quarantinePathFor(inputPath, filePath, rootPath, stamp) {
+function quarantinePathFor(inputPath: string, filePath: string, rootPath: string, stamp: string): string {
   const root = fs.existsSync(inputPath) && fs.statSync(inputPath).isDirectory()
     ? inputPath
     : path.dirname(inputPath);
@@ -81,23 +81,23 @@ function quarantinePathFor(inputPath, filePath, rootPath, stamp) {
 /**
  * Handles the 'cache-clean' command.
  */
-function commandCacheClean(args) {
-  const input = optionValue(args, '--input', DEFAULT_HISTORY);
+function commandCacheClean(args: string[]): number {
+  const input: string = optionValue(args, '--input', DEFAULT_HISTORY);
   const dryRun = hasFlag(args, '--dry-run');
   const files = backtestHistoryFiles(input);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const cleanedFiles = [];
-  const quarantineFiles = [];
-  const issueCodes = new Set();
+  const cleanedFiles: string[] = [];
+  const quarantineFiles: string[] = [];
+  const issueCodes = new Set<string>();
   let totalRecords = 0;
   let usableRecords = 0;
   let rejectedRecords = 0;
 
   for (const file of files) {
-    let snapshot;
+    let snapshot: { sources?: Array<Record<string, unknown>> } & Record<string, unknown>;
     try {
       snapshot = JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch (error) {
+    } catch (_error) {
       issueCodes.add('unreadable_cache_file');
       continue;
     }
@@ -112,7 +112,7 @@ function commandCacheClean(args) {
     if (report.rejected_records <= 0) continue;
 
     const rejectedKeys = new Set(report.rejected_keys || []);
-    const rejectedSources = (snapshot.sources || []).filter((record, index) => {
+    const rejectedSources = (snapshot.sources || []).filter((record: Record<string, unknown>, index: number) => {
       return rejectedKeys.has(recordKey(record, index));
     });
 
@@ -126,7 +126,7 @@ function commandCacheClean(args) {
         quarantined_at: new Date().toISOString(),
         source_file: file,
         rejected_records: rejectedSources.length,
-        issues: (report.issues || []).filter((issue) => issue.severity === 'error'),
+        issues: (report.issues || []).filter((issue: { severity?: string }) => issue.severity === 'error'),
         sources: rejectedSources,
       });
       writeJson(file, {
@@ -161,13 +161,23 @@ function commandCacheClean(args) {
 /**
  * Handles the 'ingest' command.
  */
-function ingestOptionsFromArgs(args) {
+interface IngestCliOptions {
+  family?: string;
+  symbol?: string;
+  timeframe?: string;
+  provider?: string;
+  force?: boolean;
+  dryRun?: boolean;
+  historyDays?: number;
+}
+
+function ingestOptionsFromArgs(args: string[]): IngestCliOptions {
   const family = optionValue(args, '--family', 'all');
   const symbol = optionValue(args, '--symbol', null);
   const timeframe = optionValue(args, '--timeframe', null);
   const provider = optionValue(args, '--provider', null);
   const historyDays = numericOption(args, '--history-days', null) ?? numericOption(args, '--days', null);
-  const options = {};
+  const options: IngestCliOptions = {};
   if (family && family !== 'all') options.family = family;
   if (symbol) options.symbol = symbol;
   if (timeframe) options.timeframe = timeframe;
@@ -176,13 +186,13 @@ function ingestOptionsFromArgs(args) {
   if (provider) options.provider = provider;
   if (hasFlag(args, '--force')) options.force = true;
   if (hasFlag(args, '--dry-run')) options.dryRun = true;
-  if (Number.isFinite(historyDays) && historyDays > 0) {
+  if (typeof historyDays === 'number' && Number.isFinite(historyDays) && historyDays > 0) {
     options.historyDays = historyDays;
   }
   return options;
 }
 
-async function commandIngest(args) {
+async function commandIngest(args: string[]): Promise<number> {
   const ingestOptions = ingestOptionsFromArgs(args);
   const unavailable = getIngestFamilyAvailability(ingestOptions.family);
   if (ingestOptions.family && ['onchain', 'crypto_tx', 'holdings', 'reserves'].includes(ingestOptions.family)) {
@@ -227,9 +237,9 @@ async function commandIngest(args) {
 /**
  * Handles the 'backfill' command.
  */
-async function commandBackfill(args) {
+async function commandBackfill(args: string[]): Promise<number> {
   const symbol = optionValue(args, '--symbol', 'SPY');
-  let snapshotResult = null;
+  let snapshotResult: Record<string, unknown> | null = null;
 
   if (hasFlag(args, '--20-years')) {
       const dryRun20y = hasFlag(args, '--dry-run');
@@ -271,14 +281,15 @@ async function commandBackfill(args) {
   } else {
       try {
         marketHistory = await withLoadingAnimation('Loading historical sources', () => loadHistoricalSources(args), args);
-      } catch (error) {
-        console.error(`[BACKFILL] Critical Failure: ${error.stack || error.message}`);
+      } catch (error: unknown) {
+        const errObj = error instanceof Error ? error : new Error(String(error));
+        console.error(`[BACKFILL] Critical Failure: ${errObj.stack || errObj.message}`);
         marketHistory = {
           snapshot: {
             mode: 'provider_history',
             fetched_at: new Date().toISOString(),
             sources: [],
-            errors: [{ family: 'market_history', provider: 'mixed', symbol: 'configured_universe', message: error.message }],
+            errors: [{ family: 'market_history', provider: 'mixed', symbol: 'configured_universe', message: errObj.message }],
           },
           quality: null,
         };
@@ -298,13 +309,13 @@ async function commandBackfill(args) {
   };
 
   const { report } = validateSnapshot(snapshot, { rejectStale: false });
-  const byKeyScore = new Map((report.reliability?.samples || []).map((sample) => [sample.key, sample.score]));
+  const byKeyScore = new Map<string, number>((report.reliability?.samples || []).map((sample: { key: string; score: number }) => [sample.key, sample.score]));
 
   const filteredSources = relevanceFloor > 0
-    ? snapshot.sources.filter((record, index) => {
+    ? snapshot.sources.filter((record: Record<string, unknown>, index: number) => {
       const key = `${record.family || 'unknown'}:${record.provider || 'unknown'}:${record.symbol || record.underlying || record.series || record.location || record.region || record.country || record.chain || record.metric || 'unknown'}:${record.timeframe || record.component || record.metric || record.option_type || 'point'}:${record.timestamp || `index_${index}`}`;
       const score = byKeyScore.get(key);
-      return Number.isFinite(score) ? score >= relevanceFloor : true;
+      return typeof score === 'number' && Number.isFinite(score) ? score >= relevanceFloor : true;
     })
     : snapshot.sources;
 
@@ -342,7 +353,7 @@ async function commandBackfill(args) {
 /**
  * Handles the 'validate' command.
  */
-function commandValidate(args) {
+function commandValidate(args: string[]): number {
   const input = optionValue(args, '--input', DEFAULT_SNAPSHOT);
   const output = optionValue(args, '--output', DEFAULT_QUALITY_REPORT);
   const snapshot = readSnapshot(input);
@@ -376,7 +387,7 @@ function commandValidate(args) {
     if (report.issues && report.issues.length > 0) {
       console.log(`\nTop Issues (first 10):`);
       const topIssues = report.issues.slice(0, 10);
-      topIssues.forEach(i => {
+      topIssues.forEach((i: { key?: string; severity?: string; code: string; message: string }) => {
          const parts = (i.key || '').split(':');
          const sym = parts[2] || '?';
          const tf = parts[3] || '?';
@@ -395,7 +406,7 @@ function commandValidate(args) {
 /**
  * Handles the 'prune' command for database maintenance.
  */
-async function commandPrune(args) {
+async function commandPrune(args: string[]): Promise<number> {
   const days = numericOption(args, '--days', 30);
   const archive = optionValue(args, '--archive', null);
 
@@ -409,8 +420,9 @@ async function commandPrune(args) {
       results
     }, args);
     return 0;
-  } catch (error) {
-    console.error(`[MAINTENANCE] Pruning failed: ${error.message}`);
+  } catch (error: unknown) {
+    const errMsg = error instanceof Error ? error.message : String(error);
+    console.error(`[MAINTENANCE] Pruning failed: ${errMsg}`);
     return 1;
   }
 }
@@ -420,10 +432,10 @@ async function loadWatchGridFromConfig() {
   const yamlPath = path.join(utils.REPO_ROOT, 'configs', 'markets', 'data_sources.yaml');
   try {
     const config = await loadMarketConfig(yamlPath);
-    const indices = (config.indices?.symbols || []).slice(0, 3).map((s) => ['Indices', s, '1d']);
-    const fx = (config.fx?.symbols || []).slice(0, 3).map((s) => ['FX', s, '1d']);
-    const commodities = (config.commodities?.symbols || []).slice(0, 3).map((s) => ['Commodities', s, '1d']);
-    const crypto = (config.crypto?.symbols || []).slice(0, 3).map((s) => ['Crypto', s, '1d']);
+    const indices = (config.indices?.symbols || []).slice(0, 3).map((s: string) => ['Indices', s, '1d']);
+    const fx = (config.fx?.symbols || []).slice(0, 3).map((s: string) => ['FX', s, '1d']);
+    const commodities = (config.commodities?.symbols || []).slice(0, 3).map((s: string) => ['Commodities', s, '1d']);
+    const crypto = (config.crypto?.symbols || []).slice(0, 3).map((s: string) => ['Crypto', s, '1d']);
     const grid = [...indices, ...fx, ...commodities, ...crypto];
     return grid.length >= 4 ? grid : null;
   } catch {
@@ -431,7 +443,7 @@ async function loadWatchGridFromConfig() {
   }
 }
 
-const YAHOO_WATCH_MAP = {
+const YAHOO_WATCH_MAP: Record<string, string> = {
   EURUSD: 'EURUSD=X', USDJPY: 'USDJPY=X', GBPUSD: 'GBPUSD=X', AUDUSD: 'AUDUSD=X',
   XAUUSD: 'GC=F',     USOIL: 'CL=F',      UKOIL: 'BZ=F',      XAGUSD: 'SI=F',
   US500: '^GSPC',     NDX: '^NDX',        GER40: '^GDAXI',    UK100: '^FTSE',
@@ -444,9 +456,23 @@ const WATCH_FAMILIES = [
   { name: 'INDICES', symbols: ['US500', 'NDX', 'GER40', 'UK100'] },
 ];
 
-async function fetchLiveMarketQuotes() {
-  const liveMap = new Map();
-  const promises = [];
+interface LiveQuote {
+  price: number;
+  change: number;
+}
+
+interface WatchEntry {
+  family: string;
+  sym: string;
+  price: number | null;
+  change: number | null;
+  bars: Array<Record<string, unknown>>;
+  tick: string;
+}
+
+async function fetchLiveMarketQuotes(): Promise<Map<string, LiveQuote>> {
+  const liveMap = new Map<string, LiveQuote>();
+  const promises: Array<Promise<void>> = [];
 
   // 1. Real-time Crypto via Binance 24hr ticker API (sub-second live prices)
   const cryptoGroup = WATCH_FAMILIES.find((f) => f.name === 'CRYPTO');
@@ -458,9 +484,9 @@ async function fetchLiveMarketQuotes() {
       signal: AbortSignal.timeout(2500),
     })
       .then((r) => r.json())
-      .then((list) => {
+      .then((list: unknown) => {
         if (Array.isArray(list)) {
-          for (const item of list) {
+          for (const item of list as Array<{ symbol: string; lastPrice: string | number; priceChangePercent: string | number }>) {
             liveMap.set(item.symbol, {
               price: Number(item.lastPrice),
               change: Number(item.priceChangePercent),
@@ -479,9 +505,10 @@ async function fetchLiveMarketQuotes() {
         signal: AbortSignal.timeout(2500),
       })
         .then((r) => r.json())
-        .then((data) => {
-          const meta = data?.chart?.result?.[0]?.meta;
-          if (meta && Number.isFinite(meta.regularMarketPrice)) {
+        .then((data: unknown) => {
+          const parsed = data as { chart?: { result?: Array<{ meta?: { regularMarketPrice?: number; previousClose?: number; chartPreviousClose?: number } }> } };
+          const meta = parsed?.chart?.result?.[0]?.meta;
+          if (meta && typeof meta.regularMarketPrice === 'number' && Number.isFinite(meta.regularMarketPrice)) {
             const price = meta.regularMarketPrice;
             const prev = meta.previousClose || meta.chartPreviousClose;
             const change = prev ? ((price - prev) / prev) * 100 : 0;
@@ -496,16 +523,16 @@ async function fetchLiveMarketQuotes() {
   return liveMap;
 }
 
-async function commandWatchGrid(args = []) {
+async function commandWatchGrid(args: string[] = []): Promise<number> {
   const { readTsIndex } = require('../../../../shared/lib/market/ts_index_storage.js');
   const A = require('../../../../shared/lib/ui/ansi.ts');
   const intervalSecs = numericOption(args, '--interval-secs', Math.round(numericOption(args, '--interval', 0.5) * 60));
   const once = hasFlag(args, '--once');
 
   let running = true;
-  let wakeTimer = null;
-  let sleepTimer = null;
-  const previousPrices = new Map();
+  let wakeTimer: (() => void) | null = null;
+  let sleepTimer: ReturnType<typeof setTimeout> | null = null;
+  const previousPrices = new Map<string, number>();
   const onSig = () => {
     running = false;
     if (sleepTimer) {
@@ -530,17 +557,17 @@ async function commandWatchGrid(args = []) {
       console.log(`  ${A.bold(A.CYAN + 'SOVEREIGN WATCH' + A.RESET)} ${A.muted(`— Live Market Grid [${intervalSecs}s Stream] (Updated ${timeStr})`)}`);
       console.log('='.repeat(78));
 
-      const allEntries = [];
+      const allEntries: WatchEntry[] = [];
 
       for (let i = 0; i < WATCH_FAMILIES.length; i++) {
-        const group = WATCH_FAMILIES[i];
+        const group = WATCH_FAMILIES[i]!;
         console.log(A.bold(A.YELLOW + `  [${group.name}]` + A.RESET));
 
-        const items = [];
+        const items: WatchEntry[] = [];
         for (const sym of group.symbols) {
-          let price = null;
-          let change = null;
-          let bars = [];
+          let price: number | null = null;
+          let change: number | null = null;
+          let bars: Array<Record<string, unknown>> = [];
 
           // 1. Prefer real-time live quote if available
           const live = liveQuotes.get(sym);
@@ -554,16 +581,18 @@ async function commandWatchGrid(args = []) {
             const records = readTsIndex(DEFAULT_TS_DIR, sym, '1d');
             bars = Array.isArray(records) ? records : (records?.bars || []);
             if (price === null && bars.length > 0) {
-              const last = bars[bars.length - 1];
-              const prev = bars[bars.length - 2];
-              price = last ? last.close : null;
-              change = (last && prev && prev.close) ? ((last.close - prev.close) / prev.close) * 100 : null;
+              const last = bars[bars.length - 1] as { close?: number } | undefined;
+              const prev = bars[bars.length - 2] as { close?: number } | undefined;
+              price = last && typeof last.close === 'number' ? last.close : null;
+              change = (last && typeof last.close === 'number' && prev && typeof prev.close === 'number' && prev.close)
+                ? ((last.close - prev.close) / prev.close) * 100
+                : null;
             }
           } catch {}
 
           let tick = ' ';
           if (previousPrices.has(sym) && price !== null) {
-            const prevP = previousPrices.get(sym);
+            const prevP = previousPrices.get(sym)!;
             if (price > prevP) {
               tick = A.c(A.GREEN, '▲');
             } else if (price < prevP) {
@@ -574,7 +603,7 @@ async function commandWatchGrid(args = []) {
             previousPrices.set(sym, price);
           }
 
-          const entry = { family: group.name, sym, price, change, bars, tick };
+          const entry: WatchEntry = { family: group.name, sym, price, change, bars, tick };
           items.push(entry);
           allEntries.push(entry);
         }
@@ -584,7 +613,7 @@ async function commandWatchGrid(args = []) {
           const left = items[r];
           const right = items[r + 1];
 
-          const formatItem = (item) => {
+          const formatItem = (item: WatchEntry | undefined) => {
             if (!item) return ''.padEnd(36);
             const pStr = item.price !== null
               ? (item.price >= 1000 ? item.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : item.price.toFixed(4))
@@ -610,7 +639,7 @@ async function commandWatchGrid(args = []) {
 
       console.log(A.muted(`  Live stream active (refreshing every ${intervalSecs}s | Press Ctrl+C or switch command to stop)\n`));
 
-      await new Promise((resolve) => {
+      await new Promise<void>((resolve) => {
         wakeTimer = resolve;
         sleepTimer = setTimeout(resolve, intervalSecs * 1000);
       });
@@ -631,7 +660,7 @@ async function commandWatchGrid(args = []) {
 /**
  * Handles the 'watch' command.
  */
-async function commandWatch(args = []) {
+async function commandWatch(args: string[] = []): Promise<number> {
   const family = optionValue(args, '--family', null);
   if (!family || family === 'all') {
     return commandWatchGrid(args);
@@ -648,10 +677,10 @@ async function commandWatch(args = []) {
   const intervalMs = intervalMinutes * 60 * 1000;
 
   let showLimit = 10;
-  let latestBySymbol = new Map();
-  let lastSyncTime = null;
+  const latestBySymbol = new Map<string, Record<string, unknown>>();
+  let lastSyncTime: string | null = null;
   let lastSyncCount = 0;
-  let lastSyncDuration = 0;
+  let lastSyncDuration: string | number = 0;
 
   const render = () => {
     process.stdout.write('\x1b[2J\x1b[H');
@@ -670,7 +699,7 @@ async function commandWatch(args = []) {
       console.log('\x1b[90m  ───────────  ───────────  ──────── ────────\x1b[0m');
 
       for (const sym of visibleSymbols) {
-        const latest = latestBySymbol.get(sym);
+        const latest = latestBySymbol.get(sym)!;
         const price = latest.close || latest.value || 'N/A';
         const type = latest.timeframe || 'point';
         const provider = latest.provider || 'unknown';
@@ -698,20 +727,21 @@ async function commandWatch(args = []) {
       lastSyncDuration = ((Date.now() - start) / 1000).toFixed(1);
       lastSyncTime = new Date().toLocaleTimeString();
 
-      const lastRecords = snapshot.sources.filter(r => !family || family === 'all' || r.family === family);
+      const lastRecords = snapshot.sources.filter((r: Record<string, unknown>) => !family || family === 'all' || r.family === family);
       lastSyncCount = lastRecords.length;
 
       latestBySymbol.clear();
       for (const r of lastRecords) {
-        const sym = r.symbol || r.underlying || r.series || 'unknown';
+        const sym = String(r.symbol || r.underlying || r.series || 'unknown');
         const existing = latestBySymbol.get(sym);
-        if (!existing || new Date(r.timestamp) > new Date(existing.timestamp)) {
+        if (!existing || new Date(String(r.timestamp)) > new Date(String(existing.timestamp))) {
           latestBySymbol.set(sym, r);
         }
       }
       render();
-    } catch (error) {
-      process.stdout.write(`\r\x1b[K\x1b[31m✘\x1b[0m Sync failed: ${error.message}\n`);
+    } catch (error: unknown) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      process.stdout.write(`\r\x1b[K\x1b[31m✘\x1b[0m Sync failed: ${errMsg}\n`);
     }
   };
 
@@ -719,7 +749,7 @@ async function commandWatch(args = []) {
     process.stdin.setRawMode(true);
     process.stdin.resume();
     process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (key) => {
+    process.stdin.on('data', (key: string) => {
       if (key === '\u0003') { // Ctrl+C
         console.log('\n\x1b[33mWatch mode stopped.\x1b[0m');
         process.exit(0);
@@ -738,8 +768,8 @@ async function commandWatch(args = []) {
   }
 
   let nextRun = Date.now() + intervalMs;
-  const timer = setInterval(async () => {
-    if (global.suppressLogs) return; // Add suppression check
+  const _timer = setInterval(async () => {
+    if ((globalThis as Record<string, unknown>).suppressLogs) return; // Add suppression check
     const now = Date.now();
     const remaining = Math.max(0, nextRun - now);
     const seconds = Math.floor(remaining / 1000);
@@ -764,7 +794,7 @@ async function commandWatch(args = []) {
   return new Promise(() => {});
 }
 
-async function commandLoc(args) {
+async function commandLoc(args: string[]): Promise<number> {
   const isJson = hasFlag(args, '--json');
   if (!isJson) console.log('Counting project lines (excluding artifacts)...');
 
@@ -775,7 +805,7 @@ async function commandLoc(args) {
 
   let totalLines = 0;
 
-  function countLinesSync(filePath) {
+  function countLinesSync(filePath: string): number {
     try {
       const buffer = fs.readFileSync(filePath);
       let lines = 0;
@@ -783,12 +813,12 @@ async function commandLoc(args) {
         if (buffer[i] === 10) lines++; // Count \n
       }
       return lines;
-    } catch (e) {
+    } catch (_e) {
       return 0;
     }
   }
 
-  function walkSync(dir) {
+  function walkSync(dir: string): void {
     const files = fs.readdirSync(dir);
     for (const file of files) {
       const fullPath = path.join(dir, file);
@@ -833,11 +863,12 @@ async function commandLoc(args) {
       console.log(`\x1b[32mTotal LOC: ${totalLines.toLocaleString()}\x1b[0m`);
     }
     return 0;
-  } catch (err) {
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
     if (isJson) {
-      console.log(JSON.stringify({ ok: false, error: err.message }, null, 2));
+      console.log(JSON.stringify({ ok: false, error: errMsg }, null, 2));
     } else {
-      console.error(`Failed to count lines: ${err.message}`);
+      console.error(`Failed to count lines: ${errMsg}`);
     }
     return 1;
   }
@@ -863,7 +894,7 @@ async function commandLoc(args) {
  *   sovereign clear-api-cache --ts --symbol BTCUSDT
  *   sovereign clear-api-cache --ts-only --symbol AAPL --timeframe 1m
  */
-function commandClearApiCache(args) {
+function commandClearApiCache(args: string[]): number {
   const dryRun = hasFlag(args, '--dry-run');
   const tsOnly = hasFlag(args, '--ts-only');
   const includeTs = tsOnly || hasFlag(args, '--ts');
@@ -873,11 +904,18 @@ function commandClearApiCache(args) {
   const symbolFilter = (optionValue(args, '--symbol', null) || '').toUpperCase() || null;
   const tfFilter = optionValue(args, '--timeframe', null) || null;
 
-  const result = { ok: true, dry_run: dryRun, api_cache: null, ts_cache: null, tmp_files: null, compacted: null };
+  const result: {
+    ok: boolean;
+    dry_run: boolean;
+    api_cache: Record<string, unknown> | null;
+    ts_cache: Record<string, unknown> | null;
+    tmp_files: Record<string, unknown> | null;
+    compacted: Array<Record<string, unknown>> | null;
+  } = { ok: true, dry_run: dryRun, api_cache: null, ts_cache: null, tmp_files: null, compacted: null };
 
   // --- API response cache ---
   if (includeApi) {
-    const apiFiles = [];
+    const apiFiles: string[] = [];
     let apiBytes = 0;
     try {
       for (const f of fs.readdirSync(API_CACHE_DIR)) {
@@ -898,9 +936,9 @@ function commandClearApiCache(args) {
 
   // --- Orphaned *.tmp files in cache and ts trees ---
   if (includeTmp) {
-    const tmpFiles = [];
+    const tmpFiles: string[] = [];
     let tmpBytes = 0;
-    const scanTmp = (dir) => {
+    const scanTmp = (dir: string) => {
       if (!fs.existsSync(dir)) return;
       try {
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -927,7 +965,7 @@ function commandClearApiCache(args) {
   // --- Compact oversized backtest_history.json caches ---
   if (doCompact) {
     const cacheRoot = path.join(utils.REPO_ROOT, 'storage', 'data', 'cache');
-    const compactReports = [];
+    const compactReports: Array<Record<string, unknown>> = [];
     if (fs.existsSync(cacheRoot)) {
       try {
         for (const fam of fs.readdirSync(cacheRoot)) {
@@ -962,7 +1000,7 @@ function commandClearApiCache(args) {
 
   // --- ts binary cache ---
   if (includeTs) {
-    const tsFiles = [];
+    const tsFiles: string[] = [];
     let tsBytes = 0;
     try {
       for (const f of fs.readdirSync(DEFAULT_TS_DIR)) {

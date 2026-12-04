@@ -32,7 +32,7 @@ const { createProgress } = require('../../../tui/progress.ts');
 const { resolvePropFirmProfile } = require('../../../../shared/lib/profiles/prop_firms.ts');
 const { classifyStrategyAssetMode, formatStrategyAssetModeLabel } = require('../../../../shared/lib/strategy/registry.js');
 
-const { loadResearchConfig } = require('../../lib/research_config.js');
+const { loadResearchConfig } = require('../../lib/research_config.ts');
 
 const utils = require('../../lib/utils.ts');
 

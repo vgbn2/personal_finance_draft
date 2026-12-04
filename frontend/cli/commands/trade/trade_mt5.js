@@ -6,7 +6,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const utils = require('../../lib/utils.ts');
-const { requireAuth } = require('../../lib/auth.js');
+const { requireAuth } = require('../../lib/auth.ts');
 const A = require('../../../../shared/lib/ui/ansi.ts');
 const {
   pageText,
@@ -165,7 +165,7 @@ async function commandMt5(args) {
  * Supports REST API brokers (Alpaca-style), MT5 terminals, and custom/webhook setups.
  */
 async function commandAddPlatform(args) {
-  const { promptPassword } = require('../../lib/auth.js');
+  const { promptPassword } = require('../../lib/auth.ts');
   const A = require('../../../../shared/lib/ui/ansi.ts');
 
   console.log(`\n${A.c(A.B_CYAN, 'SOVEREIGN')} ${A.muted('— Add Broker / Platform')}\n`);
@@ -270,7 +270,7 @@ async function commandMt5Profile(args) {
   const {
     listMt5Profiles, upsertMt5Profile, deleteMt5Profile, getMt5ProfileChoices,
   } = require('../../../../shared/lib/profiles/mt5_profiles.ts');
-  const { promptPassword } = require('../../lib/auth.js');
+  const { promptPassword } = require('../../lib/auth.ts');
   const subcommand = args[0] || 'list';
 
   if (subcommand === 'list') {
