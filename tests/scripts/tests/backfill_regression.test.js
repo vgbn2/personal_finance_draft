@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const researchPath = path.resolve(__dirname, '../../../frontend/cli/commands/research/research.ts');
 const ingestPath = path.resolve(__dirname, '../../../backend/scripts/data_ops/ingest_market_data.ts');
-const configLoaderPath = path.resolve(__dirname, '../../../shared/lib/config_loader.js');
+const configLoaderPath = path.resolve(__dirname, '../../../backend/services/runtime/config_loader.ts');
 const researchConfigPath = path.resolve(__dirname, '../../../frontend/cli/lib/research_config.ts');
 
 function freshRequire(filePath) {

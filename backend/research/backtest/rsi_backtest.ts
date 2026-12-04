@@ -280,7 +280,7 @@ function quantile(values: number[], q: number): number {
 // INDICATOR SERIES — Wilder smoothing (EWM, alpha = 1/period, i.e. pandas'
 // com = period - 1) computed via the running-numerator/denominator form, which is
 // exactly pandas' adjust=True .ewm().mean(); min_periods=period masks the warm-up.
-// shared/lib/indicators.js's rsi()/atr() are simple-window point reads (fine for
+// backend/research/analytics/indicators/indicators.ts's rsi()/atr() are simple-window point reads (fine for
 // live signal checks) — this needs full Wilder-smoothed *series* to reproduce the
 // notebook's signal timing, so it doesn't reuse them.
 // ══════════════════════════════════════════════════════════════════════════════

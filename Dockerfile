@@ -41,6 +41,7 @@ COPY backend/research ./backend/research
 COPY backend/scripts ./backend/scripts
 COPY backend/services ./backend/services
 COPY frontend ./frontend
+COPY shared ./shared
 COPY configs ./configs
 COPY tools ./tools
 
@@ -76,6 +77,7 @@ COPY --from=build --chown=node:node /app/backend/research ./backend/research
 COPY --from=build --chown=node:node /app/backend/scripts ./backend/scripts
 COPY --from=build --chown=node:node /app/backend/services ./backend/services
 COPY --from=build --chown=node:node /app/frontend ./frontend
+COPY --from=build --chown=node:node /app/shared ./shared
 COPY --from=build --chown=node:node /app/build/core/sovereign_wealth ./build/core/sovereign_wealth
 COPY --from=build --chown=node:node /app/build/dashboard ./build/dashboard
 COPY --from=build --chown=node:node /app/configs ./configs

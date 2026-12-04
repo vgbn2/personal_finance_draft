@@ -95,7 +95,7 @@ async function run(tally, id, check) {
 }
 
 async function main() {
-  execFileSync('git', ['ls-files', '-z', '--', 'sv', 'package.json', 'frontend/cli', 'frontend/tui', 'shared', 'configs', 'backend/scripts', 'backend/api/services', 'backend/execution'], { cwd: root })
+  execFileSync('git', ['ls-files', '-z', '--', 'sv', 'package.json', 'frontend/cli', 'frontend/tui', 'frontend/shared', 'shared', 'configs', 'backend/data', 'backend/research', 'backend/services', 'backend/mcp', 'backend/scripts', 'backend/api/package.json', 'backend/api/auth', 'backend/api/services', 'backend/execution'], { cwd: root })
     .toString().split('\0').filter(Boolean).forEach(file => {
       const dest = join(scope, file);
       mkdirSync(resolve(dest, '..'), { recursive: true });
@@ -103,7 +103,7 @@ async function main() {
     });
   mkdirSync(join(scope, 'storage'));
   symlinkSync(join(root, 'node_modules'), join(scope, 'node_modules'), 'dir');
-  const { findBackendBinary } = createRequire(join(root, 'package.json'))('./backend/services/runtime/paths.js');
+  const { findBackendBinary } = createRequire(join(root, 'package.json'))('./backend/services/runtime/paths.ts');
   const binary = findBackendBinary();
   assert.ok(binary, 'Build the native core before running the PTY matrix');
   mkdirSync(join(scope, 'build/core'), { recursive: true });

@@ -20,14 +20,19 @@ function git(args) {
 
 test('active domain-layout entrypoints exist', () => {
   [
-    'backend/core/CMakeLists.txt',
-    'backend/api/app.js',
-    'backend/cli/sovereign_cli.js',
+    'backend/cpp_core/CMakeLists.txt',
+    'backend/api/app.ts',
+    'frontend/cli/main.ts',
+    'frontend/cli/sovereign_cli.ts',
     'backend/scripts/data_ops/ingest_market_data.ts',
-    'shared/lib',
-    'Frontend/dashboard/package.json',
+    'backend/data',
+    'backend/research',
+    'backend/services',
+    'backend/execution',
+    'backend/mcp',
+    'frontend/dashboard/package.json',
     'storage/data',
-    'docs/ARCHITECTURE.md',
+    'README.md',
   ].forEach((relativePath) => {
     assert.equal(exists(relativePath), true, `${relativePath} should exist`);
   });
@@ -37,9 +42,9 @@ test('generated and local-only paths are ignored', () => {
   const ignoredPaths = [
     'node_modules',
     'backend/api/node_modules',
-    'backend/gateway/node_modules',
-    'Frontend/dashboard/node_modules',
-    'Frontend/dashboard/dist',
+    'backend/execution/node_modules',
+    'frontend/dashboard/node_modules',
+    'frontend/dashboard/dist',
     'storage/data/cache',
     'storage/data/ts',
     '.mcp.json',
@@ -51,20 +56,8 @@ test('generated and local-only paths are ignored', () => {
   });
 });
 
-test('shared/lib top-level files have no upward requires', () => {
-  const SHARED_LIB = path.join(REPO_ROOT, 'shared', 'lib');
-  const topLevelFiles = fs.readdirSync(SHARED_LIB)
-    .filter(f => f.endsWith('.js'))
-    .map(f => path.join(SHARED_LIB, f));
-
-  for (const file of topLevelFiles) {
-    const content = fs.readFileSync(file, 'utf8');
-    const upward = [...content.matchAll(/require\(['"](\.\.[/\\][^'"]+)['"]\)/g)].map(m => m[1]);
-    assert.equal(
-      upward.length, 0,
-      `${path.basename(file)} has upward require(s): ${upward.join(', ')} — use #shared/* or ./sibling instead`
-    );
-  }
+test('shared/lib remains eliminated in favor of 1-to-1 domain directories', () => {
+  assert.equal(exists('shared/lib'), false, 'shared/lib should not exist');
 });
 
 test('generated and local-only paths are not tracked', () => {
@@ -72,9 +65,9 @@ test('generated and local-only paths are not tracked', () => {
     'ls-files',
     'node_modules',
     'backend/api/node_modules',
-    'backend/gateway/node_modules',
-    'Frontend/dashboard/node_modules',
-    'Frontend/dashboard/dist',
+    'backend/execution/node_modules',
+    'frontend/dashboard/node_modules',
+    'frontend/dashboard/dist',
     'storage/data/cache',
     'storage/data/ts',
     '.mcp.json',

@@ -264,7 +264,7 @@ function hasFlag(args: string[], name: string): boolean {
   return args.includes(name);
 }
 
-// Canonical implementation lives in shared/lib/runtime/backend_bridge.js
+// Canonical implementation lives in backend/services/runtime/backend_bridge.ts
 // (buildTradeGatewayLaunch strips --pin unconditionally there too); re-exported
 // here so existing callers/tests in this module keep working unchanged.
 const { stripFlagValue } = require('../../../backend/services/runtime/backend_bridge.ts');

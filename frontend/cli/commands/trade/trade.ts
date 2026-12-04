@@ -23,7 +23,7 @@ const {
   printPayload,
 } = utils;
 
-// buildTradeGatewayLaunch is imported from shared/lib/runtime/backend_bridge (canonical location)
+// buildTradeGatewayLaunch is imported from backend/services/runtime/backend_bridge.ts (canonical location)
 
 const tradePolymarket = require('./trade_polymarket.ts');
 const {

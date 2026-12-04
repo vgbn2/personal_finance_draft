@@ -15,7 +15,7 @@
 //
 // Constraints honoured:
 //   - Never emits ESC[s / ESC[u (CUR_SAVE / CUR_RESTORE).
-//   - All ANSI codes come from shared/lib/ui/ansi.js.
+//   - All ANSI codes come from frontend/cli/lib/ansi.ts.
 //   - Non-TTY check: !process.stdout.isTTY OR --json/--verbose in argv.
 
 const A = require('../cli/lib/ansi.ts');

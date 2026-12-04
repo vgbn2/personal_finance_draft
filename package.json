@@ -99,8 +99,8 @@
   "license": "SEE LICENSE IN LICENSE",
   "type": "commonjs",
   "bin": {
-    "sovereign": "frontend/cli-tui/sovereign_cli.js",
-    "sv": "frontend/cli-tui/sovereign_cli.js"
+    "sovereign": "frontend/cli/main.ts",
+    "sv": "frontend/cli/main.ts"
   },
   "imports": {
     "#scripts/*": "./backend/scripts/data_ops/*.ts",

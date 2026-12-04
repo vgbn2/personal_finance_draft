@@ -5,7 +5,7 @@ const require = __createRequire(import.meta.url);
 
 // ML feature builder (Design B: JS is the single feature source for both training-dump
 // and live serving — no train/serve skew). Composes the existing per-asset technical
-// features (shared/lib/indicators.js) with cross-family correlation/regime features and
+// features (backend/research/analytics/indicators/indicators.ts) with cross-family correlation/regime features and
 // a forward-return label.
 //
 // Point-in-time discipline: every feature at row date d uses only data <= d. The label

@@ -1,62 +1,53 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const cli = fileURLToPath(new URL('../../../frontend/cli/main.ts', import.meta.url));
+const pkgPath = fileURLToPath(new URL('../../../package.json', import.meta.url));
 
-test('TypeScript CLI invokes real C++ kernels and retains warmup positions', () => {
-  for (const name of ['sma', 'ema', 'rsi']) {
-    const result = spawnSync(process.execPath, [cli, name, '3', '1', '2', '3', '4', '5'], {
-      encoding: 'utf8',
-    });
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), name === 'rsi'
-      ? [null, null, null, 100, 100]
-      : [null, null, 2, 3, 4]);
-  }
-});
+test('TypeScript CLI prints version and help and rejects unknown commands', () => {
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version: string };
+  const ver = spawnSync(process.execPath, [cli, '--version'], { encoding: 'utf8' });
+  assert.equal(ver.status, 0, ver.stderr);
+  assert.equal(ver.stdout.trim(), `v${pkg.version}`);
 
-test('Native trust boundary rejects invalid arguments without a success payload', () => {
-  for (const args of [[], ['bad', '2', '1'], ['ema', '0', '1'],
-    ['ema', '-1', '1'], ['ema', '2x', '1'], ['ema', '2', 'NaN'],
-    ['ema', '2', 'Infinity'], ['ema', '2', '1junk']]) {
-    const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
-    assert.equal(result.status, 1, JSON.stringify(args));
-    assert.equal(result.stdout, '');
-    assert.notEqual(result.stderr.trim(), '');
-  }
-});
+  const help = spawnSync(process.execPath, [cli, '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /Sovereign CLI/);
 
-test('Missing native executable fails visibly', () => {
-  const result = spawnSync(process.execPath, [cli, 'ema', '2', '1', '2'], {
-    encoding: 'utf8',
-    env: { ...process.env, FINANCE_NATIVE_PATH: '/nonexistent/finance-indicators' },
-  });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /ENOENT/);
-  assert.equal(result.stdout, '');
+  const bad = spawnSync(process.execPath, [cli, 'nonexistent-command-xyz'], { encoding: 'utf8' });
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout + bad.stderr, /Unknown command/);
 });
 
 test('sv bash wrapper and sv.ps1 script forward arguments and propagate exit codes', () => {
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version: string };
   const root = fileURLToPath(new URL('../../../', import.meta.url));
   const bashScript = fileURLToPath(new URL('../../../sv', import.meta.url));
-  const bashRes = spawnSync(bashScript, ['sma', '3', '1', '2', '3', '4', '5'], {
+  const bashRes = spawnSync(bashScript, ['--version'], {
     cwd: root,
     encoding: 'utf8',
   });
   assert.equal(bashRes.status, 0, bashRes.stderr);
-  assert.deepEqual(JSON.parse(bashRes.stdout), [null, null, 2, 3, 4]);
+  assert.equal(bashRes.stdout.trim(), `v${pkg.version}`);
+
+  const bashErr = spawnSync(bashScript, ['nonexistent-command-xyz'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(bashErr.status, 1);
 
   const pwshCheck = spawnSync('which', ['pwsh'], { encoding: 'utf8' });
   if (pwshCheck.status === 0) {
     const ps1Script = fileURLToPath(new URL('../../../sv.ps1', import.meta.url));
-    const psRes = spawnSync('pwsh', ['-File', ps1Script, 'sma', '3', '1', '2', '3', '4', '5'], {
+    const psRes = spawnSync('pwsh', ['-File', ps1Script, '--version'], {
       cwd: root,
       encoding: 'utf8',
     });
     assert.equal(psRes.status, 0, psRes.stderr);
-    assert.deepEqual(JSON.parse(psRes.stdout), [null, null, 2, 3, 4]);
+    assert.equal(psRes.stdout.trim(), `v${pkg.version}`);
   }
 });
 

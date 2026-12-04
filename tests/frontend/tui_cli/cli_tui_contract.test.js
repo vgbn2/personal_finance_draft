@@ -2,14 +2,14 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const manifest = require('../../../frontend/tui/manifest.ts');
-const { backtestDataQualityError, rejectDegradedResearchInput, backtestSummaryPayload } = require('../../../frontend/cli/commands/research');
+const { backtestDataQualityError, rejectDegradedResearchInput, backtestSummaryPayload } = require('../../../frontend/cli/commands/research/research.ts');
 const { ingestOptionsFromArgs } = require('../../../frontend/cli/commands/data/data.ts');
 
 test('optimize does not expose prop-firm selection', () => {
   const optimize = manifest.commands.research.find((entry) => entry.id === 'optimize');
   assert.ok(optimize);
   assert.ok(optimize.flags);
-  assert.match(optimize.label, /^Optimize \(Indicators only\)$/);
+  assert.match(optimize.label, /^Optimize Indicators$/);
   assert.equal(Object.prototype.hasOwnProperty.call(optimize.flags, '--prop-firm'), false);
 });
 
@@ -21,32 +21,21 @@ test('backtest no longer exposes prop-firm selection', () => {
   assert.equal(Object.prototype.hasOwnProperty.call(backtest.flags, '--prop-firm'), false);
 });
 
-test('prop-firm menu is exposed as its own category', () => {
-  const propFirmCategory = manifest.commands.propfirm;
-  assert.ok(Array.isArray(propFirmCategory));
+test('prop-firm and strategy menus are exposed under trade category', () => {
+  const tradeCategory = manifest.commands.trade;
+  assert.ok(Array.isArray(tradeCategory));
 
-  const setActive = propFirmCategory.find((entry) => entry.id === 'set-active');
-  const list = propFirmCategory.find((entry) => entry.id === 'prop-firms');
+  const propFirms = tradeCategory.find((entry) => entry.id === 'prop-firms');
+  const strategy = tradeCategory.find((entry) => entry.id === 'strategy');
 
-  assert.ok(list);
-  assert.match(list.label, /^Prop Firm Profiles$/);
-  assert.ok(setActive);
-  assert.ok(setActive.flags);
-  assert.match(setActive.label, /^Set Active Prop Firm$/);
-  assert.match(setActive.flags.profile.label, /^Prop-firm profile$/);
-});
-
-test('strategy menu exposes registry sync without prop-firm actions', () => {
-  const sync = manifest.commands.strategy.find((entry) => entry.id === 'sync');
-
-  assert.ok(sync);
-  assert.match(sync.label, /^Sync Strategy Registry$/);
-  assert.equal(manifest.commands.strategy.some((entry) => entry.id === 'set-active'), false);
-  assert.equal(manifest.commands.strategy.some((entry) => entry.id === 'prop-firms'), false);
+  assert.ok(propFirms);
+  assert.match(propFirms.label, /^Prop Firm$/);
+  assert.ok(strategy);
+  assert.match(strategy.label, /^Strategy$/);
 });
 
 test('ingest TUI family selector maps to scoped ingest options', () => {
-  const ingest = manifest.commands.op.find((entry) => entry.id === 'ingest');
+  const ingest = manifest.commands.data.find((entry) => entry.id === 'ingest');
 
   assert.ok(ingest);
   assert.ok(ingest.flags);
