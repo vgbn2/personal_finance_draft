@@ -16,7 +16,7 @@ const {
   appendWorkflowEvent,
   readWorkflow,
   workflowScope,
-} = require('../../../../shared/lib/analysis/promotion_store') as {
+} = require('../../../../shared/lib/analysis/promotion_store.ts') as {
   appendWorkflowEvent: (input: Record<string, unknown>) => { ok: boolean; duplicate?: boolean; event: WorkflowEvent; error?: string };
   readWorkflow: (filePath: unknown, scopeId: string) => { ok: boolean; events: WorkflowEvent[]; error?: string };
   workflowScope: (principal: SovereignPrincipal | undefined) => string | null;

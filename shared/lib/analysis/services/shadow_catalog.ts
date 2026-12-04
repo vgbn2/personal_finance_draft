@@ -1,12 +1,36 @@
 'use strict';
 
-const { buildRecordedAppleShadow } = require('./equity_3m_shadow');
-const { buildAllRecordedFamilyShadows } = require('./recorded_family_shadows');
+const { buildRecordedAppleShadow } = require('./equity_3m_shadow.ts') as typeof import('./equity_3m_shadow.ts');
+const { buildAllRecordedFamilyShadows } = require('./recorded_family_shadows.ts') as typeof import('./recorded_family_shadows.ts');
+
+export interface ShadowRow {
+  decision_state: string;
+  composite_strength: number;
+  asset_descriptor: {
+    symbol: string;
+    family?: string;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+interface ShadowEnvelope {
+  ok: boolean;
+  fixture_id: string;
+  generated_at?: string;
+  provenance?: {
+    retrieved_at?: string;
+    fetch_status?: string;
+    sec?: { fetch_status?: string };
+    [key: string]: unknown;
+  };
+  rows?: ShadowRow[];
+}
 
 const ALL_RECORDED_FIXTURE_ID = 'all-recorded';
-const STATE_RANK = Object.freeze({ eligible: 0, degraded: 1, excluded: 2 });
+const STATE_RANK: Readonly<Record<string, number>> = Object.freeze({ eligible: 0, degraded: 1, excluded: 2 });
 
-function rankShadowRows(rows) {
+function rankShadowRows(rows: ShadowRow[]): ShadowRow[] {
   return rows.slice().sort((left, right) => {
     const stateOrder = (STATE_RANK[left.decision_state] ?? 99) - (STATE_RANK[right.decision_state] ?? 99);
     if (stateOrder) return stateOrder;
@@ -17,13 +41,13 @@ function rankShadowRows(rows) {
 }
 
 function buildAllRecordedShadowCatalog() {
-  const equity = buildRecordedAppleShadow();
-  const families = buildAllRecordedFamilyShadows();
-  const envelopes = [equity, ...families];
+  const equity = buildRecordedAppleShadow() as unknown as ShadowEnvelope;
+  const families = buildAllRecordedFamilyShadows() as unknown as ShadowEnvelope[];
+  const envelopes: ShadowEnvelope[] = [equity, ...families];
   const rows = rankShadowRows(envelopes.flatMap((item) => item.rows || []));
   return {
     ok: envelopes.every((item) => item.ok), type: 'analysis_shadow_catalog', schema_version: 3,
-    generated_at: envelopes.map((item) => item.generated_at || item.provenance?.retrieved_at).filter(Boolean).sort().at(-1),
+    generated_at: envelopes.map((item) => item.generated_at || item.provenance?.retrieved_at).filter((value): value is string => Boolean(value)).sort().at(-1),
     fixture_id: ALL_RECORDED_FIXTURE_ID, research_only: true, decision_ready: false,
     filters: { family: null, symbol: null, state: null },
     counts: {
@@ -38,8 +62,11 @@ function buildAllRecordedShadowCatalog() {
   };
 }
 
-function filterShadowCatalog(catalog, { family = '', symbol = '', state = '' } = {}) {
-  const familyAliases = { equities: 'equity', crypto: 'cryptoasset', fx: 'fx_pair', indices: 'index', commodities: 'commodity' };
+function filterShadowCatalog(
+  catalog: ReturnType<typeof buildAllRecordedShadowCatalog>,
+  { family = '', symbol = '', state = '' }: { family?: string; symbol?: string; state?: string } = {},
+) {
+  const familyAliases: Readonly<Record<string, string>> = { equities: 'equity', crypto: 'cryptoasset', fx: 'fx_pair', indices: 'index', commodities: 'commodity' };
   const normalizedFamily = familyAliases[family] || family;
   const rows = rankShadowRows(catalog.rows.filter((row) => (!normalizedFamily || row.asset_descriptor.family === normalizedFamily)
     && (!symbol || row.asset_descriptor.symbol === symbol.toUpperCase())

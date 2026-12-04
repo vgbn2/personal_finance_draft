@@ -1,6 +1,55 @@
 'use strict';
 
-const SCOREABLE_FAMILIES = Object.freeze({
+export interface ExactAsset {
+  asset_id: string;
+  symbol: string;
+  family: string;
+  subtype: string;
+  market: string;
+  sector: string | null;
+  quote_currency: string;
+  region: string;
+  provider_ids: { legacy_symbol: string };
+  taxonomy_source: { legacy_family: string; path: string };
+}
+
+export interface UnsupportedAssetEntry {
+  source_family: string;
+  source_path: string;
+  identifier: string;
+  classification: string;
+  reason_code: string;
+  reason: string;
+}
+
+interface MatrixEntry {
+  symbol: string;
+  market: string;
+  sector: string;
+  sourcePath: string;
+}
+
+interface RawEntry {
+  symbol: string;
+  sourcePath: string;
+}
+
+interface EvidenceDimension {
+  parts: unknown[];
+  sourcePath: string;
+}
+
+interface FamilyConfig {
+  enabled?: unknown;
+  providers?: unknown;
+  symbols?: unknown[];
+  universe_matrix?: {
+    grid?: Record<string, Record<string, unknown> | undefined>;
+  };
+  [key: string]: unknown;
+}
+
+const SCOREABLE_FAMILIES: Readonly<Record<string, string>> = Object.freeze({
   equities: 'equity',
   crypto: 'cryptoasset',
   fx: 'fx_pair',
@@ -8,7 +57,7 @@ const SCOREABLE_FAMILIES = Object.freeze({
   indices: 'index',
 });
 
-const EVIDENCE_FAMILIES = Object.freeze([
+const EVIDENCE_FAMILIES: readonly string[] = Object.freeze([
   'pmi',
   'macro',
   'macro_alt',
@@ -25,14 +74,14 @@ const EVIDENCE_FAMILIES = Object.freeze([
   'prediction_market',
 ]);
 
-const CRYPTO_SUBTYPES = Object.freeze({
+const CRYPTO_SUBTYPES: Readonly<Record<string, string>> = Object.freeze({
   layer1: 'native_chain',
   defi: 'protocol_token',
   exchange_tokens: 'exchange_or_meme_token',
   memes: 'exchange_or_meme_token',
 });
 
-const EQUITY_MARKETS = Object.freeze({
+const EQUITY_MARKETS: Readonly<Record<string, { market: string; region: string; quote_currency: string }>> = Object.freeze({
   USA: { market: 'US', region: 'US', quote_currency: 'USD' },
   VN: { market: 'VN', region: 'VN', quote_currency: 'VND' },
   IN: { market: 'IN', region: 'IN', quote_currency: 'INR' },
@@ -40,11 +89,31 @@ const EQUITY_MARKETS = Object.freeze({
   GER: { market: 'DE', region: 'DE', quote_currency: 'EUR' },
 });
 
-function stablePart(value) {
+function stablePart(value: unknown): string {
   return String(value).trim().replace(/[^A-Za-z0-9._-]+/g, '_');
 }
 
-function createAsset({ symbol, family, subtype, market, region, quoteCurrency, sourceFamily, sourcePath, sector }) {
+function createAsset({
+  symbol,
+  family,
+  subtype,
+  market,
+  region,
+  quoteCurrency,
+  sourceFamily,
+  sourcePath,
+  sector = null,
+}: {
+  symbol: unknown;
+  family: string;
+  subtype: string;
+  market: string;
+  region: string;
+  quoteCurrency: string;
+  sourceFamily: string;
+  sourcePath: string;
+  sector?: string | null;
+}): ExactAsset {
   const normalizedSymbol = String(symbol).trim().toUpperCase();
   return {
     asset_id: `${family}:${stablePart(market).toUpperCase()}:${normalizedSymbol}`,
@@ -60,7 +129,14 @@ function createAsset({ symbol, family, subtype, market, region, quoteCurrency, s
   };
 }
 
-function unsupported(sourceFamily, sourcePath, identifier, classification, reasonCode, reason) {
+function unsupported(
+  sourceFamily: string,
+  sourcePath: string,
+  identifier: unknown,
+  classification: string,
+  reasonCode: string,
+  reason: string,
+): UnsupportedAssetEntry {
   return {
     source_family: sourceFamily,
     source_path: sourcePath,
@@ -71,15 +147,15 @@ function unsupported(sourceFamily, sourcePath, identifier, classification, reaso
   };
 }
 
-function matrixEntries(sourceFamily, familyConfig) {
-  const entries = [];
+function matrixEntries(sourceFamily: string, familyConfig: FamilyConfig): MatrixEntry[] {
+  const entries: MatrixEntry[] = [];
   const grid = familyConfig && familyConfig.universe_matrix && familyConfig.universe_matrix.grid;
   if (!grid || typeof grid !== 'object') return entries;
   for (const [market, sectors] of Object.entries(grid)) {
     for (const [sector, symbols] of Object.entries(sectors || {})) {
       if (!Array.isArray(symbols)) continue;
       symbols.forEach((symbol, index) => entries.push({
-        symbol,
+        symbol: String(symbol),
         market,
         sector,
         sourcePath: `${sourceFamily}.universe_matrix.grid.${market}.${sector}[${index}]`,
@@ -89,15 +165,15 @@ function matrixEntries(sourceFamily, familyConfig) {
   return entries;
 }
 
-function rawSymbolEntries(sourceFamily, familyConfig) {
+function rawSymbolEntries(sourceFamily: string, familyConfig: FamilyConfig): RawEntry[] {
   if (!familyConfig || !Array.isArray(familyConfig.symbols)) return [];
   return familyConfig.symbols.map((symbol, index) => ({
-    symbol,
+    symbol: String(symbol),
     sourcePath: `${sourceFamily}.symbols[${index}]`,
   }));
 }
 
-function stripCryptoQuote(symbol) {
+function stripCryptoQuote(symbol: unknown): string {
   const normalized = String(symbol).trim().toUpperCase();
   for (const quote of ['USDT', 'USDC', 'USD']) {
     if (normalized.length > quote.length && normalized.endsWith(quote)) return normalized.slice(0, -quote.length);
@@ -105,7 +181,7 @@ function stripCryptoQuote(symbol) {
   return normalized;
 }
 
-function classifyMatrixEntry(sourceFamily, entry) {
+function classifyMatrixEntry(sourceFamily: string, entry: MatrixEntry): { asset: ExactAsset } | { unsupported: UnsupportedAssetEntry } {
   if (sourceFamily === 'equities') {
     if (entry.sector === 'indices' || entry.sector === 'commodity_etfs') {
       return { unsupported: unsupported(sourceFamily, entry.sourcePath, entry.symbol, 'unsupported', 'unsupported_equity_subtype', `equity matrix sector ${entry.sector} is not a common stock`) };
@@ -127,7 +203,7 @@ function classifyMatrixEntry(sourceFamily, entry) {
   return { unsupported: unsupported(sourceFamily, entry.sourcePath, entry.symbol, 'ambiguous', 'unexpected_matrix', 'family matrix has no approved taxonomy mapping') };
 }
 
-function classifyRawEntry(sourceFamily, entry) {
+function classifyRawEntry(sourceFamily: string, entry: RawEntry): { asset: ExactAsset } | { unsupported: UnsupportedAssetEntry } {
   const symbol = String(entry.symbol).trim().toUpperCase();
   if (sourceFamily === 'fx') {
     const quote = symbol.length === 6 ? symbol.slice(3) : 'UNKNOWN';
@@ -141,10 +217,17 @@ function classifyRawEntry(sourceFamily, entry) {
   return { unsupported: unsupported(sourceFamily, entry.sourcePath, symbol, 'unsupported', 'unsupported_family', 'legacy family is not scoreable in this phase') };
 }
 
-function evidenceDimensions(family, config) {
-  const dimensions = [];
-  const addSingle = (field) => (config[field] || []).forEach((value, index) => dimensions.push({ parts: [value], sourcePath: `${family}.${field}[${index}]` }));
-  const addCross = (scopeField, metricField) => (config[scopeField] || []).forEach((scope, scopeIndex) => (config[metricField] || []).forEach((metric, metricIndex) => dimensions.push({ parts: [scope, metric], sourcePath: `${family}.${scopeField}[${scopeIndex}]+${metricField}[${metricIndex}]` })));
+function evidenceDimensions(family: string, config: FamilyConfig): EvidenceDimension[] {
+  const dimensions: EvidenceDimension[] = [];
+  const addSingle = (field: string) => {
+    const list = Array.isArray(config[field]) ? config[field] : [];
+    list.forEach((value, index) => dimensions.push({ parts: [value], sourcePath: `${family}.${field}[${index}]` }));
+  };
+  const addCross = (scopeField: string, metricField: string) => {
+    const scopes = Array.isArray(config[scopeField]) ? config[scopeField] : [];
+    const metrics = Array.isArray(config[metricField]) ? config[metricField] : [];
+    scopes.forEach((scope, scopeIndex) => metrics.forEach((metric, metricIndex) => dimensions.push({ parts: [scope, metric], sourcePath: `${family}.${scopeField}[${scopeIndex}]+${metricField}[${metricIndex}]` })));
+  };
 
   if (['pmi', 'macro', 'macro_alt'].includes(family)) addSingle('series');
   else if (family === 'breadth') addSingle('metrics');
@@ -160,7 +243,7 @@ function evidenceDimensions(family, config) {
   return dimensions;
 }
 
-function createEvidenceDescriptor(family, config, dimension) {
+function createEvidenceDescriptor(family: string, config: FamilyConfig, dimension: EvidenceDimension) {
   const stableParts = dimension.parts.map((part) => stablePart(part).toLowerCase());
   return {
     evidence_id: `evidence:${family}:${stableParts.join(':')}`,
@@ -173,25 +256,25 @@ function createEvidenceDescriptor(family, config, dimension) {
   };
 }
 
-function inventoryMarketConfig(config) {
+function inventoryMarketConfig(config: Record<string, FamilyConfig | undefined>) {
   if (!config || typeof config !== 'object' || Array.isArray(config)) throw new TypeError('market config must be an object');
-  const assetsById = new Map();
-  const assetOccurrences = new Map();
-  const identityConflicts = [];
-  const legacyOccurrences = new Map();
-  const legacyAssetIds = new Map();
-  const unsupportedEntries = [];
+  const assetsById = new Map<string, ExactAsset>();
+  const assetOccurrences = new Map<string, string[]>();
+  const identityConflicts: Array<{ asset_id: string; fields: string[]; existing_source: string; conflicting_source: string }> = [];
+  const legacyOccurrences = new Map<string, { source_family: string; symbol: string; source_paths: string[] }>();
+  const legacyAssetIds = new Map<string, Set<string>>();
+  const unsupportedEntries: UnsupportedAssetEntry[] = [];
   let matrixInputCount = 0;
   let rawInputCount = 0;
 
-  const recordAsset = (asset) => {
+  const recordAsset = (asset: ExactAsset) => {
     const occurrences = assetOccurrences.get(asset.asset_id) || [];
     occurrences.push(asset.taxonomy_source.path);
     assetOccurrences.set(asset.asset_id, occurrences);
     const existing = assetsById.get(asset.asset_id);
     if (!existing) assetsById.set(asset.asset_id, asset);
     else {
-      const fields = ['family', 'subtype', 'market', 'region', 'quote_currency', 'sector'];
+      const fields = ['family', 'subtype', 'market', 'region', 'quote_currency', 'sector'] as const;
       const mismatches = fields.filter((field) => existing[field] !== asset[field]);
       if (mismatches.length > 0) identityConflicts.push({
         asset_id: asset.asset_id,
@@ -201,11 +284,11 @@ function inventoryMarketConfig(config) {
       });
     }
     const legacyKey = `${asset.taxonomy_source.legacy_family}:${asset.provider_ids.legacy_symbol}`;
-    const ids = legacyAssetIds.get(legacyKey) || new Set();
+    const ids = legacyAssetIds.get(legacyKey) || new Set<string>();
     ids.add(asset.asset_id);
     legacyAssetIds.set(legacyKey, ids);
   };
-  const recordLegacy = (sourceFamily, symbol, sourcePath) => {
+  const recordLegacy = (sourceFamily: string, symbol: unknown, sourcePath: string) => {
     const normalizedSymbol = String(symbol).trim().toUpperCase();
     const key = `${sourceFamily}:${normalizedSymbol}`;
     const current = legacyOccurrences.get(key) || { source_family: sourceFamily, symbol: normalizedSymbol, source_paths: [] };
@@ -216,24 +299,24 @@ function inventoryMarketConfig(config) {
 
   for (const sourceFamily of Object.keys(SCOREABLE_FAMILIES)) {
     const familyConfig = config[sourceFamily] || {};
-    const claimed = new Set();
+    const claimed = new Set<string>();
     for (const entry of matrixEntries(sourceFamily, familyConfig)) {
       matrixInputCount++;
       recordLegacy(sourceFamily, entry.symbol, entry.sourcePath);
       claimed.add(String(entry.symbol).trim().toUpperCase());
       const classified = classifyMatrixEntry(sourceFamily, entry);
-      if (classified.asset) recordAsset(classified.asset);
+      if ('asset' in classified) recordAsset(classified.asset);
       else unsupportedEntries.push(classified.unsupported);
     }
     for (const entry of rawSymbolEntries(sourceFamily, familyConfig)) {
       rawInputCount++;
       const legacyKey = recordLegacy(sourceFamily, entry.symbol, entry.sourcePath);
       if (claimed.has(String(entry.symbol).trim().toUpperCase())) {
-        for (const assetId of legacyAssetIds.get(legacyKey) || []) assetOccurrences.get(assetId).push(entry.sourcePath);
+        for (const assetId of legacyAssetIds.get(legacyKey) || []) assetOccurrences.get(assetId)?.push(entry.sourcePath);
         continue;
       }
       const classified = classifyRawEntry(sourceFamily, entry);
-      if (classified.asset) recordAsset(classified.asset);
+      if ('asset' in classified) recordAsset(classified.asset);
       else unsupportedEntries.push(classified.unsupported);
     }
   }
@@ -253,9 +336,9 @@ function inventoryMarketConfig(config) {
   const legacyDuplicates = [...legacyOccurrences.values()]
     .filter((entry) => entry.source_paths.length > 1)
     .map((entry) => ({ ...entry, occurrence_count: entry.source_paths.length }));
-  const symbolMap = new Map();
+  const symbolMap = new Map<string, Set<string>>();
   for (const asset of assets) {
-    const ids = symbolMap.get(asset.symbol) || new Set();
+    const ids = symbolMap.get(asset.symbol) || new Set<string>();
     ids.add(asset.asset_id);
     symbolMap.set(asset.symbol, ids);
   }

@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { loadMarketConfig } = require('../../../../shared/lib/runtime/config_loader.ts');
 const { REPO_ROOT, DEFAULT_SNAPSHOT } = require('../../../../shared/lib/runtime/paths');
-const { inventoryMarketConfig } = require('../../../../shared/lib/analysis/assets');
-const { composeCombinedExactAsset, rejectedEnvelope } = require('../../../../shared/lib/analysis/services/combined_exact_asset');
+const { inventoryMarketConfig } = require('../../../../shared/lib/analysis/assets/index.ts');
+const { composeCombinedExactAsset, rejectedEnvelope } = require('../../../../shared/lib/analysis/services/combined_exact_asset.ts');
 const { buildScorecard } = require('./scorecard');
 const { optionValue, printPayload } = require('../../lib/utils.ts');
 

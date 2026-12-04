@@ -7,14 +7,55 @@
  * Storage architecture: embedded node:sqlite engine with WAL journal mode and node:zlib deflate compression.
  */
 
-const { DatabaseSync } = require('node:sqlite');
-const { gzipSync, gunzipSync } = require('node:zlib');
-const fs = require('node:fs');
-const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+const { gzipSync, gunzipSync } = require('node:zlib') as typeof import('node:zlib');
+const fs = require('node:fs') as typeof import('node:fs');
+const path = require('node:path') as typeof import('node:path');
 
 const DEFAULT_DB_PATH = path.join(process.cwd(), 'storage', 'data', 'transcripts', 'warehouse.sqlite');
 
+export interface ChannelRecord {
+  channel_id: string;
+  handle?: string;
+  name?: string;
+  platform?: string;
+  tier?: string;
+  [key: string]: unknown;
+}
+
+export interface VideoSeedInput {
+  video_id?: string;
+  channel_id?: string;
+  title?: string;
+  published_at?: string | number;
+  duration_sec?: number;
+}
+
+export interface TranscriptSegmentInput {
+  text?: string;
+  startMs?: number;
+  durMs?: number;
+  [key: string]: unknown;
+}
+
+export interface SignalRecordInput {
+  signal_id?: string;
+  video_id: string;
+  channel_id: string;
+  symbol: string;
+  direction: string;
+  conviction_score?: number;
+  time_horizon?: string;
+  invalidation_price?: number | null;
+  price_targets?: unknown;
+  is_promotional?: boolean;
+  effective_time_ms?: number;
+}
+
 class TranscriptStore {
+  dbPath: string;
+  db: InstanceType<typeof DatabaseSync>;
+
   /**
    * @param {string} [dbPath] Path to SQLite database file or ':memory:'
    */
@@ -92,7 +133,7 @@ class TranscriptStore {
     `);
   }
 
-  upsertChannel(channel) {
+  upsertChannel(channel: ChannelRecord): void {
     const stmt = this.db.prepare(`
       INSERT INTO channels (channel_id, handle, name, platform, tier, metadata_json, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -115,7 +156,7 @@ class TranscriptStore {
     );
   }
 
-  seedVideos(videos) {
+  seedVideos(videos: VideoSeedInput[]): number {
     if (!Array.isArray(videos) || videos.length === 0) return 0;
     const stmt = this.db.prepare(`
       INSERT OR IGNORE INTO videos (video_id, channel_id, title, published_at, duration_sec, status, attempts)
@@ -126,9 +167,9 @@ class TranscriptStore {
     try {
       for (const v of videos) {
         if (!v.video_id || !v.channel_id) continue;
-        const pubMs = typeof v.published_at === 'number' ? v.published_at : Date.parse(v.published_at) || Date.now();
+        const pubMs = typeof v.published_at === 'number' ? v.published_at : Date.parse(String(v.published_at ?? '')) || Date.now();
         const res = stmt.run(v.video_id, v.channel_id, v.title || '', pubMs, v.duration_sec || 0);
-        if (res && res.changes > 0) seeded++;
+        if (res && Number(res.changes) > 0) seeded++;
       }
       this.db.exec('COMMIT');
     } catch (err) {
@@ -149,7 +190,15 @@ class TranscriptStore {
     return stmt.all(maxAttempts, limit);
   }
 
-  saveTranscript(videoId, { language = 'en', trackType = 'asr', segments = [], fullText = '' } = {}) {
+  saveTranscript(
+    videoId: string,
+    { language = 'en', trackType = 'asr', segments = [], fullText = '' }: {
+      language?: string;
+      trackType?: string;
+      segments?: TranscriptSegmentInput[];
+      fullText?: string;
+    } = {},
+  ): void {
     const compressed = gzipSync(Buffer.from(JSON.stringify(segments)));
     const text = fullText || segments.map(s => s.text || '').join(' ').trim();
     const wordCount = text ? text.split(/\s+/).length : 0;
@@ -182,7 +231,7 @@ class TranscriptStore {
     }
   }
 
-  markVideoStatus(videoId, status, errorMsg = null) {
+  markVideoStatus(videoId: string, status: string, errorMsg: string | null = null): void {
     const now = Date.now();
     const stmt = this.db.prepare(`
       UPDATE videos SET status = ?, attempts = attempts + 1, error_msg = ?, fetched_at = ?
@@ -191,8 +240,16 @@ class TranscriptStore {
     stmt.run(status, errorMsg, now, videoId);
   }
 
-  getTranscript(videoId) {
-    const row = this.db.prepare('SELECT * FROM transcripts WHERE video_id = ?').get(videoId);
+  getTranscript(videoId: string) {
+    const row = this.db.prepare('SELECT * FROM transcripts WHERE video_id = ?').get(videoId) as {
+      video_id: string;
+      language: string;
+      track_type: string;
+      raw_segments_gz: Uint8Array;
+      full_text: string;
+      word_count: number;
+      created_at: number;
+    } | undefined;
     if (!row) return null;
     const rawBuffer = Buffer.from(row.raw_segments_gz);
     const uncompressed = gunzipSync(rawBuffer).toString('utf8');
@@ -200,14 +257,14 @@ class TranscriptStore {
       videoId: row.video_id,
       language: row.language,
       trackType: row.track_type,
-      segments: JSON.parse(uncompressed),
+      segments: JSON.parse(uncompressed) as TranscriptSegmentInput[],
       fullText: row.full_text,
       wordCount: row.word_count,
       createdAt: row.created_at
     };
   }
 
-  saveSignals(signals) {
+  saveSignals(signals: SignalRecordInput[]): number {
     if (!Array.isArray(signals) || signals.length === 0) return 0;
     const stmt = this.db.prepare(`
       INSERT INTO signals (
@@ -253,7 +310,7 @@ class TranscriptStore {
     return saved;
   }
 
-  getSignalsForAsset(symbol, limit = 50) {
+  getSignalsForAsset(symbol: string, limit = 50) {
     const stmt = this.db.prepare(`
       SELECT * FROM signals WHERE symbol = ? ORDER BY effective_time_ms DESC LIMIT ?
     `);
@@ -261,12 +318,13 @@ class TranscriptStore {
   }
 
   getStats() {
-    const totalVideos = this.db.prepare('SELECT COUNT(*) as c FROM videos').get().c;
-    const completedVideos = this.db.prepare("SELECT COUNT(*) as c FROM videos WHERE status = 'COMPLETED'").get().c;
-    const pendingVideos = this.db.prepare("SELECT COUNT(*) as c FROM videos WHERE status = 'PENDING'").get().c;
-    const failedVideos = this.db.prepare("SELECT COUNT(*) as c FROM videos WHERE status IN ('FAILED', 'NO_CAPTIONS', 'UNPLAYABLE')").get().c;
-    const totalSignals = this.db.prepare('SELECT COUNT(*) as c FROM signals').get().c;
-    const totalChannels = this.db.prepare('SELECT COUNT(*) as c FROM channels').get().c;
+    const countOf = (sql: string) => (this.db.prepare(sql).get() as { c: number } | undefined)?.c ?? 0;
+    const totalVideos = countOf('SELECT COUNT(*) as c FROM videos');
+    const completedVideos = countOf("SELECT COUNT(*) as c FROM videos WHERE status = 'COMPLETED'");
+    const pendingVideos = countOf("SELECT COUNT(*) as c FROM videos WHERE status = 'PENDING'");
+    const failedVideos = countOf("SELECT COUNT(*) as c FROM videos WHERE status IN ('FAILED', 'NO_CAPTIONS', 'UNPLAYABLE')");
+    const totalSignals = countOf('SELECT COUNT(*) as c FROM signals');
+    const totalChannels = countOf('SELECT COUNT(*) as c FROM channels');
     return {
       totalChannels,
       totalVideos,
