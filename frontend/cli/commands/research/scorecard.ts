@@ -1,12 +1,12 @@
 'use strict';
 
 const { optionValue, hasFlag, printPayload, get_Full_Universe_Symbols } = require('../../lib/utils.ts');
-const { analyzeTimeframe, aggregateBias, TF_CONFIG } = require('./bias.js');
-const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
-const { readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
-const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../../shared/lib/analysis/services/equity_3m_shadow.js');
-const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../../shared/lib/analysis/services/shadow_catalog.js');
-const { visibleLength, padVisibleRight, clipVisible } = require('./research_render.js');
+const { analyzeTimeframe, aggregateBias, TF_CONFIG } = require('./bias.ts');
+const { STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.ts');
+const { readTsIndexSince } = require('../../../../shared/lib/market/validation.ts');
+const { buildRecordedAppleShadow, RECORDED_AAPL_FIXTURE_ID } = require('../../../../shared/lib/analysis/services/equity_3m_shadow.ts');
+const { buildAllRecordedShadowCatalog, ALL_RECORDED_FIXTURE_ID, filterShadowCatalog } = require('../../../../shared/lib/analysis/services/shadow_catalog.ts');
+const { visibleLength, padVisibleRight, clipVisible } = require('./research_render.ts');
 
 const RESET  = '\x1b[0m';
 const BOLD   = '\x1b[1m';
@@ -16,36 +16,135 @@ const GREEN  = '\x1b[32m';
 const YELLOW = '\x1b[33m';
 const CYAN   = '\x1b[36m';
 
-const ARROW = { long: '↑', short: '↓', neutral: '→', null: '.' };
+const ARROW: Record<string, string> = { long: '↑', short: '↓', neutral: '→', null: '.' };
 const PHASE_ORDER = ['1d', '4h', '1h', '1w', '15m', '5m', '1m'];
 const SCORECARD_FAMILIES = new Set(['equities', 'indices', 'commodities', 'fx', 'crypto']);
 const SCORECARD_REFRESH_DAYS = '30';
 const SCORECARD_REFRESH_CONCURRENCY = '3';
 
-function canColorize() {
+interface TsBar {
+  timestamp: string | number;
+  close: number;
+}
+
+interface TimeframeConfig {
+  tf: string;
+  [key: string]: unknown;
+}
+
+interface TimeframeAnalysis {
+  tf: string;
+  error?: string;
+  bias: string;
+  bars: number;
+  last_bar_at?: string;
+  age_ms?: number | null;
+  freshness_limit_ms?: number | null;
+  grain_integrity?: unknown;
+  phase?: string | null;
+  regime?: string | null;
+  valid_until?: string;
+}
+
+interface ExclusionDetail {
+  timeframe?: string;
+  reason?: string | undefined;
+  bars?: number;
+  last_bar_at?: string | null;
+  age_ms?: number | null;
+  freshness_limit_ms?: number | null;
+  grain_integrity?: unknown;
+}
+
+interface ExclusionRecord {
+  symbol: string | null;
+  family: string | null;
+  reasons: ExclusionDetail[];
+}
+
+interface ExclusionSummary {
+  total: number;
+  by_reason: Record<string, number>;
+  by_timeframe: Record<string, Record<string, number>>;
+}
+
+interface MarketContext {
+  regime: string;
+  vix: number | null;
+  vixLabel: string | null;
+  spyBias: string | null;
+  audBias: string | null;
+}
+
+interface ScorecardFilters {
+  family: string | null;
+  direction?: string | null;
+  timeframes: string[];
+  min_confidence: number;
+  top?: number;
+}
+
+interface ScorecardRow {
+  symbol: string;
+  family: string;
+  bias: string;
+  confidence: number;
+  aligned: unknown;
+  score: number;
+  phase: string | null;
+  regime: string | null;
+  decision_state: string;
+  coverage: number;
+  degraded_reasons: ExclusionDetail[];
+  tfs: Record<string, string | null>;
+  timeframe_details: Record<string, unknown>;
+  data_as_of: string;
+  latest_bar_at: string;
+  valid_until: string | null;
+  complete: boolean;
+  confidence_kind: string;
+  btcCorr: number | null;
+}
+
+interface ScorecardCounts {
+  total_symbols: number;
+  eligible_symbols?: number;
+  degraded_symbols?: number;
+  excluded_symbols?: number;
+  confidence_filtered?: number;
+  direction_filtered?: number;
+  truncated_symbols?: number;
+  exclusion_summary?: ExclusionSummary;
+}
+
+type AnalyzeSymbolResult =
+  | ({ eligible: true } & ScorecardRow)
+  | { eligible: false; exclusion: ExclusionRecord };
+
+function canColorize(): boolean {
   return Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
 }
 
-function tint(text, color, enabled = canColorize()) {
+function tint(text: string, color: string, enabled = canColorize()): string {
   return enabled ? `${color}${text}${RESET}` : text;
 }
 
-function stateBadge(state, enabled = canColorize()) {
+function stateBadge(state: string, enabled = canColorize()): string {
   if (state === 'degraded') return tint('degraded', YELLOW, enabled);
   if (state === 'excluded') return tint('excluded', RED, enabled);
   return tint('eligible', GREEN, enabled);
 }
 
-function coverageText(row) {
+function coverageText(row: { coverage: number }): string {
   if (!Number.isFinite(row.coverage)) return 'n/a';
   return `${(row.coverage * 100).toFixed(0)}%`;
 }
 
-function joinSummaryParts(parts, colorize = canColorize()) {
+function joinSummaryParts(parts: Array<string | null | undefined | false>, colorize = canColorize()): string {
   return parts.filter(Boolean).join(colorize ? `  ${DIM}·${RESET}  ` : '  ·  ');
 }
 
-function wrapSegmentList(segments, width, indent, separator = ', ') {
+function wrapSegmentList(segments: string[], width: number, indent: string, separator = ', '): string[] {
   const lines = [];
   const continuation = ' '.repeat(visibleLength(indent));
   let line = indent;
@@ -64,28 +163,32 @@ function wrapSegmentList(segments, width, indent, separator = ', ') {
   return lines.length ? lines : [indent];
 }
 
-function summarizeShadowRows(rows) {
-  const counts = { eligible: 0, degraded: 0, excluded: 0 };
+function summarizeShadowRows(rows: Array<{ decision_state?: string }>): Record<'eligible' | 'degraded' | 'excluded', number> {
+  const counts: Record<'eligible' | 'degraded' | 'excluded', number> = { eligible: 0, degraded: 0, excluded: 0 };
   for (const row of rows) {
     const state = row.decision_state || 'eligible';
-    counts[state] = (counts[state] || 0) + 1;
+    if (state === 'eligible' || state === 'degraded' || state === 'excluded') {
+      counts[state] = (counts[state] || 0) + 1;
+    }
   }
   return counts;
 }
 
 // Load VIX + SPY + AUDUSD from ts-index to produce a single risk-on/off regime label.
-function loadMarketContext({ tsDir = STORAGE_TS_DIR, now = Date.now() } = {}) {
+function loadMarketContext({ tsDir = STORAGE_TS_DIR, now = Date.now() } = {}): MarketContext {
   const since = now - 60 * 24 * 60 * 60 * 1000;
 
-  const vixBars = readTsIndexSince(tsDir, 'VIX', '1d', since) || [];
-  const vixLast = vixBars.length ? vixBars[vixBars.length - 1].close : null;
+  const vixBars: TsBar[] = readTsIndexSince(tsDir, 'VIX', '1d', since) || [];
+  const lastVixBar = vixBars.length ? vixBars[vixBars.length - 1] : undefined;
+  const vixLast = lastVixBar ? lastVixBar.close : null;
   const vixLabel = vixLast === null ? null
     : vixLast < 15 ? 'low' : vixLast < 25 ? 'normal' : vixLast < 35 ? 'elevated' : 'extreme';
 
-  function sma20bias(bars) {
+  function sma20bias(bars: TsBar[]): string | null {
     if (bars.length < 20) return null;
-    const closes = bars.map(b => b.close);
+    const closes = bars.map((b) => b.close);
     const last = closes[closes.length - 1];
+    if (last === undefined) return null;
     const sma = closes.slice(-20).reduce((a, b) => a + b, 0) / 20;
     return last > sma * 1.005 ? 'up' : last < sma * 0.995 ? 'down' : 'flat';
   }
@@ -102,19 +205,24 @@ function loadMarketContext({ tsDir = STORAGE_TS_DIR, now = Date.now() } = {}) {
 
 // Pearson correlation of 30d log-returns between symbol and BTCUSDT.
 // btcBars: pre-fetched 1d bars for BTCUSDT (pass once, reuse per symbol).
-function computeBtcCorr(symbol, btcBars, { tsDir = STORAGE_TS_DIR, now = Date.now() } = {}) {
+function computeBtcCorr(symbol: string, btcBars: TsBar[], { tsDir = STORAGE_TS_DIR, now = Date.now() } = {}): number | null {
   if (symbol === 'BTCUSDT' || btcBars.length < 10) return null;
   const since = now - 35 * 24 * 60 * 60 * 1000;
-  const symBars = readTsIndexSince(tsDir, symbol, '1d', since) || [];
+  const symBars: TsBar[] = readTsIndexSince(tsDir, symbol, '1d', since) || [];
   if (symBars.length < 10) return null;
 
-  const btcMap = new Map(btcBars.map(b => [b.timestamp, b.close]));
-  const pairs = symBars.filter(b => btcMap.has(b.timestamp)).map(b => [b.close, btcMap.get(b.timestamp)]);
+  const btcMap = new Map<string | number, number>(btcBars.map((b) => [b.timestamp, b.close]));
+  const pairs: Array<[number, number]> = symBars
+    .filter((b) => btcMap.has(b.timestamp))
+    .map((b) => [b.close, btcMap.get(b.timestamp) as number]);
   if (pairs.length < 10) return null;
 
-  const xr = [], yr = [];
+  const xr: number[] = [], yr: number[] = [];
   for (let i = 1; i < pairs.length; i++) {
-    const [x1, y1] = pairs[i - 1], [x2, y2] = pairs[i];
+    const prev = pairs[i - 1];
+    const curr = pairs[i];
+    if (!prev || !curr) continue;
+    const [x1, y1] = prev, [x2, y2] = curr;
     if (x1 > 0 && x2 > 0 && y1 > 0 && y2 > 0) {
       xr.push(Math.log(x2 / x1));
       yr.push(Math.log(y2 / y1));
@@ -127,21 +235,29 @@ function computeBtcCorr(symbol, btcBars, { tsDir = STORAGE_TS_DIR, now = Date.no
   const my = yr.reduce((a, b) => a + b, 0) / n;
   let num = 0, dx2 = 0, dy2 = 0;
   for (let i = 0; i < n; i++) {
-    const ex = xr[i] - mx, ey = yr[i] - my;
+    const xi = xr[i];
+    const yi = yr[i];
+    if (xi === undefined || yi === undefined) continue;
+    const ex = xi - mx, ey = yi - my;
     num += ex * ey; dx2 += ex * ex; dy2 += ey * ey;
   }
   const denom = Math.sqrt(dx2 * dy2);
   return denom === 0 ? null : +(num / denom).toFixed(2);
 }
 
-function chunks(arr, size) {
-  const out = [];
+function chunks<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
   return out;
 }
 
-async function analyzeSymbol({ symbol, family }, tfConfigs, btcBars, options = {}) {
-  const tfs = tfConfigs.map(cfg => analyzeTimeframe(cfg, symbol, { ...options, family }));
+async function analyzeSymbol(
+  { symbol, family }: { symbol: string; family: string },
+  tfConfigs: TimeframeConfig[],
+  btcBars: TsBar[],
+  options: { tsDir?: string; now?: number; allowDegraded?: boolean } = {},
+): Promise<AnalyzeSymbolResult> {
+  const tfs: TimeframeAnalysis[] = tfConfigs.map((cfg) => analyzeTimeframe(cfg, symbol, { ...options, family }));
   const valid = tfs.filter((timeframe) => !timeframe.error);
   const invalid = tfs.filter((timeframe) => timeframe.error);
   if (valid.length === 0) {
@@ -185,8 +301,8 @@ async function analyzeSymbol({ symbol, family }, tfConfigs, btcBars, options = {
   const decisionState = invalid.length > 0 ? 'degraded' : 'eligible';
 
   // Phase + regime: take from highest-priority TF that has a value
-  let phase = null;
-  let regime = null;
+  let phase: string | null = null;
+  let regime: string | null = null;
   for (const key of PHASE_ORDER) {
     const t = valid.find(x => x.tf === key);
     if (t) {
@@ -196,8 +312,8 @@ async function analyzeSymbol({ symbol, family }, tfConfigs, btcBars, options = {
     }
   }
 
-  const tfMap = {};
-  const timeframeDetails = {};
+  const tfMap: Record<string, string | null> = {};
+  const timeframeDetails: Record<string, unknown> = {};
   for (const t of tfs) {
     tfMap[t.tf] = t.error ? null : t.bias;
     timeframeDetails[t.tf] = {
@@ -209,8 +325,8 @@ async function analyzeSymbol({ symbol, family }, tfConfigs, btcBars, options = {
     };
   }
 
-  const lastBarTimes = valid.map((timeframe) => Date.parse(timeframe.last_bar_at)).filter((value) => Number.isFinite(value));
-  const validUntilTimes = valid.map((timeframe) => Date.parse(timeframe.valid_until)).filter((value) => Number.isFinite(value));
+  const lastBarTimes = valid.map((timeframe) => Date.parse(timeframe.last_bar_at || '')).filter((value) => Number.isFinite(value));
+  const validUntilTimes = valid.map((timeframe) => Date.parse(timeframe.valid_until || '')).filter((value) => Number.isFinite(value));
 
   return {
     eligible: true,
@@ -243,11 +359,11 @@ async function analyzeSymbol({ symbol, family }, tfConfigs, btcBars, options = {
   };
 }
 
-function biasColor(b) {
+function biasColor(b: string): string {
   return b === 'long' ? GREEN : b === 'short' ? RED : YELLOW;
 }
 
-function renderMarketContext(ctx, colorize = canColorize()) {
+function renderMarketContext(ctx: MarketContext | null | undefined, colorize = canColorize()): string | null {
   if (!ctx) return null;
   const { regime, vix, vixLabel, spyBias, audBias } = ctx;
   const rc = regime === 'RISK-OFF' ? RED : regime === 'RISK-ON' ? GREEN : YELLOW;
@@ -258,7 +374,7 @@ function renderMarketContext(ctx, colorize = canColorize()) {
   return joinSummaryParts(parts, colorize);
 }
 
-function renderExclusionSummary(summary, colorize = canColorize(), width = 100) {
+function renderExclusionSummary(summary: ExclusionSummary | undefined, colorize = canColorize(), width = 100): string[] {
   if (!summary || summary.total === 0) return [];
   const reasons = Object.entries(summary.by_reason)
     .map(([reason, count]) => `${reason} ${count}`)
@@ -271,27 +387,34 @@ function renderExclusionSummary(summary, colorize = canColorize(), width = 100) 
   ];
 }
 
-function renderNoRows(counts, filters) {
-  if (counts.confidence_filtered > 0) {
+function renderNoRows(counts: ScorecardCounts, filters: ScorecardFilters): string {
+  if ((counts.confidence_filtered ?? 0) > 0) {
     const noun = counts.confidence_filtered === 1 ? 'candidate' : 'candidates';
     return `No rows shown: ${counts.confidence_filtered} ${noun} below the ${(filters.min_confidence * 100).toFixed(0)}% confidence floor.`;
   }
-  if (counts.direction_filtered > 0) {
+  if ((counts.direction_filtered ?? 0) > 0) {
     const noun = counts.direction_filtered === 1 ? 'candidate' : 'candidates';
     return `No rows shown: ${counts.direction_filtered} ${noun} did not match direction ${filters.direction}.`;
   }
-  if (counts.excluded_symbols > 0) return 'No usable rows: all evaluated assets failed the requested data checks.';
+  if ((counts.excluded_symbols ?? 0) > 0) return 'No usable rows: all evaluated assets failed the requested data checks.';
   return 'No rows match the current filters.';
 }
 
-function timeframeCell(row, timeframes, colorize) {
+function timeframeCell(row: ScorecardRow, timeframes: string[], colorize: boolean): string {
   return timeframes.map((timeframe) => {
     const bias = row.tfs[timeframe];
-    return tint(ARROW[bias] || '.', bias ? biasColor(bias) : DIM, colorize);
+    return tint((bias && ARROW[bias]) || '.', bias ? biasColor(bias) : DIM, colorize);
   }).join('/');
 }
 
-function renderScorecard(rows, filters, elapsed, counts, ctx, options = {}) {
+function renderScorecard(
+  rows: ScorecardRow[],
+  filters: ScorecardFilters,
+  elapsed: number,
+  counts: ScorecardCounts,
+  ctx: MarketContext | null | undefined,
+  options: { width?: number; colorize?: boolean } = {},
+): string {
   const width = Math.max(60, options.width || process.stdout.columns || 100);
   const colorize = options.colorize ?? canColorize();
   const compact = width < 100;
@@ -325,6 +448,7 @@ function renderScorecard(rows, filters, elapsed, counts, ctx, options = {}) {
     lines.push('', tint(header, BOLD, colorize));
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
+      if (!row) continue;
       const confidence = `${(row.confidence * 100).toFixed(0)}%`;
       const coverage = coverageText(row);
       const state = row.decision_state || 'eligible';
@@ -340,21 +464,22 @@ function renderScorecard(rows, filters, elapsed, counts, ctx, options = {}) {
   return `${lines.map((line) => clipVisible(line, width)).join('\n')}\n`;
 }
 
-function summarizeExclusions(exclusions) {
-  const summary = { total: exclusions.length, by_reason: {}, by_timeframe: {} };
+function summarizeExclusions(exclusions: ExclusionRecord[]): ExclusionSummary {
+  const summary: ExclusionSummary = { total: exclusions.length, by_reason: {}, by_timeframe: {} };
   for (const exclusion of exclusions) {
     for (const detail of exclusion.reasons || []) {
       const reason = detail.reason || 'analysis failed';
       const timeframe = detail.timeframe || 'unknown';
       summary.by_reason[reason] = (summary.by_reason[reason] || 0) + 1;
       summary.by_timeframe[timeframe] = summary.by_timeframe[timeframe] || {};
-      summary.by_timeframe[timeframe][reason] = (summary.by_timeframe[timeframe][reason] || 0) + 1;
+      const tfBucket = summary.by_timeframe[timeframe];
+      if (tfBucket) tfBucket[reason] = (tfBucket[reason] || 0) + 1;
     }
   }
   return summary;
 }
 
-function buildScorecardRefreshArgs(filters) {
+function buildScorecardRefreshArgs(filters: { family: string | null; timeframes: string[] }): string[] {
   return [
     '--families', filters.family || [...SCORECARD_FAMILIES].join(','),
     '--timeframes', filters.timeframes.join(','),
@@ -363,25 +488,44 @@ function buildScorecardRefreshArgs(filters) {
   ];
 }
 
-async function refreshScorecardData(filters, runner = null) {
-  const { commandMassBackfill } = require('../data/data.js');
+async function refreshScorecardData(
+  filters: { family: string | null; timeframes: string[] },
+  runner: ((args: string[]) => Promise<number>) | null = null,
+) {
+  const { commandMassBackfill } = require('../data/data.ts');
   return (runner || commandMassBackfill)(buildScorecardRefreshArgs(filters));
 }
 
-function parseScorecardOptions(args) {
+type ParsedScorecardOptions =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      familyFilter: string | null;
+      dirFilter: string | null;
+      tfArg: string;
+      tfKeys: string[];
+      tfConfigs: TimeframeConfig[];
+      minConf: number;
+      topN: number;
+      allowDegraded: boolean;
+    };
+
+function parseScorecardOptions(args: string[]): ParsedScorecardOptions {
   const familyFilter = optionValue(args, '--family', null);
   const dirFilter    = optionValue(args, '--direction', null);
-  const tfArg        = optionValue(args, '--tf', '1h,4h,1d');
-  const minConf      = parseFloat(optionValue(args, '--min-conf', '0.3'));
-  const topN         = parseInt(optionValue(args, '--top', '50'), 10);
+  const tfArg        = optionValue(args, '--tf', '1h,4h,1d') as string;
+  const minConf      = parseFloat(optionValue(args, '--min-conf', '0.3') as string);
+  const topN         = parseInt(optionValue(args, '--top', '50') as string, 10);
   const allowDegraded = hasFlag(args, '--allow-degraded');
 
-  const tfKeys   = tfArg.split(',').map(s => s.trim()).filter(Boolean);
-  const tfConfigs = tfKeys.map(key => TF_CONFIG.find(c => c.tf === key)).filter(Boolean);
+  const tfKeys   = tfArg.split(',').map((s: string) => s.trim()).filter(Boolean);
+  const tfConfigs = tfKeys
+    .map((key: string) => (TF_CONFIG as TimeframeConfig[]).find((c) => c.tf === key))
+    .filter((c: TimeframeConfig | undefined): c is TimeframeConfig => Boolean(c));
   if (tfConfigs.length === 0 || tfConfigs.length !== tfKeys.length) {
     return {
       ok: false,
-      error: `No valid TFs in --tf "${tfArg}". Valid: ${TF_CONFIG.map(c => c.tf).join(',')}`,
+      error: `No valid TFs in --tf "${tfArg}". Valid: ${(TF_CONFIG as TimeframeConfig[]).map((c) => c.tf).join(',')}`,
     };
   }
 
@@ -398,7 +542,14 @@ function parseScorecardOptions(args) {
   };
 }
 
-async function buildScorecard(args, runtime = {}) {
+interface BuildScorecardRuntime {
+  progressEnabled?: boolean;
+  tsDir?: string;
+  now?: number;
+  universeLoader?: () => Promise<Array<{ symbol: string; family: string }>>;
+}
+
+async function buildScorecard(args: string[], runtime: BuildScorecardRuntime = {}): Promise<Record<string, any>> {
   const requestedSchema = optionValue(args, '--schema');
   if (requestedSchema === '3') {
     const fixture = optionValue(args, '--fixture');
@@ -429,7 +580,7 @@ async function buildScorecard(args, runtime = {}) {
   if (familyFilter && !SCORECARD_FAMILIES.has(familyFilter)) {
     return { ok: false, error: `Family "${familyFilter}" is not supported by schema-2 technical scorecard.` };
   }
-  const filtered = universe.filter((entry) => SCORECARD_FAMILIES.has(entry.family) && (!familyFilter || entry.family === familyFilter));
+  const filtered: Array<{ symbol: string; family: string }> = universe.filter((entry: { symbol: string; family: string }) => SCORECARD_FAMILIES.has(entry.family) && (!familyFilter || entry.family === familyFilter));
 
   if (filtered.length === 0) {
     return {
@@ -441,8 +592,8 @@ async function buildScorecard(args, runtime = {}) {
   if (progressEnabled) process.stdout.write(`\x1b[90m⌛ analyzing ${filtered.length} assets across ${tfKeys.join('/')}...\x1b[0m\r`);
 
   const t0 = Date.now();
-  const scorecard = [];
-  const exclusions = [];
+  const scorecard: ScorecardRow[] = [];
+  const exclusions: ExclusionRecord[] = [];
 
   for (const chunk of chunks(filtered, 8)) {
     const results = await Promise.allSettled(chunk.map(s => analyzeSymbol(
@@ -456,8 +607,8 @@ async function buildScorecard(args, runtime = {}) {
         const { eligible, ...row } = r.value;
         scorecard.push(row);
       }
-      else if (r.status === 'fulfilled') exclusions.push(r.value.exclusion);
-      else exclusions.push({ symbol: null, family: null, reasons: [{ reason: r.reason?.message || 'analysis failed' }] });
+      else if (r.status === 'fulfilled' && !r.value.eligible) exclusions.push(r.value.exclusion);
+      else if (r.status === 'rejected') exclusions.push({ symbol: null, family: null, reasons: [{ reason: r.reason?.message || 'analysis failed' }] });
     }
   }
 
@@ -511,7 +662,7 @@ async function buildScorecard(args, runtime = {}) {
   };
 }
 
-async function commandScorecard(args) {
+async function commandScorecard(args: string[]): Promise<number> {
   const isJson = hasFlag(args, '--json');
   const requestedSchema = optionValue(args, '--schema');
   if (requestedSchema !== '3' && !hasFlag(args, '--no-backfill')) {
@@ -549,7 +700,7 @@ async function commandScorecard(args) {
       result.rows,
       result.filters,
       result.elapsed_ms,
-      result,
+      result as unknown as ScorecardCounts,
       result.market_context,
     ));
   }
@@ -557,7 +708,7 @@ async function commandScorecard(args) {
   return 0;
 }
 
-function renderShadowCatalog(result, { width = process.stdout.columns || 100, colorize = canColorize() } = {}) {
+function renderShadowCatalog(result: Record<string, any>, { width = process.stdout.columns || 100, colorize = canColorize() } = {}): string {
   width = Math.max(60, width);
 
   const summary = summarizeShadowRows(result.rows);
@@ -587,8 +738,8 @@ function renderShadowCatalog(result, { width = process.stdout.columns || 100, co
     if (!showDetails) continue;
 
     const detailWidth = Math.max(32, width - 4);
-    const factorSegments = row.factor_results.map((factor) => `${factor.domain}=${factor.score.toFixed(2)}[${factor.quality}]`);
-    const evidenceSegments = row.factor_results.flatMap((factor) => factor.evidence_ids).slice(0, 4);
+    const factorSegments = row.factor_results.map((factor: Record<string, any>) => `${factor.domain}=${factor.score.toFixed(2)}[${factor.quality}]`);
+    const evidenceSegments = row.factor_results.flatMap((factor: Record<string, any>) => factor.evidence_ids).slice(0, 4);
     lines.push(...wrapSegmentList(factorSegments, detailWidth, `  ${colorize ? `${DIM}factors${RESET}` : 'factors'}  `));
     if (row.exclusion_reasons.length) {
       lines.push(...wrapSegmentList(row.exclusion_reasons, detailWidth, `  ${colorize ? `${DIM}reasons${RESET}` : 'reasons'}  `));

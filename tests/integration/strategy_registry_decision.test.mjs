@@ -15,7 +15,7 @@ const {
   selectAutomationStrategies,
   buildAutomationTrustDecision,
   buildStrategySizingDecision,
-} = require(path.join(REPO_ROOT, 'frontend/cli/commands/strategies/strategy.js'));
+} = require(path.join(REPO_ROOT, 'frontend/cli/commands/strategies/strategy.ts'));
 
 test('registry -> real parser -> deterministic strategy decision with recorded fixture and live-default guard', () => {
   // 1. Input source: real strategy registry + recorded BTC bars fixture

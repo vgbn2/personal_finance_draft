@@ -6,7 +6,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const utils = require('../../lib/utils.ts');
-const { requireAuth } = require('../../lib/auth.js');
+const { requireAuth } = require('../../lib/auth.ts');
 const A = require('../../../../shared/lib/ui/ansi.ts');
 const {
   pageText,
@@ -18,14 +18,51 @@ const {
   printPayload,
 } = utils;
 
-function maskLogin(login) {
+interface Mt5ProfileLike {
+  slot?: string;
+  label?: string;
+  login?: string;
+  server?: string;
+  has_password?: boolean;
+  password?: string | null;
+  terminal_path?: string;
+}
+
+interface Mt5DiagnosticCheck {
+  key: string;
+  ok: boolean;
+  label: string;
+  detail: string;
+}
+
+interface Mt5DiagnosticsReport {
+  ok: boolean;
+  type: string;
+  slot: string;
+  login: string | null;
+  server: string | null;
+  terminal: string;
+  checks: Mt5DiagnosticCheck[];
+  next_action: string;
+}
+
+function setSuppressLogs(value: boolean): void {
+  (globalThis as { suppressLogs?: boolean }).suppressLogs = value;
+}
+
+function maskLogin(login: unknown): string {
   const text = String(login || '').trim();
   if (!text) return 'n/a';
   if (text.length <= 4) return '*'.repeat(text.length);
   return text.replace(/^(.{2}).*(.{2})$/, '$1***$2');
 }
 
-function inspectMt5Setup(slot, profile, terminalPath, bridgeInstalled) {
+function inspectMt5Setup(
+  slot: string,
+  profile: Mt5ProfileLike | null | undefined,
+  terminalPath: string | null | undefined,
+  bridgeInstalled: boolean,
+): Mt5DiagnosticsReport {
   const checks = [
     {
       key: 'profile',
@@ -64,7 +101,7 @@ function inspectMt5Setup(slot, profile, terminalPath, bridgeInstalled) {
       ok: Boolean(bridgeInstalled),
       label: 'EA bridge installer',
       detail: bridgeInstalled
-        ? path.join(utils.REPO_ROOT, 'backend', 'scripts', 'verification', 'mt5_bridge_install.js')
+        ? path.join(utils.REPO_ROOT, 'backend', 'scripts', 'verification', 'mt5_bridge_install.ts')
         : 'Bridge installer script is missing',
     },
   ];
@@ -85,7 +122,7 @@ function inspectMt5Setup(slot, profile, terminalPath, bridgeInstalled) {
   };
 }
 
-function renderMt5Diagnostics(report) {
+function renderMt5Diagnostics(report: Mt5DiagnosticsReport): string {
   const lines = [
     A.B_CYAN + 'MT5 Doctor' + A.RESET,
     A.GRAY + '='.repeat(72) + A.RESET,
@@ -104,7 +141,7 @@ function renderMt5Diagnostics(report) {
   return lines.join('\n');
 }
 
-function renderMt5ProfileList(profiles) {
+function renderMt5ProfileList(profiles: Mt5ProfileLike[]): string {
   const lines = [
     A.B_CYAN + 'MT5 Profiles' + A.RESET,
     A.GRAY + '='.repeat(72) + A.RESET,
@@ -119,7 +156,7 @@ function renderMt5ProfileList(profiles) {
  * MT5 sub-menu dispatcher — shown when user picks "MT5 / EA" from Execution.
  * Routes to profile management, connect, or bridge based on interactive choice.
  */
-async function commandMt5(args) {
+async function commandMt5(args: string[]): Promise<number> {
   if (args.length > 0) {
     const sub = args[0];
     if (sub === 'profile') return commandMt5Profile(args.slice(1));
@@ -127,12 +164,12 @@ async function commandMt5(args) {
     if (sub === 'doctor' || sub === 'diag') return commandMt5Doctor(args.slice(1));
     if (sub === 'bridge') return commandMt5Bridge(args.slice(1));
     if (sub === 'buy' || sub === 'sell' || sub === 'positions' || sub === 'balance' || sub === 'cancel') {
-      const { commandTrade } = require('./trade.js');
+      const { commandTrade } = require('./trade.ts');
       return commandTrade([sub, ...args.slice(1), '--broker', 'mt5']);
     }
   }
 
-  global.suppressLogs = true;
+  setSuppressLogs(true);
   const action = await promptSelect('MT5 / EA:', [
     { label: 'List saved accounts', value: 'list' },
     { label: 'Add / Edit account  (login ID · server · password)', value: 'add' },
@@ -145,7 +182,7 @@ async function commandMt5(args) {
     { label: 'Install EA Scripts (Export + Trade Bridge)', value: 'bridge' },
     { label: 'Delete account profile', value: 'delete' },
   ]);
-  global.suppressLogs = false;
+  setSuppressLogs(false);
 
   if (action === 'list') return commandMt5Profile(['list']);
   if (action === 'add') return commandMt5Profile(['add']);
@@ -164,19 +201,19 @@ async function commandMt5(args) {
  * Guided wizard to register a new broker or trading platform.
  * Supports REST API brokers (Alpaca-style), MT5 terminals, and custom/webhook setups.
  */
-async function commandAddPlatform(args) {
-  const { promptPassword } = require('../../lib/auth.js');
+async function commandAddPlatform(args: string[]): Promise<number> {
+  const { promptPassword } = require('../../lib/auth.ts');
   const A = require('../../../../shared/lib/ui/ansi.ts');
 
   console.log(`\n${A.c(A.B_CYAN, 'SOVEREIGN')} ${A.muted('— Add Broker / Platform')}\n`);
 
-  global.suppressLogs = true;
+  setSuppressLogs(true);
   const type = await promptSelect('Platform type:', [
     { label: 'Alpaca  (REST API — US stocks, crypto)', value: 'alpaca' },
     { label: 'MT5 / MetaTrader  (terminal — forex, CFDs, futures)', value: 'mt5' },
     { label: 'Other / Custom  (webhook, FIX, proprietary API)', value: 'custom' },
   ]);
-  global.suppressLogs = false;
+  setSuppressLogs(false);
 
   if (type === 'mt5') {
     console.log(A.muted('\n  Launching MT5 profile setup...\n'));
@@ -186,9 +223,9 @@ async function commandAddPlatform(args) {
   if (type === 'alpaca') {
     console.log(A.muted('\n  Alpaca uses API keys stored in your .env file.'));
     console.log(A.muted('  Keys are NOT stored in the vault — keep your .env outside version control.\n'));
-    global.suppressLogs = true;
+    setSuppressLogs(true);
     const key = await promptText('Alpaca API Key ID:', '');
-    global.suppressLogs = false;
+    setSuppressLogs(false);
     if (!key) { console.error('API Key ID is required.'); return 1; }
     const secret = await promptPassword('Alpaca Secret Key');
     const mode = await promptSelect('Environment:', [
@@ -215,13 +252,13 @@ async function commandAddPlatform(args) {
   }
 
   if (type === 'custom') {
-    global.suppressLogs = true;
+    setSuppressLogs(true);
     const name = await promptText('Platform name:', '');
-    global.suppressLogs = false;
+    setSuppressLogs(false);
     if (!name) { console.error('Platform name is required.'); return 1; }
-    global.suppressLogs = true;
+    setSuppressLogs(true);
     const endpoint = await promptText('API endpoint or connection type:', '');
-    global.suppressLogs = false;
+    setSuppressLogs(false);
 
     // Ask AI for setup guidance
     const { ask: aiAsk, isAvailable: aiAvailable } = require('../../../../shared/lib/ai/ai_client.ts');
@@ -240,9 +277,9 @@ async function commandAddPlatform(args) {
       console.log(A.muted('\n  Tip: run `ollama pull qwen2.5-coder:7b` to enable local AI-guided setup.'));
     }
 
-    global.suppressLogs = true;
+    setSuppressLogs(true);
     const notes = await promptText('Notes (auth type, docs URL, etc.):', '');
-    global.suppressLogs = false;
+    setSuppressLogs(false);
 
     const brokersPath = path.join(utils.REPO_ROOT, 'configs', 'brokers.yaml');
     const entry = [
@@ -266,11 +303,11 @@ async function commandAddPlatform(args) {
  * MT5 profile management: list / add / delete.
  * Stores credentials encrypted in the local vault.
  */
-async function commandMt5Profile(args) {
+async function commandMt5Profile(args: string[]): Promise<number> {
   const {
     listMt5Profiles, upsertMt5Profile, deleteMt5Profile, getMt5ProfileChoices,
   } = require('../../../../shared/lib/profiles/mt5_profiles.ts');
-  const { promptPassword } = require('../../lib/auth.js');
+  const { promptPassword } = require('../../lib/auth.ts');
   const subcommand = args[0] || 'list';
 
   if (subcommand === 'list') {
@@ -284,28 +321,28 @@ async function commandMt5Profile(args) {
   }
 
   if (subcommand === 'add' || subcommand === 'edit') {
-    global.suppressLogs = true;
+    setSuppressLogs(true);
     const slot = await promptSelect('Account slot:', getMt5ProfileChoices());
     const login = await promptText('MT5 Login ID:', '');
-    global.suppressLogs = false;
+    setSuppressLogs(false);
     if (!login) { console.error('Login ID is required.'); return 1; }
-    global.suppressLogs = true;
+    setSuppressLogs(true);
     const server = await promptText('MT5 Server (e.g. ICMarkets-Live01):', '');
-    global.suppressLogs = false;
+    setSuppressLogs(false);
     if (!server) { console.error('Server is required.'); return 1; }
     const password = await promptPassword('MT5 Password (stored encrypted)');
-    global.suppressLogs = true;
+    setSuppressLogs(true);
     const notes = await promptText('Notes (optional):', '');
-    global.suppressLogs = false;
+    setSuppressLogs(false);
     const profile = upsertMt5Profile({ slot, login, server, password, notes });
     printPayload({ ok: true, saved: profile }, args);
     return 0;
   }
 
   if (subcommand === 'delete') {
-    global.suppressLogs = true;
+    setSuppressLogs(true);
     const slot = args[1] || await promptSelect('Select slot to delete:', getMt5ProfileChoices());
-    global.suppressLogs = false;
+    setSuppressLogs(false);
     const confirmed = await promptConfirm(`Delete MT5 profile for slot "${slot}"?`);
     if (!confirmed) return 0;
     const { deleteMt5Profile: del } = require('../../../../shared/lib/profiles/mt5_profiles.ts');
@@ -318,7 +355,7 @@ async function commandMt5Profile(args) {
   return 0;
 }
 
-async function commandMt5Doctor(args) {
+async function commandMt5Doctor(args: string[]): Promise<number> {
   const {
     getMt5Profile,
     getMt5ProfileChoices,
@@ -327,14 +364,14 @@ async function commandMt5Doctor(args) {
 
   let slot = optionValue(args, '--slot', null);
   if (!slot) {
-    global.suppressLogs = true;
+    setSuppressLogs(true);
     slot = await promptSelect('Select MT5 account to diagnose:', getMt5ProfileChoices());
-    global.suppressLogs = false;
+    setSuppressLogs(false);
   }
 
   const profile = getMt5Profile(slot, { includeSecret: false });
   const terminal = profile && profile.terminal_path ? profile.terminal_path : getDefaultMt5TerminalPath();
-  const bridgeInstalled = fs.existsSync(path.join(utils.REPO_ROOT, 'backend', 'scripts', 'verification', 'mt5_bridge_install.js'));
+  const bridgeInstalled = fs.existsSync(path.join(utils.REPO_ROOT, 'backend', 'scripts', 'verification', 'mt5_bridge_install.ts'));
   const report = inspectMt5Setup(slot, profile, terminal, bridgeInstalled);
 
   if (hasFlag(args, '--json')) {
@@ -348,7 +385,7 @@ async function commandMt5Doctor(args) {
 /**
  * Launches MT5 terminal using a saved vault profile.
  */
-async function commandMt5Connect(args) {
+async function commandMt5Connect(args: string[]): Promise<number> {
   if (!(await requireAuth('MT5 connect'))) return 1;
   const os = require('node:os');
   const { spawn } = require('node:child_process');
@@ -358,14 +395,14 @@ async function commandMt5Connect(args) {
 
   let slot = optionValue(args, '--slot', null);
   if (!slot) {
-    global.suppressLogs = true;
+    setSuppressLogs(true);
     slot = await promptSelect('Select MT5 account to connect:', getMt5ProfileChoices());
-    global.suppressLogs = false;
+    setSuppressLogs(false);
   }
 
   const profile = getMt5Profile(slot, { includeSecret: true });
   const terminal = profile && profile.terminal_path ? profile.terminal_path : getDefaultMt5TerminalPath();
-  const bridgeInstalled = fs.existsSync(path.join(utils.REPO_ROOT, 'backend', 'scripts', 'verification', 'mt5_bridge_install.js'));
+  const bridgeInstalled = fs.existsSync(path.join(utils.REPO_ROOT, 'backend', 'scripts', 'verification', 'mt5_bridge_install.ts'));
   const report = inspectMt5Setup(slot, profile ? { ...profile, has_password: Boolean(profile.password) } : null, terminal, bridgeInstalled);
   if (!report.ok) {
     if (hasFlag(args, '--json')) {
@@ -428,8 +465,8 @@ async function commandMt5Connect(args) {
 /**
  * Installs the SovereignExport EA bridge into the MT5 terminal data directory.
  */
-function commandMt5Bridge(args) {
-  const bridgePath = path.join(utils.REPO_ROOT, 'backend', 'scripts', 'verification', 'mt5_bridge_install.js');
+function commandMt5Bridge(_args: string[]): number {
+  const bridgePath = path.join(utils.REPO_ROOT, 'backend', 'scripts', 'verification', 'mt5_bridge_install.ts');
   if (!fs.existsSync(bridgePath)) {
     console.error('MT5 bridge script not found: ' + bridgePath);
     return 1;

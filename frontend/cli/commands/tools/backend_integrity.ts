@@ -3,14 +3,14 @@ const path = require('node:path');
 const fs = require('node:fs');
 const utils = require('../../lib/utils.ts');
 const { hasFlag } = utils;
-const { readSnapshot, validateSnapshot } = require('../../../../shared/lib/market/validation.js');
+const { readSnapshot, validateSnapshot } = require('../../../../shared/lib/market/validation.ts');
 
 const TS_DIR = path.join(utils.REPO_ROOT, 'storage', 'data', 'ts');
 const CONFIG_PATH = path.join(utils.REPO_ROOT, 'configs', 'markets', 'data_sources.yaml');
 const OHLCV_FAMILIES = new Set(['equities', 'indices', 'commodities', 'crypto', 'fx']);
 const CALENDAR_EXEMPT_FAMILIES = new Set(['equities', 'indices', 'commodities']);
 const TF_CANONICAL_ORDER = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1mo'];
-const STALE_MS = {
+const STALE_MS: Record<string, number> = {
   '5m': 1 * 60 * 60 * 1000,
   '15m': 2 * 60 * 60 * 1000,
   '30m': 4 * 60 * 60 * 1000,
@@ -20,7 +20,116 @@ const STALE_MS = {
   '1w': 14 * 24 * 60 * 60 * 1000,
 };
 
-function reportSnapshotIntegrity(inputPath, rejectStale = true) {
+interface CoverageEntry {
+  exists: boolean;
+  count: number;
+  firstBarMs: number | null;
+  lastBarMs: number | null;
+  provider: string | null;
+  derivedFrom: string | null;
+}
+
+interface GrainSample {
+  bars_per_active_day: number;
+  median_within_day_gap_minutes: number;
+}
+
+interface GrainResult {
+  suspect: boolean;
+  status: string;
+  blocking: boolean;
+  barsPerDay?: number;
+  spanDays?: number;
+  reason?: string;
+  sample?: GrainSample | null;
+}
+
+interface TimeframeCoverage {
+  bars: number;
+  from: string;
+  to: string;
+  stale: boolean;
+  age_h: number;
+  provider: string | null;
+  derived_from: string | null;
+  grain_suspect?: boolean;
+  grain_status?: string;
+  grain_blocking?: boolean;
+}
+
+interface GrainSuspect {
+  symbol: string;
+  family: string;
+  timeframe: string;
+  provider: string | null;
+  derived_from: string | null;
+  bars: number;
+  from: string;
+  to: string;
+  bars_per_day?: number;
+  span_days?: number;
+  status: string;
+  blocking: boolean;
+  reason?: string;
+  recent_cadence: GrainSample | null;
+}
+
+interface SymbolCoverageInfo {
+  symbol: string;
+  family: string;
+  timeframes: Record<string, TimeframeCoverage>;
+  provider_unreachable?: boolean;
+}
+
+interface StaleEntry {
+  symbol: string;
+  issues: string[];
+  provider_unreachable?: boolean;
+}
+
+interface FamilyReport {
+  family: string;
+  config_count: number;
+  cached: SymbolCoverageInfo[];
+  missing: string[];
+  stale: StaleEntry[];
+  exceptions: Array<{ symbol: string; issues: string[] }>;
+}
+
+interface IntegrityConfig {
+  quality?: {
+    integrity_timeframes?: string[];
+    integrity_exceptions?: string[];
+  };
+  [family: string]: unknown;
+}
+
+interface FamilyConfigSection {
+  enabled?: boolean;
+  symbols?: string[];
+  series?: string[];
+}
+
+interface IntegrityPolicy {
+  config: IntegrityConfig;
+  requiredTimeframes: string[];
+  integrityExceptions: Set<string>;
+  unreachableSymbols?: Set<string>;
+}
+
+interface VintageAnomaly {
+  symbol: string;
+  earliest: string;
+  latestFrom: string;
+  yearDiff: number;
+}
+
+interface CoverageTools {
+  readCoverage: (tsDir: string, symbol: string, timeframe: string, now: number) => CoverageEntry;
+  assessGrainIntegrity: (tsDir: string, symbol: string, timeframe: string, family: string, coverage: CoverageEntry) => GrainResult;
+}
+
+function reportSnapshotIntegrity(inputPath: string, rejectStale = true) {
   try {
     const snapshot = readSnapshot(inputPath);
     const { report, usableSources } = validateSnapshot(snapshot, { rejectStale });
@@ -40,12 +149,12 @@ function reportSnapshotIntegrity(inputPath, rejectStale = true) {
     return {
       ok: false,
       input: inputPath,
-      error: error.message,
+      error: error instanceof Error ? error.message : String(error),
     };
   }
 }
 
-function weekendHoursElapsed(fromTs, toTs) {
+function weekendHoursElapsed(fromTs: number, toTs: number) {
   let ms = 0;
   const cursor = new Date(fromTs);
   cursor.setUTCHours(0, 0, 0, 0);
@@ -58,14 +167,14 @@ function weekendHoursElapsed(fromTs, toTs) {
   return ms;
 }
 
-async function loadIntegrityPolicy(loadMarketConfig) {
-  let config = {};
+async function loadIntegrityPolicy(loadMarketConfig: (configPath: string) => Promise<IntegrityConfig>): Promise<IntegrityPolicy> {
+  let config: IntegrityConfig = {};
   try { config = await loadMarketConfig(CONFIG_PATH); } catch (_) {}
   const requiredTimeframes = Array.isArray(config?.quality?.integrity_timeframes)
     && config.quality.integrity_timeframes.length > 0
     ? config.quality.integrity_timeframes
     : ['1d'];
-  const integrityExceptions = new Set(
+  const integrityExceptions = new Set<string>(
     Array.isArray(config?.quality?.integrity_exceptions)
       ? config.quality.integrity_exceptions.filter(Boolean)
       : [],
@@ -73,8 +182,8 @@ async function loadIntegrityPolicy(loadMarketConfig) {
   return { config, requiredTimeframes, integrityExceptions };
 }
 
-function loadUnreachableSymbols() {
-  const unreachableSymbols = new Set();
+function loadUnreachableSymbols(): Set<string> {
+  const unreachableSymbols = new Set<string>();
   try {
     const lastFetch = JSON.parse(
       fs.readFileSync(path.join(utils.REPO_ROOT, 'storage', 'data', 'cache', 'last_fetch.json'), 'utf8'),
@@ -89,7 +198,7 @@ function loadUnreachableSymbols() {
   return unreachableSymbols;
 }
 
-function integrityTimeframes(requiredTimeframes) {
+function integrityTimeframes(requiredTimeframes: string[]) {
   const base = new Set([
     ...requiredTimeframes,
     '1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w',
@@ -97,15 +206,17 @@ function integrityTimeframes(requiredTimeframes) {
   return TF_CANONICAL_ORDER.filter((timeframe) => base.has(timeframe));
 }
 
-function coverageMetadata(coverage, family, timeframe, now) {
-  const ageMs = now - coverage.lastBarMs;
+function coverageMetadata(coverage: CoverageEntry, family: string, timeframe: string, now: number): TimeframeCoverage {
+  const lastBarMs = coverage.lastBarMs ?? 0;
+  const firstBarMs = coverage.firstBarMs ?? 0;
+  const ageMs = now - lastBarMs;
   const effectiveAge = CALENDAR_EXEMPT_FAMILIES.has(family) && timeframe === '1d'
-    ? Math.max(0, ageMs - weekendHoursElapsed(coverage.lastBarMs, now))
+    ? Math.max(0, ageMs - weekendHoursElapsed(lastBarMs, now))
     : ageMs;
   return {
     bars: coverage.count,
-    from: new Date(coverage.firstBarMs).toISOString().slice(0, 10),
-    to: new Date(coverage.lastBarMs).toISOString().slice(0, 10),
+    from: new Date(firstBarMs).toISOString().slice(0, 10),
+    to: new Date(lastBarMs).toISOString().slice(0, 10),
     stale: effectiveAge > (STALE_MS[timeframe] || 72 * 60 * 60 * 1000),
     age_h: Math.round(ageMs / 3600000),
     provider: coverage.provider,
@@ -113,11 +224,22 @@ function coverageMetadata(coverage, family, timeframe, now) {
   };
 }
 
-function recordGrainAssessment(grainSuspects, tfData, coverage, grain, symbol, family, timeframe) {
+function recordGrainAssessment(
+  grainSuspects: GrainSuspect[],
+  tfData: Record<string, TimeframeCoverage>,
+  coverage: CoverageEntry,
+  grain: GrainResult,
+  symbol: string,
+  family: string,
+  timeframe: string,
+) {
   if (!grain.suspect) return;
-  tfData[timeframe].grain_suspect = true;
-  tfData[timeframe].grain_status = grain.status;
-  tfData[timeframe].grain_blocking = grain.blocking;
+  const tfEntry = tfData[timeframe];
+  if (tfEntry) {
+    tfEntry.grain_suspect = true;
+    tfEntry.grain_status = grain.status;
+    tfEntry.grain_blocking = grain.blocking;
+  }
   grainSuspects.push({
     symbol,
     family,
@@ -125,20 +247,20 @@ function recordGrainAssessment(grainSuspects, tfData, coverage, grain, symbol, f
     provider: coverage.provider,
     derived_from: coverage.derivedFrom,
     bars: coverage.count,
-    from: new Date(coverage.firstBarMs).toISOString(),
-    to: new Date(coverage.lastBarMs).toISOString(),
-    bars_per_day: grain.barsPerDay,
-    span_days: grain.spanDays,
+    from: new Date(coverage.firstBarMs ?? 0).toISOString(),
+    to: new Date(coverage.lastBarMs ?? 0).toISOString(),
+    ...(grain.barsPerDay !== undefined ? { bars_per_day: grain.barsPerDay } : {}),
+    ...(grain.spanDays !== undefined ? { span_days: grain.spanDays } : {}),
     status: grain.status,
     blocking: grain.blocking,
-    reason: grain.reason,
+    ...(grain.reason !== undefined ? { reason: grain.reason } : {}),
     recent_cadence: grain.sample || null,
   });
 }
 
-function collectSymbolCoverage(symbol, family, timeframes, now, coverageTools) {
-  const tfData = {};
-  const grainSuspects = [];
+function collectSymbolCoverage(symbol: string, family: string, timeframes: string[], now: number, coverageTools: CoverageTools) {
+  const tfData: Record<string, TimeframeCoverage> = {};
+  const grainSuspects: GrainSuspect[] = [];
   for (const timeframe of timeframes) {
     const coverage = coverageTools.readCoverage(
       TS_DIR,
@@ -155,7 +277,13 @@ function collectSymbolCoverage(symbol, family, timeframes, now, coverageTools) {
   return { tfData, grainSuspects };
 }
 
-function classifySymbol(familyReport, symbolInfo, requiredTimeframes, integrityExceptions, unreachableSymbols) {
+function classifySymbol(
+  familyReport: FamilyReport,
+  symbolInfo: SymbolCoverageInfo,
+  requiredTimeframes: string[],
+  integrityExceptions: Set<string>,
+  unreachableSymbols: Set<string>,
+) {
   const timeframes = symbolInfo.timeframes;
   if (Object.keys(timeframes).length === 0) {
     familyReport.missing.push(symbolInfo.symbol);
@@ -172,7 +300,7 @@ function classifySymbol(familyReport, symbolInfo, requiredTimeframes, integrityE
     return;
   }
 
-  const staleEntry = { symbol: symbolInfo.symbol, issues: staleOrMissing };
+  const staleEntry: StaleEntry = { symbol: symbolInfo.symbol, issues: staleOrMissing };
   if (unreachableSymbols.has(symbolInfo.symbol)) {
     staleEntry.provider_unreachable = true;
     symbolInfo.provider_unreachable = true;
@@ -180,17 +308,18 @@ function classifySymbol(familyReport, symbolInfo, requiredTimeframes, integrityE
   familyReport.stale.push(staleEntry);
 }
 
-function collectIntegrityCoverage(policy, coverageTools, now) {
+function collectIntegrityCoverage(policy: IntegrityPolicy, coverageTools: CoverageTools, now: number) {
   const timeframes = integrityTimeframes(policy.requiredTimeframes);
-  const familyReport = {};
-  const grainSuspects = [];
+  const familyReport: Record<string, FamilyReport> = {};
+  const grainSuspects: GrainSuspect[] = [];
 
-  for (const [family, data] of Object.entries(policy.config)) {
-    if (!OHLCV_FAMILIES.has(family) || !data.enabled) continue;
+  for (const [family, rawData] of Object.entries(policy.config)) {
+    const data = rawData as FamilyConfigSection | undefined;
+    if (!OHLCV_FAMILIES.has(family) || !data?.enabled) continue;
     const symbols = [...new Set([...(data.symbols || []), ...(data.series || [])])];
     if (symbols.length === 0) continue;
 
-    const report = {
+    const report: FamilyReport = {
       family,
       config_count: symbols.length,
       cached: [],
@@ -212,7 +341,7 @@ function collectIntegrityCoverage(policy, coverageTools, now) {
         { symbol, family, timeframes: collected.tfData },
         policy.requiredTimeframes,
         policy.integrityExceptions,
-        policy.unreachableSymbols,
+        policy.unreachableSymbols ?? new Set(),
       );
     }
     familyReport[family] = report;
@@ -220,11 +349,11 @@ function collectIntegrityCoverage(policy, coverageTools, now) {
   return { familyReport, grainSuspects };
 }
 
-function collectVintageAnomalies(familyReport) {
-  const familyAnomalies = {};
+function collectVintageAnomalies(familyReport: Record<string, FamilyReport>) {
+  const familyAnomalies: Record<string, VintageAnomaly[]> = {};
   let totalAnomalies = 0;
   for (const [family, report] of Object.entries(familyReport)) {
-    const anomalies = [];
+    const anomalies: VintageAnomaly[] = [];
     for (const symbol of report.cached) {
       const { earliest, latestFrom } = vintageBounds(symbol.timeframes);
       const yearDiff = parseInt(latestFrom.substring(0, 4)) - parseInt(earliest.substring(0, 4));
@@ -238,7 +367,7 @@ function collectVintageAnomalies(familyReport) {
   return { familyAnomalies, totalAnomalies };
 }
 
-function vintageBounds(timeframes) {
+function vintageBounds(timeframes: Record<string, TimeframeCoverage>) {
   let earliest = '9999-99-99';
   let latestFrom = '0000-00-00';
   for (const metadata of Object.values(timeframes)) {
@@ -248,7 +377,7 @@ function vintageBounds(timeframes) {
   return { earliest, latestFrom };
 }
 
-function renderVintageAudit(familyReport) {
+function renderVintageAudit(familyReport: Record<string, FamilyReport>) {
   const audit = collectVintageAnomalies(familyReport);
   console.log(`\n=== VINTAGE ALIGNMENT AUDIT ===\n`);
   for (const [family, anomalies] of Object.entries(audit.familyAnomalies)) {
@@ -262,7 +391,7 @@ function renderVintageAudit(familyReport) {
   return { ok: true, type: 'vintage_audit' };
 }
 
-function summarizeAvailability(familyReport, grainSuspects) {
+function summarizeAvailability(familyReport: Record<string, FamilyReport>, grainSuspects: GrainSuspect[]) {
   const reports = Object.values(familyReport);
   return {
     totalConfig: reports.reduce((sum, report) => sum + report.config_count, 0),
@@ -279,7 +408,7 @@ function summarizeAvailability(familyReport, grainSuspects) {
   };
 }
 
-function renderGrainSummary(grainSuspects, summary) {
+function renderGrainSummary(grainSuspects: GrainSuspect[], summary: ReturnType<typeof summarizeAvailability>) {
   if (grainSuspects.length === 0) return;
   console.log(`\x1b[33mGrain: ${summary.unexplainedGrain.length} unexplained, ${summary.plausibleGrain.length} cadence-plausible across ${grainSuspects.length} density tripwire hit(s):\x1b[0m`);
   for (const grain of grainSuspects.slice(0, 20)) {
@@ -290,7 +419,7 @@ function renderGrainSummary(grainSuspects, summary) {
   }
 }
 
-function renderFamilyCoverage(familyReport) {
+function renderFamilyCoverage(familyReport: Record<string, FamilyReport>) {
   for (const [family, report] of Object.entries(familyReport)) {
     const pct = report.config_count > 0
       ? Math.round(report.cached.length / report.config_count * 100)
@@ -312,7 +441,7 @@ function renderFamilyCoverage(familyReport) {
   }
 }
 
-function renderCachedSymbols(cachedSymbols) {
+function renderCachedSymbols(cachedSymbols: SymbolCoverageInfo[]) {
   for (const symbol of cachedSymbols) {
     const primary = symbol.timeframes['1d']
       || symbol.timeframes['1h']
@@ -333,7 +462,7 @@ function renderCachedSymbols(cachedSymbols) {
   }
 }
 
-function renderHumanAvailability(policy, familyReport, grainSuspects) {
+function renderHumanAvailability(policy: IntegrityPolicy, familyReport: Record<string, FamilyReport>, grainSuspects: GrainSuspect[]) {
   const summary = summarizeAvailability(familyReport, grainSuspects);
   const line = '-'.repeat(72);
   console.log(`\n[DATA AVAILABILITY REPORT] ${new Date().toISOString()}`);
@@ -364,7 +493,12 @@ function renderHumanAvailability(policy, familyReport, grainSuspects) {
   };
 }
 
-function buildJsonAvailability(policy, familyReport, grainSuspects, grainCadencePolicy) {
+function buildJsonAvailability(
+  policy: IntegrityPolicy,
+  familyReport: Record<string, FamilyReport>,
+  grainSuspects: GrainSuspect[],
+  grainCadencePolicy: () => unknown,
+) {
   const summary = summarizeAvailability(familyReport, grainSuspects);
   return {
     ok: Object.values(familyReport).every((report) => (
@@ -393,7 +527,7 @@ function buildJsonAvailability(policy, familyReport, grainSuspects, grainCadence
   };
 }
 
-async function runBackendIntegrity(args = []) {
+async function runBackendIntegrity(args: string[] = []) {
   const { readCoverage, assessGrainIntegrity, grainCadencePolicy } = require('../../../../shared/lib/market/coverage.ts');
   const { loadMarketConfig } = require('../../../../shared/lib/runtime/config_loader.ts');
   const policy = await loadIntegrityPolicy(loadMarketConfig);

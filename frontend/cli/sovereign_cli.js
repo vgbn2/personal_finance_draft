@@ -11,33 +11,33 @@ global.suppressLogs = false;
 const utils = require('./lib/utils.ts');
 const { pageText, helpText, printPayload, logger } = utils;
 
-const { commandStatus, commandCockpit } = require('./commands/operational/status.js');
-const { commandPortfolioMonitor } = require('./commands/operational/portfolio_monitor.js');
-const { commandMarket } = require('./commands/operational/market_monitor.js');
-const { commandRemote } = require('./commands/operational/remote.js');
-const { commandSetup, commandDoctor } = require('./commands/operational/setup.js');
+const { commandStatus, commandCockpit } = require('./commands/operational/status.ts');
+const { commandPortfolioMonitor } = require('./commands/operational/portfolio_monitor.ts');
+const { commandMarket } = require('./commands/operational/market_monitor.ts');
+const { commandRemote } = require('./commands/operational/remote.ts');
+const { commandSetup, commandDoctor } = require('./commands/operational/setup.ts');
 const { commandUpdate } = require('./commands/operational/update.ts');
-const { commandBackend } = require('./commands/tools/backend.js');
-const { commandQuotes } = require('./commands/quotes/quotes.js');
-const { commandStrategyMenu, commandPropFirmMenu } = require('./commands/strategies/strategy.js');
-const { commandBacktest, commandOptimize, commandEdgeDecay, commandSweep, commandDemo, commandIndicators, commandModelCompare } = require('./commands/research/research.js');
-const { commandMassBt } = require('./commands/research/research_mass_bt.js');
-const { commandWatch, commandIngest, commandBackfill, commandMassBackfill, commandCacheClean, commandClearApiCache, commandValidate, commandPrune, commandLoc, commandUniverse } = require('./commands/data/data.js');
-const { commandBackfillDaemon, commandStopBackfillDaemon } = require('./commands/data/backfill_daemon.js');
-const { commandTrade, buildTradeGatewayLaunch, commandMt5, commandMt5Profile, commandMt5Connect, commandMt5Bridge, commandAutoTrade, commandAddPlatform, commandAgent, commandPolymarket, commandBot } = require('./commands/trade/trade.js');
-const { commandAuth, commandLogin, commandRegister, commandLogout, commandAuthStatus } = require('./commands/account/auth.js');
-const { commandSettings } = require('./commands/settings/settings.js');
-const { commandSecret } = require('./commands/settings/secret.js');
-const { commandRunnerMenu } = require('./commands/runner/run.js');
-const { commandMl } = require('./commands/research/ml.js');
-const { commandBias } = require('./commands/research/bias.js');
-const { commandScorecard } = require('./commands/research/scorecard.js');
-const { commandCombined } = require('./commands/research/combined.js');
+const { commandBackend } = require('./commands/tools/backend.ts');
+const { commandQuotes } = require('./commands/quotes/quotes.ts');
+const { commandStrategyMenu, commandPropFirmMenu } = require('./commands/strategies/strategy.ts');
+const { commandBacktest, commandOptimize, commandEdgeDecay, commandSweep, commandDemo, commandIndicators, commandModelCompare } = require('./commands/research/research.ts');
+const { commandMassBt } = require('./commands/research/research_mass_bt.ts');
+const { commandWatch, commandIngest, commandBackfill, commandMassBackfill, commandCacheClean, commandClearApiCache, commandValidate, commandPrune, commandLoc, commandUniverse } = require('./commands/data/data.ts');
+const { commandBackfillDaemon, commandStopBackfillDaemon } = require('./commands/data/backfill_daemon.ts');
+const { commandTrade, buildTradeGatewayLaunch, commandMt5, commandMt5Profile, commandMt5Connect, commandMt5Bridge, commandAutoTrade, commandAddPlatform, commandAgent, commandPolymarket, commandBot } = require('./commands/trade/trade.ts');
+const { commandAuth, commandLogin, commandRegister, commandLogout, commandAuthStatus } = require('./commands/account/auth.ts');
+const { commandSettings } = require('./commands/settings/settings.ts');
+const { commandSecret } = require('./commands/settings/secret.ts');
+const { commandRunnerMenu } = require('./commands/runner/run.ts');
+const { commandMl } = require('./commands/research/ml.ts');
+const { commandBias } = require('./commands/research/bias.ts');
+const { commandScorecard } = require('./commands/research/scorecard.ts');
+const { commandCombined } = require('./commands/research/combined.ts');
 const { commandKillSwitch } = require('./commands/tools/kill_switch.ts');
 const { commandRiskCheck } = require('./commands/tools/risk.ts');
 const { commandMlPredict } = require('./commands/research/ml_predict.ts');
-const { commandCluster } = require('./commands/operational/health.js');
-const { installDoubleCtrlCExit } = require('./lib/exit_guard.js');
+const { commandCluster } = require('./commands/operational/health.ts');
+const { installDoubleCtrlCExit } = require('./lib/exit_guard.ts');
 
 installDoubleCtrlCExit();
 
@@ -162,14 +162,14 @@ function installStdinErrorGuard() {
   });
 }
 
-// The real legacy TUI: the pre-Ink prompt-based menu (tui/engine.js's
+// The real legacy TUI: the pre-Ink prompt-based menu (tui/engine.ts's
 // runInteractiveMenu), distinct from sovereign_dashboard.mjs's grid+chat
 // renderer -- this is what `LEGACY_TUI=1` and Settings > Layout > legacy
 // both point to.
 async function runLegacyMenu() {
   const { runInteractiveMenu, buildStatusLine } = utils;
   const { setAuthEmail, setStatusLine } = require('../tui/engine/engine.ts');
-  const authLib = require('./lib/auth.js');
+  const authLib = require('./lib/auth.ts');
   // TUI boot should stay local-only; expired auth refresh belongs to explicit auth flows.
   const user = await authLib.getAuthenticatedUser({ refreshExpired: false }).catch(() => null);
   if (user?.email) setAuthEmail(user.email);
@@ -200,7 +200,7 @@ async function main() {
   // directly, bypassing this loop) or switches Settings > Layout to the
   // other engine's side -- the dashboard self-exits on "legacy"
   // (sovereign_dashboard.mjs's handleRun), the legacy menu returns on
-  // anything else (engine.js's runInteractiveMenu).
+  // anything else (engine.ts's runInteractiveMenu).
   //
   // Neither exit path is tagged "I switched engines" vs "I just quit" --
   // both look identical from here (the child process simply ends). So the
@@ -240,12 +240,12 @@ module.exports = {
   handleCommand,
   buildTradeGatewayLaunch,
   commandCockpit,
-  renderCockpit: require('./commands/operational/status.js').renderCockpit,
+  renderCockpit: require('./commands/operational/status.ts').renderCockpit,
   currentPhaseLabel: utils.currentPhaseLabel,
-  quoteProviderHeaderState: require('./commands/operational/status.js').quoteProviderHeaderState,
-  cryptoLimitForWindow: require('./commands/research/research.js').cryptoLimitForWindow,
-  filterCandlesByWindow: require('./commands/research/research.js').filterCandlesByWindow,
-  historicalWindowFromArgs: require('./commands/research/research.js').historicalWindowFromArgs,
-  buildCockpitModel: require('./commands/operational/status.js').buildCockpitModel,
-  backtestDataQualityError: require('./commands/research/research.js').backtestDataQualityError,
+  quoteProviderHeaderState: require('./commands/operational/status.ts').quoteProviderHeaderState,
+  cryptoLimitForWindow: require('./commands/research/research.ts').cryptoLimitForWindow,
+  filterCandlesByWindow: require('./commands/research/research.ts').filterCandlesByWindow,
+  historicalWindowFromArgs: require('./commands/research/research.ts').historicalWindowFromArgs,
+  buildCockpitModel: require('./commands/operational/status.ts').buildCockpitModel,
+  backtestDataQualityError: require('./commands/research/research.ts').backtestDataQualityError,
 };

@@ -3,14 +3,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { optionValue, hasFlag, numericOption, printPayload } = require('../../lib/utils.ts');
-const { runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.js');
+const { runGatewayCommand } = require('../../../../shared/lib/runtime/backend_bridge.ts');
 const { parseYamlRecursive } = require('../../../../shared/lib/runtime/config_loader.ts');
-const { writeJson } = require('../../../../shared/lib/market/validation.js');
-const { REPO_ROOT, STORAGE_DATA_DIR } = require('../../../../shared/lib/runtime/paths.js');
+const { writeJson } = require('../../../../shared/lib/market/validation.ts');
+const { REPO_ROOT, STORAGE_DATA_DIR } = require('../../../../shared/lib/runtime/paths.ts');
 const { errorCode, writeServiceHeartbeat } = require('../../../../shared/lib/runtime/service_heartbeat.ts');
 const {
   normalizeAlpacaPortfolioScope,
-} = require('../../../../shared/lib/brokers/alpaca_portfolio_scope.js');
+} = require('../../../../shared/lib/brokers/alpaca_portfolio_scope.ts');
 
 const PORTFOLIO_MONITOR_STATUS_PATH = path.join(
   STORAGE_DATA_DIR,
@@ -29,22 +29,94 @@ const DEFAULT_THRESHOLDS = Object.freeze({
   max_drawdown: 0.30,
 });
 
-function finiteNumber(value, fallback = 0) {
+interface PortfolioPosition {
+  symbol?: string;
+  assetId?: string;
+  marketValue?: number;
+  quantity?: number;
+  averagePrice?: number;
+}
+
+interface PortfolioBroker {
+  name?: string;
+  status?: string;
+  error?: unknown;
+}
+
+interface PortfolioThresholds {
+  max_position_notional: number;
+  max_gross_exposure: number;
+  max_net_exposure: number;
+  max_drawdown: number;
+}
+
+interface AggregatePortfolioBucket {
+  total_equity: number;
+  total_usd: number;
+  positions: PortfolioPosition[];
+  brokers: PortfolioBroker[];
+}
+
+interface PreviousMonitorStatus {
+  portfolio_scope?: string;
+  peak_equity?: number;
+  peak_equity_brokers?: string[];
+  connected_brokers?: string[];
+  drawdown?: number;
+  cycle?: number;
+  error?: unknown;
+  error_code?: unknown;
+  stopped_signal?: unknown;
+  [key: string]: unknown;
+}
+
+interface RiskBreach {
+  code: string;
+  severity: string;
+  symbol?: string;
+  actual?: number;
+  limit?: number;
+  broker?: string;
+  error_code?: string | null;
+}
+
+interface RiskAssessment {
+  ok: boolean;
+  status: string;
+  checked_at: string;
+  error?: string;
+  portfolio_scope?: string;
+  equity?: number;
+  cash?: number;
+  peak_equity?: number;
+  drawdown?: number;
+  gross_exposure?: number;
+  net_exposure?: number;
+  position_count?: number;
+  connected_brokers?: string[];
+  peak_equity_brokers?: string[];
+  degraded_valuation?: boolean;
+  broker_count?: number;
+  thresholds?: PortfolioThresholds;
+  breaches: RiskBreach[];
+}
+
+function finiteNumber(value: unknown, fallback = 0): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function positiveNumber(value, fallback) {
+function positiveNumber(value: unknown, fallback: number): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function loadRiskThresholds(configPath = DEFAULT_RISK_CONFIG_PATH, env = process.env) {
-  let configured = {};
+function loadRiskThresholds(configPath = DEFAULT_RISK_CONFIG_PATH, env: NodeJS.ProcessEnv = process.env): PortfolioThresholds {
+  let configured: Record<string, unknown> = {};
   try {
     const lines = fs.readFileSync(configPath, 'utf8').split(/\r?\n/);
     const [parsed] = parseYamlRecursive(lines);
-    configured = parsed.risk || {};
+    configured = (parsed as { risk?: Record<string, unknown> }).risk || {};
   } catch (_) {
     // Defaults keep the monitor useful when a deployment mounts no config file.
   }
@@ -69,25 +141,25 @@ function loadRiskThresholds(configPath = DEFAULT_RISK_CONFIG_PATH, env = process
   };
 }
 
-function positionMarketValue(position) {
+function positionMarketValue(position: PortfolioPosition | null | undefined): number {
   if (Number.isFinite(Number(position && position.marketValue))) {
-    return Number(position.marketValue);
+    return Number(position?.marketValue);
   }
   const quantity = finiteNumber(position && position.quantity);
   const averagePrice = finiteNumber(position && position.averagePrice);
   return quantity * averagePrice;
 }
 
-function isObject(value) {
+function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function hasFiniteNumber(object, field) {
+function hasFiniteNumber(object: Record<string, unknown>, field: string): boolean {
   const value = object[field];
   return value !== null && value !== '' && Number.isFinite(Number(value));
 }
 
-function isAggregateBucket(value) {
+function isAggregateBucket(value: unknown): value is AggregatePortfolioBucket {
   return isObject(value)
     && hasFiniteNumber(value, 'total_equity')
     && hasFiniteNumber(value, 'total_usd')
@@ -95,7 +167,7 @@ function isAggregateBucket(value) {
     && Array.isArray(value.brokers);
 }
 
-function isInternalPaperBucket(value) {
+function isInternalPaperBucket(value: unknown): boolean {
   return isObject(value)
     && hasFiniteNumber(value, 'virtual_balance')
     && hasFiniteNumber(value, 'starting_balance')
@@ -105,13 +177,13 @@ function isInternalPaperBucket(value) {
     && Array.isArray(value.positions);
 }
 
-function normalizePortfolioScope(value, fallback = null) {
+function normalizePortfolioScope(value: unknown, fallback: string | null = null): string | null {
   const normalized = String(value ?? '').trim().toLowerCase().replace(/-/g, '_');
   if (PORTFOLIO_SCOPES.includes(normalized)) return normalized;
   return fallback;
 }
 
-function combineAggregateBuckets(live, livePaper) {
+function combineAggregateBuckets(live: AggregatePortfolioBucket, livePaper: AggregatePortfolioBucket): AggregatePortfolioBucket {
   return {
     total_equity: finiteNumber(live.total_equity) + finiteNumber(livePaper.total_equity),
     total_usd: finiteNumber(live.total_usd) + finiteNumber(livePaper.total_usd),
@@ -120,14 +192,17 @@ function combineAggregateBuckets(live, livePaper) {
   };
 }
 
-function normalizePortfolioSnapshot(payload, requestedScope = DEFAULT_PORTFOLIO_SCOPE) {
+function normalizePortfolioSnapshot(
+  payload: unknown,
+  requestedScope: string | null = DEFAULT_PORTFOLIO_SCOPE,
+): { ok: true; scope: string; snapshot: AggregatePortfolioBucket } | { ok: false; error: string } {
   const scope = normalizePortfolioScope(requestedScope);
   if (!scope) return { ok: false, error: 'invalid_portfolio_monitor_scope' };
   if (!isObject(payload)) {
     return { ok: false, error: 'portfolio_snapshot_unavailable' };
   }
   if (payload.ok === false) {
-    return { ok: false, error: payload.error || 'portfolio_snapshot_unavailable' };
+    return { ok: false, error: typeof payload.error === 'string' && payload.error ? payload.error : 'portfolio_snapshot_unavailable' };
   }
 
   const bucketNames = ['live', 'live_paper', 'paper'];
@@ -154,12 +229,12 @@ function normalizePortfolioSnapshot(payload, requestedScope = DEFAULT_PORTFOLIO_
 }
 
 function buildRiskAssessment(
-  payload,
-  previousStatus = {},
-  thresholds = DEFAULT_THRESHOLDS,
+  payload: unknown,
+  previousStatus: PreviousMonitorStatus = {},
+  thresholds: PortfolioThresholds = DEFAULT_THRESHOLDS,
   now = Date.now(),
-  portfolioScope = DEFAULT_PORTFOLIO_SCOPE,
-) {
+  portfolioScope: string | null = DEFAULT_PORTFOLIO_SCOPE,
+): RiskAssessment {
   const normalized = normalizePortfolioSnapshot(payload, portfolioScope);
   if (!normalized.ok) {
     return {
@@ -181,10 +256,10 @@ function buildRiskAssessment(
   const netExposure = values.reduce((sum, value) => sum + value, 0);
 
   const connectedBrokers = brokers
-    .filter((broker) => broker && broker.status === 'connected')
-    .map((broker) => broker.name);
+    .filter((broker) => broker && broker.status === 'connected' && typeof broker.name === 'string')
+    .map((broker) => broker.name as string);
 
-  const brokerErrors = brokers
+  const brokerErrors: RiskBreach[] = brokers
     .filter((broker) => broker && broker.status !== 'connected')
     .map((broker) => ({
       code: 'broker_unavailable',
@@ -206,16 +281,16 @@ function buildRiskAssessment(
     : (equity >= previousPeak && connectedBrokers.length > 0 ? connectedBrokers : previousStatus.peak_equity_brokers);
 
   const missingPeakBrokers = peakEquityBrokers.filter((name) => !connectedBrokers.includes(name));
-  const hasDegradedBrokerLedger = (missingPeakBrokers.length > 0 && brokerErrors.some((b) => missingPeakBrokers.includes(b.broker)))
+  const hasDegradedBrokerLedger = (missingPeakBrokers.length > 0 && brokerErrors.some((b) => missingPeakBrokers.includes(b.broker ?? '')))
     || (equity === 0 && brokerErrors.length > 0 && peakEquity > 0);
 
   const drawdown = hasDegradedBrokerLedger
     ? (finiteNumber(previousStatus.drawdown) || 0)
     : (peakEquity > 0 ? Math.max(0, (peakEquity - equity) / peakEquity) : 0);
-  const breaches = [];
+  const breaches: RiskBreach[] = [];
 
   positions.forEach((position, index) => {
-    const notional = Math.abs(values[index]);
+    const notional = Math.abs(values[index] ?? 0);
     if (notional > thresholds.max_position_notional) {
       breaches.push({
         code: 'max_position_notional',
@@ -263,15 +338,23 @@ function buildRiskAssessment(
   };
 }
 
-function readPreviousStatus(statusPath = PORTFOLIO_MONITOR_STATUS_PATH) {
+function readPreviousStatus(statusPath = PORTFOLIO_MONITOR_STATUS_PATH): PreviousMonitorStatus {
   try {
-    return JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    return JSON.parse(fs.readFileSync(statusPath, 'utf8')) as PreviousMonitorStatus;
   } catch (_) {
     return {};
   }
 }
 
-async function runPortfolioMonitorCycle(options = {}) {
+interface PortfolioCycleOptions {
+  previousStatus?: PreviousMonitorStatus;
+  thresholds?: PortfolioThresholds;
+  now?: number;
+  fetchPortfolio: () => Promise<unknown>;
+  portfolioScope?: string | null;
+}
+
+async function runPortfolioMonitorCycle(options: PortfolioCycleOptions): Promise<RiskAssessment> {
   const previousStatus = options.previousStatus || {};
   const thresholds = options.thresholds || DEFAULT_THRESHOLDS;
   const now = options.now || Date.now();
@@ -286,7 +369,7 @@ async function runPortfolioMonitorCycle(options = {}) {
     );
   } catch (error) {
     return buildRiskAssessment(
-      { ok: false, error: error.message },
+      { ok: false, error: error instanceof Error ? error.message : String(error) },
       previousStatus,
       thresholds,
       now,
@@ -295,23 +378,37 @@ async function runPortfolioMonitorCycle(options = {}) {
   }
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
-function portfolioMonitorExitCode(assessment) {
+function portfolioMonitorExitCode(assessment: RiskAssessment | null | undefined) {
   return assessment && assessment.ok ? 0 : 1;
 }
 
-function sanitizedStatusPatch(patch) {
-  const result = { ...patch };
+function sanitizedStatusPatch(patch: Record<string, unknown>) {
+  const result: Record<string, unknown> = { ...patch };
   if (Object.hasOwn(result, 'error')) {
     result.error = result.error ? errorCode(result.error) : null;
   }
   return result;
 }
 
-async function runPortfolioMonitorLoop(options = {}) {
+interface PortfolioLoopOptions {
+  once?: boolean;
+  intervalSecs: number;
+  nowMs?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  fetchPortfolio: () => Promise<unknown>;
+  publishStatus?: (patch: Record<string, unknown>, publication?: { attempted?: boolean; clearTransient?: boolean }) => void;
+  onCycle?: (assessment: RiskAssessment & { cycle: number }) => void;
+  maxCycles?: number | null;
+  initialStatus?: PreviousMonitorStatus;
+  thresholds?: PortfolioThresholds;
+  portfolioScope?: string | null;
+}
+
+async function runPortfolioMonitorLoop(options: PortfolioLoopOptions) {
   const once = options.once === true;
   const intervalSecs = options.intervalSecs;
   const nowMs = options.nowMs || (() => Date.now());
@@ -319,13 +416,13 @@ async function runPortfolioMonitorLoop(options = {}) {
   const fetchPortfolio = options.fetchPortfolio;
   const publishStatus = options.publishStatus || (() => {});
   const onCycle = options.onCycle || (() => {});
-  const maxCycles = Number.isInteger(options.maxCycles) && options.maxCycles > 0
-    ? options.maxCycles
+  const maxCycles = Number.isInteger(options.maxCycles) && (options.maxCycles ?? 0) > 0
+    ? (options.maxCycles as number)
     : null;
-  let status = { ...(options.initialStatus || {}) };
+  let status: PreviousMonitorStatus = { ...(options.initialStatus || {}) };
   let cycle = finiteNumber(status.cycle);
   let cyclesRun = 0;
-  let assessment = null;
+  let assessment: RiskAssessment | null = null;
 
   /* eslint-disable no-await-in-loop */
   for (;;) {
@@ -334,10 +431,10 @@ async function runPortfolioMonitorLoop(options = {}) {
     publishStatus({ status: 'polling', cycle }, { attempted: false });
     assessment = await runPortfolioMonitorCycle({
       previousStatus: status,
-      thresholds: options.thresholds,
+      thresholds: options.thresholds ?? DEFAULT_THRESHOLDS,
       fetchPortfolio,
       now: nowMs(),
-      portfolioScope: options.portfolioScope,
+      portfolioScope: options.portfolioScope ?? DEFAULT_PORTFOLIO_SCOPE,
     });
     const nextRunAt = once
       ? null
@@ -363,7 +460,7 @@ async function runPortfolioMonitorLoop(options = {}) {
   return { assessment, cycle, status };
 }
 
-async function commandPortfolioMonitor(args) {
+async function commandPortfolioMonitor(args: string[]) {
   const once = hasFlag(args, '--once');
   const intervalSecs = Math.max(5, numericOption(
     args,
@@ -399,7 +496,7 @@ async function commandPortfolioMonitor(args) {
   const thresholds = loadRiskThresholds(optionValue(args, '--risk-config', DEFAULT_RISK_CONFIG_PATH));
   let status = readPreviousStatus(statusPath);
 
-  const publishStatus = (patch, publication = {}) => {
+  const publishStatus = (patch: Record<string, unknown>, publication: { attempted?: boolean; clearTransient?: boolean } = {}) => {
     const persistedPatch = sanitizedStatusPatch(patch);
     if (publication.clearTransient) {
       delete status.error;
@@ -427,7 +524,7 @@ async function commandPortfolioMonitor(args) {
       // Monitoring publication must not change portfolio-monitor behavior.
     }
   };
-  const stop = (signal) => {
+  const stop = (signal: string) => {
     try { publishStatus({ status: 'stopped', stopped_signal: signal }, { attempted: false }); } catch (_) {}
     process.exit(0);
   };

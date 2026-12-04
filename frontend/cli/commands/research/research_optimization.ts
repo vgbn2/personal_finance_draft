@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { loadResearchConfig } = require('../../lib/research_config.js');
+const { loadResearchConfig } = require('../../lib/research_config.ts');
 const utils = require('../../lib/utils.ts');
 const {
   optionValue,
@@ -17,20 +17,25 @@ const {
 const { createProgress } = require('../../../tui/progress.ts');
 const {
   calculateRollingFeatureFrame,
-} = require('../../../../shared/lib/market/indicators.js');
+} = require('../../../../shared/lib/market/indicators.ts');
 const {
   filterFeatureFrame,
   splitFeatureFrame,
   runBacktest,
 } = require('../../../../shared/lib/strategy/backtest.ts');
-const { writeJson } = require('../../../../shared/lib/market/validation.js');
-const { loadUsableSources } = require('./research_sources.js');
-const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.js');
+const { writeJson } = require('../../../../shared/lib/market/validation.ts');
+const { loadUsableSources } = require('./research_sources.ts');
+const { findBackendBinary, STORAGE_TS_DIR } = require('../../../../shared/lib/runtime/paths.ts');
 const { runBackend } = require('../../../../backend/api/services/cli_executor_cache.ts');
 
 const researchConfig = loadResearchConfig();
 
-function buildOptimizationGrid(strategyMeta, args, periodOptionsFromStrategy, normalizeIndicatorFlags) {
+function buildOptimizationGrid(
+  strategyMeta: Record<string, any> | null,
+  args: string[],
+  periodOptionsFromStrategy: (meta: any, args: string[]) => Record<string, any>,
+  normalizeIndicatorFlags: (meta: any) => Record<string, boolean>,
+) {
   const gridConfig = researchConfig.optimization_grid || {};
   const basePeriods = periodOptionsFromStrategy(strategyMeta, args);
   const indicatorFlags = normalizeIndicatorFlags(strategyMeta);
@@ -60,15 +65,15 @@ function buildOptimizationGrid(strategyMeta, args, periodOptionsFromStrategy, no
   return { grid, basePeriods, indicatorFlags };
 }
 
-function renderOptimize(payload, strategyMeta = null) {
+function renderOptimize(payload: Record<string, any>, strategyMeta: Record<string, any> | null = null) {
   const line = '-'.repeat(72);
   const lines = [`\n=== OPTIMIZATION RESULTS ===`];
 
   lines.push(`Configurations Tested: ${payload.tested}`);
   lines.push(`Output: ${payload.output}`);
 
-  const toPct = (val) => val != null ? (val * 100).toFixed(2) + '%' : 'N/A';
-  const toNum = (val) => val != null ? val.toFixed(3) : 'N/A';
+  const toPct = (val: unknown) => (typeof val === 'number' && Number.isFinite(val)) ? (val * 100).toFixed(2) + '%' : 'N/A';
+  const toNum = (val: unknown) => (typeof val === 'number' && Number.isFinite(val)) ? val.toFixed(3) : 'N/A';
 
   if (!payload.winner || payload.winner === 'none') {
     lines.push(`\n[WINNER] None found.`);
@@ -81,7 +86,7 @@ function renderOptimize(payload, strategyMeta = null) {
   const signalBefore = Number(beforeParams.signal_period);
   const signalAfter = Number(payload.winner.signal_period);
 
-  const overfitFlag = (key, bVal, aVal) => {
+  const overfitFlag = (key: string, _bVal: unknown, _aVal: unknown) => {
     if (key === 'signal_period' && Number.isFinite(signalBefore) && Number.isFinite(signalAfter)
         && Math.abs(signalAfter - signalBefore) < 3 && signalAfter < signalBefore) {
       return 'MEDIUM ⚠';
@@ -92,7 +97,7 @@ function renderOptimize(payload, strategyMeta = null) {
   const COL = [18, 12, 12, 10, 14];
   const hdr = ['Param', 'Before', 'After', 'Delta', 'Overfit Risk'];
   const sep = COL.map((w) => '-'.repeat(w)).join(' ');
-  const row = (cells) => cells.map((c, i) => String(c ?? '').padEnd(COL[i])).join(' ');
+  const row = (cells: unknown[]) => cells.map((c, i) => String(c ?? '').padEnd(COL[i] ?? 12)).join(' ');
 
   lines.push(`\n[PARAMETER DELTA]`);
   lines.push(row(hdr));
@@ -151,13 +156,13 @@ function renderOptimize(payload, strategyMeta = null) {
   return lines.join('\n');
 }
 
-async function commandOptimize(args, helpers = {}) {
+async function commandOptimize(args: string[], helpers: Record<string, any> = {}) {
   const {
-    periodOptionsFromStrategy = require('./research.js').periodOptionsFromStrategy,
-    normalizeIndicatorFlags = require('./research.js').normalizeIndicatorFlags,
-    inferSnapshotFamily = require('./research.js').inferSnapshotFamily,
-    backtestDataQualityError = require('./research.js').backtestDataQualityError,
-    resolveStrategyPathInput = require('./research.js').resolveStrategyPathInput,
+    periodOptionsFromStrategy = require('./research.ts').periodOptionsFromStrategy,
+    normalizeIndicatorFlags = require('./research.ts').normalizeIndicatorFlags,
+    inferSnapshotFamily = require('./research.ts').inferSnapshotFamily,
+    backtestDataQualityError = require('./research.ts').backtestDataQualityError,
+    resolveStrategyPathInput = require('./research.ts').resolveStrategyPathInput,
   } = helpers;
 
   const output = optionValue(args, '--output', path.join(REPO_ROOT, 'data', 'models', 'latest_indicator_optimization.json'));
@@ -166,12 +171,12 @@ async function commandOptimize(args, helpers = {}) {
   let strategyMeta = null;
 
   if (!strategyPath && isRichTerminal() && !hasFlag(args, '--json')) {
-    const { readStrategyRegistry, inspectStrategyFile } = require('../strategies/strategy.js');
+    const { readStrategyRegistry, inspectStrategyFile } = require('../strategies/strategy.ts');
     const files = readStrategyRegistry();
     const strategies = files.map(inspectStrategyFile);
     if (strategies.length > 0) {
       console.log(`\n\x1b[1;36mOptimize Indicator Periods\x1b[0m`);
-      strategyPath = await promptSelect('Select strategy to optimize:', strategies.map(s => ({
+      strategyPath = await promptSelect('Select strategy to optimize:', strategies.map((s: any) => ({
         label: `${s.name} (${s.kind})`,
         value: s.path
       })));
@@ -179,7 +184,7 @@ async function commandOptimize(args, helpers = {}) {
   }
 
   if (strategyPath) {
-    const { inspectStrategyFile } = require('../strategies/strategy.js');
+    const { inspectStrategyFile } = require('../strategies/strategy.ts');
     strategyMeta = inspectStrategyFile(strategyPath);
   }
 
@@ -219,7 +224,7 @@ async function commandOptimize(args, helpers = {}) {
   const tailAlpha = numericOption(args, '--tail-alpha', defaults.tail_alpha || 0.05);
   const monteCarloRuns = numericOption(args, '--monte-carlo-runs', defaults.monte_carlo_runs || 200);
   const trainRatio = numericOption(args, '--train-ratio', defaults.train_ratio || 0.7);
-  const targetSymbol = optionValue(args, '--symbol', 'AAPL').split(',')[0].trim();
+  const targetSymbol = (optionValue(args, '--symbol', 'AAPL') ?? 'AAPL').split(',')[0]?.trim() || 'AAPL';
   const safeSymbol = targetSymbol.replace(/[^a-zA-Z0-9_]/g, '_');
   const targetTf = timeframe || '1d';
   const binaryFile = path.join(STORAGE_TS_DIR, `${safeSymbol}_${targetTf}.bin`);
@@ -265,16 +270,16 @@ async function commandOptimize(args, helpers = {}) {
       }
     } catch (err) {
       if (!hasFlag(args, '--json')) {
-        console.warn(`\x1b[90m[INFO] Native C++ optimizer notice: ${err.message}; using JS fallback.\x1b[0m`);
+        console.warn(`\x1b[90m[INFO] Native C++ optimizer notice: ${err instanceof Error ? err.message : String(err)}; using JS fallback.\x1b[0m`);
       }
     }
   }
 
   const { grid, basePeriods, indicatorFlags } = buildOptimizationGrid(strategyMeta, args, periodOptionsFromStrategy, normalizeIndicatorFlags);
 
-  let runs = [];
+  let runs: any[] = [];
   await withLoadingAnimation('Optimizing indicators', async () => {
-    runs = grid.map((periods) => {
+    runs = grid.map((periods: any) => {
       const frame = calculateRollingFeatureFrame(snapshot.sources, 2, periods);
       const filtered = filterFeatureFrame(frame, { timeframe, from, to });
       const split = splitFeatureFrame(filtered, trainRatio);
@@ -323,7 +328,7 @@ async function commandOptimize(args, helpers = {}) {
         overfit_warning,
         score: trainBacktest.metrics.net_return - trainBacktest.metrics.max_drawdown + (trainBacktest.metrics.expected_value * 10) - (overfit_warning ? 100 : 0), // Penalize overfitting
       };
-      }).sort((a, b) => b.score - a.score || b.net_return - a.net_return);
+      }).sort((a: any, b: any) => b.score - a.score || b.net_return - a.net_return);
   }, args);
   if (runs.length > 0 && runs[0].feature_count === 0) {
     const message = 'Optimization input has no usable features in the current slice. Refresh the cache with backfill or choose a different timeframe/strategy.';
@@ -381,21 +386,21 @@ async function commandOptimize(args, helpers = {}) {
   return 0;
 }
 
-async function commandEdgeDecay(args, helpers = {}) {
+async function commandEdgeDecay(args: string[], helpers: Record<string, any> = {}) {
   const {
-    resolveStrategyBacktestDefaults = require('./research.js').resolveStrategyBacktestDefaults,
-    resolveStrategyPathInput = require('./research.js').resolveStrategyPathInput,
-    inferSnapshotFamily = require('./research.js').inferSnapshotFamily,
-    symbolsFromArgs = require('./research.js').symbolsFromArgs,
-    periodOptionsFromStrategy = require('./research.js').periodOptionsFromStrategy,
-    filterFeatureFrameBySymbols = require('./research.js').filterFeatureFrameBySymbols,
+    resolveStrategyBacktestDefaults = require('./research.ts').resolveStrategyBacktestDefaults,
+    resolveStrategyPathInput = require('./research.ts').resolveStrategyPathInput,
+    inferSnapshotFamily = require('./research.ts').inferSnapshotFamily,
+    symbolsFromArgs = require('./research.ts').symbolsFromArgs,
+    periodOptionsFromStrategy = require('./research.ts').periodOptionsFromStrategy,
+    filterFeatureFrameBySymbols = require('./research.ts').filterFeatureFrameBySymbols,
   } = helpers;
 
-  let resolved;
+  let resolved: any;
   try {
     resolved = await resolveStrategyBacktestDefaults(args);
   } catch (error) {
-    printPayload({ error: error.message }, args);
+    printPayload({ error: error instanceof Error ? error.message : String(error) }, args);
     return 1;
   }
   args = resolved.args;
@@ -404,7 +409,7 @@ async function commandEdgeDecay(args, helpers = {}) {
   let strategyPath = resolveStrategyPathInput(optionValue(args, '--strategy', null));
   let strategyMeta = null;
   if (strategyPath) {
-    const { inspectStrategyFile } = require('../strategies/strategy.js');
+    const { inspectStrategyFile } = require('../strategies/strategy.ts');
     strategyMeta = inspectStrategyFile(strategyPath);
   }
 
@@ -438,7 +443,7 @@ async function commandEdgeDecay(args, helpers = {}) {
   const WINDOWS = [30, 90, 180, 365];
   const nowTs = Date.now();
 
-  const windows = [];
+  const windows: any[] = [];
   const _edgeProgress = createProgress('Edge decay analysis', WINDOWS.length + 1);
   for (const days of WINDOWS) {
     const fromIso = new Date(nowTs - days * 86400_000).toISOString();
@@ -465,7 +470,7 @@ async function commandEdgeDecay(args, helpers = {}) {
   const fullSharpe = fullEntry?.sharpe_ratio ?? 0;
   const recentSharpe = recentEntry?.sharpe_ratio ?? 0;
 
-  let decayScore;
+  let decayScore: number;
   if (fullSharpe <= 0) {
     decayScore = recentSharpe > 0 ? 1.2 : 0;
   } else {
@@ -495,8 +500,8 @@ async function commandEdgeDecay(args, helpers = {}) {
   if (hasFlag(args, '--json')) {
     printPayload(report, args);
   } else {
-    const col = (s, n) => String(s ?? '').padEnd(n);
-    const num = (v, d = 4) => (v == null ? 'n/a' : Number(v).toFixed(d)).padStart(9);
+    const col = (s: unknown, n: number) => String(s ?? '').padEnd(n);
+    const num = (v: unknown, d = 4) => (v == null ? 'n/a' : Number(v).toFixed(d)).padStart(9);
     console.log(`\n\x1b[1;36mEdge Decay Analysis – ${report.strategy}\x1b[0m`);
     console.log(`\x1b[90m${'─'.repeat(62)}\x1b[0m`);
     console.log(`  ${col('Window', 8)} ${col('Sharpe', 9)} ${col('Return', 9)} ${col('Win%', 7)} ${col('MaxDD', 9)} ${col('Trades', 7)}`);
@@ -515,7 +520,7 @@ async function commandEdgeDecay(args, helpers = {}) {
   return 0;
 }
 
-const { commandSweep } = require('./research_sweep.js');
+const { commandSweep } = require('./research_sweep.ts');
 
 module.exports = {
   buildOptimizationGrid,

@@ -10,10 +10,10 @@ const {
 } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../shared/lib/market/quote_router.ts');
 const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../shared/lib/strategy/backtest.ts');
-const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.js');
+const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../shared/lib/market/indicators.ts');
 const { compareModels, resolveModel } = require('../../../../shared/lib/ml/models.ts');
-const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson, writeTsIndex, readTsIndex, readTsIndexSince } = require('../../../../shared/lib/market/validation.js');
-const { rollupFromBase } = require('../data/data_rollup.js');
+const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson, writeTsIndex, readTsIndex, readTsIndexSince } = require('../../../../shared/lib/market/validation.ts');
+const { rollupFromBase } = require('../data/data_rollup.ts');
 const { parseTimeframeMs } = require('../../../../backend/scripts/data_ops/ingest_market_data/constants.ts');
 const { readCoverage } = require('../../../../shared/lib/market/coverage.ts');
 const { FAMILY_BASE_TIMEFRAME } = require('../../../../shared/lib/market/configured_universe.ts');
@@ -64,12 +64,78 @@ const {
   recordSubPositionEntry,
   recordSubPositionExit
 } = require('../../../../shared/lib/runtime/sub_positions_ledger.ts');
-const { STORAGE_DATA_DIR } = require('../../../../shared/lib/runtime/paths.js');
+const { STORAGE_DATA_DIR } = require('../../../../shared/lib/runtime/paths.ts');
 
-const { isAlpacaTradable } = require('../../../../shared/lib/brokers/alpaca_env.js');
+const { isAlpacaTradable } = require('../../../../shared/lib/brokers/alpaca_env.ts');
 
-const DEAD_STUB_TRACKER = new Map(); // strategyName -> { consecutiveZeroSignals, lastSignalAt, deadStub, flags: [] }
-const LOW_TF_DEAD_STUB_THRESHOLDS = {
+interface StrategyRecord {
+  name: string;
+  path: string;
+  model?: string;
+  universe?: string[];
+  broker?: string;
+  lane?: string;
+  family?: string;
+  kind?: string;
+  tier?: string;
+  tier_label?: string;
+  enabled?: boolean;
+  exists?: boolean;
+  ok?: boolean;
+  score?: number;
+  verdict?: string;
+  trust_state?: string;
+  grade?: string;
+  issues?: string[];
+  risk?: {
+    signal_threshold?: number;
+    risk_weight?: number;
+  };
+  indicator_periods?: {
+    return_fast?: number;
+    return_slow?: number;
+    volatility?: number;
+    rsi?: number;
+    atr?: number;
+    bollinger?: number;
+  };
+  [key: string]: unknown;
+}
+
+interface DeadStubEntry {
+  consecutiveZeroSignals: number;
+  lastSignalAt: string | null;
+  deadStub: boolean;
+  flags?: string[];
+}
+
+interface AuditStrategyStats {
+  totalPasses: number;
+  signalsGenerated: number;
+  deadStubFlags: number;
+  lastSignalAt: string | null;
+}
+
+interface StrategyTradeSignal {
+  symbol: string;
+  entry_time?: string;
+  entryTime?: string;
+  timestamp?: string;
+  entry?: number;
+  price?: number;
+  [key: string]: unknown;
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function setSuppressLogs(value: boolean): void {
+  (globalThis as { suppressLogs?: boolean }).suppressLogs = value;
+}
+
+const DEAD_STUB_TRACKER = new Map<string, DeadStubEntry>(); // strategyName -> { consecutiveZeroSignals, lastSignalAt, deadStub, flags: [] }
+const LOW_TF_DEAD_STUB_THRESHOLDS: Record<string, number> = {
   '1m': 120,  // 120 bars = 2h
   '5m': 120,  // 120 bars = 10h
   '15m': 120, // 120 bars = 30h
@@ -82,9 +148,9 @@ const LOW_TF_DEAD_STUB_THRESHOLDS = {
 const STRATEGY_AUDIT_LOG_PATH = path.join(STORAGE_DATA_DIR, 'logs', 'strategy_automation.jsonl');
 const STORAGE_TS_DIR = path.join(STORAGE_DATA_DIR, 'ts');
 
-const INGESTION_TTL_MAP = new Map(); // key: `${symbol}:${timeframe}` -> timestamp of last successful refresh
+const INGESTION_TTL_MAP = new Map<string, number>(); // key: `${symbol}:${timeframe}` -> timestamp of last successful refresh
 
-function maybeRollupIntraday(symbol, timeframe, sortedTimeframes, now) {
+function maybeRollupIntraday(symbol: string, timeframe: string, sortedTimeframes: string[], now: number): void {
   if (timeframe !== '1m' && timeframe !== '5m') return;
   const baseMs = parseTimeframeMs(timeframe) || 0;
   const higherTfs = sortedTimeframes.filter((tf) => (parseTimeframeMs(tf) || 0) > baseMs);
@@ -93,7 +159,7 @@ function maybeRollupIntraday(symbol, timeframe, sortedTimeframes, now) {
   higherTfs.forEach((htf) => INGESTION_TTL_MAP.set(`${symbol}:${htf}`, now));
 }
 
-async function refreshSymbolCandles(symbol, timeframe, sortedTimeframes, refreshDays, now) {
+async function refreshSymbolCandles(symbol: string, timeframe: string, sortedTimeframes: string[], refreshDays: number, now: number): Promise<void> {
   try {
     const coverage = readCoverage(STORAGE_TS_DIR, symbol, timeframe, now);
     const needsSeed = !coverage.exists || coverage.count < 25;
@@ -101,7 +167,7 @@ async function refreshSymbolCandles(symbol, timeframe, sortedTimeframes, refresh
 
     const rawCandles = await fetchYahooBaseCandles(symbol, timeframe, effectiveDays);
     if (!Array.isArray(rawCandles) || rawCandles.length === 0) return;
-    const sources = rawCandles.map((c) => ({
+    const sources = rawCandles.map((c: Record<string, any>) => ({
       symbol,
       timeframe,
       timestamp: new Date(c.timestamp || c.openTime || c.t || c.time).toISOString(),
@@ -117,11 +183,20 @@ async function refreshSymbolCandles(symbol, timeframe, sortedTimeframes, refresh
     INGESTION_TTL_MAP.set(`${symbol}:${timeframe}`, now);
     maybeRollupIntraday(symbol, timeframe, sortedTimeframes, now);
   } catch (err) {
-    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] Symbol refresh failed: ${err.message}`);
+    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] Symbol refresh failed: ${errorMessage(err)}`);
   }
 }
 
-function recordSubPositionTrade(tradeType, lastTrade, strategy, qty, currentPrice, strategyTimeframe, trust, signature) {
+function recordSubPositionTrade(
+  tradeType: string,
+  lastTrade: StrategyTradeSignal,
+  strategy: StrategyRecord,
+  qty: number,
+  currentPrice: number,
+  strategyTimeframe: string,
+  trust: { score?: number },
+  signature: string,
+): void {
   if (tradeType === 'buy') {
     try {
       recordSubPositionEntry({
@@ -136,7 +211,7 @@ function recordSubPositionTrade(tradeType, lastTrade, strategy, qty, currentPric
         submittedAt: new Date().toISOString(),
       });
     } catch (err) {
-      console.warn(`[SUB-POSITIONS] Warning: Could not record sub-position entry: ${err.message}`);
+      console.warn(`[SUB-POSITIONS] Warning: Could not record sub-position entry: ${errorMessage(err)}`);
     }
     return;
   }
@@ -149,12 +224,24 @@ function recordSubPositionTrade(tradeType, lastTrade, strategy, qty, currentPric
         { exitPrice: currentPrice, timeframe: strategyTimeframe, signature }
       );
     } catch (err) {
-      console.warn(`[SUB-POSITIONS] Warning: Could not record sub-position exit: ${err.message}`);
+      console.warn(`[SUB-POSITIONS] Warning: Could not record sub-position exit: ${errorMessage(err)}`);
     }
   }
 }
 
-function maybeRecordAlpacaPaperEntry(providerPaper, tradeType, lastTrade, qty, strategy, currentPrice, strategyTimeframe, reservation, signalId, receipt, runtimeOptions = {}) {
+function maybeRecordAlpacaPaperEntry(
+  providerPaper: boolean,
+  tradeType: string,
+  lastTrade: StrategyTradeSignal,
+  qty: number,
+  strategy: StrategyRecord,
+  currentPrice: number,
+  strategyTimeframe: string,
+  reservation: unknown,
+  signalId: string,
+  receipt: Record<string, any>,
+  runtimeOptions: Record<string, any> = {},
+): number {
   if (!providerPaper || tradeType !== 'buy') return 0;
   const { fetchAlpacaPositions, recordAlpacaEntry } = require('../../../../shared/lib/runtime/alpaca_bot_cycle.ts');
   if (!receipt?.order) {
@@ -165,7 +252,7 @@ function maybeRecordAlpacaPaperEntry(providerPaper, tradeType, lastTrade, qty, s
     paperProvider: true,
     runGatewayCommand: runtimeOptions.runGatewayCommand,
   });
-  const brokerPosition = brokerInventory.positions.find((position) => position.symbol === lastTrade.symbol);
+  const brokerPosition = brokerInventory.positions.find((position: { symbol: string }) => position.symbol === lastTrade.symbol);
   if (brokerInventory.status === 'confirmed' && brokerPosition && Number(receipt.order.filledQty) > 0) {
     // 1. What is it? Receipt symbol normalizer for maybeRecordAlpacaPaperEntry.
     // 2. What does it do? Maps TradeOrder.instrumentId to orderReceipt.symbol when symbol is absent.
@@ -197,7 +284,24 @@ function maybeRecordAlpacaPaperEntry(providerPaper, tradeType, lastTrade, qty, s
   return 0;
 }
 
-async function executeOrderForTrade(params) {
+async function executeOrderForTrade(params: {
+  tradeType: string;
+  lastTrade: StrategyTradeSignal;
+  qty: number;
+  broker: string | null;
+  isLive: boolean;
+  providerPaper: boolean;
+  perOrderMaxNotional: number;
+  strategy: StrategyRecord;
+  signature: string;
+  strategyTimeframe: string;
+  trust: { score?: number };
+  reservation: unknown;
+  signalId: string;
+  currentPrice: number;
+  runtimeOptions?: Record<string, any>;
+  commandTrade?: (args: string[], opts?: Record<string, any>) => Promise<any>;
+}) {
   const {
     tradeType,
     lastTrade,
@@ -216,7 +320,7 @@ async function executeOrderForTrade(params) {
     runtimeOptions,
   } = params;
 
-  const commandTrade = params.commandTrade || require('../trade/trade.js').commandTrade;
+  const commandTrade = params.commandTrade || require('../trade/trade.ts').commandTrade;
   const tradeArgs = [
     tradeType,
     lastTrade.symbol,
@@ -248,12 +352,12 @@ async function executeOrderForTrade(params) {
     added = maybeRecordAlpacaPaperEntry(providerPaper, tradeType, lastTrade, qty, strategy, currentPrice, strategyTimeframe, reservation, signalId, tradeResult, runtimeOptions);
   } catch (error) {
     if (reservation) updateAlpacaPaperEntryIntent(signalId, 'submitted');
-    console.warn(`[AUTOMATION] ${lastTrade.symbol} receipt attribution remains pending: ${error.message}`);
+    console.warn(`[AUTOMATION] ${lastTrade.symbol} receipt attribution remains pending: ${errorMessage(error)}`);
     return { ok: true, addedPositions: 0, pending: true };
   }
   return { ok: true, addedPositions: added, pending: added === 0 && providerPaper };
 }
-const TIMEFRAME_TTL_MS = {
+const TIMEFRAME_TTL_MS: Record<string, number> = {
   '1m': 50 * 1000,
   '5m': 4 * 60 * 1000,
   '15m': 12 * 60 * 1000,
@@ -264,10 +368,11 @@ const TIMEFRAME_TTL_MS = {
   '1w': 24 * 60 * 60 * 1000,
 };
 
-function shouldRefreshSymbolTimeframe(symbol, timeframe, now = Date.now(), tsDir = STORAGE_TS_DIR) {
+function shouldRefreshSymbolTimeframe(symbol: string, timeframe: string, now = Date.now(), tsDir = STORAGE_TS_DIR): boolean {
   const key = `${symbol}:${timeframe}`;
   const lastFetch = INGESTION_TTL_MAP.get(key);
-  const ttl = TIMEFRAME_TTL_MS[timeframe] || (parseTimeframeMs(timeframe) ? Math.floor(parseTimeframeMs(timeframe) * 0.8) : (60 * 1000));
+  const parsedMs = parseTimeframeMs(timeframe);
+  const ttl = TIMEFRAME_TTL_MS[timeframe] || (parsedMs ? Math.floor(parsedMs * 0.8) : (60 * 1000));
 
   if (lastFetch && (now - lastFetch < ttl)) {
     return false;
@@ -282,17 +387,17 @@ function shouldRefreshSymbolTimeframe(symbol, timeframe, now = Date.now(), tsDir
   return true;
 }
 
-async function applyOnnxPrediction(model, latestFeature) {
+async function applyOnnxPrediction(model: Record<string, any>, latestFeature: Record<string, any>): Promise<void> {
   if (model.family !== 'onnx' && model.status !== 'onnx_model') return;
   try {
     const { predict: onnxPredict } = require('../../../../shared/lib/ml/onnx_runner.ts');
     latestFeature._onnxPred = await onnxPredict(model.name, latestFeature);
   } catch (err) {
-    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] ONNX runner fallback: ${err.message}`);
+    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] ONNX runner fallback: ${errorMessage(err)}`);
   }
 }
 
-async function deriveLiveStrategySignal({ strategy, timeframe = '1d', threshold = 0.55 }) {
+async function deriveLiveStrategySignal({ strategy, timeframe = '1d', threshold = 0.55 }: { strategy: StrategyRecord; timeframe?: string; threshold?: number | string }) {
   const universe = Array.isArray(strategy.universe) ? strategy.universe : [];
   const tradeLogs = [];
   const model = resolveModel(strategy.model);
@@ -357,7 +462,7 @@ async function deriveLiveStrategySignal({ strategy, timeframe = '1d', threshold 
 
 const MAX_STRATEGY_AUDIT_LOG_BYTES = 5 * 1024 * 1024;
 
-function logStrategyAuditRecord(record) {
+function logStrategyAuditRecord(record: Record<string, unknown>): void {
   try {
     const dir = path.dirname(STRATEGY_AUDIT_LOG_PATH);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -367,11 +472,11 @@ function logStrategyAuditRecord(record) {
     const payload = JSON.stringify({ timestamp: new Date().toISOString(), ...record }) + '\n';
     fs.appendFileSync(STRATEGY_AUDIT_LOG_PATH, payload, 'utf8');
   } catch (err) {
-    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] Audit log record failed: ${err.message}`);
+    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] Audit log record failed: ${errorMessage(err)}`);
   }
 }
 
-function processAuditRow(line, cutoff, historyByStrategy) {
+function processAuditRow(line: string | Record<string, any>, cutoff: number, historyByStrategy: Map<string, AuditStrategyStats>): void {
   try {
     const row = typeof line === 'string' ? JSON.parse(line) : line;
     if (!row.strategy || !row.timestamp) return;
@@ -381,6 +486,7 @@ function processAuditRow(line, cutoff, historyByStrategy) {
       historyByStrategy.set(row.strategy, { totalPasses: 0, signalsGenerated: 0, deadStubFlags: 0, lastSignalAt: null });
     }
     const stats = historyByStrategy.get(row.strategy);
+    if (!stats) return;
     stats.totalPasses++;
     if (row.signals_count > 0) {
       stats.signalsGenerated += row.signals_count;
@@ -388,7 +494,7 @@ function processAuditRow(line, cutoff, historyByStrategy) {
     }
     if (row.dead_stub) stats.deadStubFlags++;
   } catch (err) {
-    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] Failed to parse audit log row: ${err.message}`);
+    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] Failed to parse audit log row: ${errorMessage(err)}`);
   }
 }
 
@@ -398,13 +504,13 @@ function scanDeadStubsFromLogs(lookbackHours = 24) {
     const content = fs.readFileSync(STRATEGY_AUDIT_LOG_PATH, 'utf8');
     const lines = content.split('\n').filter(Boolean);
     const cutoff = Date.now() - lookbackHours * 60 * 60 * 1000;
-    const historyByStrategy = new Map();
+    const historyByStrategy = new Map<string, AuditStrategyStats>();
 
     for (const line of lines) {
       processAuditRow(line, cutoff, historyByStrategy);
     }
 
-    const deadStubs = [];
+    const deadStubs: Array<{ strategy: string } & AuditStrategyStats> = [];
     for (const [name, stats] of historyByStrategy.entries()) {
       if (stats.totalPasses >= 10 && stats.signalsGenerated === 0) {
         deadStubs.push({ strategy: name, ...stats });
@@ -412,27 +518,27 @@ function scanDeadStubsFromLogs(lookbackHours = 24) {
     }
     return { deadStubs, summary: Object.fromEntries(historyByStrategy) };
   } catch (err) {
-    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] Failed to scan dead stubs: ${err.message}`);
+    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] Failed to scan dead stubs: ${errorMessage(err)}`);
     return { deadStubs: [], summary: {} };
   }
 }
 
-function getStrategyRegistryPath(options = {}) {
+function getStrategyRegistryPath(options: { registryPath?: string } = {}): string {
   return options.registryPath || path.join(REPO_ROOT, 'configs', 'trading', 'strategies.yaml');
 }
 
-function getStrategyDirectory(options = {}) {
+function getStrategyDirectory(options: { strategyDir?: string } = {}): string {
   return options.strategyDir || path.join(REPO_ROOT, 'configs', 'strategies');
 }
 
-function readStrategyRegistry(options = {}) {
+function readStrategyRegistry(options: { registryPath?: string } = {}): string[] {
   const registryPath = getStrategyRegistryPath(options);
   if (!fs.existsSync(registryPath)) {
     return [];
   }
   const text = fs.readFileSync(registryPath, 'utf8');
   const lines = text.split(/\r?\n/);
-  const files = [];
+  const files: string[] = [];
   let inRegistry = false;
   let inFiles = false;
   for (const rawLine of lines) {
@@ -448,7 +554,7 @@ function readStrategyRegistry(options = {}) {
     }
     if (inFiles) {
       const match = line.match(/^-\s+"?([^"]+)"?$/);
-      if (match) {
+      if (match && match[1]) {
         files.push(match[1]);
         continue;
       }
@@ -460,14 +566,14 @@ function readStrategyRegistry(options = {}) {
   return files;
 }
 
-function listStrategyFiles(options = {}) {
+function listStrategyFiles(options: { repoRoot?: string; strategyDir?: string } = {}): string[] {
   const repoRoot = options.repoRoot || REPO_ROOT;
   const strategyDir = getStrategyDirectory(options);
   if (!fs.existsSync(strategyDir)) {
     return [];
   }
-  const files = [];
-  function walk(dir) {
+  const files: string[] = [];
+  function walk(dir: string): void {
     const entries = fs.readdirSync(dir, { withFileTypes: true });
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
@@ -482,11 +588,11 @@ function listStrategyFiles(options = {}) {
   return files.sort((a, b) => a.localeCompare(b));
 }
 
-function syncStrategyRegistry(options = {}) {
+function syncStrategyRegistry(options: { dryRun?: boolean; registryPath?: string; repoRoot?: string; strategyDir?: string } = {}) {
   const registryFiles = readStrategyRegistry(options);
   const registrySet = new Set(registryFiles);
-  const discovered = [];
-  const skipped = [];
+  const discovered: string[] = [];
+  const skipped: Array<{ path: string; issues: string[] }> = [];
 
   for (const filePath of listStrategyFiles(options)) {
     if (registrySet.has(filePath)) continue;
@@ -514,9 +620,9 @@ function syncStrategyRegistry(options = {}) {
   };
 }
 
-function strategyRegistryReport() {
+function strategyRegistryReport(): { count: number; ok: boolean; strategies: StrategyRecord[] } {
   const files = readStrategyRegistry();
-  const strategies = files.map((filePath) => inspectStrategyFile(filePath)).map(decorateStrategyRecord);
+  const strategies = files.map((filePath) => inspectStrategyFile(filePath)).map(decorateStrategyRecord) as StrategyRecord[];
   return {
     count: strategies.length,
     ok: strategies.every((strategy) => strategy.ok),
@@ -535,7 +641,7 @@ function registeredStrategyOptions() {
     }));
 }
 
-function writeStrategyRegistry(files, options = {}) {
+function writeStrategyRegistry(files: string[], options: { registryPath?: string } = {}): void {
   const registryPath = getStrategyRegistryPath(options);
   const text = fs.readFileSync(registryPath, 'utf8');
   const base = text.replace(/\nregistry:\n(?:  .*\n?)*/m, '\n');
@@ -549,7 +655,7 @@ function writeStrategyRegistry(files, options = {}) {
   fs.writeFileSync(registryPath, `${base.trimEnd()}\n\n${registryBlock}`, 'utf8');
 }
 
-function toggleStrategyStatus(filePath) {
+function toggleStrategyStatus(filePath: string): boolean {
   const absolutePath = path.isAbsolute(filePath) ? filePath : path.join(REPO_ROOT, filePath);
   if (!fs.existsSync(absolutePath)) return false;
   let text = fs.readFileSync(absolutePath, 'utf8');
@@ -577,7 +683,7 @@ const {
   reconcileAutomationInventory,
 } = require('./automation_guard.ts');
 
-function reserveAlpacaPaperEntry({ signalId, requestedNotional, perOrderMaxNotional, dailyMaxNotional }) {
+function reserveAlpacaPaperEntry({ signalId, requestedNotional, perOrderMaxNotional, dailyMaxNotional }: { signalId: string; requestedNotional: number; perOrderMaxNotional: number; dailyMaxNotional: number }) {
     if (!acquireLock(alpacaBotState.LOCK_PATH)) {
         return { ok: false, reason: 'alpaca_paper_cycle_lock_held' };
     }
@@ -603,7 +709,7 @@ function reserveAlpacaPaperEntry({ signalId, requestedNotional, perOrderMaxNotio
     }
 }
 
-function updateAlpacaPaperEntryIntent(signalId, status) {
+function updateAlpacaPaperEntryIntent(signalId: string, status: string): boolean {
     if (!acquireLock(alpacaBotState.LOCK_PATH)) return false;
     try {
         const state = alpacaBotState.loadState();
@@ -615,8 +721,8 @@ function updateAlpacaPaperEntryIntent(signalId, status) {
     }
 }
 
-async function fallbackBacktestSignal(strategy, strategyTimeframe, thresholdToUse, universeArgs) {
-  const { commandBacktest } = require('../research/research.js');
+async function fallbackBacktestSignal(strategy: StrategyRecord, strategyTimeframe: string, thresholdToUse: string, universeArgs: string[]) {
+  const { commandBacktest } = require('../research/research.ts');
   try {
     return await commandBacktest([
       '--strategy', strategy.path,
@@ -629,13 +735,13 @@ async function fallbackBacktestSignal(strategy, strategyTimeframe, thresholdToUs
       ...universeArgs,
     ]);
   } catch (err) {
-    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] Fallback backtest failed: ${err.message}`);
+    if (process.env.SOVEREIGN_DEBUG) console.warn(`[AUTOMATION] Fallback backtest failed: ${errorMessage(err)}`);
     return null;
   }
 }
 
-async function obtainStrategyReport(strategy, strategyTimeframe, thresholdToUse, universeArgs) {
-  global.suppressLogs = true;
+async function obtainStrategyReport(strategy: StrategyRecord, strategyTimeframe: string, thresholdToUse: string, universeArgs: string[]) {
+  setSuppressLogs(true);
   try {
     return await deriveLiveStrategySignal({
       strategy,
@@ -643,14 +749,14 @@ async function obtainStrategyReport(strategy, strategyTimeframe, thresholdToUse,
       threshold: thresholdToUse,
     });
   } catch (err) {
-    console.warn(`[AUTOMATION] Fast-path signal derivation error for ${strategy.name}: ${err.message}. Falling back to backtest.`);
+    console.warn(`[AUTOMATION] Fast-path signal derivation error for ${strategy.name}: ${errorMessage(err)}. Falling back to backtest.`);
     return await fallbackBacktestSignal(strategy, strategyTimeframe, thresholdToUse, universeArgs);
   } finally {
-    global.suppressLogs = false;
+    setSuppressLogs(false);
   }
 }
 
-async function runAutomationPass(args, strategiesOverride = null) {
+async function runAutomationPass(args: string[], strategiesOverride: StrategyRecord[] | null = null) {
     const settings = loadRuntimeSettings();
     const isLive = hasFlag(args, '--live');
     const providerPaper = hasFlag(args, '--paper-provider');
@@ -659,7 +765,7 @@ async function runAutomationPass(args, strategiesOverride = null) {
     const executionEnabled = isLive || providerPaper || Boolean(broker);
     const refreshDays = numericOption(args, '--refresh-days', 2);
     const minTrustScore = numericOption(args, '--min-trust-score', 70);
-    const refreshGroups = new Map();
+    const refreshGroups = new Map<string, Set<string>>();
 
     // Review existing tracked positions for a target/stop/age exit BEFORE
     // looking for new entries -- same ordering as the Polymarket bot cycle.
@@ -668,7 +774,7 @@ async function runAutomationPass(args, strategiesOverride = null) {
     if (exitResult.sellsExecuted) {
         console.log(`[\x1b[1;33mEXIT\x1b[0m] Closed ${exitResult.sellsExecuted} position(s) on target/stop/age.`);
     }
-    (exitResult.errors || []).forEach((e) => console.warn(`[AUTOMATION] Exit check: ${e}`));
+    (exitResult.errors || []).forEach((e: unknown) => console.warn(`[AUTOMATION] Exit check: ${e}`));
     if (inventory.blocked) {
         console.warn('[AUTOMATION] Entry scan blocked because position or broker inventory truth is unavailable.');
         return { ok: false, blocked: true, reason: inventory.reason };
@@ -680,10 +786,10 @@ async function runAutomationPass(args, strategiesOverride = null) {
     let openPositionCount = inventory.openPositionCount;
     const maxOpenPositions = inventory.maxOpenPositions;
 
-    const onSkipLive = (strategy, reason) => {
+    const onSkipLive = (strategy: StrategyRecord, reason: string) => {
         console.log(`[AUTOMATION] ${strategy.name || strategy.path} skipped: not_live_eligible (${reason}).`);
     };
-    let targetStrategies;
+    let targetStrategies: StrategyRecord[];
     if (strategiesOverride) {
         targetStrategies = selectAutomationStrategies(strategiesOverride, { isLive, onSkip: onSkipLive });
     } else {
@@ -737,12 +843,12 @@ async function runAutomationPass(args, strategiesOverride = null) {
     console.log(`[\x1b[36m${new Date().toLocaleTimeString()}\x1b[0m] [AUTOMATION] Scanning ${targetStrategies.length} strategies... (Mode: ${modeLabel})`);
     
     // 1. Collect all symbols needed, grouped by timeframe
-    targetStrategies.forEach(s => {
+    targetStrategies.forEach((s) => {
         const universe = Array.isArray(s.universe) ? s.universe : [];
         const timeframe = resolveStrategyTimeframe(s, args);
         if (!refreshGroups.has(timeframe)) refreshGroups.set(timeframe, new Set());
         const bucket = refreshGroups.get(timeframe);
-        universe.forEach(sym => bucket.add(sym));
+        if (bucket) universe.forEach((sym) => bucket.add(sym));
     });
 
     // 2. Fetch latest data in batches per timeframe:
@@ -756,8 +862,8 @@ async function runAutomationPass(args, strategiesOverride = null) {
 
     const now = Date.now();
     for (const timeframe of sortedTimeframes) {
-        const symbols = refreshGroups.get(timeframe);
-        const list = [...symbols].filter(sym => shouldRefreshSymbolTimeframe(sym, timeframe, now, STORAGE_TS_DIR));
+        const symbols = refreshGroups.get(timeframe) || new Set<string>();
+        const list = [...symbols].filter((sym) => shouldRefreshSymbolTimeframe(sym, timeframe, now, STORAGE_TS_DIR));
         if (list.length === 0) continue;
 
         console.log(`[AUTOMATION] Refreshing ${list.length} symbols for ${timeframe}...`);
@@ -767,16 +873,16 @@ async function runAutomationPass(args, strategiesOverride = null) {
     }
 
     // 3. For each strategy, generate signal and check threshold
-    const { commandBacktest } = require('../research/research.js');
-    const { commandTrade, fetchBalance } = require('../trade/trade.js');
+    const { commandBacktest } = require('../research/research.ts');
+    const { commandTrade, fetchBalance } = require('../trade/trade.ts');
 
    
     console.log(`[AUTOMATION] Fetching portfolio balance for dynamic sizing...`);
-    const balanceObj = await fetchBalance(isLive, broker).catch(err => {
+    const balanceObj = await fetchBalance(isLive, broker).catch((err: unknown) => {
         if (isLive) {
-            throw new Error(`Critical: Failed to fetch balance in LIVE mode: ${err.message}`);
+            throw new Error(`Critical: Failed to fetch balance in LIVE mode: ${errorMessage(err)}`);
         }
-        console.warn(`\x1b[1;33m[WARNING]\x1b[0m Failed to fetch balance: ${err.message}. Using $100,000 baseline.`);
+        console.warn(`\x1b[1;33m[WARNING]\x1b[0m Failed to fetch balance: ${errorMessage(err)}. Using $100,000 baseline.`);
         return { EQUITY: 100000 };
     });
     const totalEquity = balanceObj.EQUITY || balanceObj.USD || 100000;
@@ -802,7 +908,7 @@ async function runAutomationPass(args, strategiesOverride = null) {
         if (!DEAD_STUB_TRACKER.has(strategy.name)) {
             DEAD_STUB_TRACKER.set(strategy.name, { consecutiveZeroSignals: 0, lastSignalAt: null, deadStub: false });
         }
-        const tracker = DEAD_STUB_TRACKER.get(strategy.name);
+        const tracker = DEAD_STUB_TRACKER.get(strategy.name)!;
 
         const tradeList = Array.isArray(report?.trade_logs) ? report.trade_logs : (Array.isArray(report?.trades) ? report.trades : []);
         const hasValidTrades = tradeList.length > 0;
@@ -846,7 +952,7 @@ async function runAutomationPass(args, strategiesOverride = null) {
             // Freshness check: Signal must be within the last bar's timeframe
             const signalTs = new Date(signalTime).getTime();
             const now = Date.now();
-            const timeframeToMs = {
+            const timeframeToMs: Record<string, number> = {
                 '5m': 5 * 60 * 1000,
                 '15m': 15 * 60 * 1000,
                 '30m': 30 * 60 * 1000,
@@ -969,7 +1075,7 @@ async function runAutomationPass(args, strategiesOverride = null) {
     }
 }
 
-async function runAutomatedStrategies(args) {
+async function runAutomatedStrategies(args: string[]) {
     const settings = loadRuntimeSettings();
     const providerPaper = hasFlag(args, '--paper-provider');
     const broker = optionValue(args, '--broker', null);
@@ -1014,7 +1120,7 @@ async function runAutomatedStrategies(args) {
                     console.warn(`[\x1b[1;31mDEAD_STUB_SCAN\x1b[0m] Found ${audit.deadStubs.length} chronic dead stub strategies in last 24h: ${audit.deadStubs.map(s => `${s.strategy} (${s.totalPasses} passes, 0 signals)`).join(', ')}`);
                 }
             } catch (error) {
-                console.error(`[AUTOMATION] Pass failed: ${error.message}`);
+                console.error(`[AUTOMATION] Pass failed: ${errorMessage(error)}`);
             }
             if (maxPasses === 0 || passes < maxPasses) {
                 setTimeout(loop, intervalMs);
@@ -1028,14 +1134,17 @@ async function runAutomatedStrategies(args) {
 }
 // ------------------------------------------
 
-function groupStrategiesHierarchically(strategies) {
-  const groups = {};
+function groupStrategiesHierarchically(strategies: StrategyRecord[]): Record<string, Record<string, StrategyRecord[]>> {
+  const groups: Record<string, Record<string, StrategyRecord[]>> = {};
   strategies.forEach((s) => {
     const lane = laneDisplayLabel(s.lane);
     const family = String(s.family || s.kind || 'uncategorized').toUpperCase();
     if (!groups[lane]) groups[lane] = {};
-    if (!groups[lane][family]) groups[lane][family] = [];
-    groups[lane][family].push(s);
+    const laneGroup = groups[lane];
+    if (laneGroup) {
+      if (!laneGroup[family]) laneGroup[family] = [];
+      laneGroup[family].push(s);
+    }
   });
   return groups;
 }
@@ -1126,7 +1235,7 @@ async function interactiveStrategyWizard() {
   return { path: outputPath, name: slug };
 }
 
-async function commandStrategy(args) {
+async function commandStrategy(args: string[]): Promise<number> {
   const subcommand = args[0];
 
   if (!subcommand || subcommand === 'list' || subcommand === 'interactive') {
@@ -1138,13 +1247,13 @@ async function commandStrategy(args) {
     }
 
     const groups = groupStrategiesHierarchically(report.strategies);
-    const choices = [];
+    const choices: Array<Record<string, unknown>> = [];
 
     const laneOrder = ['Single Asset', 'Portfolio Optimization'];
     laneOrder.filter((lane) => groups[lane]).concat(Object.keys(groups).filter((lane) => !laneOrder.includes(lane)).sort()).forEach((lane) => {
-      const families = groups[lane];
+      const families = groups[lane] || {};
       Object.keys(families).sort().forEach((family) => {
-        const groupItems = families[family];
+        const groupItems = families[family] || [];
         choices.push({
           label: `--- ${family} (${groupItems.length} strategies) ---`,
           value: `__FAMILY_HEADER:${lane}:${family}`,
@@ -1195,7 +1304,7 @@ async function commandStrategy(args) {
       return 0;
     }
 
-    const finalPaths = [...new Set(selected.filter((value) => !String(value).startsWith('__')))];
+    const finalPaths = [...new Set((selected as string[]).filter((value) => !String(value).startsWith('__')))];
     if (finalPaths.length === 0) return 0;
 
     const action = await promptSelect(`Action for ${finalPaths.length} selected strategies:`, [
@@ -1213,14 +1322,14 @@ async function commandStrategy(args) {
         console.log(`  - ${p}: ${newState ? '\x1b[32mENABLED\x1b[0m' : '\x1b[90mDISABLED\x1b[0m'}`);
       }
     } else if (action === 'backtest') {
-      const { commandBacktest } = require('../research/research.js');
+      const { commandBacktest } = require('../research/research.ts');
       for (const p of finalPaths) {
         console.log(`\n\x1b[1;33m>>> Executing backtest: ${p}\x1b[0m`);
         await commandBacktest(['--strategy', p, '--allow-degraded']);
       }
     } else if (action === 'auto_pass') {
       // Temporarily override enabled status in memory to run only selected
-      const allStrategies = readStrategyRegistry().map(inspectStrategyFile);
+      const allStrategies: StrategyRecord[] = readStrategyRegistry().map(inspectStrategyFile);
       const selectedStrategies = allStrategies.filter(s => finalPaths.includes(s.path));
       
       console.log(`\n\x1b[1;35m>>> Running automated pass for ${selectedStrategies.length} selected strategies...\x1b[0m`);
@@ -1291,7 +1400,7 @@ async function commandStrategy(args) {
     return 1;
   }
   const output = optionValue(args, '--output', path.join(REPO_ROOT, 'configs', 'strategies', `${slugifyStrategyName(name)}.yaml`));
-  const universe = (optionValue(args, '--universe', 'SPY,QQQ') || '').split(',').map((item) => item.trim()).filter(Boolean);
+  const universe = (optionValue(args, '--universe', 'SPY,QQQ') || '').split(',').map((item: string) => item.trim()).filter(Boolean);
   const payload = buildStrategyPlan(name, {
     kind: optionValue(args, '--kind', 'momentum'),
     model: optionValue(args, '--model', 'cnn_v3'),
@@ -1317,7 +1426,7 @@ async function commandStrategy(args) {
  * Validate / Sync Registry picker, then delegates to commandStrategy.
  * Direct CLI calls (e.g. `sovereign strategy list`) pass through untouched.
  */
-async function commandStrategyMenu(args) {
+async function commandStrategyMenu(args: string[]): Promise<number> {
   if (args.length > 0) return commandStrategy(args);
 
   // In-pane (non-interactive, e.g. the dashboard's piped child) can't drive the
@@ -1326,14 +1435,14 @@ async function commandStrategyMenu(args) {
   // matching how prop-firms/run render a read-only summary in the same context.
   if (!isRichTerminal()) return commandStrategy(['list']);
 
-  global.suppressLogs = true;
+  setSuppressLogs(true);
   const action = await promptSelect('Strategy:', [
     { label: 'New', value: 'new' },
     { label: 'List', value: 'list' },
     { label: 'Validate', value: 'validate' },
     { label: 'Sync Registry', value: 'sync' },
   ]);
-  global.suppressLogs = false;
+  setSuppressLogs(false);
 
   if (!action) return 0;
   return commandStrategy([action]);
@@ -1344,16 +1453,16 @@ async function commandStrategyMenu(args) {
  * Set Active / Inspect Profile picker, then delegates to commandPropFirmProfiles.
  * Direct CLI calls (e.g. `sovereign prop-firms show <id>`) pass through untouched.
  */
-async function commandPropFirmMenu(args) {
+async function commandPropFirmMenu(args: string[]): Promise<number> {
   if (args.length > 0) return commandPropFirmProfiles(args);
 
-  global.suppressLogs = true;
+  setSuppressLogs(true);
   const action = await promptSelect('Prop Firm:', [
     { label: 'Profiles', value: 'list' },
     { label: 'Set Active', value: 'set-active' },
     { label: 'Inspect Profile', value: 'show' },
   ]);
-  global.suppressLogs = false;
+  setSuppressLogs(false);
 
   if (!action) return 0;
   return commandPropFirmProfiles([action]);

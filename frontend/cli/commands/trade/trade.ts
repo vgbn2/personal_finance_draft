@@ -1,14 +1,14 @@
 const path = require('node:path');
 const A = require('../../../../shared/lib/ui/ansi.ts');
-const { verifyPin, requireAuth } = require('../../lib/auth.js');
+const { verifyPin, requireAuth } = require('../../lib/auth.ts');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const utils = require('../../lib/utils.ts');
 const { pickAssets } = require('../../../tui/asset_picker.ts');
-const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/brokers/capabilities.js');
+const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/brokers/capabilities.ts');
 const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
 const { loadSettings } = require('../../../../shared/lib/settings/user_settings.ts');
-const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../shared/lib/runtime/backend_bridge.js');
+const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../shared/lib/runtime/backend_bridge.ts');
 const {
   pageText,
   promptSelect,
@@ -25,7 +25,7 @@ const {
 
 // buildTradeGatewayLaunch is imported from shared/lib/runtime/backend_bridge (canonical location)
 
-const tradePolymarket = require('./trade_polymarket.js');
+const tradePolymarket = require('./trade_polymarket.ts');
 const {
   polymarketHistoryPayload,
   runPolymarketArchiveIngest,
@@ -64,7 +64,7 @@ const {
   commandMt5Doctor,
   commandMt5Connect,
   commandMt5Bridge,
-} = require('./trade_mt5.js');
+} = require('./trade_mt5.ts');
 
 /**
  * Returns the help text for the Trade Desk.
@@ -88,7 +88,7 @@ function tradeDeskText() {
 /**
  * Fetches the current portfolio balance from the gateway.
  */
-async function fetchBalance(live = false, broker = null) {
+async function fetchBalance(live = false, broker: string | null = null) {
   const payload = runGatewayCommand(['balance', ...(live ? ['--live'] : []), ...(broker ? ['--broker', broker] : []), '--json']);
   if (!payload.ok) {
     throw new Error(payload.error || 'Failed to fetch balance');
@@ -96,7 +96,7 @@ async function fetchBalance(live = false, broker = null) {
   return payload;
 }
 
-function currentFavoriteSymbols() {
+function currentFavoriteSymbols(): string[] {
   try {
     const settings = loadSettings();
     return Array.isArray(settings.favorite_symbols) ? settings.favorite_symbols : [];
@@ -105,7 +105,7 @@ function currentFavoriteSymbols() {
   }
 }
 
-function renderFavoriteSymbolsList(symbols = []) {
+function renderFavoriteSymbolsList(symbols: string[] = []) {
   return [
     A.B_CYAN + 'Favourite Symbols' + A.RESET,
     A.GRAY + '='.repeat(72) + A.RESET,
@@ -145,7 +145,7 @@ async function fetchAggregatePortfolio() {
  * Interactively prompts for trade arguments.
  */
 async function promptTradeDeskArgs() {
-  global.suppressLogs = true;
+  (global as Record<string, unknown>).suppressLogs = true;
   process.stdout.write(A.CLR_ALL + A.HOME);
 
   while (true) {
@@ -159,7 +159,7 @@ async function promptTradeDeskArgs() {
       { label: 'Cancel', value: 'cancel' },
     ]);
 
-    global.suppressLogs = false;
+    (global as Record<string, unknown>).suppressLogs = false;
 
     if (action === 'cancel') {
       return null;
@@ -226,7 +226,7 @@ async function promptTradeDeskArgs() {
   }
 }
 
-function buildTradeArgsFromActionFlag(args) {
+function buildTradeArgsFromActionFlag(args: string[]) {
   if (!hasFlag(args, '--action')) return args;
   const action = optionValue(args, '--action', 'balance');
   let rest = args;
@@ -247,7 +247,26 @@ function buildTradeArgsFromActionFlag(args) {
 /**
  * Handles the 'trade' command.
  */
-function printFormattedPosition(pos) {
+interface TradeSubPosition {
+  source?: string;
+  strategy_id?: string;
+  submittedAt?: string | number;
+  quantity: number;
+  averagePrice: number;
+  marketValue: number;
+  unrealizedPl: number;
+}
+
+interface TradePosition {
+  symbol: string;
+  quantity: number;
+  averagePrice: number;
+  marketValue: number;
+  unrealizedPl: number;
+  subPositions?: TradeSubPosition[];
+}
+
+function printFormattedPosition(pos: TradePosition) {
   const pnlColor = (pos.unrealizedPl >= 0) ? '\x1b[1;32m' : '\x1b[1;31m';
   const pnlSign = pos.unrealizedPl >= 0 ? '+' : '';
   console.log(`\x1b[1m${pos.symbol.padEnd(6)}\x1b[0m | Total Qty: \x1b[33m${pos.quantity}\x1b[0m | Avg: $${Number(pos.averagePrice).toFixed(2)} | Value: $${Number(pos.marketValue).toFixed(2)} | P&L: ${pnlColor}${pnlSign}$${Number(pos.unrealizedPl).toFixed(2)}\x1b[0m`);
@@ -265,7 +284,7 @@ function printFormattedPosition(pos) {
   console.log('');
 }
 
-function commandTradePositions(args) {
+function commandTradePositions(args: string[]) {
   try {
     const isLive = hasFlag(args, '--live');
     const isJson = hasFlag(args, '--json');
@@ -285,7 +304,7 @@ function commandTradePositions(args) {
     }
 
     console.log('\n\x1b[1;36m=== ACTIVE POSITIONS & MULTI-STRATEGY ATTRIBUTION ===\x1b[0m\n');
-    const positions = payload.positions || [];
+    const positions = (payload.positions || []) as TradePosition[];
     if (positions.length === 0) {
       console.log('No active positions held.');
       return 0;
@@ -296,12 +315,12 @@ function commandTradePositions(args) {
     }
     return 0;
   } catch (err) {
-    console.error(`[ERROR] ${err.message}`);
+    console.error(`[ERROR] ${err instanceof Error ? err.message : String(err)}`);
     return 1;
   }
 }
 
-async function authorizeLiveTradePin(args) {
+async function authorizeLiveTradePin(args: string[]) {
   const expectedPin = process.env.SOVEREIGN_TRADE_PIN;
   const providedPin = optionValue(args, '--pin', null);
   if (!expectedPin) {
@@ -330,7 +349,7 @@ async function authorizeLiveTradePin(args) {
   return null;
 }
 
-async function commandTrade(args, options = {}) {
+async function commandTrade(args: string[], options: { receipt?: boolean } = {}) {
   args = buildTradeArgsFromActionFlag(args);
   const subcommand = args[0];
 
@@ -358,7 +377,7 @@ async function commandTrade(args, options = {}) {
           console.log(JSON.stringify(balance, null, 2));
           return 0;
       } catch (err) {
-          console.error(`[ERROR] ${err.message}`);
+          console.error(`[ERROR] ${err instanceof Error ? err.message : String(err)}`);
           return 1;
       }
   }
@@ -369,7 +388,7 @@ async function commandTrade(args, options = {}) {
         console.log(JSON.stringify(portfolio, null, 2));
         return 0;
     } catch (err) {
-        console.error(`[ERROR] ${err.message}`);
+        console.error(`[ERROR] ${err instanceof Error ? err.message : String(err)}`);
         return 1;
     }
   }
@@ -447,7 +466,7 @@ async function commandTrade(args, options = {}) {
       const payload = JSON.parse(output.slice(firstBrace, lastBrace + 1));
       return { ...payload, ok: result.status === 0 && payload.ok !== false, exit_code: result.status };
     } catch (error) {
-      return { ok: false, error: `Gateway returned invalid JSON: ${error.message}`, exit_code: result.status };
+      return { ok: false, error: `Gateway returned invalid JSON: ${error instanceof Error ? error.message : String(error)}`, exit_code: result.status };
     }
   }
   return result.status ?? 0;
@@ -457,17 +476,17 @@ async function commandTrade(args, options = {}) {
  * Auto-trade execution loop. Delegates to strategy automation engine.
  * Belongs in Execution, not Strategy Management.
  */
-async function commandAutoTrade(args) {
+async function commandAutoTrade(args: string[]) {
   const gate = featureGate('ai_agent_trading', { surface: 'Auto-trade loop' });
   if (!gate.ok) {
     printPayload({ ok: false, type: 'feature_gate', feature_flag: gate.flag, reason: gate.reason, hint: gate.hint }, args);
     return 1;
   }
-  const { runAutomatedStrategies } = require('../strategies/strategy.js');
+  const { runAutomatedStrategies } = require('../strategies/strategy.ts');
   return runAutomatedStrategies(args);
 }
 
-async function commandAgent(args) {
+async function commandAgent(args: string[]) {
   const gate = featureGate('multi_agent_research', { surface: 'AI agent' });
   if (!gate.ok) {
     printPayload({ ok: false, type: 'feature_gate', feature_flag: gate.flag, reason: gate.reason, hint: gate.hint }, args);
@@ -498,7 +517,7 @@ async function commandAgent(args) {
 /**
  * Handles the 'bot' command — thin shell into the gateway bot commands.
  */
-async function commandBot(args) {
+async function commandBot(args: string[]) {
   const sub = args[0] || 'status';
   const submitsOrder = sub === 'cycle' || sub === 'run' || sub === 'sell';
   if (submitsOrder && process.env.LIVE_TRADING === 'true' && !hasFlag(args, '--live')) {

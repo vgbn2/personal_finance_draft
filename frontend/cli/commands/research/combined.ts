@@ -12,7 +12,7 @@ const { optionValue, printPayload } = require('../../lib/utils.ts');
 const ENGINE_CONFIG_PATH = path.join(REPO_ROOT, 'configs', 'analysis', 'combined_assets.json');
 const MARKET_CONFIG_PATH = path.join(REPO_ROOT, 'configs', 'markets', 'data_sources.yaml');
 
-function readJson(filePath, fallback) {
+function readJson<T>(filePath: string, fallback: T): T {
   try {
     return JSON.parse(fs.readFileSync(filePath, 'utf8'));
   } catch {
@@ -28,6 +28,14 @@ async function buildCachedCombinedResearch({
   snapshotPath = DEFAULT_SNAPSHOT,
   marketConfigPath = MARKET_CONFIG_PATH,
   engineConfigPath = ENGINE_CONFIG_PATH,
+}: {
+  assetId?: string;
+  decisionAt?: string;
+  timeframes?: string;
+  tsDir?: string;
+  snapshotPath?: string;
+  marketConfigPath?: string;
+  engineConfigPath?: string;
 } = {}) {
   const decisionMs = Date.parse(decisionAt);
   if (!assetId || !String(assetId).includes(':') || !Number.isFinite(decisionMs)) {
@@ -41,7 +49,7 @@ async function buildCachedCombinedResearch({
 
   const marketConfig = await loadMarketConfig(marketConfigPath);
   const inventory = inventoryMarketConfig(marketConfig);
-  const matches = inventory.assets.filter((asset) => asset.asset_id === assetId);
+  const matches = inventory.assets.filter((asset: any) => asset.asset_id === assetId);
   if (matches.length !== 1) {
     return rejectedEnvelope({
       assetId,
@@ -51,7 +59,7 @@ async function buildCachedCombinedResearch({
     });
   }
   const asset = matches[0];
-  const conflict = inventory.identity_conflicts.find((item) => item.asset_id === assetId);
+  const conflict = inventory.identity_conflicts.find((item: any) => item.asset_id === assetId);
   if (conflict) {
     return rejectedEnvelope({
       assetId,
@@ -78,14 +86,14 @@ async function buildCachedCombinedResearch({
     }],
   });
   const technicalRow = technical.ok && Array.isArray(technical.rows)
-    ? technical.rows.find((row) => row.symbol === asset.provider_ids.legacy_symbol)
+    ? technical.rows.find((row: any) => row.symbol === asset.provider_ids.legacy_symbol)
     : null;
 
-  const snapshot = readJson(snapshotPath, {});
+  const snapshot = readJson<Record<string, any>>(snapshotPath, {});
   const macroRecords = Array.isArray(snapshot.sources)
-    ? snapshot.sources.filter((row) => row && (row.family === 'macro' || row.family === 'pmi'))
+    ? snapshot.sources.filter((row: any) => row && (row.family === 'macro' || row.family === 'pmi'))
     : [];
-  const engineConfig = readJson(engineConfigPath, { policy_version: 'exact-asset-v1', assets: {} });
+  const engineConfig = readJson<Record<string, any>>(engineConfigPath, { policy_version: 'exact-asset-v1', assets: {} });
 
   return composeCombinedExactAsset({
     asset,
@@ -97,7 +105,7 @@ async function buildCachedCombinedResearch({
   });
 }
 
-async function commandCombined(args) {
+async function commandCombined(args: string[]) {
   const result = await buildCachedCombinedResearch({
     assetId: optionValue(args, '--asset-id', ''),
     decisionAt: optionValue(args, '--decision-at', new Date().toISOString()),

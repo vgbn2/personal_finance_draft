@@ -7,8 +7,37 @@ const utils = require('../../lib/utils.ts');
 const { hasFlag, numericOption, optionValue, printPayload } = utils;
 const { promptSelect, promptText, promptConfirm } = require('../../../tui/index.ts');
 
-async function runBackfillLoop(intervalMin, opts = {}) {
-  const { commandMassBackfill } = require('../data/data.js');
+interface RunLoopTick {
+  iteration: number;
+}
+
+type LoopStarter = (
+  name: string,
+  fn: (tick: RunLoopTick) => Promise<unknown>,
+  intervalMs: number,
+  opts?: { continueOnError?: boolean },
+) => unknown;
+
+interface RunPaperLoopOptions {
+  once?: boolean;
+  strategy?: string;
+  sizingMode?: string | null;
+  size?: string | number | null;
+  stopPrice?: string | number | null;
+  maxPositionUsd?: string | number | null;
+  minTrustScore?: number;
+  paperMaxNotional?: number | null;
+  paperDailyMaxNotional?: number | null;
+  allowedTimeframes?: string | null;
+  settings?: Record<string, any>;
+  args?: string[];
+  startLoop?: LoopStarter;
+  waitForShutdown?: boolean;
+  runAutomatedStrategies?: (args: string[]) => Promise<unknown>;
+}
+
+async function runBackfillLoop(intervalMin: number, opts: { once?: boolean } = {}) {
+  const { commandMassBackfill } = require('../data/data.ts');
   const effectiveIntervalMin = Math.max(1, Number(intervalMin) || 1440);
   const intervalMs = effectiveIntervalMin * 60 * 1000;
 
@@ -21,7 +50,7 @@ async function runBackfillLoop(intervalMin, opts = {}) {
   installShutdownHandlers();
   console.log(`[run backfill] Starting loop every ${effectiveIntervalMin} min. Ctrl+C to stop.`);
 
-  startLoop('backfill', async ({ iteration }) => {
+  startLoop('backfill', async ({ iteration }: RunLoopTick) => {
     console.log(`[backfill] #${iteration} — ${new Date().toISOString()}`);
     await commandMassBackfill(['--days', '7', '--concurrency', '3']);
   }, intervalMs, { continueOnError: true });
@@ -31,13 +60,13 @@ async function runBackfillLoop(intervalMin, opts = {}) {
   return 0;
 }
 
-function resolvePaperBotInterval(intervalMin, settings) {
+function resolvePaperBotInterval(intervalMin: number | null | undefined, settings?: Record<string, any>) {
   return resolveBotInterval({ requestedMinutes: intervalMin, settings });
 }
 
-function buildPaperRunArgs(options = {}) {
+function buildPaperRunArgs(options: RunPaperLoopOptions = {}) {
   const args = ['paper-run', '--strategy', options.strategy || 'low_prob_dip', '--json'];
-  const mappings = [
+  const mappings: Array<[string, string | number | null | undefined]> = [
     ['--sizing-mode', options.sizingMode],
     ['--size', options.size],
     ['--stop-price', options.stopPrice],
@@ -49,7 +78,7 @@ function buildPaperRunArgs(options = {}) {
   return args;
 }
 
-function buildAlpacaPaperStrategyArgs(options = {}) {
+function buildAlpacaPaperStrategyArgs(options: RunPaperLoopOptions = {}) {
   const args = [
     '--once',
     '--paper-provider',
@@ -68,7 +97,7 @@ function buildAlpacaPaperStrategyArgs(options = {}) {
   return args;
 }
 
-function buildMt5StrategyArgs(options = {}) {
+function buildMt5StrategyArgs(options: RunPaperLoopOptions = {}) {
   const args = [
     '--once',
     '--broker', 'mt5',
@@ -81,10 +110,10 @@ function buildMt5StrategyArgs(options = {}) {
   return args;
 }
 
-async function runPaperBotLoop(intervalMin, opts = {}) {
+async function runPaperBotLoop(intervalMin: number | null | undefined, opts: RunPaperLoopOptions = {}) {
   const intervalPolicy = resolvePaperBotInterval(intervalMin, opts.settings);
   const effectiveIntervalMin = intervalPolicy.effective_interval_min;
-  const { commandPolymarket } = require('../trade/trade.js');
+  const { commandPolymarket } = require('../trade/trade.ts');
   const { checkAndCloseResolvedPositions } = require('../../../../backend/execution/src/polymarket/index.ts');
   const intervalMs = effectiveIntervalMin * 60 * 1000;
   const strategy = opts.strategy || 'low_prob_dip';
@@ -112,7 +141,7 @@ async function runPaperBotLoop(intervalMin, opts = {}) {
   }
 
   const start = opts.startLoop || startLoop;
-  start('paper_bot', async ({ iteration }) => {
+  start('paper_bot', async ({ iteration }: RunLoopTick) => {
     const currentSettings = opts.settings || loadRuntimeSettings();
     const currentGate = featureGate('bot_autopilot', { settings: currentSettings, surface: 'Paper bot loop' });
     if (!currentGate.ok) {
@@ -129,9 +158,9 @@ async function runPaperBotLoop(intervalMin, opts = {}) {
   return 0;
 }
 
-async function runAlpacaPaperLoop(intervalMin, opts = {}) {
+async function runAlpacaPaperLoop(intervalMin: number, opts: RunPaperLoopOptions = {}) {
   const runStrategies = opts.runAutomatedStrategies
-    || require('../strategies/strategy.js').runAutomatedStrategies;
+    || require('../strategies/strategy.ts').runAutomatedStrategies;
   const settings = opts.settings || loadRuntimeSettings();
 
   const initialGate = featureGate('bot_autopilot', {
@@ -166,7 +195,7 @@ async function runAlpacaPaperLoop(intervalMin, opts = {}) {
   }
 
   const start = opts.startLoop || startLoop;
-  start('alpaca_paper_bot', async ({ iteration }) => {
+  start('alpaca_paper_bot', async ({ iteration }: RunLoopTick) => {
     const currentSettings = opts.settings || loadRuntimeSettings();
     const currentGate = featureGate('bot_autopilot', { settings: currentSettings, surface: 'Alpaca Paper bot loop' });
     if (!currentGate.ok) {
@@ -182,9 +211,9 @@ async function runAlpacaPaperLoop(intervalMin, opts = {}) {
   return 0;
 }
 
-async function runMt5BotLoop(intervalMin, opts = {}) {
+async function runMt5BotLoop(intervalMin: number, opts: RunPaperLoopOptions = {}) {
   const runStrategies = opts.runAutomatedStrategies
-    || require('../strategies/strategy.js').runAutomatedStrategies;
+    || require('../strategies/strategy.ts').runAutomatedStrategies;
   const settings = opts.settings || loadRuntimeSettings();
 
   const gate = featureGate('bot_autopilot', {
@@ -216,7 +245,7 @@ async function runMt5BotLoop(intervalMin, opts = {}) {
   console.log(`[run bot mt5] Starting MT5 automation loop every ${effectiveIntervalMin} min. Ctrl+C to stop.`);
 
   const start = opts.startLoop || startLoop;
-  start('mt5_bot', async ({ iteration }) => {
+  start('mt5_bot', async ({ iteration }: RunLoopTick) => {
     console.log(`[mt5_bot] #${iteration} — ${new Date().toISOString()}`);
     return await runStrategies(strategyArgs);
   }, intervalMs, { continueOnError: true });
@@ -225,7 +254,7 @@ async function runMt5BotLoop(intervalMin, opts = {}) {
   return 0;
 }
 
-async function commandRunBot(args) {
+async function commandRunBot(args: string[]) {
   const botSub = args[0] || 'paper';
   const botArgs = args.slice(1);
 
@@ -297,7 +326,7 @@ async function commandRunBot(args) {
   return 1;
 }
 
-async function commandRun(args) {
+async function commandRun(args: string[]) {
   const sub = args[0] || 'status';
   const rest = args.slice(1);
 
@@ -339,8 +368,8 @@ async function commandRun(args) {
     const autoBackfill = settings.feature_flags.auto_backfill === true || explicitBackfill;
     const once = hasFlag(rest, '--once');
 
-    const { commandPolymarket } = require('../trade/trade.js');
-    const { commandMassBackfill } = require('../data/data.js');
+    const { commandPolymarket } = require('../trade/trade.ts');
+    const { commandMassBackfill } = require('../data/data.ts');
 
     installShutdownHandlers();
     console.log(`[run all] ${botGate.ok ? `paper_bot every ${intervalBotMin} min` : 'paper_bot disabled'}` + (autoBackfill ? `, backfill every ${intervalBackfillMin} min` : ', backfill disabled'));
@@ -353,7 +382,7 @@ async function commandRun(args) {
         stopPrice: optionValue(rest, '--stop-price', null),
         maxPositionUsd: optionValue(rest, '--max-position-usd', null),
       });
-      startLoop('paper_bot', async ({ iteration }) => {
+      startLoop('paper_bot', async ({ iteration }: RunLoopTick) => {
         console.log(`[paper_bot] #${iteration} — ${new Date().toISOString()}`);
         await commandPolymarket(paperArgs);
       }, intervalBotMin * 60 * 1000, { continueOnError: true });
@@ -365,7 +394,7 @@ async function commandRun(args) {
       // Forward-gap only: a 7-day window keeps each tick light (the ingest layer
       // fetches only the gap from latest-cached forward), so the timer never pulls
       // full history. Disabled by default — toggle via the auto_backfill flag.
-      startLoop('backfill', async ({ iteration }) => {
+      startLoop('backfill', async ({ iteration }: RunLoopTick) => {
         console.log(`[backfill] #${iteration} — ${new Date().toISOString()}`);
         await commandMassBackfill(['--days', '7', '--concurrency', '3']);
       }, intervalBackfillMin * 60 * 1000, { continueOnError: true });
@@ -395,50 +424,50 @@ async function commandRun(args) {
  * prompting for the same parameters the old flag-driven menu items exposed,
  * then delegates to commandRun. Direct CLI calls pass through untouched.
  */
-async function commandRunnerMenu(args) {
+async function commandRunnerMenu(args: string[]) {
   if (args.length > 0) return commandRun(args);
 
-  global.suppressLogs = true;
+  (global as Record<string, unknown>).suppressLogs = true;
   const action = await promptSelect('Persistent Runners:', [
     { label: 'Loop Status (all active runners)', value: 'status' },
     { label: 'Start Paper Bot (Polymarket)', value: 'paper' },
     { label: 'Start Auto-Backfill Loop', value: 'backfill' },
     { label: 'Start All Runners (bot + backfill)', value: 'all' },
   ]);
-  global.suppressLogs = false;
+  (global as Record<string, unknown>).suppressLogs = false;
   if (!action) return 0;
 
   if (action === 'status') return commandRun(['status']);
 
   if (action === 'paper') {
-    global.suppressLogs = true;
+    (global as Record<string, unknown>).suppressLogs = true;
     const interval = await promptText('Interval (minutes):', '1');
     const strategy = await promptSelect('Strategy:', [
       { label: 'low_prob_dip', value: 'low_prob_dip' },
       { label: 'mean_revert', value: 'mean_revert' },
     ]);
     const once = await promptConfirm('Run once only?');
-    global.suppressLogs = false;
+    (global as Record<string, unknown>).suppressLogs = false;
     const runArgs = ['bot', 'paper', '--interval', interval || '1', '--strategy', strategy || 'low_prob_dip'];
     if (once) runArgs.push('--once');
     return commandRun(runArgs);
   }
 
   if (action === 'backfill') {
-    global.suppressLogs = true;
+    (global as Record<string, unknown>).suppressLogs = true;
     const interval = await promptText('Interval (minutes):', '1440');
     const once = await promptConfirm('Run once only?');
-    global.suppressLogs = false;
+    (global as Record<string, unknown>).suppressLogs = false;
     const runArgs = ['backfill', '--interval', interval || '1440'];
     if (once) runArgs.push('--once');
     return commandRun(runArgs);
   }
 
   if (action === 'all') {
-    global.suppressLogs = true;
+    (global as Record<string, unknown>).suppressLogs = true;
     const intervalBot = await promptText('Bot interval (minutes):', '1');
     const intervalBackfill = await promptText('Backfill interval (minutes):', '1440');
-    global.suppressLogs = false;
+    (global as Record<string, unknown>).suppressLogs = false;
     return commandRun(['all', '--interval-bot', intervalBot || '1', '--interval-backfill', intervalBackfill || '1440']);
   }
 

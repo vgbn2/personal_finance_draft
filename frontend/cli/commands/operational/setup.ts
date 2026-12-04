@@ -5,12 +5,47 @@ const A = require('../../../../shared/lib/ui/ansi.ts');
 const utils = require('../../lib/utils.ts');
 const { pageText, printPayload, hasFlag, optionValue } = utils;
 const { promptSelect, promptText } = require('../../../tui/index.ts');
-const { promptPassword } = require('../../lib/auth.js');
-const { listBrokers, getBrokerSpec, buildBrokerReport } = require('../../../../shared/lib/brokers/index.js');
-const { upsertEnvFile, getEnvValue } = require('../../../../shared/lib/brokers/common.js');
-const { redactedSettings, runAlpacaPaperAuthDiagnostic } = require('../../../../shared/lib/brokers/alpaca_paper_auth_diagnostic.js');
+const { promptPassword } = require('../../lib/auth.ts');
+const { listBrokers, getBrokerSpec, buildBrokerReport } = require('../../../../shared/lib/brokers/index.ts');
+const { upsertEnvFile, getEnvValue } = require('../../../../shared/lib/brokers/common.ts');
+const { redactedSettings, runAlpacaPaperAuthDiagnostic } = require('../../../../shared/lib/brokers/alpaca_paper_auth_diagnostic.ts');
 
-function scanTrackedFilesForSecrets(values) {
+interface SetupFieldReport {
+  key: string;
+  label: string;
+  present?: boolean;
+  secret?: boolean;
+  value?: unknown;
+}
+
+interface SetupBrokerReport {
+  ok: boolean;
+  broker: string;
+  display_name?: string;
+  env_path?: string;
+  host?: string | null;
+  mode?: string | null;
+  missing?: string[];
+  fields?: SetupFieldReport[];
+  notes?: string[];
+  reachability?: { attempted?: boolean; ok?: boolean | null; reason?: string };
+}
+
+interface SetupBrokerField {
+  key: string;
+  label: string;
+  secret?: boolean;
+  aliases?: string[];
+}
+
+interface SetupBrokerSpec {
+  broker: string;
+  displayName?: string;
+  fields: SetupBrokerField[];
+  setupDefaults?: (env: NodeJS.ProcessEnv, values: Record<string, string>) => Record<string, string>;
+}
+
+function scanTrackedFilesForSecrets(values: Record<string, unknown>) {
   const candidates = Object.entries(values || {})
     .filter(([, value]) => value && String(value).trim().length >= 8)
     .map(([key, value]) => ({ key, value: String(value).trim() }));
@@ -19,7 +54,7 @@ function scanTrackedFilesForSecrets(values) {
     return { ok: true, hits: [], scanned: 0 };
   }
 
-  const hits = [];
+  const hits: Array<{ key: string; count: number }> = [];
   for (const candidate of candidates) {
     const result = spawnSync('git', ['grep', '-nF', candidate.value, '--', '.'], {
       cwd: utils.REPO_ROOT,
@@ -39,7 +74,7 @@ function scanTrackedFilesForSecrets(values) {
   };
 }
 
-function renderSetupSummary(report, dryRun) {
+function renderSetupSummary(report: SetupBrokerReport, dryRun: boolean) {
   const lines = [
     `${A.B_CYAN}${report.display_name || report.broker}${A.RESET} ${dryRun ? A.muted('(dry run)') : ''}`,
     A.GRAY + '='.repeat(72) + A.RESET,
@@ -70,17 +105,17 @@ function renderSetupSummary(report, dryRun) {
   return lines.join('\n');
 }
 
-function parseKeyValue(pair) {
+function parseKeyValue(pair: string | undefined) {
   const equalsIndex = pair ? pair.indexOf('=') : -1;
-  if (equalsIndex <= 0) return null;
+  if (equalsIndex <= 0 || !pair) return null;
   const key = pair.slice(0, equalsIndex).trim();
   return key ? { key, value: pair.slice(equalsIndex + 1) } : null;
 }
 
-function collectOverrides(args) {
-  const overrides = {};
+function collectOverrides(args: string[]) {
+  const overrides: Record<string, string> = {};
   for (let i = 0; i < args.length; i += 1) {
-    const token = args[i];
+    const token = args[i] ?? '';
     if (token === '--set' && i + 1 < args.length) {
       const parsed = parseKeyValue(args[i + 1]);
       if (parsed) overrides[parsed.key] = parsed.value;
@@ -95,28 +130,28 @@ function collectOverrides(args) {
   return overrides;
 }
 
-async function promptForBrokerField(field, currentValue) {
-  global.suppressLogs = true;
+async function promptForBrokerField(field: SetupBrokerField, currentValue: string | null) {
+  (global as Record<string, unknown>).suppressLogs = true;
   const fallback = currentValue || '';
   const value = field.secret
     ? await promptPassword(`${field.label}:`)
     : await promptText(`${field.label}:`, fallback);
-  global.suppressLogs = false;
+  (global as Record<string, unknown>).suppressLogs = false;
   if (value === undefined || value === null || String(value).trim() === '') {
     return fallback || null;
   }
   return String(value).trim();
 }
 
-async function collectBrokerValues(spec, args) {
+async function collectBrokerValues(spec: SetupBrokerSpec, args: string[]) {
   const overrides = collectOverrides(args);
-  const values = {};
+  const values: Record<string, string> = {};
   const interactive = !hasFlag(args, '--json') && process.stdout.isTTY;
 
   for (const field of spec.fields) {
     const current = getEnvValue(process.env, [field.key, ...(field.aliases || [])]);
     if (overrides[field.key] !== undefined) {
-      values[field.key] = overrides[field.key];
+      values[field.key] = overrides[field.key] as string;
       continue;
     }
     if (current !== null && !interactive) {
@@ -134,8 +169,8 @@ async function collectBrokerValues(spec, args) {
   return values;
 }
 
-async function commandBrokerSetup(args, brokerName) {
-  const spec = getBrokerSpec(brokerName);
+async function commandBrokerSetup(args: string[], brokerName: string) {
+  const spec = getBrokerSpec(brokerName) as SetupBrokerSpec | null;
   if (!spec) {
     printPayload({ ok: false, error: `Unknown broker: ${brokerName}` }, args);
     return 1;
@@ -143,7 +178,7 @@ async function commandBrokerSetup(args, brokerName) {
   const dryRun = hasFlag(args, '--dry-run');
   const envPath = optionValue(args, '--env-path') || optionValue(args, '--env-file') || path.join(utils.REPO_ROOT, '.env');
   const values = await collectBrokerValues(spec, args);
-  const updates = {};
+  const updates: Record<string, string> = {};
   for (const field of spec.fields) {
     const value = values[field.key];
     if (value !== undefined && value !== null && String(value).trim() !== '') {
@@ -184,7 +219,7 @@ async function commandBrokerSetup(args, brokerName) {
   return finalReport.ok ? 0 : 1;
 }
 
-async function commandSetup(args) {
+async function commandSetup(args: string[]) {
   if (hasFlag(args, '--doctor')) {
     return commandDoctor(['--deep', ...args.filter((arg) => arg !== '--doctor')]);
   }
@@ -203,27 +238,28 @@ async function commandSetup(args) {
     return 1;
   }
 
-  const options = listBrokers().map((name) => {
-    const spec = getBrokerSpec(name);
+  const options = (listBrokers() as string[]).map((name) => {
+    const spec = getBrokerSpec(name) as SetupBrokerSpec;
     return { label: spec.displayName || spec.broker, value: spec.broker };
   });
   if (!process.stdout.isTTY) {
     printPayload({ ok: false, error: 'Select a broker: ' + listBrokers().join(', ') }, args);
     return 1;
   }
-  global.suppressLogs = true;
+  (global as Record<string, unknown>).suppressLogs = true;
   const selection = await promptSelect('Broker to configure:', options);
-  global.suppressLogs = false;
+  (global as Record<string, unknown>).suppressLogs = false;
   return commandBrokerSetup(args, selection);
 }
 
-async function commandDoctor(args) {
+async function commandDoctor(args: string[]) {
   if (hasFlag(args, '--deep') || args[0] === 'deep' || args[0] === 'system') {
-    let runSystemDoctor, renderDoctorTerminal;
+    let runSystemDoctor: (opts: { deep: boolean; noNetwork: boolean }) => Promise<any>;
+    let renderDoctorTerminal: ((payload: any) => string) | undefined;
     try {
       ({ runSystemDoctor, renderDoctorTerminal } = require('./system_doctor.ts'));
     } catch (err) {
-      console.error(`Deep system diagnostics failed to load: ${err.message}`);
+      console.error(`Deep system diagnostics failed to load: ${err instanceof Error ? err.message : String(err)}`);
       return 1;
     }
     const noNetwork = hasFlag(args, '--no-network');
@@ -267,8 +303,8 @@ async function commandDoctor(args) {
       node: process.version,
       platform: process.platform,
       repo_root: utils.REPO_ROOT,
-      cli_entry: path.join(utils.REPO_ROOT, 'frontend', 'cli', 'sovereign_cli.js'),
-      gateway_launcher: fs.existsSync(path.join(utils.REPO_ROOT, 'frontend', 'cli', 'lib', 'run_trade_gateway.js')),
+      cli_entry: path.join(utils.REPO_ROOT, 'frontend', 'cli', 'sovereign_cli.ts'),
+      gateway_launcher: fs.existsSync(path.join(utils.REPO_ROOT, 'frontend', 'cli', 'lib', 'run_trade_gateway.ts')),
       package_json: fs.existsSync(path.join(utils.REPO_ROOT, 'package.json')),
       node_modules: fs.existsSync(path.join(utils.REPO_ROOT, 'node_modules')),
     };
@@ -316,14 +352,14 @@ async function commandDoctor(args) {
 
   const probeNetwork = !hasFlag(args, '--no-network');
   const broker = args[0] && getBrokerSpec(args[0]) ? args[0] : null;
-  const targets = broker ? [broker] : listBrokers();
-  const reports = [];
-  const scanValues = {};
+  const targets = (broker ? [broker] : listBrokers()) as string[];
+  const reports: SetupBrokerReport[] = [];
+  const scanValues: Record<string, string> = {};
 
   for (const name of targets) {
-    const spec = getBrokerSpec(name);
+    const spec = getBrokerSpec(name) as SetupBrokerSpec | null;
     if (!spec) continue;
-    const report = buildBrokerReport(name, process.env);
+    const report = buildBrokerReport(name, process.env) as SetupBrokerReport;
     for (const field of report.fields || []) {
       if (!field.secret) continue;
       const rawValue = getEnvValue(process.env, [field.key, ...(spec.fields.find((candidate) => candidate.key === field.key)?.aliases || [])]);
@@ -332,7 +368,7 @@ async function commandDoctor(args) {
       }
     }
     if (probeNetwork && report.host) {
-      report.reachability = await require('../../../../shared/lib/brokers/common.js').probeUrl(report.host);
+      report.reachability = await require('../../../../shared/lib/brokers/common.ts').probeUrl(report.host);
     } else {
       report.reachability = { attempted: false, ok: null, reason: 'skipped' };
     }
@@ -342,7 +378,7 @@ async function commandDoctor(args) {
   const secretScan = scanTrackedFilesForSecrets(scanValues);
 
   const payload = {
-    ok: reports.every((report) => report.ok && (report.reachability.ok !== false)),
+    ok: reports.every((report) => report.ok && (report.reachability?.ok !== false)),
     env_path: path.join(utils.REPO_ROOT, '.env'),
     node: process.version,
     platform: process.platform,

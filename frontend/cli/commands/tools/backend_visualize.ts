@@ -1,10 +1,40 @@
 'use strict';
 const utils = require('../../lib/utils.ts');
 const { optionValue, hasFlag, DEFAULT_HISTORY } = utils;
-const { readSnapshot, readTsIndex } = require('../../../../shared/lib/market/validation.js');
-const { DEFAULT_TS_DIR } = require('../data/data_rollup.js');
+const { readSnapshot, readTsIndex } = require('../../../../shared/lib/market/validation.ts');
+const { DEFAULT_TS_DIR } = require('../data/data_rollup.ts');
 
-function sigmaPrediction(sigmas, bandwidth, currentPrice) {
+interface SigmaPrediction {
+  direction: string;
+  confidence: number;
+  reason: string;
+  sigmas: number;
+}
+
+interface SigmaBar {
+  symbol?: string;
+  timeframe?: string;
+  timestamp?: string | number;
+  close: number;
+}
+
+interface SigmaState {
+  bars: number;
+  closes: number[];
+  mean: number;
+  stddev: number;
+  currentPrice: number;
+  prevPrice: number;
+  sigmas: number;
+  upper: number;
+  lower: number;
+  bandwidth: number;
+  position: number;
+  lastTimestamp?: string | number | undefined;
+  prediction: SigmaPrediction;
+}
+
+function sigmaPrediction(sigmas: number, bandwidth: number, currentPrice: number): SigmaPrediction {
   const absS = Math.abs(sigmas);
   const bwPct = bandwidth / (currentPrice || 1);
 
@@ -27,19 +57,19 @@ function sigmaPrediction(sigmas, bandwidth, currentPrice) {
   return { direction, confidence: Number(confidence.toFixed(3)), reason, sigmas: Number(sigmas.toFixed(4)) };
 }
 
-function computeSigmaState(symbol, timeframe, windowSize) {
-  const tsBars = readTsIndex(DEFAULT_TS_DIR, symbol, timeframe);
-  let bars;
+function computeSigmaState(symbol: string, timeframe: string, windowSize: number): SigmaState | null {
+  const tsBars = readTsIndex(DEFAULT_TS_DIR, symbol, timeframe) as SigmaBar[] | null;
+  let bars: SigmaBar[];
   if (tsBars && tsBars.length > 0) {
     bars = tsBars.filter(s => typeof s.close === 'number' && isFinite(s.close));
   } else {
-    const snapshot = readSnapshot(DEFAULT_HISTORY);
+    const snapshot = readSnapshot(DEFAULT_HISTORY) as { sources?: SigmaBar[] } | null;
     if (!snapshot) return null;
     bars = (snapshot.sources || []).filter(s =>
       s.symbol === symbol &&
       (!s.timeframe || s.timeframe === timeframe) &&
       typeof s.close === 'number' && isFinite(s.close)
-    ).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
+    ).sort((a, b) => ((a.timestamp ?? '') < (b.timestamp ?? '') ? -1 : 1));
   }
 
   if (bars.length < windowSize) return null;
@@ -48,23 +78,32 @@ function computeSigmaState(symbol, timeframe, windowSize) {
   const closes = recent.map(s => s.close);
   const mean = closes.reduce((a, b) => a + b, 0) / closes.length;
   const stddev = Math.sqrt(closes.map(x => (x - mean) ** 2).reduce((a, b) => a + b, 0) / closes.length);
-  const currentPrice = closes[closes.length - 1];
+  const currentPrice = closes[closes.length - 1] ?? 0;
   const prevPrice = closes[closes.length - 2] ?? currentPrice;
   const sigmas = (currentPrice - mean) / (stddev || 1);
   const upper = mean + 2 * stddev;
   const lower = mean - 2 * stddev;
   const bandwidth = upper - lower;
   const position = bandwidth > 0 ? (currentPrice - lower) / bandwidth : 0.5;
+  const lastBar = bars[bars.length - 1];
 
   return {
     bars: bars.length, closes, mean, stddev, currentPrice, prevPrice,
     sigmas, upper, lower, bandwidth, position,
-    lastTimestamp: bars[bars.length - 1].timestamp,
+    lastTimestamp: lastBar?.timestamp,
     prediction: sigmaPrediction(sigmas, bandwidth, currentPrice),
   };
 }
 
-function renderSigmaFrame(symbol, timeframe, windowSize, state, pollIntervalSec, nextRefreshIn, tickCount) {
+function renderSigmaFrame(
+  symbol: string,
+  timeframe: string,
+  windowSize: number,
+  state: SigmaState,
+  pollIntervalSec: number,
+  nextRefreshIn: number,
+  tickCount: number,
+) {
   const A_ESC = '\x1b';
   const CYAN = `${A_ESC}[1;36m`;
   const BOLD = `${A_ESC}[1m`;
@@ -142,7 +181,7 @@ function renderSigmaFrame(symbol, timeframe, windowSize, state, pollIntervalSec,
   return buf;
 }
 
-function visualLineCount(buf) {
+function visualLineCount(buf: string) {
   const cols = process.stdout.columns || 80;
   const stripped = buf.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
   const lines = stripped.split('\n');
@@ -154,9 +193,9 @@ function visualLineCount(buf) {
   return count;
 }
 
-async function runBackendVisualize(args = []) {
-  let symbol = optionValue(args, '--symbol', null);
-  let timeframe = optionValue(args, '--timeframe', '1d');
+async function runBackendVisualize(args: string[] = []) {
+  let symbol = optionValue(args, '--symbol', null) as string | null;
+  let timeframe = String(optionValue(args, '--timeframe', '1d'));
   let windowSize = parseInt(optionValue(args, '--window', '20'), 10) || 20;
   const pollSec = Math.max(5, parseInt(optionValue(args, '--interval', '30'), 10) || 30);
   const noPoll = hasFlag(args, '--no-poll');
@@ -168,14 +207,15 @@ async function runBackendVisualize(args = []) {
   }
 
   if (!symbol) return { ok: false, error: 'No symbol provided. Use --symbol or the interactive picker.' };
+  const resolvedSymbol = symbol;
 
   // Initial compute
-  let state = computeSigmaState(symbol, timeframe, windowSize);
+  let state = computeSigmaState(resolvedSymbol, timeframe, windowSize);
   if (!state) {
     try {
       const { ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
-      await ingestMarketData({ symbols: [symbol], timeframes: [timeframe] });
-      state = computeSigmaState(symbol, timeframe, windowSize);
+      await ingestMarketData({ symbols: [resolvedSymbol], timeframes: [timeframe] });
+      state = computeSigmaState(resolvedSymbol, timeframe, windowSize);
     } catch {
       // Ingest fallback failed or offline
     }
@@ -183,18 +223,18 @@ async function runBackendVisualize(args = []) {
   if (!state) {
     const snap = readSnapshot(DEFAULT_HISTORY);
     if (!snap) return { ok: false, error: 'No cache data found. Run a backfill first.' };
-    return { ok: false, error: `Insufficient data for ${symbol} on ${timeframe} (need ${windowSize}+ bars).` };
+    return { ok: false, error: `Insufficient data for ${resolvedSymbol} on ${timeframe} (need ${windowSize}+ bars).` };
   }
 
   // One-shot mode (no TTY or --no-poll)
   if (noPoll || !utils.isRichTerminal()) {
     const { renderSigmaSparkline } = require('../../../tui/index.ts');
     const { currentPrice, mean, stddev, sigmas, prediction } = state;
-    console.log(`\n\x1b[1;36mSigma Bands — ${symbol} (${timeframe}, BB${windowSize})\x1b[0m`);
+    console.log(`\n\x1b[1;36mSigma Bands — ${resolvedSymbol} (${timeframe}, BB${windowSize})\x1b[0m`);
     console.log(`  Price: \x1b[33m${currentPrice.toFixed(4)}\x1b[0m  Mean: ${mean.toFixed(4)}  σ: ${stddev.toFixed(4)}  Position: \x1b[${Math.abs(sigmas) > 2 ? '31' : '32'}m${sigmas >= 0 ? '+' : ''}${sigmas.toFixed(3)}σ\x1b[0m`);
     console.log(renderSigmaSparkline(mean, stddev, currentPrice));
     console.log(`\n  Prediction: \x1b[1m${prediction.direction}\x1b[0m  ${Math.round(prediction.confidence * 100)}% — ${prediction.reason}`);
-    return { ok: true, symbol, timeframe, window: windowSize, ...state };
+    return { ok: true, symbol: resolvedSymbol, timeframe, window: windowSize, ...state };
   }
 
   // Live poll mode — raw stdin for q/r keys, periodic redraw
@@ -209,7 +249,8 @@ async function runBackendVisualize(args = []) {
   let stopped = false;
 
   function redraw() {
-    const buf = renderSigmaFrame(symbol, timeframe, windowSize, state, pollSec, nextRefreshAt - Date.now(), tickCount);
+    if (!state) return;
+    const buf = renderSigmaFrame(resolvedSymbol, timeframe, windowSize, state, pollSec, nextRefreshAt - Date.now(), tickCount);
     let writeBuf = '\x1b[?25l\x1b[?2026h';
     if (prevLineCount > 0) writeBuf += `\x1b[${prevLineCount}A\x1b[J`;
     writeBuf += buf + '\x1b[?2026l\x1b[?25h';
@@ -219,7 +260,7 @@ async function runBackendVisualize(args = []) {
   }
 
   // Key handler: q exits, r refreshes immediately
-  const onKey = (chunk) => {
+  const onKey = (chunk: string | Buffer) => {
     const key = String(chunk);
     if (key === 'q' || key === 'Q' || key === '\x03') {
       stopped = true;
@@ -231,7 +272,7 @@ async function runBackendVisualize(args = []) {
       return;
     }
     if (key === 'r' || key === 'R') {
-      const fresh = computeSigmaState(symbol, timeframe, windowSize);
+      const fresh = computeSigmaState(resolvedSymbol, timeframe, windowSize);
       if (fresh) state = fresh;
       nextRefreshAt = Date.now() + pollSec * 1000;
       redraw();
@@ -251,7 +292,7 @@ async function runBackendVisualize(args = []) {
   // Poll: re-read snapshot and redraw
   const pollTimer = setInterval(() => {
     if (stopped) return;
-    const fresh = computeSigmaState(symbol, timeframe, windowSize);
+    const fresh = computeSigmaState(resolvedSymbol, timeframe, windowSize);
     if (fresh) state = fresh;
     nextRefreshAt = Date.now() + pollSec * 1000;
     redraw();
@@ -262,7 +303,7 @@ async function runBackendVisualize(args = []) {
     const check = setInterval(() => {
       if (stopped) {
         clearInterval(check);
-        resolve({ ok: true, symbol, timeframe, window: windowSize });
+        resolve({ ok: true, symbol: resolvedSymbol, timeframe, window: windowSize });
       }
     }, 200);
   });

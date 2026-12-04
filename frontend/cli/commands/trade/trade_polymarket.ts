@@ -5,10 +5,10 @@ const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const { ingestMarketData } = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
 const utils = require('../../lib/utils.ts');
-const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/brokers/capabilities.js');
+const { canLiveExecute, getRuntimeMode } = require('../../../../shared/lib/brokers/capabilities.ts');
 const { featureGate } = require('../../../../shared/lib/settings/runtime.ts');
-const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../shared/lib/runtime/backend_bridge.js');
-const { requireAuth, verifyPin } = require('../../lib/auth.js');
+const { runGatewayCommand, buildTradeGatewayLaunch } = require('../../../../shared/lib/runtime/backend_bridge.ts');
+const { requireAuth, verifyPin } = require('../../lib/auth.ts');
 const A = require('../../../../shared/lib/ui/ansi.ts');
 const {
   pageText,
@@ -24,18 +24,81 @@ const {
 
 const POLYMARKET_LIVE_AUTHORIZATION = Symbol('polymarket_live_authorization');
 
-function polymarketHistoryPayload(snapshot, args = [], options = {}) {
+interface PolymarketToken {
+  outcome?: string;
+  token_id?: string;
+}
+
+interface PolymarketMarketLike {
+  groupItemTitle?: string;
+  question?: string;
+  volume?: number | string;
+  liquidity?: number | string;
+  active?: boolean;
+  closed?: boolean;
+  section?: string;
+  condition_id?: string;
+  tokens?: PolymarketToken[];
+  [key: string]: unknown;
+}
+
+interface PolymarketOrderbookEntry {
+  price?: number | string;
+  size?: number | string;
+  [key: string]: unknown;
+}
+
+interface PolymarketOrderbookSnapshot {
+  tokenId?: string;
+  book?: {
+    bids?: PolymarketOrderbookEntry[];
+    asks?: PolymarketOrderbookEntry[];
+    last_trade_price?: string | number;
+    tick_size?: string | number;
+    min_order_size?: string | number;
+  };
+  history?: Array<{ t?: number | string; timestamp?: number | string; p?: number | string; price?: number | string }> | {
+    history?: Array<{ t?: number | string; timestamp?: number | string; p?: number | string; price?: number | string }>;
+  };
+  interval?: string;
+  [key: string]: unknown;
+}
+
+interface PolymarketHistoryOptions {
+  event?: string | null;
+  historyDays?: number;
+  timeframe?: string;
+}
+
+interface PolymarketMarketActionDeps {
+  promptAction?: typeof promptSelect;
+  fetchOrderbook?: (tokenId: string) => PolymarketOrderbookSnapshot;
+  authorizeLive?: (args: string[], reason: string) => Promise<boolean | typeof POLYMARKET_LIVE_AUTHORIZATION>;
+}
+
+interface PolymarketBrowserDeps {
+  marketAction?: PolymarketMarketActionDeps;
+  promptMarketBrowser?: (args: string[], deps: PolymarketBrowserDeps) => Promise<{ cancelled?: boolean; exited?: boolean; empty?: boolean; category?: string }>;
+  featureGate?: typeof featureGate;
+  isRichTerminal?: typeof isRichTerminal;
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function polymarketHistoryPayload(snapshot: Record<string, any>, args: string[] = [], options: PolymarketHistoryOptions = {}) {
   const event = options.event || optionValue(args, '--event', optionValue(args, '--symbol', null));
   const historyDays = options.historyDays ?? numericOption(args, '--history-days', numericOption(args, '--days', 30));
   const timeframe = options.timeframe || optionValue(args, '--timeframe', '1h');
-  const sources = (snapshot.sources || []).filter((record) => {
+  const sources = (snapshot.sources || []).filter((record: Record<string, any>) => {
     if (record.family !== 'prediction_market') return false;
     if (record.provider !== 'polymarket') return false;
     if (event && record.symbol !== event) return false;
     if (timeframe && record.timeframe && record.timeframe !== timeframe) return false;
     return true;
   });
-  const errors = (snapshot.errors || []).filter((error) => {
+  const errors = (snapshot.errors || []).filter((error: Record<string, any>) => {
     if (error.family === 'prediction_market') return true;
     if (error.provider === 'polymarket' || error.provider === 'prediction_market') return true;
     if (event && error.symbol === event) return true;
@@ -56,21 +119,23 @@ function polymarketHistoryPayload(snapshot, args = [], options = {}) {
   };
 }
 
-function allOptionValues(args = [], name) {
-  const values = [];
+function allOptionValues(args: string[] = [], name: string): string[] {
+  const values: string[] = [];
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === name && i + 1 < args.length) {
-      values.push(args[i + 1]);
-    } else if (typeof args[i] === 'string' && args[i].startsWith(name + '=')) {
-      values.push(args[i].slice(name.length + 1));
+    const arg = args[i];
+    if (arg === name && i + 1 < args.length) {
+      const next = args[i + 1];
+      if (next !== undefined) values.push(next);
+    } else if (typeof arg === 'string' && arg.startsWith(name + '=')) {
+      values.push(arg.slice(name.length + 1));
     }
   }
   return values;
 }
 
-async function runPolymarketArchiveIngest(args, deps = {}) {
-  const history = deps.history || require('../../../../shared/lib/market/polymarket_history.js');
-  const tsStorage = deps.tsStorage || require('../../../../shared/lib/market/ts_index_storage.js');
+async function runPolymarketArchiveIngest(args: string[], deps: { history?: any; tsStorage?: any } = {}) {
+  const history = deps.history || require('../../../../shared/lib/market/polymarket_history.ts');
+  const tsStorage = deps.tsStorage || require('../../../../shared/lib/market/ts_index_storage.ts');
   
   const allDefaults = hasFlag(args, '--all-defaults');
   const symbols = allOptionValues(args, '--symbol');
@@ -166,7 +231,7 @@ async function runPolymarketArchiveIngest(args, deps = {}) {
                 const lower = String(s).toLowerCase();
                 return (m.slug && m.slug.toLowerCase().includes(lower)) ||
                        (m.question && m.question.toLowerCase().includes(lower)) ||
-                       (Array.isArray(m.tokens) && m.tokens.some((t) => t.outcome && t.outcome.toLowerCase().includes(lower)));
+                       (Array.isArray(m.tokens) && m.tokens.some((t: PolymarketToken) => t.outcome && t.outcome.toLowerCase().includes(lower)));
               })
             : null;
           const sym = matchedTarget || symCandidate;
@@ -192,7 +257,7 @@ async function runPolymarketArchiveIngest(args, deps = {}) {
   return ingestResult;
 }
 
-function parseGatewayJsonOutput(stdout, label) {
+function parseGatewayJsonOutput(stdout: unknown, label: string) {
   const lines = String(stdout || '').split('\n');
   const jsonLine = lines.find((line) => {
     const trimmed = line.trim();
@@ -204,13 +269,13 @@ function parseGatewayJsonOutput(stdout, label) {
   return JSON.parse(jsonLine);
 }
 
-function formatCompactVolume(value) {
+function formatCompactVolume(value: unknown): string {
   const volume = Number(value || 0);
   if (!Number.isFinite(volume)) return '0';
   return volume.toLocaleString(undefined, { maximumFractionDigits: 0 });
 }
 
-function truncateLabel(value, max = 88) {
+function truncateLabel(value: unknown, max = 88): string {
   const text = String(value || '').trim();
   if (text.length <= max) return text;
   return `${text.slice(0, Math.max(0, max - 3))}...`;
@@ -228,7 +293,7 @@ function buildPolymarketCategoryChoices() {
   ];
 }
 
-function buildPolymarketMarketChoices(markets = []) {
+function buildPolymarketMarketChoices(markets: PolymarketMarketLike[] = []) {
   return markets.map((market, index) => ({
     label: market.groupItemTitle
       ? `[${market.groupItemTitle}]  ${truncateLabel(market.question, 56)} | vol ${formatCompactVolume(market.volume)}`
@@ -237,7 +302,7 @@ function buildPolymarketMarketChoices(markets = []) {
   }));
 }
 
-function buildPolymarketActionChoices(market = {}) {
+function buildPolymarketActionChoices(market: PolymarketMarketLike = {}) {
   const tokens = Array.isArray(market.tokens) ? market.tokens : [];
   const hasYes = Boolean(resolveOutcomeToken(market, 'yes'));
   const hasNo = Boolean(resolveOutcomeToken(market, 'no'));
@@ -247,22 +312,22 @@ function buildPolymarketActionChoices(market = {}) {
     { label: 'View price history', value: 'price_history' },
     ...(hasYes ? [{ label: 'Buy Yes', value: 'buy_yes' }] : []),
     ...(hasNo ? [{ label: 'Buy No', value: 'buy_no' }] : []),
-    ...(tokens.length && !hasYes && !hasNo ? [{ label: `Buy ${tokens[0].outcome || 'token 1'}`, value: 'buy_first' }] : []),
+    ...(tokens.length && !hasYes && !hasNo ? [{ label: `Buy ${tokens[0]?.outcome || 'token 1'}`, value: 'buy_first' }] : []),
     { label: 'Back', value: 'back' },
     { label: 'Exit', value: 'exit' },
   ];
 }
 
-function buildTokenChoicePrompt(market = {}) {
+function buildTokenChoicePrompt(market: PolymarketMarketLike = {}) {
   return (Array.isArray(market.tokens) ? market.tokens : [])
-    .filter((token) => token && token.token_id)
+    .filter((token): token is PolymarketToken & { token_id: string } => Boolean(token && token.token_id))
     .map((token) => ({
       label: `${String(token.outcome || 'Token').padEnd(8)} ${token.token_id}`,
       value: token.token_id,
     }));
 }
 
-function resolveOutcomeToken(market = {}, targetOutcome) {
+function resolveOutcomeToken(market: PolymarketMarketLike = {}, targetOutcome: unknown): PolymarketToken | null {
   const normalizedTarget = String(targetOutcome || '').trim().toLowerCase();
   const tokens = Array.isArray(market.tokens) ? market.tokens : [];
   const exact = tokens.find((token) => String(token.outcome || '').trim().toLowerCase() === normalizedTarget);
@@ -270,7 +335,7 @@ function resolveOutcomeToken(market = {}, targetOutcome) {
   return null;
 }
 
-function renderPolymarketMarketDetails(result, market) {
+function renderPolymarketMarketDetails(result: { category?: string }, market: PolymarketMarketLike): string {
   const tokens = Array.isArray(market.tokens) ? market.tokens : [];
   const lines = [
     A.B_CYAN + 'Polymarket Market Detail' + A.RESET,
@@ -301,7 +366,7 @@ function renderPolymarketMarketDetails(result, market) {
   return lines.join('\n');
 }
 
-function normalizePolymarketBookSide(entries, side = 'ask') {
+function normalizePolymarketBookSide(entries: PolymarketOrderbookEntry[] | undefined, side = 'ask') {
   const direction = side === 'bid' ? -1 : 1;
   return (Array.isArray(entries) ? entries : [])
     .map((entry) => ({
@@ -318,7 +383,7 @@ function normalizePolymarketBookSide(entries, side = 'ask') {
     }));
 }
 
-function renderPolymarketOrderbookDetails(market, snapshot) {
+function renderPolymarketOrderbookDetails(market: PolymarketMarketLike, snapshot: PolymarketOrderbookSnapshot): string {
   const book = snapshot && snapshot.book ? snapshot.book : {};
   const bids = normalizePolymarketBookSide(book.bids, 'bid');
   const asks = normalizePolymarketBookSide(book.asks, 'ask');
@@ -351,10 +416,10 @@ function renderPolymarketOrderbookDetails(market, snapshot) {
   return lines.join('\n');
 }
 
-function renderPolymarketPriceHistoryDetails(market, snapshot) {
+function renderPolymarketPriceHistoryDetails(market: PolymarketMarketLike, snapshot: PolymarketOrderbookSnapshot): string {
   const rows = Array.isArray(snapshot.history)
     ? snapshot.history
-    : Array.isArray(snapshot.history && snapshot.history.history)
+    : (snapshot.history && !Array.isArray(snapshot.history) && Array.isArray(snapshot.history.history))
       ? snapshot.history.history
       : [];
   const lines = [
@@ -369,7 +434,7 @@ function renderPolymarketPriceHistoryDetails(market, snapshot) {
   if (!rows.length) {
     lines.push('    No price history rows returned.');
   } else {
-    rows.slice(-12).forEach((row) => {
+    rows.slice(-12).forEach((row: Record<string, unknown>) => {
       const ts = row.t ?? row.timestamp ?? 0;
       const dateStr = ts ? new Date(Number(ts) * 1000).toISOString().replace('T', ' ').slice(0, 16) : '?';
       const price = Number(row.p ?? row.price ?? 0).toFixed(3);
@@ -380,19 +445,25 @@ function renderPolymarketPriceHistoryDetails(market, snapshot) {
 }
 
 
-function fetchPolymarketOrderbookSnapshot(tokenId) {
+function fetchPolymarketOrderbookSnapshot(tokenId: string): PolymarketOrderbookSnapshot {
   const payload = runGatewayCommand(['polymarket', 'orderbook', '--token', tokenId, '--json']);
   if (!payload.ok) throw new Error(payload.error || 'Polymarket orderbook request failed');
   return payload;
 }
 
-function fetchPolymarketPriceHistorySnapshot(tokenId, interval = '1h') {
+function fetchPolymarketPriceHistorySnapshot(tokenId: string, interval = '1h'): PolymarketOrderbookSnapshot {
   const payload = runGatewayCommand(['polymarket', 'price-history', '--token', tokenId, '--interval', interval, '--json']);
   if (!payload.ok) throw new Error(payload.error || 'Polymarket price history request failed');
   return payload;
 }
 
-function submitPolymarketBuyOrder(tokenId, size, price, tickSize, authorization) {
+function submitPolymarketBuyOrder(
+  tokenId: string,
+  size: number,
+  price: number | undefined,
+  tickSize: number | undefined,
+  authorization: unknown,
+) {
   if (authorization !== POLYMARKET_LIVE_AUTHORIZATION) {
     throw new Error('Polymarket live authorization is required immediately before submission');
   }
@@ -414,7 +485,7 @@ function submitPolymarketBuyOrder(tokenId, size, price, tickSize, authorization)
   return payload;
 }
 
-async function authorizePolymarketLive(args, reason) {
+async function authorizePolymarketLive(args: string[], reason: string): Promise<boolean | typeof POLYMARKET_LIVE_AUTHORIZATION> {
   const liveGate = canLiveExecute('polymarket');
   if (!liveGate.ok) {
     printPayload({
@@ -453,7 +524,7 @@ async function authorizePolymarketLive(args, reason) {
     : false;
 }
 
-function deriveDefaultBuyPriceFromBook(snapshot) {
+function deriveDefaultBuyPriceFromBook(snapshot: PolymarketOrderbookSnapshot): number {
   const book = snapshot && snapshot.book ? snapshot.book : {};
   const asks = normalizePolymarketBookSide(book.asks, 'ask');
   const bids = normalizePolymarketBookSide(book.bids, 'bid');
@@ -464,29 +535,31 @@ function deriveDefaultBuyPriceFromBook(snapshot) {
   return 0.5;
 }
 
-function tickSizeFromBook(snapshot) {
+function tickSizeFromBook(snapshot: PolymarketOrderbookSnapshot): number {
   const raw = snapshot && snapshot.book ? Number(snapshot.book.tick_size) : 0.01;
   return Number.isFinite(raw) && raw > 0 && raw < 1 ? raw : 0.01;
 }
 
-function minOrderSizeFromBook(snapshot) {
+function minOrderSizeFromBook(snapshot: PolymarketOrderbookSnapshot): number {
   const raw = snapshot && snapshot.book ? Number(snapshot.book.min_order_size) : 0;
   return Number.isFinite(raw) && raw > 0 ? raw : 0;
 }
 
-function hasPolymarketOrderbookDepth(snapshot) {
+function hasPolymarketOrderbookDepth(snapshot: PolymarketOrderbookSnapshot): boolean {
   const book = snapshot && snapshot.book ? snapshot.book : {};
   return normalizePolymarketBookSide(book.bids, 'bid').length > 0
     || normalizePolymarketBookSide(book.asks, 'ask').length > 0;
 }
 
-function decimalPlacesForTick(tickSize) {
+function decimalPlacesForTick(tickSize: number): number {
   const text = String(tickSize);
-  if (!text.includes('.')) return 0;
-  return text.split('.')[1].replace(/0+$/, '').length || text.split('.')[1].length;
+  const parts = text.split('.');
+  const frac = parts[1];
+  if (!frac) return 0;
+  return frac.replace(/0+$/, '').length || frac.length;
 }
 
-function normalizeLimitPriceInput(raw, defaultPrice, tickSize = 0.01) {
+function normalizeLimitPriceInput(raw: unknown, defaultPrice: number, tickSize = 0.01) {
   const text = String(raw ?? '').trim();
   if (!text) return { ok: true, price: defaultPrice };
   if (/^0+[.,]$/.test(text)) return { ok: false, reason: 'incomplete_decimal' };
@@ -526,11 +599,16 @@ function fetchPolymarketEventsSnapshot(category = 'crypto', limit = 15) {
     if (!payload || payload.ok === false) return { ok: false, error: payload && payload.error ? payload.error : 'Polymarket events request failed', data: [] };
     return payload;
   } catch (err) {
-    return { ok: false, error: err.message, data: [] };
+    return { ok: false, error: errorMessage(err), data: [] };
   }
 }
 
-async function runPolymarketMarketActionLoop(selectedMarket, resultContext, args = [], deps = {}) {
+async function runPolymarketMarketActionLoop(
+  selectedMarket: PolymarketMarketLike,
+  resultContext: { category?: string },
+  args: string[] = [],
+  deps: PolymarketMarketActionDeps = {},
+) {
   let firstDetailEntry = true;
   while (true) {
     if (firstDetailEntry) {
@@ -556,15 +634,16 @@ async function runPolymarketMarketActionLoop(selectedMarket, resultContext, args
         console.log('No token id available for orderbook lookup.');
         continue;
       }
-      const tokenId = tokenChoices.length === 1
-        ? tokenChoices[0].value
+      const firstToken = tokenChoices[0];
+      const tokenId = tokenChoices.length === 1 && firstToken
+        ? firstToken.value
         : await promptSelect('Token:', [...tokenChoices, { label: 'Cancel', value: '__cancel__' }]);
       if (tokenId === '__cancel__') continue;
       try {
         const snapshot = fetchPolymarketOrderbookSnapshot(tokenId);
         console.log('\n' + renderPolymarketOrderbookDetails(selectedMarket, snapshot));
       } catch (err) {
-        console.log(`\n  ${A.YELLOW}Unable to fetch orderbook for token ${tokenId}: ${err.message}${A.RESET}`);
+        console.log(`\n  ${A.YELLOW}Unable to fetch orderbook for token ${tokenId}: ${errorMessage(err)}${A.RESET}`);
       }
       continue;
     }
@@ -574,8 +653,9 @@ async function runPolymarketMarketActionLoop(selectedMarket, resultContext, args
         console.log('No token id available for price history lookup.');
         continue;
       }
-      const tokenId = tokenChoices.length === 1
-        ? tokenChoices[0].value
+      const firstToken = tokenChoices[0];
+      const tokenId = tokenChoices.length === 1 && firstToken
+        ? firstToken.value
         : await promptSelect('Token:', [...tokenChoices, { label: 'Cancel', value: '__cancel__' }]);
       if (tokenId === '__cancel__') continue;
       const interval = await promptSelect('History interval:', [
@@ -589,7 +669,7 @@ async function runPolymarketMarketActionLoop(selectedMarket, resultContext, args
         const snapshot = fetchPolymarketPriceHistorySnapshot(tokenId, interval);
         console.log('\n' + renderPolymarketPriceHistoryDetails(selectedMarket, snapshot));
       } catch (err) {
-        console.log(`\n  ${A.YELLOW}Unable to fetch price history for token ${tokenId}: ${err.message}${A.RESET}`);
+        console.log(`\n  ${A.YELLOW}Unable to fetch price history for token ${tokenId}: ${errorMessage(err)}${A.RESET}`);
       }
       continue;
     }
@@ -603,11 +683,11 @@ async function runPolymarketMarketActionLoop(selectedMarket, resultContext, args
         console.log('No token id available for that outcome.');
         continue;
       }
-      let book;
+      let book: PolymarketOrderbookSnapshot;
       try {
-        book = (deps.fetchOrderbook || fetchPolymarketOrderbookSnapshot)(targetToken.token_id);
+        book = (deps.fetchOrderbook || fetchPolymarketOrderbookSnapshot)(targetToken.token_id || '');
       } catch (err) {
-        console.log(`  ${A.YELLOW}Orderbook snapshot failed: ${err.message}${A.RESET}`);
+        console.log(`  ${A.YELLOW}Orderbook snapshot failed: ${errorMessage(err)}${A.RESET}`);
         continue;
       }
       if (!hasPolymarketOrderbookDepth(book)) {
@@ -666,7 +746,7 @@ async function runPolymarketMarketActionLoop(selectedMarket, resultContext, args
       while (true) {
         const priceRaw = await promptText(`Limit price for ${targetToken.outcome || 'token'} (${tickSize}-${tickMax}; .12, 12%, or 12 accepted):`, String(defaultPrice));
         const parsedPrice = normalizeLimitPriceInput(priceRaw, defaultPrice, tickSize);
-        if (parsedPrice.ok) { limitPrice = parsedPrice.price; break; }
+        if (parsedPrice.ok && parsedPrice.price !== undefined) { limitPrice = parsedPrice.price; break; }
         if (parsedPrice.reason === 'incomplete_decimal') {
           console.log(`  ${A.YELLOW}Finish the decimal, for example 0.40 or .40. Try again.${A.RESET}`);
         } else {
@@ -695,7 +775,7 @@ async function runPolymarketMarketActionLoop(selectedMarket, resultContext, args
         continue;
       }
       const placed = submitPolymarketBuyOrder(
-        targetToken.token_id,
+        targetToken.token_id || '',
         size,
         limitPrice,
         tickSize,
@@ -707,7 +787,7 @@ async function runPolymarketMarketActionLoop(selectedMarket, resultContext, args
   }
 }
 
-async function promptPolymarketMarketBrowser(args = [], deps = {}) {
+async function promptPolymarketMarketBrowser(args: string[] = [], deps: PolymarketBrowserDeps = {}): Promise<{ cancelled?: boolean; exited?: boolean; empty?: boolean; category?: string }> {
   while (true) {
     let category = await promptSelect('Polymarket category:', buildPolymarketCategoryChoices());
     if (category === '__cancel__') return { cancelled: true };
@@ -737,7 +817,7 @@ async function promptPolymarketMarketBrowser(args = [], deps = {}) {
       continue;
     }
 
-    const eventChoices = eventsResult.data.map((ev, i) => ({
+    const eventChoices = eventsResult.data.map((ev: { title?: string; volume?: number; markets: PolymarketMarketLike[] }, i: number) => ({
       label: `${truncateLabel(ev.title, 64)} | vol ${formatCompactVolume(ev.volume)}  [${ev.markets.length} markets]`,
       value: String(i),
     }));
@@ -777,7 +857,7 @@ async function promptPolymarketMarketBrowser(args = [], deps = {}) {
   }
 }
 
-async function runPublicPolymarketMarketBrowser(args = [], deps = {}) {
+async function runPublicPolymarketMarketBrowser(args: string[] = [], deps: PolymarketBrowserDeps = {}) {
   const browse = await (deps.promptMarketBrowser || promptPolymarketMarketBrowser)(args, deps);
   if (browse.cancelled) {
     console.log('Polymarket market browser cancelled.');
@@ -794,14 +874,14 @@ async function runPublicPolymarketMarketBrowser(args = [], deps = {}) {
  * Handles the 'polymarket' command.
  * Sub: portfolio, debug, modes, investigate, probe, topology, trace, markets, paper-run, derive-creds
  */
-async function commandPolymarket(args, deps = {}) {
+async function commandPolymarket(args: string[], deps: PolymarketBrowserDeps = {}) {
   const sub = args[0] || 'portfolio';
   const submitsOrder = (sub === 'buy' || sub === 'sell') && !hasFlag(args, '--preflight');
   if (submitsOrder && !hasFlag(args, '--live')) {
     printPayload({ ok: false, reason: 'Direct Polymarket orders require explicit --live authorization' }, args);
     return 1;
   }
-  let liveAuthorized = false;
+  let liveAuthorized: boolean | typeof POLYMARKET_LIVE_AUTHORIZATION = false;
   if (hasFlag(args, '--live')) {
     liveAuthorized = await authorizePolymarketLive(args, 'Polymarket live trading');
     if (!liveAuthorized) return 1;
@@ -839,7 +919,7 @@ async function commandPolymarket(args, deps = {}) {
       printPayload(result, args);
       return result.ok ? 0 : 1;
     } catch (error) {
-      printPayload({ ok: false, mode: 'research_scheduler', error: error.message }, args);
+      printPayload({ ok: false, mode: 'research_scheduler', error: errorMessage(error) }, args);
       return 1;
     }
   }
@@ -849,7 +929,7 @@ async function commandPolymarket(args, deps = {}) {
     return result.ok ? 0 : 1;
   }
   if (sub === 'history' && (args[1] === 'backfill' || args[1] === 'orderbook-lite')) {
-    const { runPolymarketOrderbookLiteBackfill } = require('./polymarket_backtest.js');
+    const { runPolymarketOrderbookLiteBackfill } = require('./polymarket_backtest.ts');
     const tagId          = numericOption(args, '--tag-id', 21);
     const daysBack       = numericOption(args, '--days', 365);
     const strategy       = optionValue(args, '--strategy', 'low_prob_dip');
@@ -905,7 +985,7 @@ async function commandPolymarket(args, deps = {}) {
     return payload.ok ? 0 : 1;
   }
   if (sub === 'backtest') {
-    const { runPolymarketBacktest } = require('./polymarket_backtest.js');
+    const { runPolymarketBacktest } = require('./polymarket_backtest.ts');
     const tagId          = numericOption(args, '--tag-id', 21);
     const daysBack       = numericOption(args, '--days', 365);
     const strategy       = optionValue(args, '--strategy', 'low_prob_dip');
