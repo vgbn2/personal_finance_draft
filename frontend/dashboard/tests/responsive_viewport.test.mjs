@@ -466,3 +466,133 @@ test('Quote Health pagination bounds rendered table rows to <=25 and keeps butto
   const undersized = state.page1.mainButtons.filter((button) => button.height < 24);
   assert.deepEqual(undersized, [], `Quote Health buttons must be >=24px tall: ${JSON.stringify(undersized)}`);
 });
+
+test('Ctrl+K opens command palette, filters Polymarket/Bot commands, and navigates on Enter', async () => {
+  await loadViewport(browser.client, server.url, 1440);
+  const result = await evaluate(browser.client, `(async () => {
+    const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    window.localStorage.removeItem('sovereign_terminal_layout_v1');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+    await waitFrame();
+    const opened = document.querySelector('[data-command-palette="open"]') !== null;
+
+    const input = document.querySelector('[data-command-palette="open"] input[aria-label="Search terminal commands"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, 'Polymarket');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFrame();
+    const polyMatches = [...document.querySelectorAll('[data-command-palette="open"] [role="option"]')]
+      .map((el) => el.textContent.trim());
+
+    setter.call(input, 'Edge Bot');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFrame();
+    const botMatches = [...document.querySelectorAll('[data-command-palette="open"] [role="option"]')]
+      .map((el) => el.textContent.trim());
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await waitFrame();
+
+    const closedAfterEnter = document.querySelector('[data-command-palette="open"]') === null;
+    const activeTabText = document.querySelector('nav[aria-label="Dashboard views"] [aria-current="page"]')?.textContent.trim() ?? '';
+    return { opened, polyMatches, botMatches, closedAfterEnter, activeTabText };
+  })()`);
+
+  assert.equal(result.opened, true, 'Ctrl+K must open the command palette modal');
+  assert.ok(result.polyMatches.some((text) => text.includes('Polymarket')), 'Command palette must match Polymarket commands');
+  assert.ok(result.botMatches.some((text) => text.includes('Edge Bot')), 'Command palette must match Edge Bot commands');
+  assert.equal(result.closedAfterEnter, true, 'Enter must execute selection and close command palette');
+  assert.match(result.activeTabText, /Edge Bot/);
+});
+
+test('workspace presets, split toggle, and reset layout persist/clear localStorage and render both panes at 1440px without overflow', async () => {
+  await loadViewport(browser.client, server.url, 1440);
+  const result = await evaluate(browser.client, `(async () => {
+    const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    window.localStorage.removeItem('sovereign_terminal_layout_v1');
+
+    // Switch through Quant -> Bots -> Ops -> Desk presets
+    const presetChecks = [];
+    for (const ws of ['quant', 'bots', 'ops', 'desk']) {
+      document.querySelector('[data-workspace-preset="' + ws + '"]').click();
+      await waitFrame();
+      presetChecks.push({
+        ws,
+        activeTab: document.querySelector('nav[aria-label="Dashboard views"] [aria-current="page"]')?.textContent.trim() ?? '',
+        stored: JSON.parse(window.localStorage.getItem('sovereign_terminal_layout_v1') || 'null'),
+      });
+    }
+
+    // Enable split canvas at 1440px
+    document.querySelector('[data-split-toggle="true"]').click();
+    await waitFrame();
+    const splitStored = JSON.parse(window.localStorage.getItem('sovereign_terminal_layout_v1') || 'null');
+    const primaryPane = document.querySelector('[data-terminal-pane="primary"]');
+    const secondaryPane = document.querySelector('[data-terminal-pane="secondary"]');
+    const separator = document.querySelector('[role="separator"]');
+    const hasPrimary = Boolean(primaryPane && primaryPane.getBoundingClientRect().width > 200);
+    const hasSecondary = Boolean(secondaryPane && secondaryPane.getBoundingClientRect().width > 200);
+    const hasSeparator = Boolean(separator);
+    const splitWidthOverflow = Math.max(0, document.documentElement.scrollWidth - innerWidth);
+    const mainOverflow = Math.max(0, (document.querySelector('main')?.scrollWidth ?? 0) - (document.querySelector('main')?.clientWidth ?? 0));
+
+    // Reset layout must clear localStorage and return to single pane
+    document.querySelector('[data-reset-layout="true"]').click();
+    await waitFrame();
+    const afterResetStorage = window.localStorage.getItem('sovereign_terminal_layout_v1');
+    const afterResetSplit = document.querySelector('[data-terminal-pane="secondary"]') !== null;
+
+    return {
+      presetChecks,
+      splitStored,
+      hasPrimary,
+      hasSecondary,
+      hasSeparator,
+      splitWidthOverflow,
+      mainOverflow,
+      afterResetStorage,
+      afterResetSplit,
+    };
+  })()`);
+
+  assert.match(result.presetChecks[0].activeTab, /Signals/);
+  assert.equal(result.presetChecks[0].stored.workspace, 'quant');
+  assert.match(result.presetChecks[1].activeTab, /Edge Bot/);
+  assert.equal(result.presetChecks[1].stored.workspace, 'bots');
+  assert.match(result.presetChecks[2].activeTab, /Quote Health/);
+  assert.equal(result.presetChecks[2].stored.workspace, 'ops');
+  assert.match(result.presetChecks[3].activeTab, /Overview/);
+  assert.equal(result.presetChecks[3].stored.workspace, 'desk');
+
+  assert.equal(result.splitStored.splitEnabled, true);
+  assert.equal(result.hasPrimary, true, 'Primary pane must render with width > 200px in split mode');
+  assert.equal(result.hasSecondary, true, 'Secondary docked pane must render with width > 200px in split mode');
+  assert.equal(result.hasSeparator, true, 'Resizable separator must render in split mode');
+  assert.equal(result.splitWidthOverflow, 0, 'Split layout must not overflow 1440px viewport');
+  assert.ok(result.mainOverflow <= 1, 'Split layout must not overflow <main>');
+  assert.equal(result.afterResetStorage, null, 'Reset layout must clear sovereign_terminal_layout_v1');
+  assert.equal(result.afterResetSplit, false, 'Reset layout must return to single pane');
+});
+
+test('footer.dashboard-footer renders cleanly with zero horizontal overflow at 360px, 740px, 768px, and 1440px', async () => {
+  for (const width of [360, 740, 768, 1440]) {
+    await loadViewport(browser.client, server.url, width);
+    const metrics = await evaluate(browser.client, `(() => {
+      const footer = document.querySelector('footer.dashboard-footer');
+      const rect = footer?.getBoundingClientRect();
+      return {
+        exists: Boolean(footer),
+        height: Math.round(rect?.height ?? 0),
+        footerOverflow: Math.max(0, (footer?.scrollWidth ?? 0) - (footer?.clientWidth ?? 0)),
+        documentWidth: document.documentElement.scrollWidth,
+        hasKillPill: Boolean(footer?.querySelector('[data-kill-switch-pill]')),
+      };
+    })()`);
+    assert.equal(metrics.exists, true, `footer.dashboard-footer must exist at ${width}px`);
+    assert.ok(metrics.height >= 24 && metrics.height <= 40, `footer height ${metrics.height}px out of range at ${width}px`);
+    assert.equal(metrics.footerOverflow, 0, `footer overflows horizontally at ${width}px`);
+    assert.ok(metrics.documentWidth <= width, `document (${metrics.documentWidth}px) overflows ${width}px viewport`);
+    assert.equal(metrics.hasKillPill, true, `footer must expose kill-switch pill at ${width}px`);
+  }
+});

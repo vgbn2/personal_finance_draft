@@ -3,12 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { Session } from './lib/supabase';
 import { supabase } from './lib/supabase';
 import { clearLocalSession, restoreVerifiedSession, verifySession } from './lib/session';
 import { TopBar } from './components/layout/TopBar';
 import { Sidebar } from './components/layout/Sidebar';
+import { CommandPalette } from './components/layout/CommandPalette';
+import { SplitWorkspace } from './components/layout/SplitWorkspace';
+import { StatusFooter } from './components/layout/StatusFooter';
 import { OverviewPanel } from './components/panels/OverviewPanel';
 import { SignalPanel } from './components/panels/SignalPanel';
 import TelemetryPanel from './components/panels/TelemetryPanel';
@@ -22,13 +25,27 @@ import SettingsPage from './pages/SettingsPage';
 import { InfraPanel } from './components/panels/InfraPanel';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import LoginPage from './pages/LoginPage';
-import { TabId } from './types';
+import type { TabId } from './types';
+import {
+  getWorkspacePreset,
+  loadTerminalLayout,
+  MARKET_SCOPES,
+  resetTerminalLayout,
+  saveTerminalLayout,
+  workspaceForTab,
+  type MarketScope,
+  type TerminalCommand,
+  type TerminalLayoutState,
+  type WorkspaceId,
+} from './lib/terminal_workspace';
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [layout, setLayout] = useState<TerminalLayoutState>(() => loadTerminalLayout());
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
     // Mock session bypass for headless viewport verification
@@ -117,6 +134,28 @@ export default function App() {
     };
   }, []);
 
+  // Global keyboard shortcut listener for the `Ctrl+K` / `Cmd+K` command palette.
+  // Intercepts `mod+k` at window level to toggle the modal palette cleanly from any panel or focus target.
+  // Without this top-level listener, browser focus inside panels or tables would trigger browser address-bar search instead of terminal navigation.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const updateLayout = useCallback((updater: (prev: TerminalLayoutState) => TerminalLayoutState) => {
+    setLayout((prev) => {
+      const next = updater(prev);
+      saveTerminalLayout(next);
+      return next;
+    });
+  }, []);
+
   async function handleLogout() {
     if (typeof window !== 'undefined' && (window as any).__SOVEREIGN_MOCK_SESSION__) {
       (window as any).__SOVEREIGN_MOCK_SESSION__ = false;
@@ -162,10 +201,115 @@ export default function App() {
     setLoading(false);
   }
 
-  function handleTabChange(tab: TabId) {
+  const handleTabChange = useCallback((tab: TabId) => {
     setActiveTab(tab);
     setSidebarOpen(false);
-  }
+    const nextWs = workspaceForTab(tab);
+    setLayout((prev) => (prev.workspace === nextWs ? prev : { ...prev, workspace: nextWs }));
+  }, []);
+
+  const handleWorkspaceChange = useCallback((workspace: WorkspaceId) => {
+    const preset = getWorkspacePreset(workspace);
+    setActiveTab(preset.primaryTab);
+    setSidebarOpen(false);
+    updateLayout((prev) => ({
+      ...prev,
+      workspace,
+      secondaryTab: preset.defaultSecondaryTab,
+    }));
+  }, [updateLayout]);
+
+  const handleMarketScopeChange = useCallback((marketScope: MarketScope) => {
+    const spec = MARKET_SCOPES.find((s) => s.id === marketScope);
+    updateLayout((prev) => ({ ...prev, marketScope }));
+    if (spec && activeTab !== spec.primaryTab) {
+      setActiveTab(spec.primaryTab);
+      const nextWs = workspaceForTab(spec.primaryTab);
+      updateLayout((prev) => ({ ...prev, marketScope, workspace: nextWs }));
+    }
+  }, [activeTab, updateLayout]);
+
+  const handleToggleSplit = useCallback(() => {
+    updateLayout((prev) => ({ ...prev, splitEnabled: !prev.splitEnabled }));
+  }, [updateLayout]);
+
+  const handleResetLayout = useCallback(() => {
+    const defaults = resetTerminalLayout();
+    setLayout(defaults);
+    setActiveTab(getWorkspacePreset(defaults.workspace).primaryTab);
+    setSidebarOpen(false);
+  }, []);
+
+  const handleCommandSelect = useCallback((command: TerminalCommand) => {
+    const { action } = command;
+    if (action.type === 'navigate') {
+      setActiveTab(action.tab);
+      setSidebarOpen(false);
+      const nextWs = action.workspace ?? workspaceForTab(action.tab);
+      updateLayout((prev) => ({
+        ...prev,
+        workspace: nextWs,
+        ...(action.marketScope ? { marketScope: action.marketScope } : {}),
+      }));
+      return;
+    }
+    if (action.type === 'workspace') {
+      handleWorkspaceChange(action.workspace);
+      return;
+    }
+    if (action.type === 'market_scope') {
+      updateLayout((prev) => ({
+        ...prev,
+        marketScope: action.marketScope,
+        ...(action.tab ? { workspace: workspaceForTab(action.tab) } : {}),
+      }));
+      if (action.tab) setActiveTab(action.tab);
+      return;
+    }
+    if (action.type === 'toggle_split') {
+      handleToggleSplit();
+      return;
+    }
+    if (action.type === 'reset_layout') {
+      handleResetLayout();
+    }
+  }, [handleResetLayout, handleToggleSplit, handleWorkspaceChange, updateLayout]);
+
+  const renderPanel = useCallback((tab: TabId) => {
+    // Eagerly mounted panel switcher.
+    // Renders directly imported local panel components without React.lazy/Suspense boundaries.
+    // Without eager imports, rapid tab switching at narrow viewports hits the 1-div Suspense fallback and collapses <main> to 1-2 DOM nodes with 0 controls.
+    switch (tab) {
+      case 'overview':
+        return <OverviewPanel />;
+      case 'signals':
+        return <SignalPanel />;
+      case 'market_intel':
+        return <MarketIntelPanel />;
+      case 'backtest':
+        return <BacktestPanel />;
+      case 'quote_health':
+        return <QuoteHealthPanel />;
+      case 'audit_log':
+        return <AuditLogPanel />;
+      case 'sigma_band':
+        return <SigmaBandPanel />;
+      case 'bot':
+        return <BotPanel />;
+      case 'infra':
+        return <InfraPanel onNavigateToBot={() => handleTabChange('bot')} />;
+      case 'settings':
+        return <SettingsPage session={session!} />;
+      case 'telemetry':
+        return (
+          <div className="flex-1 p-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <TelemetryPanel />
+          </div>
+        );
+      default:
+        return <OverviewPanel />;
+    }
+  }, [handleTabChange, session]);
 
   if (loading) {
     return (
@@ -183,14 +327,22 @@ export default function App() {
     <div className="dashboard-shell h-screen w-full flex flex-col overflow-hidden bg-[var(--bg-primary)]">
       <TopBar
         activeTab={activeTab}
+        activeWorkspace={layout.workspace}
+        marketScope={layout.marketScope}
+        splitEnabled={layout.splitEnabled}
         onTabChange={handleTabChange}
+        onWorkspaceChange={handleWorkspaceChange}
+        onMarketScopeChange={handleMarketScopeChange}
+        onToggleSplit={handleToggleSplit}
+        onResetLayout={handleResetLayout}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
         session={session}
         onLogout={handleLogout}
         sidebarOpen={sidebarOpen}
         onSidebarToggle={() => setSidebarOpen((open) => !open)}
       />
 
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
         <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
         {sidebarOpen && (
           <button
@@ -203,27 +355,34 @@ export default function App() {
 
         <main className="dashboard-main flex-1 relative overflow-hidden flex flex-col bg-[var(--bg-primary)]">
           <ErrorBoundary>
-            {/* Eagerly mounted panel switcher.
-                Renders directly imported local panel components without React.lazy/Suspense boundaries.
-                Without eager imports, rapid tab switching at narrow viewports hits the 1-div Suspense fallback and collapses <main> to 1-2 DOM nodes with 0 controls. */}
-            {activeTab === 'overview' && <OverviewPanel />}
-            {activeTab === 'signals' && <SignalPanel />}
-            {activeTab === 'market_intel' && <MarketIntelPanel />}
-            {activeTab === 'backtest' && <BacktestPanel />}
-            {activeTab === 'quote_health' && <QuoteHealthPanel />}
-            {activeTab === 'audit_log' && <AuditLogPanel />}
-            {activeTab === 'sigma_band' && <SigmaBandPanel />}
-            {activeTab === 'bot' && <BotPanel />}
-            {activeTab === 'infra' && <InfraPanel onNavigateToBot={() => handleTabChange('bot')} />}
-            {activeTab === 'settings' && <SettingsPage session={session} />}
-            {activeTab === 'telemetry' && (
-              <div className="flex-1 p-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <TelemetryPanel />
-              </div>
-            )}
+            <SplitWorkspace
+              activeTab={activeTab}
+              splitEnabled={layout.splitEnabled}
+              splitRatio={layout.splitRatio}
+              secondaryTab={layout.secondaryTab}
+              marketScope={layout.marketScope}
+              onMarketScopeChange={handleMarketScopeChange}
+              onSplitRatioChange={(splitRatio) => updateLayout((prev) => ({ ...prev, splitRatio }))}
+              onSecondaryTabChange={(secondaryTab) => updateLayout((prev) => ({ ...prev, secondaryTab }))}
+              onCloseSplit={() => updateLayout((prev) => ({ ...prev, splitEnabled: false }))}
+              renderPanel={renderPanel}
+            />
           </ErrorBoundary>
         </main>
       </div>
+
+      <StatusFooter
+        workspace={layout.workspace}
+        splitEnabled={layout.splitEnabled}
+        marketScope={layout.marketScope}
+        onJumpToSafety={() => handleTabChange(activeTab === 'bot' ? 'infra' : 'bot')}
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onSelect={handleCommandSelect}
+      />
     </div>
   );
 }
