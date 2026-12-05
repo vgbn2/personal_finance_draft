@@ -10,27 +10,33 @@ interface CommandPaletteProps {
 }
 
 const DOMAIN_BADGE_STYLES: Record<string, string> = {
-  OHLCV: 'border-[var(--color-brand-cyan)]/50 text-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)]/10',
-  Options: 'border-[var(--color-brand-violet)]/50 text-indigo-300 bg-[var(--color-brand-violet)]/10',
-  Polymarket: 'border-[var(--color-brand-amber)]/50 text-[var(--color-brand-amber)] bg-[var(--color-brand-amber)]/10',
-  Bots: 'border-[var(--color-brand-green)]/50 text-[var(--color-brand-green)] bg-[var(--color-brand-green)]/10',
-  Quant: 'border-sky-500/50 text-sky-300 bg-sky-500/10',
-  Ops: 'border-slate-500/50 text-slate-300 bg-slate-500/10',
-  Layout: 'border-pink-500/50 text-pink-300 bg-pink-500/10',
+  OHLCV: 'border-[var(--color-brand-cyan)]/60 text-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)]/10',
+  Options: 'border-[var(--color-brand-violet)]/60 text-indigo-300 bg-[var(--color-brand-violet)]/10',
+  Polymarket: 'border-[var(--color-brand-amber)]/60 text-[var(--color-brand-amber)] bg-[var(--color-brand-amber)]/10',
+  Bots: 'border-[var(--color-brand-green)]/60 text-[var(--color-brand-green)] bg-[var(--color-brand-green)]/10',
+  Quant: 'border-sky-500/60 text-sky-300 bg-sky-500/10',
+  Ops: 'border-slate-400/60 text-slate-200 bg-slate-500/15',
+  Layout: 'border-pink-400/60 text-pink-300 bg-pink-500/10',
 };
 
-// Terminal command palette modal driven by `Ctrl+K` / `Cmd+K`.
-// Provides instant substring filtering, keyboard arrow navigation, and Enter execution across TUI-aligned workspace/panel actions.
-// Without a unified palette, operators must scan 11 tabs and sub-panels manually instead of jumping directly by market domain or CLI command.
+const LISTBOX_ID = 'terminal-command-palette-listbox';
+
+// Accessible terminal command palette modal driven by `Ctrl+K` / `Cmd+K`.
+// Implements combobox + `aria-activedescendant`, active-row `scrollIntoView`, a Tab focus trap, and focus restoration to the invoking element on close.
+// Without focus trapping, active-descendant wiring, and scroll syncing, keyboard and screen-reader users lose selection off-screen or escape behind the modal.
 export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const filtered = useMemo(() => filterTerminalCommands(query), [query]);
 
   useEffect(() => {
     if (!open) return;
+    restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setQuery('');
     setActiveIndex(0);
     const frame = requestAnimationFrame(() => {
@@ -45,12 +51,49 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
     }
   }, [filtered.length, activeIndex]);
 
+  useEffect(() => {
+    if (!open) return;
+    const activeEl = optionRefs.current[activeIndex];
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({ block: 'nearest' });
+    }
+  }, [open, activeIndex, filtered.length]);
+
+  function closeAndRestoreFocus() {
+    onClose();
+    const target = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (target && target.isConnected) {
+      requestAnimationFrame(() => target.focus());
+    }
+  }
+
   if (!open) return null;
+
+  const activeCommand = filtered[activeIndex] ?? null;
+  const activeOptionId = activeCommand ? `cmd-opt-${activeCommand.id}` : undefined;
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (e.key === 'Escape') {
       e.preventDefault();
-      onClose();
+      closeAndRestoreFocus();
+      return;
+    }
+    if (e.key === 'Tab' && dialogRef.current) {
+      const focusables = [...dialogRef.current.querySelectorAll<HTMLElement>(
+        'input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )];
+      if (focusables.length > 0) {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
       return;
     }
     if (e.key === 'ArrowDown') {
@@ -63,21 +106,22 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
       setActiveIndex((prev) => (filtered.length > 0 ? (prev - 1 + filtered.length) % filtered.length : 0));
       return;
     }
-    if (e.key === 'Enter' && filtered[activeIndex]) {
+    if (e.key === 'Enter' && activeCommand) {
       e.preventDefault();
-      onSelect(filtered[activeIndex]);
+      onSelect(activeCommand);
       onClose();
     }
   }
 
   return (
     <div
-      className="fixed inset-0 z-[2000] flex items-start justify-center bg-black/70 px-3 pt-16 sm:pt-20"
+      className="fixed inset-0 z-[2000] flex items-start justify-center bg-black/75 px-3 pt-16 sm:pt-20"
       data-command-palette="open"
-      onClick={onClose}
+      onClick={closeAndRestoreFocus}
       onKeyDown={handleKeyDown}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Terminal command palette"
@@ -89,18 +133,23 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={LISTBOX_ID}
+            aria-autocomplete="list"
+            aria-activedescendant={activeOptionId}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Jump to workspace, panel, market domain (OHLCV, Options, Polymarket), or sv command..."
+            placeholder="Jump to view, market, or sv command…"
             aria-label="Search terminal commands"
             className="flex-1 min-w-0 bg-transparent text-xs font-mono text-[var(--text-main)] placeholder:text-[var(--text-faint)] focus:outline-none min-h-[28px]"
           />
           <button
             type="button"
-            onClick={onClose}
+            onClick={closeAndRestoreFocus}
             aria-label="Close command palette"
             className="min-h-[28px] min-w-[28px] px-1.5 flex items-center justify-center border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)]"
           >
@@ -109,6 +158,7 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
         </div>
 
         <div
+          id={LISTBOX_ID}
           role="listbox"
           aria-label="Matching terminal commands"
           className="max-h-[58vh] overflow-y-auto divide-y divide-[var(--border-subtle)]"
@@ -124,6 +174,10 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
               return (
                 <button
                   key={cmd.id}
+                  id={`cmd-opt-${cmd.id}`}
+                  ref={(el) => {
+                    optionRefs.current[idx] = el;
+                  }}
                   type="button"
                   role="option"
                   aria-selected={selected}
@@ -151,7 +205,7 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 bg-[var(--bg-primary)] border border-[var(--border-subtle)] font-mono text-[10px] text-[var(--text-muted)]">
-                      <Terminal className="w-3 h-3 opacity-70" />
+                      <Terminal className="w-3 h-3" />
                       {cmd.cliHint}
                     </span>
                     {selected && <CornerDownLeft className="w-3.5 h-3.5 text-[var(--color-brand-cyan)]" />}

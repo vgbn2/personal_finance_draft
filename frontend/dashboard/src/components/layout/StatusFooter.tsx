@@ -1,94 +1,48 @@
-import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { API_ENDPOINTS, getAuthHeaders } from '../../lib/api';
+import { RefreshCw, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react';
 import {
   getWorkspacePreset,
   type MarketScope,
   type WorkspaceId,
 } from '../../lib/terminal_workspace';
+import { useFooterTelemetry } from '../../lib/use_runtime_safety';
 import { cn } from '../../lib/utils';
 
 interface StatusFooterProps {
   workspace: WorkspaceId;
-  splitEnabled: boolean;
+  showSplit: boolean;
   marketScope: MarketScope;
   onJumpToSafety: () => void;
 }
 
-interface TelemetryFooterState {
-  servicesOk: boolean | null;
-  killSwitchEngaged: boolean;
-  killSwitchReachable: boolean;
-  loading: boolean;
-}
-
-// Permanent 28px bottom telemetry & kill-switch footer.
-// Queries `/api/system/service-health` and `/api/kill-switch` once on mount (plus manual refresh) and exposes a 1-click safety jump without background polling noise.
-// Without a permanent status bar, active workspace, market domain, and kill-switch state scroll out of view while inspecting dense tables or charts.
+// Permanent 28px bottom telemetry and fail-closed kill-switch footer.
+// Displays service status, active workspace, effective split/single layout, derived market scope, and 3-state kill-switch status (ENGAGED / DISENGAGED / UNKNOWN).
+// Without strict fail-closed parsing and effective split state, offline backends falsely show green ready indicators and narrow viewports falsely claim SPLIT mode.
 export function StatusFooter({
   workspace,
-  splitEnabled,
+  showSplit,
   marketScope,
   onJumpToSafety,
 }: StatusFooterProps) {
-  const [state, setState] = useState<TelemetryFooterState>({
-    servicesOk: null,
-    killSwitchEngaged: false,
-    killSwitchReachable: false,
-    loading: false,
-  });
-
-  const refresh = useCallback(async () => {
-    setState((prev) => ({ ...prev, loading: true }));
-    try {
-      const headers = await getAuthHeaders();
-      const [healthRes, killRes] = await Promise.allSettled([
-        fetch(API_ENDPOINTS.SERVICE_HEALTH, { headers }),
-        fetch(`${API_ENDPOINTS.KILL_SWITCH}?command=status`, { headers }),
-      ]);
-
-      let servicesOk: boolean | null = null;
-      if (healthRes.status === 'fulfilled' && healthRes.value.ok) {
-        const body = await healthRes.value.json().catch(() => null);
-        servicesOk = body?.ok === true;
-      } else if (healthRes.status === 'fulfilled') {
-        servicesOk = false;
-      }
-
-      let killSwitchEngaged = false;
-      let killSwitchReachable = false;
-      if (killRes.status === 'fulfilled' && killRes.value.ok) {
-        const body = await killRes.value.json().catch(() => null);
-        killSwitchReachable = true;
-        killSwitchEngaged = Boolean(body?.active || body?.engaged || body?.halted || body?.status === 'engaged');
-      }
-
-      setState({
-        servicesOk,
-        killSwitchEngaged,
-        killSwitchReachable,
-        loading: false,
-      });
-    } catch {
-      setState({
-        servicesOk: false,
-        killSwitchEngaged: false,
-        killSwitchReachable: false,
-        loading: false,
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const { servicesOk, killSwitch, loading, refresh } = useFooterTelemetry();
 
   const wsPreset = getWorkspacePreset(workspace);
-  const serviceDotColor = state.servicesOk === true
+  const serviceDotColor = servicesOk === true
     ? 'bg-[var(--color-brand-green)]'
-    : state.servicesOk === false
+    : servicesOk === false
       ? 'bg-[var(--color-brand-amber)]'
       : 'bg-slate-500';
+
+  const killLabel = killSwitch === 'engaged'
+    ? 'KILL: ENGAGED'
+    : killSwitch === 'disengaged'
+      ? 'KILL: DISENGAGED'
+      : 'KILL: UNKNOWN';
+
+  const killStyle = killSwitch === 'engaged'
+    ? 'border-[var(--color-brand-red)] text-[var(--color-brand-red)] bg-[var(--color-brand-red)]/10'
+    : killSwitch === 'disengaged'
+      ? 'border-[var(--color-brand-green)]/70 text-[var(--color-brand-green)] bg-[var(--color-brand-green)]/10 hover:bg-[var(--color-brand-green)]/20'
+      : 'border-[var(--color-brand-amber)]/70 text-[var(--color-brand-amber)] bg-[var(--color-brand-amber)]/10 hover:bg-[var(--color-brand-amber)]/20';
 
   return (
     <footer
@@ -99,7 +53,7 @@ export function StatusFooter({
         <span className="inline-flex items-center gap-1.5 shrink-0" title="Backend service health">
           <span className={cn('w-2 h-2 rounded-full inline-block', serviceDotColor)} />
           <span className="text-[var(--text-main)]">
-            {state.servicesOk === true ? 'SYS OK' : state.servicesOk === false ? 'SYS DEGRADED' : 'SYS LOCAL'}
+            {servicesOk === true ? 'SYS OK' : servicesOk === false ? 'SYS OFFLINE' : 'SYS CHECK'}
           </span>
         </span>
 
@@ -110,12 +64,12 @@ export function StatusFooter({
         </span>
 
         <span className="hidden sm:inline text-[var(--border-focus)] shrink-0">|</span>
-        <span className="hidden sm:inline uppercase shrink-0">
-          {splitEnabled ? 'SPLIT' : 'SINGLE'}
+        <span className="hidden sm:inline uppercase shrink-0" data-footer-layout={showSplit ? 'split' : 'single'}>
+          {showSplit ? 'SPLIT' : 'SINGLE'}
         </span>
 
         <span className="hidden md:inline text-[var(--border-focus)] shrink-0">|</span>
-        <span className="hidden md:inline uppercase text-[var(--text-main)] shrink-0">
+        <span className="hidden md:inline uppercase text-[var(--text-main)] shrink-0" data-footer-scope={marketScope}>
           {marketScope.toUpperCase()}
         </span>
       </div>
@@ -128,23 +82,27 @@ export function StatusFooter({
           title="Refresh service health and kill-switch status"
           className="min-h-[24px] min-w-[24px] px-1.5 inline-flex items-center justify-center border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-tertiary)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)]"
         >
-          <RefreshCw className={cn('w-3 h-3', state.loading && 'animate-spin')} />
+          <RefreshCw className={cn('w-3 h-3', loading && 'animate-spin')} />
         </button>
 
         <button
           type="button"
           onClick={onJumpToSafety}
-          data-kill-switch-pill={state.killSwitchEngaged ? 'armed' : 'ready'}
+          data-kill-switch-pill={killSwitch}
           className={cn(
             'min-h-[24px] px-2 inline-flex items-center gap-1 border uppercase tracking-wider font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)]',
-            state.killSwitchEngaged
-              ? 'border-[var(--color-brand-red)] text-[var(--color-brand-red)] bg-[var(--color-brand-red)]/10'
-              : 'border-[var(--color-brand-green)]/60 text-[var(--color-brand-green)] bg-[var(--color-brand-green)]/10 hover:bg-[var(--color-brand-green)]/20',
+            killStyle,
           )}
-          title={state.killSwitchReachable ? 'Jump to safety & kill-switch controls' : 'Jump to Edge Bot / Ops safety controls'}
+          title={killSwitch === 'unknown' ? 'Kill switch status unknown (backend unreachable or invalid payload)' : 'Jump to Edge Bot / Ops safety controls'}
         >
-          {state.killSwitchEngaged ? <ShieldAlert className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
-          <span>KILL: {state.killSwitchEngaged ? 'ARMED' : 'READY'}</span>
+          {killSwitch === 'engaged' ? (
+            <ShieldAlert className="w-3 h-3" />
+          ) : killSwitch === 'disengaged' ? (
+            <ShieldCheck className="w-3 h-3" />
+          ) : (
+            <ShieldQuestion className="w-3 h-3" />
+          )}
+          <span>{killLabel}</span>
         </button>
       </div>
     </footer>

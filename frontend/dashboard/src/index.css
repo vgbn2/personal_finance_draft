@@ -24,10 +24,10 @@
     --border-subtle: rgba(255, 255, 255, 0.08);
     --border-focus: rgba(255, 255, 255, 0.2);
 
-    /* Typography */
+    /* Typography (WCAG AA >= 4.5:1 on #0d1117 surface) */
     --text-main: #f8fafc;
     --text-muted: #94a3b8;
-    --text-faint: #64748b;
+    --text-faint: #8494aa;
   }
 
   body {
@@ -50,6 +50,20 @@
 .dashboard-main { min-width: 0; }
 .dashboard-topbar { min-height: 72px; }
 .dashboard-footer { min-height: 28px; }
+.terminal-pane { container-type: inline-size; }
+.overview-kpi-grid {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+@container (min-width: 520px) {
+  .overview-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 960px) {
+  .overview-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .dashboard-tabs {
   overscroll-behavior-inline: contain;
   scrollbar-width: thin;

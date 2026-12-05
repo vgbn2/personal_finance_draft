@@ -3,12 +3,20 @@ import type { TabId } from '../types';
 export type WorkspaceId = 'desk' | 'bots' | 'quant' | 'ops';
 export type MarketScope = 'ohlcv' | 'options' | 'polymarket';
 
+export interface TabRegistryEntry {
+  id: TabId;
+  label: string;
+  number: string;
+  workspace: WorkspaceId;
+  dockable: boolean;
+}
+
 export interface TerminalLayoutState {
   workspace: WorkspaceId;
   splitEnabled: boolean;
   splitRatio: number;
   secondaryTab: TabId;
-  marketScope: MarketScope;
+  secondaryByWorkspace: Record<WorkspaceId, TabId>;
 }
 
 export interface WorkspacePreset {
@@ -24,15 +32,13 @@ export interface WorkspacePreset {
 export interface MarketScopeSpec {
   id: MarketScope;
   label: string;
-  shortLabel: string;
   summary: string;
   primaryTab: TabId;
 }
 
 export type TerminalCommandAction =
-  | { type: 'navigate'; tab: TabId; workspace?: WorkspaceId; marketScope?: MarketScope }
+  | { type: 'navigate'; tab: TabId; workspace?: WorkspaceId }
   | { type: 'workspace'; workspace: WorkspaceId }
-  | { type: 'market_scope'; marketScope: MarketScope; tab?: TabId }
   | { type: 'toggle_split' }
   | { type: 'reset_layout' };
 
@@ -50,12 +56,39 @@ export const TERMINAL_LAYOUT_STORAGE_KEY = 'sovereign_terminal_layout_v1';
 export const MIN_SPLIT_RATIO = 0.35;
 export const MAX_SPLIT_RATIO = 0.75;
 
-export const DEFAULT_TERMINAL_LAYOUT: TerminalLayoutState = {
-  workspace: 'desk',
-  splitEnabled: false,
-  splitRatio: 0.58,
-  secondaryTab: 'signals',
-  marketScope: 'ohlcv',
+// Single canonical tab-to-workspace registry consumed by TopBar, SplitWorkspace, and App.
+// Centralizes tab order, numbers, labels, workspace ownership, and dockability in one array.
+// Without a single registry, TopBar, SplitWorkspace dock dropdowns, and workspace validators duplicate tab metadata and drift out of order.
+export const TAB_REGISTRY: readonly TabRegistryEntry[] = [
+  // [W1] Desk
+  { id: 'overview', label: 'Overview', number: '01', workspace: 'desk', dockable: true },
+  { id: 'market_intel', label: 'Market Intel', number: '02', workspace: 'desk', dockable: true },
+  { id: 'sigma_band', label: 'Sigma Band', number: '03', workspace: 'desk', dockable: true },
+  // [W2] Bots
+  { id: 'bot', label: 'Edge Bot', number: '04', workspace: 'bots', dockable: true },
+  // [W3] Quant
+  { id: 'signals', label: 'Signals', number: '05', workspace: 'quant', dockable: true },
+  { id: 'backtest', label: 'Backtest Ledger', number: '06', workspace: 'quant', dockable: true },
+  // [W4] Ops
+  { id: 'quote_health', label: 'Quote Health', number: '07', workspace: 'ops', dockable: true },
+  { id: 'audit_log', label: 'Audit Log', number: '08', workspace: 'ops', dockable: true },
+  { id: 'telemetry', label: 'Telemetry', number: '09', workspace: 'ops', dockable: true },
+  { id: 'infra', label: 'Infra', number: '10', workspace: 'ops', dockable: true },
+  { id: 'settings', label: 'Settings', number: '11', workspace: 'ops', dockable: false },
+];
+
+export const DOCKABLE_SECONDARY_TABS: ReadonlyArray<{ id: TabId; label: string }> = TAB_REGISTRY
+  .filter((t) => t.dockable)
+  .map((t) => ({ id: t.id, label: `[${t.number}] ${t.label}` }));
+
+const VALID_TABS = new Set<TabId>(TAB_REGISTRY.map((t) => t.id));
+const VALID_WORKSPACES = new Set<WorkspaceId>(['desk', 'bots', 'quant', 'ops']);
+
+const DEFAULT_SECONDARY_BY_WORKSPACE: Record<WorkspaceId, TabId> = {
+  desk: 'signals',
+  bots: 'audit_log',
+  quant: 'sigma_band',
+  ops: 'infra',
 };
 
 export const WORKSPACES: readonly WorkspacePreset[] = [
@@ -65,8 +98,8 @@ export const WORKSPACES: readonly WorkspacePreset[] = [
     label: 'Desk',
     description: 'Multi-Market Desk (OHLCV, Options, Polymarket)',
     primaryTab: 'overview',
-    tabs: ['overview', 'market_intel', 'sigma_band'],
-    defaultSecondaryTab: 'signals',
+    tabs: TAB_REGISTRY.filter((t) => t.workspace === 'desk').map((t) => t.id),
+    defaultSecondaryTab: DEFAULT_SECONDARY_BY_WORKSPACE.desk,
   },
   {
     id: 'bots',
@@ -74,8 +107,8 @@ export const WORKSPACES: readonly WorkspacePreset[] = [
     label: 'Bots',
     description: 'Edge Bot & Multi-Broker Execution',
     primaryTab: 'bot',
-    tabs: ['bot'],
-    defaultSecondaryTab: 'audit_log',
+    tabs: TAB_REGISTRY.filter((t) => t.workspace === 'bots').map((t) => t.id),
+    defaultSecondaryTab: DEFAULT_SECONDARY_BY_WORKSPACE.bots,
   },
   {
     id: 'quant',
@@ -83,8 +116,8 @@ export const WORKSPACES: readonly WorkspacePreset[] = [
     label: 'Quant',
     description: 'Signals, Strategies, Backtest & AI/ML Research',
     primaryTab: 'signals',
-    tabs: ['signals', 'backtest'],
-    defaultSecondaryTab: 'sigma_band',
+    tabs: TAB_REGISTRY.filter((t) => t.workspace === 'quant').map((t) => t.id),
+    defaultSecondaryTab: DEFAULT_SECONDARY_BY_WORKSPACE.quant,
   },
   {
     id: 'ops',
@@ -92,77 +125,71 @@ export const WORKSPACES: readonly WorkspacePreset[] = [
     label: 'Ops',
     description: 'Quote Health, Cluster Infra, Audit, Telemetry & Settings',
     primaryTab: 'quote_health',
-    tabs: ['quote_health', 'audit_log', 'telemetry', 'infra', 'settings'],
-    defaultSecondaryTab: 'infra',
+    tabs: TAB_REGISTRY.filter((t) => t.workspace === 'ops').map((t) => t.id),
+    defaultSecondaryTab: DEFAULT_SECONDARY_BY_WORKSPACE.ops,
   },
 ];
+
+export const DEFAULT_TERMINAL_LAYOUT: TerminalLayoutState = {
+  workspace: 'desk',
+  splitEnabled: false,
+  splitRatio: 0.58,
+  secondaryTab: DEFAULT_SECONDARY_BY_WORKSPACE.desk,
+  secondaryByWorkspace: { ...DEFAULT_SECONDARY_BY_WORKSPACE },
+};
 
 export const MARKET_SCOPES: readonly MarketScopeSpec[] = [
   {
     id: 'ohlcv',
     label: 'OHLCV',
-    shortLabel: 'OHLCV',
     summary: 'Spot / Crypto / FX / Macro OHLCV + Sigma Bands + Multi-TF Bias',
     primaryTab: 'overview',
   },
   {
     id: 'options',
     label: 'Options',
-    shortLabel: 'OPT',
     summary: 'Deribit Options Analytics, Vol Smile & Net Greek Exposure',
     primaryTab: 'market_intel',
   },
   {
     id: 'polymarket',
     label: 'Polymarket',
-    shortLabel: 'POLY',
-    summary: 'Polymarket Odds, Order-Book Depth & Checksummed Paper Ledger',
+    summary: 'Polymarket Odds, Edge Bot & Checksummed Paper Ledger',
     primaryTab: 'bot',
   },
 ];
 
-export const DOCKABLE_SECONDARY_TABS: ReadonlyArray<{ id: TabId; label: string }> = [
-  { id: 'signals', label: '[02] Signals' },
-  { id: 'bot', label: '[09] Edge Bot' },
-  { id: 'sigma_band', label: '[08] Sigma Band' },
-  { id: 'quote_health', label: '[05] Quote Health' },
-  { id: 'audit_log', label: '[06] Audit Log' },
-  { id: 'telemetry', label: '[07] Telemetry' },
-  { id: 'infra', label: '[11] Infra' },
-  { id: 'market_intel', label: '[03] Market Intel' },
-  { id: 'backtest', label: '[04] Backtest Ledger' },
-  { id: 'overview', label: '[01] Overview' },
-];
+// Deterministic market-scope derivation from the active tab.
+// Maps active panel tabs directly to `'ohlcv' | 'options' | 'polymarket'` instead of storing an independent scope field.
+// Without deriving scope from the active view, switching tabs leaves stale scope labels (e.g., "DESK: OHLCV" shown on the Polymarket bot).
+export function marketScopeForTab(tab: TabId): MarketScope {
+  if (tab === 'market_intel') return 'options';
+  if (tab === 'bot') return 'polymarket';
+  return 'ohlcv';
+}
 
-const VALID_WORKSPACES = new Set<WorkspaceId>(['desk', 'bots', 'quant', 'ops']);
-const VALID_SCOPES = new Set<MarketScope>(['ohlcv', 'options', 'polymarket']);
-const VALID_TABS = new Set<TabId>([
-  'overview',
-  'signals',
-  'market_intel',
-  'backtest',
-  'quote_health',
-  'audit_log',
-  'telemetry',
-  'sigma_band',
-  'settings',
-  'bot',
-  'infra',
-]);
-
-// TUI-aligned command catalog mirroring `frontend/tui/manifest.ts` categories.
-// Maps CLI workflows (Multi-Market OHLCV/Options/Polymarket, Bots, Quant, Ops, Layout) to instant web workspace/panel actions.
-// Without a centralized registry, the Ctrl+K palette and topbar workspace presets would drift from TUI command taxonomy.
+// TUI-aligned command catalog mirroring `frontend/tui/manifest.ts` categories without duplicate entries.
+// Maps CLI workflows (Multi-Market Desk, Bots, Quant, Ops, Workspaces & Layout) to instant web navigation and layout actions.
+// Without a deduplicated catalog, operators see redundant options for the same panel when searching in Ctrl+K.
 export const TERMINAL_COMMANDS: readonly TerminalCommand[] = [
-  // Multi-Market Desk (OHLCV | Options | Polymarket)
+  // Multi-Market Desk
   {
     id: 'desk-overview',
-    title: 'Multi-Market Desk Overview',
+    title: 'Multi-Market Desk Overview (OHLCV / Spot / Crypto / FX / Macro)',
     category: 'Multi-Market Desk',
     domain: 'OHLCV',
     cliHint: 'sv cockpit',
-    keywords: ['desk', 'overview', 'ohlcv', 'spot', 'crypto', 'fx', 'macro', 'cockpit'],
-    action: { type: 'navigate', tab: 'overview', workspace: 'desk', marketScope: 'ohlcv' },
+    keywords: ['desk', 'overview', 'ohlcv', 'spot', 'crypto', 'fx', 'macro', 'watch'],
+    action: { type: 'navigate', tab: 'overview', workspace: 'desk' },
+  },
+  {
+    id: 'desk-options-intel',
+    title: 'Options / Deribit Vol Surface & Market Intel',
+    category: 'Multi-Market Desk',
+    domain: 'Options',
+    cliHint: 'sv backend volatility-smile',
+    keywords: ['options', 'deribit', 'greeks', 'smile', 'volatility', 'market', 'intel'],
+    action: { type: 'navigate', tab: 'market_intel', workspace: 'desk' },
   },
   {
     id: 'desk-sigma-band',
@@ -171,63 +198,18 @@ export const TERMINAL_COMMANDS: readonly TerminalCommand[] = [
     domain: 'OHLCV',
     cliHint: 'sv backend visualize',
     keywords: ['sigma', 'band', 'chart', 'ohlcv', 'visualize', 'rolling'],
-    action: { type: 'navigate', tab: 'sigma_band', workspace: 'desk', marketScope: 'ohlcv' },
-  },
-  {
-    id: 'desk-options-intel',
-    title: 'Options / Deribit & Market Intelligence',
-    category: 'Multi-Market Desk',
-    domain: 'Options',
-    cliHint: 'sv backend volatility-smile',
-    keywords: ['options', 'deribit', 'greeks', 'smile', 'volatility', 'market', 'intel'],
-    action: { type: 'navigate', tab: 'market_intel', workspace: 'desk', marketScope: 'options' },
-  },
-  {
-    id: 'scope-ohlcv',
-    title: 'Focus Market Scope: OHLCV (Spot / Crypto / FX / Macro)',
-    category: 'Multi-Market Desk',
-    domain: 'OHLCV',
-    cliHint: 'sv watch',
-    keywords: ['scope', 'ohlcv', 'spot', 'crypto', 'fx', 'macro', 'equities'],
-    action: { type: 'market_scope', marketScope: 'ohlcv', tab: 'overview' },
-  },
-  {
-    id: 'scope-options',
-    title: 'Focus Market Scope: Options & Deribit Surface',
-    category: 'Multi-Market Desk',
-    domain: 'Options',
-    cliHint: 'sv backend volatility-smile',
-    keywords: ['scope', 'options', 'deribit', 'gamma', 'delta'],
-    action: { type: 'market_scope', marketScope: 'options', tab: 'market_intel' },
-  },
-  {
-    id: 'scope-polymarket',
-    title: 'Focus Market Scope: Polymarket Odds & Paper Ledger',
-    category: 'Multi-Market Desk',
-    domain: 'Polymarket',
-    cliHint: 'sv polymarket markets',
-    keywords: ['scope', 'polymarket', 'prediction', 'odds', 'clob', 'paper', 'ledger'],
-    action: { type: 'market_scope', marketScope: 'polymarket', tab: 'bot' },
+    action: { type: 'navigate', tab: 'sigma_band', workspace: 'desk' },
   },
 
   // Bots & Multi-Broker Execution
   {
     id: 'bots-edge',
-    title: 'Edge Bot Fleet, Positions & Paper Ledger',
+    title: 'Edge Bot, Polymarket Paper Ledger & Broker Execution',
     category: 'Bots & Execution',
-    domain: 'Bots',
+    domain: 'Polymarket',
     cliHint: 'sv bot status',
-    keywords: ['bot', 'edge', 'polymarket', 'alpaca', 'mt5', 'gate', 'positions', 'orders', 'execution'],
-    action: { type: 'navigate', tab: 'bot', workspace: 'bots', marketScope: 'polymarket' },
-  },
-  {
-    id: 'bots-workspace',
-    title: 'Switch Workspace: [W2] Bots & Multi-Broker Execution',
-    category: 'Bots & Execution',
-    domain: 'Bots',
-    cliHint: 'sv trade positions',
-    keywords: ['workspace', 'w2', 'bots', 'broker', 'execution', 'kill', 'switch'],
-    action: { type: 'workspace', workspace: 'bots' },
+    keywords: ['bot', 'edge', 'polymarket', 'alpaca', 'mt5', 'positions', 'orders', 'execution', 'ledger'],
+    action: { type: 'navigate', tab: 'bot', workspace: 'bots' },
   },
 
   // Quant, Strategies & AI/ML Research
@@ -249,15 +231,6 @@ export const TERMINAL_COMMANDS: readonly TerminalCommand[] = [
     keywords: ['backtest', 'ledger', 'replay', 'sharpe', 'drawdown', 'polymarket', 'strategy'],
     action: { type: 'navigate', tab: 'backtest', workspace: 'quant' },
   },
-  {
-    id: 'quant-workspace',
-    title: 'Switch Workspace: [W3] Quant & AI/ML Research Lab',
-    category: 'Quant & Research',
-    domain: 'Quant',
-    cliHint: 'sv ml-predict',
-    keywords: ['workspace', 'w3', 'quant', 'research', 'ai', 'ml', 'correlation'],
-    action: { type: 'workspace', workspace: 'quant' },
-  },
 
   // Data, Infra & Ops
   {
@@ -268,15 +241,6 @@ export const TERMINAL_COMMANDS: readonly TerminalCommand[] = [
     cliHint: 'sv market monitor',
     keywords: ['quote', 'health', 'monitor', 'freshness', 'data', 'feed', 'ingest'],
     action: { type: 'navigate', tab: 'quote_health', workspace: 'ops' },
-  },
-  {
-    id: 'ops-infra',
-    title: 'Cluster Infra, Containers & Service Health',
-    category: 'Data & Ops',
-    domain: 'Ops',
-    cliHint: 'sv doctor cluster',
-    keywords: ['infra', 'cluster', 'docker', 'services', 'health', 'doctor'],
-    action: { type: 'navigate', tab: 'infra', workspace: 'ops' },
   },
   {
     id: 'ops-audit',
@@ -297,6 +261,15 @@ export const TERMINAL_COMMANDS: readonly TerminalCommand[] = [
     action: { type: 'navigate', tab: 'telemetry', workspace: 'ops' },
   },
   {
+    id: 'ops-infra',
+    title: 'Cluster Infra, Containers & Service Health',
+    category: 'Data & Ops',
+    domain: 'Ops',
+    cliHint: 'sv doctor cluster',
+    keywords: ['infra', 'cluster', 'docker', 'services', 'health', 'doctor'],
+    action: { type: 'navigate', tab: 'infra', workspace: 'ops' },
+  },
+  {
     id: 'ops-settings',
     title: 'Operator Settings, Risk Limits & Feature Flags',
     category: 'Data & Ops',
@@ -306,40 +279,58 @@ export const TERMINAL_COMMANDS: readonly TerminalCommand[] = [
     action: { type: 'navigate', tab: 'settings', workspace: 'ops' },
   },
 
-  // Layout Presets & Reset
+  // Workspaces & Layout Presets
   {
     id: 'layout-w1-desk',
-    title: 'Switch Workspace: [W1] Multi-Market Desk',
-    category: 'Layout & Workspaces',
+    title: 'Workspace Preset: [W1] Multi-Market Desk',
+    category: 'Workspaces & Layout',
     domain: 'Layout',
-    cliHint: 'workspace:desk',
+    cliHint: 'preset: W1',
     keywords: ['workspace', 'w1', 'desk', 'preset'],
     action: { type: 'workspace', workspace: 'desk' },
   },
   {
-    id: 'layout-w4-ops',
-    title: 'Switch Workspace: [W4] Data, Infra & Ops',
-    category: 'Layout & Workspaces',
+    id: 'layout-w2-bots',
+    title: 'Workspace Preset: [W2] Bots & Execution',
+    category: 'Workspaces & Layout',
     domain: 'Layout',
-    cliHint: 'workspace:ops',
+    cliHint: 'preset: W2',
+    keywords: ['workspace', 'w2', 'bots', 'preset'],
+    action: { type: 'workspace', workspace: 'bots' },
+  },
+  {
+    id: 'layout-w3-quant',
+    title: 'Workspace Preset: [W3] Quant & AI/ML Lab',
+    category: 'Workspaces & Layout',
+    domain: 'Layout',
+    cliHint: 'preset: W3',
+    keywords: ['workspace', 'w3', 'quant', 'preset'],
+    action: { type: 'workspace', workspace: 'quant' },
+  },
+  {
+    id: 'layout-w4-ops',
+    title: 'Workspace Preset: [W4] Data, Infra & Ops',
+    category: 'Workspaces & Layout',
+    domain: 'Layout',
+    cliHint: 'preset: W4',
     keywords: ['workspace', 'w4', 'ops', 'preset'],
     action: { type: 'workspace', workspace: 'ops' },
   },
   {
     id: 'layout-toggle-split',
     title: 'Toggle Split / Single Terminal Canvas',
-    category: 'Layout & Workspaces',
+    category: 'Workspaces & Layout',
     domain: 'Layout',
-    cliHint: 'layout:split',
+    cliHint: 'pane: split',
     keywords: ['split', 'single', 'pane', 'dock', 'resize', 'layout'],
     action: { type: 'toggle_split' },
   },
   {
     id: 'layout-reset',
     title: 'Reset Terminal Layout to Defaults',
-    category: 'Layout & Workspaces',
+    category: 'Workspaces & Layout',
     domain: 'Layout',
-    cliHint: 'layout:reset',
+    cliHint: 'pane: reset',
     keywords: ['reset', 'default', 'restore', 'clear', 'layout'],
     action: { type: 'reset_layout' },
   },
@@ -355,8 +346,8 @@ export function getWorkspacePreset(id: WorkspaceId): WorkspacePreset {
 }
 
 export function workspaceForTab(tab: TabId): WorkspaceId {
-  const match = WORKSPACES.find((w) => w.tabs.includes(tab));
-  return match ? match.id : 'desk';
+  const entry = TAB_REGISTRY.find((t) => t.id === tab);
+  return entry ? entry.workspace : 'desk';
 }
 
 export function filterTerminalCommands(query: string): TerminalCommand[] {
@@ -377,50 +368,83 @@ export function filterTerminalCommands(query: string): TerminalCommand[] {
   });
 }
 
-// Persistent terminal layout loader with schema validation and ratio clamping.
+// Persistent terminal layout loader with schema validation, per-workspace dock map, and ratio clamping.
 // Reads `sovereign_terminal_layout_v1` from `localStorage` and falls back to `DEFAULT_TERMINAL_LAYOUT` when missing, malformed, or blocked.
 // Without strict bounds validation, corrupted storage values could collapse split panes to 0px or mount unknown tab IDs.
 export function loadTerminalLayout(): TerminalLayoutState {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
-      return { ...DEFAULT_TERMINAL_LAYOUT };
+      return {
+        ...DEFAULT_TERMINAL_LAYOUT,
+        secondaryByWorkspace: { ...DEFAULT_SECONDARY_BY_WORKSPACE },
+      };
     }
     const raw = window.localStorage.getItem(TERMINAL_LAYOUT_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_TERMINAL_LAYOUT };
+    if (!raw) {
+      return {
+        ...DEFAULT_TERMINAL_LAYOUT,
+        secondaryByWorkspace: { ...DEFAULT_SECONDARY_BY_WORKSPACE },
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<TerminalLayoutState> | null;
     if (!parsed || typeof parsed !== 'object') {
-      return { ...DEFAULT_TERMINAL_LAYOUT };
+      return {
+        ...DEFAULT_TERMINAL_LAYOUT,
+        secondaryByWorkspace: { ...DEFAULT_SECONDARY_BY_WORKSPACE },
+      };
     }
     const workspace = VALID_WORKSPACES.has(parsed.workspace as WorkspaceId)
       ? (parsed.workspace as WorkspaceId)
       : DEFAULT_TERMINAL_LAYOUT.workspace;
+
+    const secondaryByWorkspace: Record<WorkspaceId, TabId> = { ...DEFAULT_SECONDARY_BY_WORKSPACE };
+    if (parsed.secondaryByWorkspace && typeof parsed.secondaryByWorkspace === 'object') {
+      for (const wsId of VALID_WORKSPACES) {
+        const candidate = parsed.secondaryByWorkspace[wsId];
+        if (VALID_TABS.has(candidate as TabId)) {
+          secondaryByWorkspace[wsId] = candidate as TabId;
+        }
+      }
+    }
+
     const secondaryTab = VALID_TABS.has(parsed.secondaryTab as TabId)
       ? (parsed.secondaryTab as TabId)
-      : getWorkspacePreset(workspace).defaultSecondaryTab;
-    const marketScope = VALID_SCOPES.has(parsed.marketScope as MarketScope)
-      ? (parsed.marketScope as MarketScope)
-      : DEFAULT_TERMINAL_LAYOUT.marketScope;
+      : secondaryByWorkspace[workspace];
+    secondaryByWorkspace[workspace] = secondaryTab;
+
     return {
       workspace,
       splitEnabled: parsed.splitEnabled === true,
       splitRatio: clampSplitRatio(Number(parsed.splitRatio)),
       secondaryTab,
-      marketScope,
+      secondaryByWorkspace,
     };
   } catch {
-    return { ...DEFAULT_TERMINAL_LAYOUT };
+    return {
+      ...DEFAULT_TERMINAL_LAYOUT,
+      secondaryByWorkspace: { ...DEFAULT_SECONDARY_BY_WORKSPACE },
+    };
   }
 }
 
 export function saveTerminalLayout(state: TerminalLayoutState): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
+    const workspace = VALID_WORKSPACES.has(state.workspace) ? state.workspace : DEFAULT_TERMINAL_LAYOUT.workspace;
+    const secondaryTab = VALID_TABS.has(state.secondaryTab)
+      ? state.secondaryTab
+      : DEFAULT_SECONDARY_BY_WORKSPACE[workspace];
+    const secondaryByWorkspace: Record<WorkspaceId, TabId> = {
+      ...DEFAULT_SECONDARY_BY_WORKSPACE,
+      ...(state.secondaryByWorkspace || {}),
+      [workspace]: secondaryTab,
+    };
     const sanitized: TerminalLayoutState = {
-      workspace: VALID_WORKSPACES.has(state.workspace) ? state.workspace : DEFAULT_TERMINAL_LAYOUT.workspace,
+      workspace,
       splitEnabled: Boolean(state.splitEnabled),
       splitRatio: clampSplitRatio(state.splitRatio),
-      secondaryTab: VALID_TABS.has(state.secondaryTab) ? state.secondaryTab : DEFAULT_TERMINAL_LAYOUT.secondaryTab,
-      marketScope: VALID_SCOPES.has(state.marketScope) ? state.marketScope : DEFAULT_TERMINAL_LAYOUT.marketScope,
+      secondaryTab,
+      secondaryByWorkspace,
     };
     window.localStorage.setItem(TERMINAL_LAYOUT_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
@@ -436,5 +460,8 @@ export function resetTerminalLayout(): TerminalLayoutState {
   } catch {
     // Ignore storage restriction errors.
   }
-  return { ...DEFAULT_TERMINAL_LAYOUT };
+  return {
+    ...DEFAULT_TERMINAL_LAYOUT,
+    secondaryByWorkspace: { ...DEFAULT_SECONDARY_BY_WORKSPACE },
+  };
 }

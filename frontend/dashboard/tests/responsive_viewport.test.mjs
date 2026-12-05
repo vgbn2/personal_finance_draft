@@ -467,52 +467,91 @@ test('Quote Health pagination bounds rendered table rows to <=25 and keeps butto
   assert.deepEqual(undersized, [], `Quote Health buttons must be >=24px tall: ${JSON.stringify(undersized)}`);
 });
 
-test('Ctrl+K opens command palette, filters Polymarket/Bot commands, and navigates on Enter', async () => {
+test('Ctrl+K opens accessible command palette, Escape restores focus, and Arrow/Enter navigates', async () => {
   await loadViewport(browser.client, server.url, 1440);
   const result = await evaluate(browser.client, `(async () => {
     const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     window.localStorage.removeItem('sovereign_terminal_layout_v1');
+
+    const trigger = document.querySelector('[data-command-palette-trigger="true"]');
+    const triggerLabel = trigger?.textContent?.trim() ?? '';
+    trigger.focus();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
     await waitFrame();
     const opened = document.querySelector('[data-command-palette="open"]') !== null;
+    const input = document.querySelector('[data-command-palette="open"] input[role="combobox"]');
+    const initialActiveDescendant = input?.getAttribute('aria-activedescendant') ?? '';
 
-    const input = document.querySelector('[data-command-palette="open"] input[aria-label="Search terminal commands"]');
+    // Escape must close palette and restore focus to the invoking trigger button.
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await waitFrame();
+    const closedOnEscape = document.querySelector('[data-command-palette="open"]') === null;
+    const focusRestored = document.activeElement === trigger;
+
+    // Re-open with Ctrl+K, filter, arrow down/up, and navigate on Enter.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+    await waitFrame();
+    const input2 = document.querySelector('[data-command-palette="open"] input[role="combobox"]');
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    setter.call(input, 'Polymarket');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    setter.call(input2, 'Polymarket');
+    input2.dispatchEvent(new Event('input', { bubbles: true }));
     await waitFrame();
     const polyMatches = [...document.querySelectorAll('[data-command-palette="open"] [role="option"]')]
       .map((el) => el.textContent.trim());
 
-    setter.call(input, 'Edge Bot');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    setter.call(input2, 'Bot');
+    input2.dispatchEvent(new Event('input', { bubbles: true }));
     await waitFrame();
-    const botMatches = [...document.querySelectorAll('[data-command-palette="open"] [role="option"]')]
-      .map((el) => el.textContent.trim());
-
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const firstDesc = input2.getAttribute('aria-activedescendant');
+    input2.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await waitFrame();
+    const secondDesc = input2.getAttribute('aria-activedescendant');
+    input2.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    await waitFrame();
+    input2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await waitFrame();
 
     const closedAfterEnter = document.querySelector('[data-command-palette="open"]') === null;
     const activeTabText = document.querySelector('nav[aria-label="Dashboard views"] [aria-current="page"]')?.textContent.trim() ?? '';
-    return { opened, polyMatches, botMatches, closedAfterEnter, activeTabText };
+    const botsPresetPressed = document.querySelector('[data-workspace-preset="bots"]')?.getAttribute('aria-pressed');
+    const footerScope = document.querySelector('[data-footer-scope]')?.getAttribute('data-footer-scope');
+    window.localStorage.removeItem('sovereign_terminal_layout_v1');
+    return {
+      triggerLabel,
+      opened,
+      initialActiveDescendant,
+      closedOnEscape,
+      focusRestored,
+      polyMatches,
+      firstDesc,
+      secondDesc,
+      closedAfterEnter,
+      activeTabText,
+      botsPresetPressed,
+      footerScope,
+    };
   })()`);
 
+  assert.equal(result.triggerLabel, 'Ctrl K');
   assert.equal(result.opened, true, 'Ctrl+K must open the command palette modal');
+  assert.ok(result.initialActiveDescendant.startsWith('cmd-opt-'), 'combobox must expose aria-activedescendant');
+  assert.equal(result.closedOnEscape, true, 'Escape must close command palette');
+  assert.equal(result.focusRestored, true, 'Escape must restore focus to the trigger button');
   assert.ok(result.polyMatches.some((text) => text.includes('Polymarket')), 'Command palette must match Polymarket commands');
-  assert.ok(result.botMatches.some((text) => text.includes('Edge Bot')), 'Command palette must match Edge Bot commands');
+  assert.notEqual(result.firstDesc, result.secondDesc, 'ArrowDown must advance aria-activedescendant');
   assert.equal(result.closedAfterEnter, true, 'Enter must execute selection and close command palette');
   assert.match(result.activeTabText, /Edge Bot/);
+  assert.equal(result.botsPresetPressed, 'true', '[W2] Bots preset must be aria-pressed after navigating to Edge Bot');
+  assert.equal(result.footerScope, 'polymarket', 'Derived market scope on Edge Bot must be polymarket');
 });
 
-test('workspace presets, split toggle, and reset layout persist/clear localStorage and render both panes at 1440px without overflow', async () => {
+test('workspace presets, keyboard split resize, reload persistence, narrow split fallback, and reset layout work end-to-end', async () => {
   await loadViewport(browser.client, server.url, 1440);
-  const result = await evaluate(browser.client, `(async () => {
+  const splitResult = await evaluate(browser.client, `(async () => {
     const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     window.localStorage.removeItem('sovereign_terminal_layout_v1');
 
-    // Switch through Quant -> Bots -> Ops -> Desk presets
     const presetChecks = [];
     for (const ws of ['quant', 'bots', 'ops', 'desk']) {
       document.querySelector('[data-workspace-preset="' + ws + '"]').click();
@@ -524,75 +563,186 @@ test('workspace presets, split toggle, and reset layout persist/clear localStora
       });
     }
 
-    // Enable split canvas at 1440px
+    // Enable split canvas at 1440px and test keyboard ArrowRight resize (+5%: 58 -> 63)
     document.querySelector('[data-split-toggle="true"]').click();
     await waitFrame();
-    const splitStored = JSON.parse(window.localStorage.getItem('sovereign_terminal_layout_v1') || 'null');
     const primaryPane = document.querySelector('[data-terminal-pane="primary"]');
     const secondaryPane = document.querySelector('[data-terminal-pane="secondary"]');
     const separator = document.querySelector('[role="separator"]');
     const hasPrimary = Boolean(primaryPane && primaryPane.getBoundingClientRect().width > 200);
     const hasSecondary = Boolean(secondaryPane && secondaryPane.getBoundingClientRect().width > 200);
-    const hasSeparator = Boolean(separator);
+    const initialValNow = Number(separator?.getAttribute('aria-valuenow'));
+    const splitOverviewCols = (() => {
+      const grid = primaryPane?.querySelector('.grid');
+      return grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0;
+    })();
+
+    separator.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await waitFrame();
+    const afterArrowValNow = Number(separator?.getAttribute('aria-valuenow'));
+    const splitStored = JSON.parse(window.localStorage.getItem('sovereign_terminal_layout_v1') || 'null');
     const splitWidthOverflow = Math.max(0, document.documentElement.scrollWidth - innerWidth);
     const mainOverflow = Math.max(0, (document.querySelector('main')?.scrollWidth ?? 0) - (document.querySelector('main')?.clientWidth ?? 0));
 
-    // Reset layout must clear localStorage and return to single pane
-    document.querySelector('[data-reset-layout="true"]').click();
-    await waitFrame();
-    const afterResetStorage = window.localStorage.getItem('sovereign_terminal_layout_v1');
-    const afterResetSplit = document.querySelector('[data-terminal-pane="secondary"]') !== null;
-
     return {
       presetChecks,
-      splitStored,
       hasPrimary,
       hasSecondary,
-      hasSeparator,
+      initialValNow,
+      afterArrowValNow,
+      splitOverviewCols,
+      splitStored,
       splitWidthOverflow,
       mainOverflow,
-      afterResetStorage,
-      afterResetSplit,
     };
   })()`);
 
-  assert.match(result.presetChecks[0].activeTab, /Signals/);
-  assert.equal(result.presetChecks[0].stored.workspace, 'quant');
-  assert.match(result.presetChecks[1].activeTab, /Edge Bot/);
-  assert.equal(result.presetChecks[1].stored.workspace, 'bots');
-  assert.match(result.presetChecks[2].activeTab, /Quote Health/);
-  assert.equal(result.presetChecks[2].stored.workspace, 'ops');
-  assert.match(result.presetChecks[3].activeTab, /Overview/);
-  assert.equal(result.presetChecks[3].stored.workspace, 'desk');
+  assert.match(splitResult.presetChecks[0].activeTab, /Signals/);
+  assert.equal(splitResult.presetChecks[0].stored.workspace, 'quant');
+  assert.match(splitResult.presetChecks[1].activeTab, /Edge Bot/);
+  assert.equal(splitResult.presetChecks[1].stored.workspace, 'bots');
+  assert.match(splitResult.presetChecks[2].activeTab, /Quote Health/);
+  assert.equal(splitResult.presetChecks[2].stored.workspace, 'ops');
+  assert.match(splitResult.presetChecks[3].activeTab, /Overview/);
+  assert.equal(splitResult.presetChecks[3].stored.workspace, 'desk');
 
-  assert.equal(result.splitStored.splitEnabled, true);
-  assert.equal(result.hasPrimary, true, 'Primary pane must render with width > 200px in split mode');
-  assert.equal(result.hasSecondary, true, 'Secondary docked pane must render with width > 200px in split mode');
-  assert.equal(result.hasSeparator, true, 'Resizable separator must render in split mode');
-  assert.equal(result.splitWidthOverflow, 0, 'Split layout must not overflow 1440px viewport');
-  assert.ok(result.mainOverflow <= 1, 'Split layout must not overflow <main>');
-  assert.equal(result.afterResetStorage, null, 'Reset layout must clear sovereign_terminal_layout_v1');
-  assert.equal(result.afterResetSplit, false, 'Reset layout must return to single pane');
+  assert.equal(splitResult.hasPrimary, true, 'Primary pane must render > 200px in split mode');
+  assert.equal(splitResult.hasSecondary, true, 'Secondary docked pane must render > 200px in split mode');
+  assert.equal(splitResult.splitOverviewCols, 2, 'Container query must render 2 KPI columns inside ~684px split pane');
+  assert.equal(splitResult.initialValNow, 58);
+  assert.equal(splitResult.afterArrowValNow, 63, 'ArrowRight on separator must update aria-valuenow to 63');
+  assert.equal(splitResult.splitStored.splitRatio, 0.63, 'ArrowRight must commit splitRatio 0.63 to localStorage');
+  assert.equal(splitResult.splitWidthOverflow, 0, 'Split layout must not overflow 1440px viewport');
+  assert.ok(splitResult.mainOverflow <= 1, 'Split layout must not overflow <main>');
+
+  // Verify <1024px with splitEnabled:true collapses to single pane AND footer accurately shows SINGLE.
+  await loadViewport(browser.client, server.url, 768);
+  const narrowSplit = await evaluate(browser.client, `({
+    hasSecondary: document.querySelector('[data-terminal-pane="secondary"]') !== null,
+    footerLayout: document.querySelector('[data-footer-layout]')?.getAttribute('data-footer-layout'),
+    footerText: document.querySelector('[data-footer-layout]')?.textContent?.trim(),
+  })`);
+  assert.equal(narrowSplit.hasSecondary, false, 'Split must collapse to single pane at 768px');
+  assert.equal(narrowSplit.footerLayout, 'single', 'Footer must reflect effective SINGLE layout at 768px');
+  assert.equal(narrowSplit.footerText, 'SINGLE');
+
+  // Verify reload persistence: saving workspace='ops' restores an ops tab (Quote Health), never Overview.
+  await evaluate(browser.client, `window.localStorage.setItem('sovereign_terminal_layout_v1', JSON.stringify({
+    workspace: 'ops',
+    splitEnabled: false,
+    splitRatio: 0.58,
+    secondaryTab: 'infra',
+  }))`);
+  await loadViewport(browser.client, server.url, 1440);
+  const reloadOps = await evaluate(browser.client, `(async () => {
+    const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const activeTabText = document.querySelector('nav[aria-label="Dashboard views"] [aria-current="page"]')?.textContent.trim() ?? '';
+    const opsPressed = document.querySelector('[data-workspace-preset="ops"]')?.getAttribute('aria-pressed');
+    // Reset layout must clear localStorage and return to Desk / Overview.
+    document.querySelector('[data-reset-layout="true"]').click();
+    await waitFrame();
+    const afterResetStorage = window.localStorage.getItem('sovereign_terminal_layout_v1');
+    const afterResetTab = document.querySelector('nav[aria-label="Dashboard views"] [aria-current="page"]')?.textContent.trim() ?? '';
+    return { activeTabText, opsPressed, afterResetStorage, afterResetTab };
+  })()`);
+  assert.match(reloadOps.activeTabText, /Quote Health/, 'Reload with workspace=ops must activate ops primary tab');
+  assert.equal(reloadOps.opsPressed, 'true', 'Reload with workspace=ops must highlight [W4] Ops');
+  assert.equal(reloadOps.afterResetStorage, null, 'Reset layout must clear sovereign_terminal_layout_v1');
+  assert.match(reloadOps.afterResetTab, /Overview/, 'Reset layout must return to Desk Overview');
 });
 
-test('footer.dashboard-footer renders cleanly with zero horizontal overflow at 360px, 740px, 768px, and 1440px', async () => {
+test('fail-closed kill switch, truthful LIVE/UNKNOWN execution mode, and footer containment across viewports', async () => {
+  // 1. No backend (Vite preview HTML 200 fallback) must fail closed to KILL: UNKNOWN and MODE: UNKNOWN across viewports.
   for (const width of [360, 740, 768, 1440]) {
     await loadViewport(browser.client, server.url, width);
-    const metrics = await evaluate(browser.client, `(() => {
+    const metrics = await evaluate(browser.client, `(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
       const footer = document.querySelector('footer.dashboard-footer');
       const rect = footer?.getBoundingClientRect();
+      const killPill = footer?.querySelector('[data-kill-switch-pill]');
+      const modeBadge = document.querySelector('[data-mode-badge]');
       return {
         exists: Boolean(footer),
         height: Math.round(rect?.height ?? 0),
         footerOverflow: Math.max(0, (footer?.scrollWidth ?? 0) - (footer?.clientWidth ?? 0)),
         documentWidth: document.documentElement.scrollWidth,
-        hasKillPill: Boolean(footer?.querySelector('[data-kill-switch-pill]')),
+        killState: killPill?.getAttribute('data-kill-switch-pill'),
+        killText: killPill?.textContent?.trim(),
+        modeState: modeBadge?.getAttribute('data-mode-badge'),
+        modeText: modeBadge?.textContent?.trim(),
       };
     })()`);
     assert.equal(metrics.exists, true, `footer.dashboard-footer must exist at ${width}px`);
     assert.ok(metrics.height >= 24 && metrics.height <= 40, `footer height ${metrics.height}px out of range at ${width}px`);
     assert.equal(metrics.footerOverflow, 0, `footer overflows horizontally at ${width}px`);
     assert.ok(metrics.documentWidth <= width, `document (${metrics.documentWidth}px) overflows ${width}px viewport`);
-    assert.equal(metrics.hasKillPill, true, `footer must expose kill-switch pill at ${width}px`);
+    assert.equal(metrics.killState, 'unknown', `offline HTML fallback must fail closed to unknown kill switch at ${width}px`);
+    assert.equal(metrics.killText, 'KILL: UNKNOWN');
+    assert.equal(metrics.modeState, 'UNKNOWN', `offline HTML fallback must fail closed to MODE: UNKNOWN at ${width}px`);
+    assert.equal(metrics.modeText, 'MODE: UNKNOWN');
+  }
+
+  // 2. Kill-switch transitions on mocked API responses (503 -> UNKNOWN, engaged -> ENGAGED, disengaged -> DISENGAGED).
+  await loadViewport(browser.client, server.url, 1440);
+  const killStates = await evaluate(browser.client, `(async () => {
+    const refreshBtn = document.querySelector('footer button[aria-label="Refresh telemetry footer"]');
+    const probe = async (status, body, isHtml = false) => {
+      window.fetch = async (input) => {
+        const url = String(input);
+        if (url.includes('/api/kill-switch')) {
+          if (isHtml) return new Response('<!doctype html><html></html>', { status, headers: { 'Content-Type': 'text/html' } });
+          return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      };
+      refreshBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const pill = document.querySelector('[data-kill-switch-pill]');
+      return { state: pill?.getAttribute('data-kill-switch-pill'), text: pill?.textContent?.trim() };
+    };
+    return {
+      html200: await probe(200, null, true),
+      err503: await probe(503, { ok: false, status: 'disengaged' }),
+      engaged: await probe(200, { ok: true, status: 'engaged' }),
+      disengaged: await probe(200, { ok: true, status: 'disengaged' }),
+    };
+  })()`);
+  assert.deepEqual(killStates.html200, { state: 'unknown', text: 'KILL: UNKNOWN' });
+  assert.deepEqual(killStates.err503, { state: 'unknown', text: 'KILL: UNKNOWN' });
+  assert.deepEqual(killStates.engaged, { state: 'engaged', text: 'KILL: ENGAGED' });
+  assert.deepEqual(killStates.disengaged, { state: 'disengaged', text: 'KILL: DISENGAGED' });
+
+  // 3. When /api/client/status reports can_execute: true, TopBar shows LIVE and DOM never displays contradictory "PAPER ONLY".
+  const { identifier } = await browser.client.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `
+      const origFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = String(input);
+        if (url.includes('/api/client/status')) {
+          return new Response(JSON.stringify({ ok: true, runtime_policy: { value: { can_execute: true } } }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return origFetch(input, init);
+      };
+    `,
+  });
+  try {
+    await loadViewport(browser.client, server.url, 1440);
+    const liveState = await evaluate(browser.client, `(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const badge = document.querySelector('[data-mode-badge]');
+      return {
+        modeState: badge?.getAttribute('data-mode-badge'),
+        modeText: badge?.textContent?.trim(),
+        hasPaperOnlyText: document.body.textContent.includes('PAPER ONLY'),
+      };
+    })()`);
+    assert.equal(liveState.modeState, 'LIVE');
+    assert.equal(liveState.modeText, 'LIVE');
+    assert.equal(liveState.hasPaperOnlyText, false, 'DOM must never show contradictory PAPER ONLY when LIVE is active');
+  } finally {
+    await browser.client.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   }
 });

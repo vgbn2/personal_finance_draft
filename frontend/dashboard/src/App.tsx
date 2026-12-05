@@ -30,6 +30,7 @@ import {
   getWorkspacePreset,
   loadTerminalLayout,
   MARKET_SCOPES,
+  marketScopeForTab,
   resetTerminalLayout,
   saveTerminalLayout,
   workspaceForTab,
@@ -38,14 +39,35 @@ import {
   type TerminalLayoutState,
   type WorkspaceId,
 } from './lib/terminal_workspace';
+import { useExecutionMode } from './lib/use_runtime_safety';
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [layout, setLayout] = useState<TerminalLayoutState>(() => loadTerminalLayout());
-  const [activeTab, setActiveTab] = useState<TabId>('overview');
+  // Initial activeTab derived from persisted workspace preset so workspace pill and active panel never disagree after reload.
+  // Synchronizes startup panel selection with `sovereign_terminal_layout_v1.workspace` on mount.
+  // Without deriving from `layout.workspace`, reloading with `{ workspace: 'ops' }` highlights [W4] Ops while rendering Overview.
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    const initial = loadTerminalLayout();
+    return getWorkspacePreset(initial.workspace).primaryTab;
+  });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  );
+
+  const executionMode = useExecutionMode();
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setIsDesktop(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   useEffect(() => {
     // Mock session bypass for headless viewport verification
@@ -201,11 +223,21 @@ export default function App() {
     setLoading(false);
   }
 
+  // In-session tab navigation synchronized with workspace pill and per-workspace dock without clobbering startup workspace presets on casual tab sweeps.
+  // Updates activeTab, highlighted workspace pill, and active workspace dock in state; explicit workspace presets and Ctrl+K navigation persist startup workspace to localStorage.
+  // Without separating transient tab peeks from explicit workspace preset persistence, sweeping all 11 tabs would hijack subsequent reloads onto Ops/Quote Health.
   const handleTabChange = useCallback((tab: TabId) => {
     setActiveTab(tab);
     setSidebarOpen(false);
     const nextWs = workspaceForTab(tab);
-    setLayout((prev) => (prev.workspace === nextWs ? prev : { ...prev, workspace: nextWs }));
+    setLayout((prev) => {
+      if (prev.workspace === nextWs) return prev;
+      return {
+        ...prev,
+        workspace: nextWs,
+        secondaryTab: prev.secondaryByWorkspace[nextWs] ?? getWorkspacePreset(nextWs).defaultSecondaryTab,
+      };
+    });
   }, []);
 
   const handleWorkspaceChange = useCallback((workspace: WorkspaceId) => {
@@ -215,19 +247,33 @@ export default function App() {
     updateLayout((prev) => ({
       ...prev,
       workspace,
-      secondaryTab: preset.defaultSecondaryTab,
+      secondaryTab: prev.secondaryByWorkspace[workspace] ?? preset.defaultSecondaryTab,
     }));
   }, [updateLayout]);
 
   const handleMarketScopeChange = useCallback((marketScope: MarketScope) => {
     const spec = MARKET_SCOPES.find((s) => s.id === marketScope);
-    updateLayout((prev) => ({ ...prev, marketScope }));
-    if (spec && activeTab !== spec.primaryTab) {
-      setActiveTab(spec.primaryTab);
-      const nextWs = workspaceForTab(spec.primaryTab);
-      updateLayout((prev) => ({ ...prev, marketScope, workspace: nextWs }));
-    }
-  }, [activeTab, updateLayout]);
+    if (!spec) return;
+    setActiveTab(spec.primaryTab);
+    setSidebarOpen(false);
+    const nextWs = workspaceForTab(spec.primaryTab);
+    updateLayout((prev) => ({
+      ...prev,
+      workspace: nextWs,
+      secondaryTab: prev.secondaryByWorkspace[nextWs] ?? getWorkspacePreset(nextWs).defaultSecondaryTab,
+    }));
+  }, [updateLayout]);
+
+  const handleSecondaryTabChange = useCallback((secondaryTab: TabId) => {
+    updateLayout((prev) => ({
+      ...prev,
+      secondaryTab,
+      secondaryByWorkspace: {
+        ...prev.secondaryByWorkspace,
+        [prev.workspace]: secondaryTab,
+      },
+    }));
+  }, [updateLayout]);
 
   const handleToggleSplit = useCallback(() => {
     updateLayout((prev) => ({ ...prev, splitEnabled: !prev.splitEnabled }));
@@ -249,21 +295,12 @@ export default function App() {
       updateLayout((prev) => ({
         ...prev,
         workspace: nextWs,
-        ...(action.marketScope ? { marketScope: action.marketScope } : {}),
+        secondaryTab: prev.secondaryByWorkspace[nextWs] ?? getWorkspacePreset(nextWs).defaultSecondaryTab,
       }));
       return;
     }
     if (action.type === 'workspace') {
       handleWorkspaceChange(action.workspace);
-      return;
-    }
-    if (action.type === 'market_scope') {
-      updateLayout((prev) => ({
-        ...prev,
-        marketScope: action.marketScope,
-        ...(action.tab ? { workspace: workspaceForTab(action.tab) } : {}),
-      }));
-      if (action.tab) setActiveTab(action.tab);
       return;
     }
     if (action.type === 'toggle_split') {
@@ -323,16 +360,18 @@ export default function App() {
     return <LoginPage onEnterLocalMode={handleEnterLocalMode} />;
   }
 
+  const showSplit = layout.splitEnabled && isDesktop;
+  const activeMarketScope = marketScopeForTab(activeTab);
+
   return (
     <div className="dashboard-shell h-screen w-full flex flex-col overflow-hidden bg-[var(--bg-primary)]">
       <TopBar
         activeTab={activeTab}
         activeWorkspace={layout.workspace}
-        marketScope={layout.marketScope}
+        executionMode={executionMode}
         splitEnabled={layout.splitEnabled}
         onTabChange={handleTabChange}
         onWorkspaceChange={handleWorkspaceChange}
-        onMarketScopeChange={handleMarketScopeChange}
         onToggleSplit={handleToggleSplit}
         onResetLayout={handleResetLayout}
         onOpenCommandPalette={() => setPaletteOpen(true)}
@@ -357,13 +396,14 @@ export default function App() {
           <ErrorBoundary>
             <SplitWorkspace
               activeTab={activeTab}
-              splitEnabled={layout.splitEnabled}
+              activeWorkspace={layout.workspace}
+              showSplit={showSplit}
               splitRatio={layout.splitRatio}
               secondaryTab={layout.secondaryTab}
-              marketScope={layout.marketScope}
+              marketScope={activeMarketScope}
               onMarketScopeChange={handleMarketScopeChange}
-              onSplitRatioChange={(splitRatio) => updateLayout((prev) => ({ ...prev, splitRatio }))}
-              onSecondaryTabChange={(secondaryTab) => updateLayout((prev) => ({ ...prev, secondaryTab }))}
+              onSplitRatioCommit={(splitRatio) => updateLayout((prev) => ({ ...prev, splitRatio }))}
+              onSecondaryTabChange={handleSecondaryTabChange}
               onCloseSplit={() => updateLayout((prev) => ({ ...prev, splitEnabled: false }))}
               renderPanel={renderPanel}
             />
@@ -373,8 +413,8 @@ export default function App() {
 
       <StatusFooter
         workspace={layout.workspace}
-        splitEnabled={layout.splitEnabled}
-        marketScope={layout.marketScope}
+        showSplit={showSplit}
+        marketScope={activeMarketScope}
         onJumpToSafety={() => handleTabChange(activeTab === 'bot' ? 'infra' : 'bot')}
       />
 

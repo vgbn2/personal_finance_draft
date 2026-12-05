@@ -10,6 +10,25 @@ function formatAge(iso: string): string {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
+// Safe JSON body reader for bot API calls.
+// Checks HTTP status and parses JSON inside a guard so HTML SPA fallbacks or 503 gateways render an actionable message instead of raw syntax errors.
+// Without guarded parsing, Vite preview or disconnected backends surface `Unexpected token '<', "<!doctype "...` to operators.
+async function readBotJsonResponse(res: Response): Promise<{ ok: boolean; data: any; error?: string }> {
+  const contentType = res.headers.get('content-type') || '';
+  if (!res.ok) {
+    return { ok: false, data: null, error: `API unreachable (HTTP ${res.status})` };
+  }
+  if (contentType && !contentType.toLowerCase().includes('application/json')) {
+    return { ok: false, data: null, error: 'API unreachable (non-JSON response)' };
+  }
+  try {
+    const data = await res.json();
+    return { ok: true, data };
+  } catch {
+    return { ok: false, data: null, error: 'API unreachable (non-JSON response)' };
+  }
+}
+
 export function BotPanel() {
   const [state, setState] = useState<BotState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -23,11 +42,17 @@ export function BotPanel() {
   const hydrate = async () => {
     try {
       const res  = await fetch(API_ENDPOINTS.BOT_STATUS, { headers: await getAuthHeaders() });
-      const data = await res.json();
-      if (data.ok) setState(data);
-      else setError(data.error ?? 'Failed to load bot state');
+      const parsed = await readBotJsonResponse(res);
+      if (!parsed.ok) {
+        setError(parsed.error ?? 'API unreachable (non-JSON response)');
+      } else if (parsed.data?.ok) {
+        setState(parsed.data);
+        setError(null);
+      } else {
+        setError(parsed.data?.error ?? 'Failed to load bot state');
+      }
     } catch (e: any) {
-      setError(e.message);
+      setError(e?.message || 'API unreachable');
     } finally {
       setLoading(false);
     }
@@ -47,9 +72,10 @@ export function BotPanel() {
           pin: tradePin || undefined,
         }),
       });
-      const data = await res.json();
-      if (data.cycleId) setLastResult(data);
-      else setError(data.error ?? 'Cycle failed');
+      const parsed = await readBotJsonResponse(res);
+      if (!parsed.ok) setError(parsed.error ?? 'API unreachable (non-JSON response)');
+      else if (parsed.data?.cycleId) setLastResult(parsed.data);
+      else setError(parsed.data?.error ?? 'Cycle failed');
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -72,8 +98,9 @@ export function BotPanel() {
           pin: tradePin || undefined,
         }),
       });
-      const data = await res.json();
-      if (!data.ok) setError(data.error ?? 'Sell failed');
+      const parsed = await readBotJsonResponse(res);
+      if (!parsed.ok) setError(parsed.error ?? 'API unreachable (non-JSON response)');
+      else if (!parsed.data?.ok) setError(parsed.data?.error ?? 'Sell failed');
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -95,11 +122,8 @@ export function BotPanel() {
       {/* ── Header ── */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <h2 className="font-heading font-bold text-xl text-[var(--text-main)] flex items-center gap-2">
+          <h2 className="font-heading font-bold text-base uppercase tracking-wider text-[var(--text-main)] flex items-center gap-2">
             <span>Sovereign Execution Engine</span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--color-brand-cyan)]/10 border border-[var(--color-brand-cyan)]/30 text-[var(--color-brand-cyan)] font-semibold uppercase tracking-wider">
-              Dark Cyber-Fintech
-            </span>
           </h2>
           <span className={cn(
             'text-[10px] font-mono px-2 py-0.5 rounded border font-semibold tracking-wider',

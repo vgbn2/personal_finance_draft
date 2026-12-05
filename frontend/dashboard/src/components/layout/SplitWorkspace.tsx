@@ -1,22 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Columns2, ShieldAlert, X } from 'lucide-react';
+import { Columns2, X } from 'lucide-react';
 import type { TabId } from '../../types';
 import {
   clampSplitRatio,
   DOCKABLE_SECONDARY_TABS,
+  getWorkspacePreset,
   MARKET_SCOPES,
   type MarketScope,
+  type WorkspaceId,
 } from '../../lib/terminal_workspace';
 import { cn } from '../../lib/utils';
 
 interface SplitWorkspaceProps {
   activeTab: TabId;
-  splitEnabled: boolean;
+  activeWorkspace: WorkspaceId;
+  showSplit: boolean;
   splitRatio: number;
   secondaryTab: TabId;
   marketScope: MarketScope;
   onMarketScopeChange: (scope: MarketScope) => void;
-  onSplitRatioChange: (ratio: number) => void;
+  onSplitRatioCommit: (ratio: number) => void;
   onSecondaryTabChange: (tab: TabId) => void;
   onCloseSplit: () => void;
   renderPanel: (tab: TabId) => React.ReactNode;
@@ -24,39 +27,40 @@ interface SplitWorkspaceProps {
 
 const CONTEXT_STRIP_TABS = new Set<TabId>(['overview', 'market_intel', 'sigma_band', 'bot']);
 
-// Persistent resizable 2-pane split canvas + Multi-Market Context Strip.
-// Uses CSS flex (never `.grid` above primary panel content) with pointer-drag resizing at >=1024px and automatic single-pane fallback at <1024px.
-// Without the >=1024px gate and flex wrapper, narrow viewports (360/740/768px) would overflow horizontally and `main .grid` overview assertions would break.
+// Persistent resizable 2-pane split canvas + single-source Multi-Market Context Strip.
+// Throttles pointer drag updates via local state + `requestAnimationFrame` and commits once on `pointerup` or keyboard Arrow keys so App/localStorage never thrash at 60-120Hz.
+// Without rAF batching and flex-only layout, pointer dragging re-renders both panels every pixel and a `.grid` wrapper would break overview column contracts.
 export function SplitWorkspace({
   activeTab,
-  splitEnabled,
+  activeWorkspace,
+  showSplit,
   splitRatio,
   secondaryTab,
   marketScope,
   onMarketScopeChange,
-  onSplitRatioChange,
+  onSplitRatioCommit,
   onSecondaryTabChange,
   onCloseSplit,
   renderPanel,
 }: SplitWorkspaceProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
-  );
+  const [liveRatio, setLiveRatio] = useState<number>(splitRatio);
+  const liveRatioRef = useRef<number>(splitRatio);
+  const rafRef = useRef<number | null>(null);
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const sync = () => setIsDesktop(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
+    setLiveRatio(splitRatio);
+    liveRatioRef.current = splitRatio;
+  }, [splitRatio]);
+
+  useEffect(() => () => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
   }, []);
 
-  const showSplit = splitEnabled && isDesktop;
   const showContextStrip = CONTEXT_STRIP_TABS.has(activeTab);
   const activeScopeSpec = MARKET_SCOPES.find((s) => s.id === marketScope) ?? MARKET_SCOPES[0];
+  const wsPreset = getWorkspacePreset(activeWorkspace);
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (!containerRef.current) return;
@@ -70,11 +74,23 @@ export function SplitWorkspace({
       const rect = containerRef.current.getBoundingClientRect();
       if (rect.width <= 0) return;
       const nextRatio = clampSplitRatio((moveEvent.clientX - rect.left) / rect.width);
-      onSplitRatioChange(nextRatio);
+      liveRatioRef.current = nextRatio;
+      if (rafRef.current === null) {
+        rafRef.current = requestAnimationFrame(() => {
+          rafRef.current = null;
+          setLiveRatio(liveRatioRef.current);
+        });
+      }
     };
 
     const onUp = () => {
       setDragging(false);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      setLiveRatio(liveRatioRef.current);
+      onSplitRatioCommit(liveRatioRef.current);
       target.removeEventListener('pointermove', onMove);
       target.removeEventListener('pointerup', onUp);
       target.removeEventListener('pointercancel', onUp);
@@ -88,10 +104,16 @@ export function SplitWorkspace({
   function handleSeparatorKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      onSplitRatioChange(clampSplitRatio(splitRatio - 0.05));
+      const next = clampSplitRatio(liveRatioRef.current - 0.05);
+      liveRatioRef.current = next;
+      setLiveRatio(next);
+      onSplitRatioCommit(next);
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      onSplitRatioChange(clampSplitRatio(splitRatio + 0.05));
+      const next = clampSplitRatio(liveRatioRef.current + 0.05);
+      liveRatioRef.current = next;
+      setLiveRatio(next);
+      onSplitRatioCommit(next);
     }
   }
 
@@ -108,7 +130,7 @@ export function SplitWorkspace({
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-faint)] mr-1">
-              Desk:
+              {wsPreset.label}:
             </span>
             {MARKET_SCOPES.map((scope) => {
               const selected = scope.id === marketScope;
@@ -130,13 +152,9 @@ export function SplitWorkspace({
                 </button>
               );
             })}
-            <span className="hidden xl:inline font-mono text-[11px] text-[var(--text-muted)] truncate ml-2">
+            <span className="hidden lg:inline font-mono text-[11px] text-[var(--text-muted)] truncate ml-2">
               {activeScopeSpec.summary}
             </span>
-          </div>
-          <div className="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 border border-[var(--color-brand-amber)]/40 bg-[var(--color-brand-amber)]/10 text-[var(--color-brand-amber)] font-mono text-[10px] tracking-wider uppercase shrink-0">
-            <ShieldAlert className="w-3 h-3" />
-            <span>LIVE_TRADING=false -&gt; PAPER ONLY</span>
           </div>
         </div>
       )}
@@ -148,8 +166,8 @@ export function SplitWorkspace({
       >
         <div
           data-terminal-pane="primary"
-          className="min-w-0 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden"
-          style={showSplit ? { width: `${(splitRatio * 100).toFixed(1)}%`, flexBasis: `${(splitRatio * 100).toFixed(1)}%`, flexGrow: 0, flexShrink: 0 } : { flex: '1 1 0%' }}
+          className="terminal-pane min-w-0 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden"
+          style={showSplit ? { width: `${(liveRatio * 100).toFixed(1)}%`, flexBasis: `${(liveRatio * 100).toFixed(1)}%`, flexGrow: 0, flexShrink: 0 } : { flex: '1 1 0%' }}
         >
           {renderPanel(activeTab)}
         </div>
@@ -162,7 +180,7 @@ export function SplitWorkspace({
               aria-label="Resize primary and secondary terminal panes"
               aria-valuemin={35}
               aria-valuemax={75}
-              aria-valuenow={Math.round(splitRatio * 100)}
+              aria-valuenow={Math.round(liveRatio * 100)}
               tabIndex={0}
               onPointerDown={handlePointerDown}
               onKeyDown={handleSeparatorKeyDown}
@@ -178,7 +196,7 @@ export function SplitWorkspace({
             <section
               data-terminal-pane="secondary"
               aria-label="Secondary docked panel"
-              className="min-w-0 min-h-0 flex flex-col overflow-hidden bg-[var(--bg-primary)]"
+              className="terminal-pane min-w-0 min-h-0 flex flex-col overflow-hidden bg-[var(--bg-primary)]"
               style={{ flex: '1 1 0%' }}
             >
               <div className="px-2.5 py-1 bg-[var(--bg-secondary)] border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 shrink-0">
