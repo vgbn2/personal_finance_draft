@@ -7,7 +7,7 @@ const fs = require('node:fs') as typeof import('node:fs');
 const { loadMarketConfig } = require('../../../services/runtime/config_loader.ts') as {
   loadMarketConfig: (path: string) => Promise<MarketConfig>;
 };
-const { REPO_ROOT, STORAGE_TS_DIR } = require('../../../services/runtime/paths.js') as {
+const { REPO_ROOT, STORAGE_TS_DIR } = require('../../../services/runtime/paths.ts') as {
   REPO_ROOT: string;
   STORAGE_TS_DIR: string;
 };

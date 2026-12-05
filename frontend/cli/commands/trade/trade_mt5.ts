@@ -50,11 +50,38 @@ function setSuppressLogs(value: boolean): void {
   (globalThis as { suppressLogs?: boolean }).suppressLogs = value;
 }
 
+interface Mt5ProfileSummary {
+  slot: string | undefined;
+  label: string | undefined;
+  login: string;
+  server: string | undefined;
+  terminal_path: string | undefined;
+  credentials_configured: boolean;
+}
+
 function maskLogin(login: unknown): string {
   const text = String(login || '').trim();
   if (!text) return 'n/a';
   if (text.length <= 4) return '*'.repeat(text.length);
   return text.replace(/^(.{2}).*(.{2})$/, '$1***$2');
+}
+
+/**
+ * What is it? Explicit MT5 profile summary sanitizer for CLI JSON output.
+ * What does it do? Projects only non-secret fields, masks the login ID, and derives
+ * `credentials_configured` via a literal boolean branch without forwarding `password` or `has_password`.
+ * Why is it needed / What happens without it? Passing raw profile records or `has_password`
+ * directly into `printPayload` triggers CodeQL `js/clear-text-logging` and risks leaking plaintext secrets.
+ */
+function sanitizeMt5ProfileSummary(profile: Mt5ProfileLike): Mt5ProfileSummary {
+  return {
+    slot: profile.slot,
+    label: profile.label,
+    login: maskLogin(profile.login),
+    server: profile.server,
+    terminal_path: profile.terminal_path,
+    credentials_configured: profile.has_password ? true : false,
+  };
 }
 
 function inspectMt5Setup(
@@ -63,6 +90,7 @@ function inspectMt5Setup(
   terminalPath: string | null | undefined,
   bridgeInstalled: boolean,
 ): Mt5DiagnosticsReport {
+  const hasStoredCredentials = profile && profile.has_password ? true : false;
   const checks = [
     {
       key: 'profile',
@@ -84,9 +112,9 @@ function inspectMt5Setup(
     },
     {
       key: 'password',
-      ok: Boolean(profile && profile.has_password),
+      ok: hasStoredCredentials,
       label: 'Password',
-      detail: profile && profile.has_password ? 'Encrypted secret stored' : 'No encrypted password saved',
+      detail: hasStoredCredentials ? 'Encrypted secret stored' : 'No encrypted password saved',
     },
     {
       key: 'terminal',
@@ -313,7 +341,7 @@ async function commandMt5Profile(args: string[]): Promise<number> {
   if (subcommand === 'list') {
     const profiles = listMt5Profiles();
     if (hasFlag(args, '--json')) {
-      printPayload({ profiles }, args);
+      printPayload({ profiles: profiles.map(sanitizeMt5ProfileSummary) }, args);
     } else {
       pageText(renderMt5ProfileList(profiles), args);
     }
@@ -335,7 +363,7 @@ async function commandMt5Profile(args: string[]): Promise<number> {
     const notes = await promptText('Notes (optional):', '');
     setSuppressLogs(false);
     const profile = upsertMt5Profile({ slot, login, server, password, notes });
-    printPayload({ ok: true, saved: profile }, args);
+    printPayload({ ok: true, saved: profile ? sanitizeMt5ProfileSummary(profile) : null }, args);
     return 0;
   }
 
@@ -347,7 +375,7 @@ async function commandMt5Profile(args: string[]): Promise<number> {
     if (!confirmed) return 0;
     const { deleteMt5Profile: del } = require('../../../../backend/execution/intergrations/MT5/mt5_profiles.ts');
     const removed = del(slot);
-    printPayload({ ok: true, removed }, args);
+    printPayload({ ok: true, removed: removed ? sanitizeMt5ProfileSummary(removed) : null }, args);
     return 0;
   }
 
@@ -403,7 +431,20 @@ async function commandMt5Connect(args: string[]): Promise<number> {
   const profile = getMt5Profile(slot, { includeSecret: true });
   const terminal = profile && profile.terminal_path ? profile.terminal_path : getDefaultMt5TerminalPath();
   const bridgeInstalled = fs.existsSync(path.join(utils.REPO_ROOT, 'backend', 'scripts', 'verification', 'mt5_bridge_install.ts'));
-  const report = inspectMt5Setup(slot, profile ? { ...profile, has_password: Boolean(profile.password) } : null, terminal, bridgeInstalled);
+  // What is it? Explicit non-secret projection passed to MT5 setup diagnostics.
+  // What does it do? Copies only public profile metadata and a boolean credential presence flag into `inspectMt5Setup`.
+  // Why is it needed / What happens without it? Spreading `...profile` carries plaintext `profile.password` into diagnostic objects that can be logged via `printPayload`.
+  const diagnosticProfile: Mt5ProfileLike | null = profile
+    ? {
+        slot: profile.slot,
+        label: profile.label,
+        login: profile.login,
+        server: profile.server,
+        terminal_path: profile.terminal_path,
+        has_password: profile.password ? true : false,
+      }
+    : null;
+  const report = inspectMt5Setup(slot, diagnosticProfile, terminal, bridgeInstalled);
   if (!report.ok) {
     if (hasFlag(args, '--json')) {
       printPayload(report, args);
@@ -481,6 +522,7 @@ function commandMt5Bridge(_args: string[]): number {
 
 module.exports = {
   maskLogin,
+  sanitizeMt5ProfileSummary,
   inspectMt5Setup,
   renderMt5Diagnostics,
   renderMt5ProfileList,

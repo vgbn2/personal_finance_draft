@@ -16,7 +16,7 @@ const {
 } = require('../../../../backend/research/contracts/analysis/validation.ts');
 const {
   STORAGE_TS_DIR,
-} = require('../../../../backend/services/runtime/paths.js');
+} = require('../../../../backend/services/runtime/paths.ts');
 const utils = require('../../lib/utils.ts');
 const {
   printPayload,

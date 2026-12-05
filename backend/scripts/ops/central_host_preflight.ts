@@ -6,7 +6,7 @@ const net = require('node:net') as typeof import('node:net');
 const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
-const { REPO_ROOT } = require('../../services/runtime/paths.js') as { REPO_ROOT: string };
+const { REPO_ROOT } = require('../../services/runtime/paths.ts') as { REPO_ROOT: string };
 const { normalizeRole } = require('../../api/auth/access_policy.ts') as {
   normalizeRole: (role: unknown) => string | null;
 };

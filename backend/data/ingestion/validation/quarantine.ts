@@ -4,7 +4,7 @@ const require = __createRequire(import.meta.url);
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 const crypto = require('node:crypto') as typeof import('node:crypto');
-const { STORAGE_DATA_DIR } = require('../../../services/runtime/paths.js') as { STORAGE_DATA_DIR: string };
+const { STORAGE_DATA_DIR } = require('../../../services/runtime/paths.ts') as { STORAGE_DATA_DIR: string };
 
 const DEFAULT_QUARANTINE_DIR = path.join(STORAGE_DATA_DIR, 'quarantine');
 

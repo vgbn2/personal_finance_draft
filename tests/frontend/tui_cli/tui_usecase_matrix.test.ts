@@ -13,7 +13,7 @@ const CLI_PATH = path.join(REPO_ROOT, 'frontend/cli/sovereign_cli.ts');
 const { dashboardLayout } = require('../../../frontend/tui/dashboard_layout.ts');
 const { evaluateCaseAttribution, summarizeEvents, parseJsonl } = require('../../../tools/loggers/compute_monitor.ts');
 const { validateOptionsGreeks } = require('../../../backend/execution/risk_management/options_greek_risk.ts');
-const { findBackendBinary } = require('../../../backend/services/runtime/paths.js');
+const { findBackendBinary } = require('../../../backend/services/runtime/paths.ts');
 
 type AnyRecord = Record<string, any>;
 

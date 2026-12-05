@@ -8,8 +8,8 @@ const {
   refreshFileLockSync,
   withFileLockSync,
 } = require('../../services/runtime/file_lock.ts');
-const { findBackendBinary } = require('../../services/runtime/paths.js');
-const { isCppDisabled } = require('../../services/native/backend_bridge.js');
+const { findBackendBinary } = require('../../services/runtime/paths.ts');
+const { isCppDisabled } = require('../../services/runtime/backend_bridge.ts');
 const { recordComputeEvent } = require('../../services/runtime/compute_trace.ts');
 const PROVIDER_PRIORITY = require('../providers/provider_priority.ts');
 

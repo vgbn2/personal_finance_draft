@@ -20,13 +20,13 @@ interface BackendBridge {
   runBackendCommand: (args: string[]) => MlPredictResponse | null;
 }
 
-const bridge = require('../../../../backend/services/native/backend_bridge.js') as BackendBridge;
+const bridge = require('../../../../backend/services/runtime/backend_bridge.ts') as BackendBridge;
 const { hasFlag, optionValue, printPayload } = require('../../lib/utils.ts') as {
   hasFlag: (args: string[], name: string) => boolean;
   optionValue: (args: string[], name: string, fallback?: string) => string | null;
   printPayload: (payload: Record<string, unknown>, args: string[]) => void;
 };
-const { STORAGE_DATA_DIR } = require('../../../../backend/services/runtime/paths.js') as {
+const { STORAGE_DATA_DIR } = require('../../../../backend/services/runtime/paths.ts') as {
   STORAGE_DATA_DIR: string;
 };
 

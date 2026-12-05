@@ -4,6 +4,7 @@ const test = require('node:test');
 const { buildMassBackfillExecutionPlan } = require('../../../frontend/cli/commands/data/data.ts');
 const { renderBackendUniverse } = require('../../../frontend/cli/commands/tools/backend.ts');
 const { inspectMt5Setup } = require('../../../frontend/cli/commands/trade/trade.ts');
+const { sanitizeMt5ProfileSummary } = require('../../../frontend/cli/commands/trade/trade_mt5.ts');
 
 test('mass backfill plan skips fresh jobs without hiding stale ones', () => {
   const plan = buildMassBackfillExecutionPlan({
@@ -49,4 +50,26 @@ test('mt5 diagnostics fail closed with actionable reasons', () => {
   assert.match(report.next_action, /Fix:/);
   assert.equal(report.checks.find((check) => check.key === 'profile').ok, false);
   assert.equal(report.checks.find((check) => check.key === 'terminal').ok, false);
+});
+
+test('mt5 profile summary sanitizer omits secret keys and masks login', () => {
+  const safe = sanitizeMt5ProfileSummary({
+    slot: 'propfirm',
+    label: 'Prop Firm',
+    login: '12345678',
+    server: 'ICMarkets-Live01',
+    terminal_path: '/opt/mt5/terminal64.exe',
+    has_password: true,
+    password: 'super-secret-password',
+  });
+  assert.deepEqual(safe, {
+    slot: 'propfirm',
+    label: 'Prop Firm',
+    login: '12***78',
+    server: 'ICMarkets-Live01',
+    terminal_path: '/opt/mt5/terminal64.exe',
+    credentials_configured: true,
+  });
+  assert.equal('password' in safe, false);
+  assert.equal('has_password' in safe, false);
 });

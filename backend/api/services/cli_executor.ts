@@ -9,7 +9,7 @@ const {
   DEFAULT_QUALITY_REPORT,
   DEFAULT_MODEL_REPORT,
   DEFAULT_BACKTEST,
-} = require('../../services/runtime/paths.js') as {
+} = require('../../services/runtime/paths.ts') as {
   REPO_ROOT: string;
   BACKEND_CANDIDATES: string[];
   CLI_CANDIDATES: string[];

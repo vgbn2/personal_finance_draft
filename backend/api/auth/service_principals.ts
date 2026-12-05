@@ -10,7 +10,7 @@ const {
   buildPrincipal: (opts: Record<string, unknown>) => Record<string, unknown>;
   normalizeCapabilities: (caps: unknown) => string[];
 };
-const { REPO_ROOT } = require('../../services/runtime/paths.js') as { REPO_ROOT: string };
+const { REPO_ROOT } = require('../../services/runtime/paths.ts') as { REPO_ROOT: string };
 
 export interface ServicePrincipalRecord {
   id: string;

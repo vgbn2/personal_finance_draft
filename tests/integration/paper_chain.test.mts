@@ -15,7 +15,7 @@ import { readLedger } from '../../backend/execution/src/polymarket/paper_ledger.
 
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const { findBackendBinary } = require('../../backend/services/runtime/paths.js');
+const { findBackendBinary } = require('../../backend/services/runtime/paths.ts');
 const { createServicePrincipal } = require('../../backend/api/auth/service_principals.ts');
 const { DEFAULT_ROOT, appendWorkflowEvent, readWorkflow, scopePath } = require('../../backend/research/analytics/analysis/promotion_store.ts');
 const now = '2026-12-01T12:00:00.000Z';

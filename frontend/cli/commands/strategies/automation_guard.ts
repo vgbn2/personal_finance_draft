@@ -8,7 +8,7 @@ const { loadState: loadAlpacaBotState } = require('../../../../backend/execution
 const { optionValue } = require('../../lib/utils.ts') as {
   optionValue: (args: string[], flag: string, fallback: string | null) => string | null;
 };
-const { runGatewayCommand } = require('../../../../backend/services/native/backend_bridge.js') as {
+const { runGatewayCommand } = require('../../../../backend/services/runtime/backend_bridge.ts') as {
   runGatewayCommand: (args: string[]) => { ok?: boolean; error?: string; positions?: unknown[] } | null;
 };
 

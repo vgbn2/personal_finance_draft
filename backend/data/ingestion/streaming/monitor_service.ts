@@ -6,7 +6,7 @@ const fs = require('node:fs') as typeof import('node:fs');
 const { loadMarketConfig } = require('../../../services/runtime/config_loader.ts') as {
   loadMarketConfig: (configPath: string) => unknown | Promise<unknown>;
 };
-const { REPO_ROOT } = require('../../../services/runtime/paths.js') as { REPO_ROOT: string };
+const { REPO_ROOT } = require('../../../services/runtime/paths.ts') as { REPO_ROOT: string };
 const {
   FRESHNESS_STATES,
   PROVIDER_STATES,
