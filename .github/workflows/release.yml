@@ -1,95 +1,144 @@
-name: Release & Versioning
+name: Sovereign release promotion
 
-on:
+"on":
   push:
-    branches:
-      - main
-    paths-ignore:
-      - 'docs/**'
-      - '.github/workflows/deploy-docs.yml'
-      - 'workspace/**'
-      - 'README.md'
+    branches: [main, refactor/personal-finance-ts-debloat]
   workflow_dispatch:
-    inputs:
-      bump:
-        description: 'Version bump level'
-        required: true
-        default: 'auto'
-        type: choice
-        options:
-          - auto
-          - patch
-          - minor
-          - major
 
-permissions:
-  contents: write
-  packages: write
+permissions: {}
 
 concurrency:
-  group: release-main
+  group: sovereign-release-promotion
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Evaluate & Publish Release
-    runs-on: ubuntu-latest
-    if: "!startsWith(github.event.head_commit.message, 'chore(release):')"
+  build:
+    if: >-
+      github.repository == 'vgbn2/personal_finance_draft' &&
+      ((github.ref == 'refs/heads/main' && github.ref_protected) ||
+      github.ref == 'refs/heads/refactor/personal-finance-ts-debloat')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
     outputs:
-      release_created: ${{ steps.version.outputs.release_created }}
-      new_version: ${{ steps.version.outputs.new_version }}
-      tag_name: ${{ steps.version.outputs.tag_name }}
+      digest: ${{ steps.package.outputs.digest }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
         with:
-          node-version: '22'
-
-      - name: Evaluate next version
-        id: version
-        env:
-          BUMP_INPUT: ${{ inputs.bump || 'auto' }}
+          node-version: '24.19.0'
+          package-manager-cache: false
+      - name: Verify release gates
         run: |
-          node tools/operational/release_version.js --bump="$BUMP_INPUT" --apply --json > release_result.json
-          cat release_result.json
+          node --test tests/release/*.test.mjs
+          ruby tests/release/workflow.test.rb
+      - name: Package exact commit
+        id: package
+        env:
+          SOVEREIGN_RELEASE_QUALIFY: '1'
+        run: |
+          backend/scripts/ops/package_release.sh "$GITHUB_SHA" "$RUNNER_TEMP/sovereign"
+          read -r digest _ < "$RUNNER_TEMP/sovereign/sovereign.tar.gz.sha256"
+          node backend/scripts/ops/release_gate.mjs artifact "$RUNNER_TEMP/sovereign/sovereign.tar.gz" "$GITHUB_SHA" "$digest" "$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          printf 'Commit: `%s`\nSHA-256: `%s`\n' "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sovereign/
+          if-no-files-found: error
+          compression-level: 0
 
-          RELEASE_NEEDED=$(node -e "const r = JSON.parse(require('fs').readFileSync('release_result.json')); console.log(r.releaseNeeded);")
-          NEW_VERSION=$(node -e "const r = JSON.parse(require('fs').readFileSync('release_result.json')); console.log(r.newVersion);")
-          TAG_NAME=$(node -e "const r = JSON.parse(require('fs').readFileSync('release_result.json')); console.log(r.tag);")
-
-          echo "release_created=$RELEASE_NEEDED" >> "$GITHUB_OUTPUT"
-          echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
-
-          if [ "$RELEASE_NEEDED" = "true" ]; then
-            node -e "const r = JSON.parse(require('fs').readFileSync('release_result.json')); require('fs').writeFileSync('RELEASE_NOTES.md', r.changelog);"
+  deployment-config:
+    if: github.ref_protected
+    needs: build
+    runs-on: ubuntu-22.04
+    env:
+      CONTROLLERS_PROVISIONED: ${{ vars.SOVEREIGN_RELEASE_CONTROLLERS_PROVISIONED }}
+    steps:
+      - name: Require operator provisioning
+        run: |
+          if [[ "$CONTROLLERS_PROVISIONED" != 'true' ]]; then
+            echo '::error::No approved release controllers are configured. See docs/runbooks/release-promotion.md.'
+            exit 1
           fi
 
-      - name: Commit and push tag
-        if: steps.version.outputs.release_created == 'true'
-        env:
-          NEW_VERSION: ${{ steps.version.outputs.new_version }}
-          TAG_NAME: ${{ steps.version.outputs.tag_name }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  stage:
+    needs: [build, deployment-config]
+    runs-on:
+      group: sovereign-release-ct100
+      labels: sovereign-release-ct100
+    environment: ct100-mock
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sovereign
+      - name: Qualify exact artifact on CT100 with mock execution
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json
-          git commit -m "chore(release): v${NEW_VERSION} [skip ci]"
-          git tag -a "${TAG_NAME}" -m "Release ${TAG_NAME}"
-          git push origin main --follow-tags
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/sovereign-stage.XXXXXXXX")
+          archive="$RUNNER_TEMP/sovereign/sovereign.tar.gz"
+          run="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          backend/scripts/ops/promote_release.sh stage "$archive" "$GITHUB_SHA" "$DIGEST" "$run" \
+            /usr/local/libexec/sovereign-ct100-release "$scratch/receipt.json"
+          echo "STAGE_RECEIPT=$scratch/receipt.json" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ct100-receipt-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ env.STAGE_RECEIPT }}
+          if-no-files-found: error
 
-      - name: Create GitHub Release
-        if: steps.version.outputs.release_created == 'true'
-        env:
-          TAG_NAME: ${{ steps.version.outputs.tag_name }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  production:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    needs: [build, stage]
+    runs-on:
+      group: sovereign-release-ct114
+      labels: sovereign-release-ct114
+    environment: ct114-production
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sovereign
+      - uses: actions/download-artifact@v7
+        with:
+          name: ct100-receipt-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ct100
+      - name: Promote only the CT100-qualified artifact to CT114
         run: |
-          gh release create "${TAG_NAME}" \
-            --title "${TAG_NAME}" \
-            --notes-file RELEASE_NOTES.md
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/sovereign-production.XXXXXXXX")
+          archive="$RUNNER_TEMP/sovereign/sovereign.tar.gz"
+          run="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          stage_receipt="$RUNNER_TEMP/ct100/receipt.json"
+          backend/scripts/ops/promote_release.sh production "$archive" "$GITHUB_SHA" "$DIGEST" "$run" \
+            /usr/local/libexec/sovereign-ct114-release "$scratch/receipt.json" "$stage_receipt"
+          echo "PRODUCTION_RECEIPT=$scratch/receipt.json" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ct114-receipt-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ env.PRODUCTION_RECEIPT }}
+          if-no-files-found: error

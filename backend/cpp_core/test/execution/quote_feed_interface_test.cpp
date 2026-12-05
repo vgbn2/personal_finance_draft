@@ -39,7 +39,7 @@ public:
 
 int main() {
     const auto fixture_path = std::filesystem::path(SOVEREIGN_REPO_ROOT)
-        / "tests" / "fixtures" / "backend_history_sample.json";
+        / "tests" / "backend" / "data" / "feeds" / "backend_history_sample.json";
     auto snapshot = sovereign::loadMarketDataSnapshot(fixture_path, "AAPL", "1d", 5);
     if (!expect(snapshot.bars.size() > 0, "Expected to load empirical bars for test")) {
         return 1;

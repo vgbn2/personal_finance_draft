@@ -1,16 +1,19 @@
 import * as net from 'node:net';
 import * as readline from 'node:readline';
-import {
+import type {
   BrokerAdapter,
   Position,
   TradeOrder,
   Mt5OrderSubmitMessage,
   Mt5OrderResultMessage,
   Mt5RegistrationMessage,
-} from './types';
+} from './types.ts';
+import { createRequire as __createRequire } from "node:module";
+const require = __createRequire(import.meta.url);
+
 
 // @ts-ignore
-const { MagicCodec } = require('../../../../shared/lib/runtime/mt5_magic_codec.js');
+const { MagicCodec } = require('../../intergrations/MT5/mt5_magic_codec.ts');
 
 export interface Mt5AdapterOptions {
   port?: number;
@@ -174,7 +177,7 @@ export class Mt5Adapter implements BrokerAdapter {
       const match = String(order.timeframe).match(/^(\d+)([mhd])$/i);
       if (match) {
         const val = Number(match[1]);
-        const unit = match[2].toLowerCase();
+        const unit = (match[2] ?? 'm').toLowerCase();
         if (unit === 'm') tfMinutes = val;
         else if (unit === 'h') tfMinutes = val * 60;
         else if (unit === 'd') tfMinutes = val * 1440;
@@ -196,11 +199,11 @@ export class Mt5Adapter implements BrokerAdapter {
       side: order.side,
       orderType: order.type,
       quantity: order.quantity,
-      price: order.price,
-      sl: sl !== undefined ? Number(sl) : undefined,
-      tp: tp !== undefined ? Number(tp) : undefined,
+      ...(order.price !== undefined ? { price: order.price } : {}),
+      ...(sl !== undefined ? { sl: Number(sl) } : {}),
+      ...(tp !== undefined ? { tp: Number(tp) } : {}),
       magic,
-      clientOrderId: order.clientOrderId,
+      ...(order.clientOrderId !== undefined ? { clientOrderId: order.clientOrderId } : {}),
       comment: `sov|${order.strategyId || order.strategy || 'cli'}`.slice(0, 31),
     };
 

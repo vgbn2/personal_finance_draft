@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { CAPABILITIES } = require('../../../shared/lib/auth/access_policy');
+const { CAPABILITIES } = require('../auth/access_policy.ts');
 const {
   CLIENT_CAPABILITIES,
   humanSessionId,
@@ -12,7 +12,7 @@ const {
   resolvePrincipal,
   resolveSocketPrincipal,
   isLoopbackRequest,
-} = require('../server/services/access_control');
+} = require('../auth/access_control.ts');
 
 function request(headers = {}, remoteAddress = '127.0.0.1') {
   return { headers, socket: { remoteAddress } };
