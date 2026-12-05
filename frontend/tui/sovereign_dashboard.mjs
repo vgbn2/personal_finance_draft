@@ -91,7 +91,7 @@ const INTERACTIVE_CMDS = new Set([
   // exact same "legacy" feel, just from a different code path. Now that the
   // manifest entry carries real --action/--symbol/--qty/--order-type/--live
   // flags (translated back to the wizard's own positional shape by
-  // buildTradeArgsFromActionFlag in trade.js), it never reaches that branch
+  // buildTradeArgsFromActionFlag in trade.ts), it never reaches that branch
   // from here and runs in-pane like the rest of Trade. Only genuinely
   // input-driven entries (mt5, add-platform, login/register, the polymarket
   // wizards, cockpit) still take over the terminal.
@@ -116,7 +116,7 @@ const MUT = '#6e7681';
 const BDR = '#30363d';
 const DOT_COLOR = { good: '#3fb950', warn: '#d29922', bad: '#f85149' }; // GN/AM/RD by tone
 
-// ── Manifest (inlined from manifest.js) ─────────────────────────────────
+// ── Manifest (inlined from manifest.ts) ─────────────────────────────────
 const M = [
   {
     label: 'Operational', full: 'OPERATIONAL DASHBOARD & HEALTH',
@@ -177,7 +177,7 @@ const M = [
           '--drop-non-overlap': { t:'yn',  lbl:'Drop non-overlapping symbols auto?', def:false },
         },
       },
-      { id: 'backend visualize', label: 'visualize', desc: 'Sigma band live view',//force ingest if lacking in bars, dev suggest -- RESOLVED: backend_visualize.js now runs one ingestMarketData() retry on insufficient bars before erroring. Pending user confirmation.
+      { id: 'backend visualize', label: 'visualize', desc: 'Sigma band live view',//force ingest if lacking in bars, dev suggest -- RESOLVED: backend_visualize.ts now runs one ingestMarketData() retry on insufficient bars before erroring. Pending user confirmation.
         flags: {
           '--symbol':    { t:'txt', lbl:'Symbol to visualize (required)', def:'', pickSymbol:'single' },
           '--timeframe': { t:'sel', opts:['1d','1h','4h','15m','5m'], lbl:'Timeframe', def:'1d' },
@@ -611,7 +611,7 @@ const App = ({ initialCatI = 0, initialCmdI = -1, onRun = () => {}, executeInPan
       let child = null;
       try {
         // This child's stdin is a piped, never-written, never-closed pipe (no
-        // inherited TTY) -- tell the shared prompt stack (engine.js) to resolve
+        // inherited TTY) -- tell the shared prompt stack (engine.ts) to resolve
         // any reachable promptSelect/promptText/promptConfirm/promptMultiSelect
         // call instantly with its default instead of blocking on readline.
         const env = { ...process.env, FORCE_COLOR: '1', SOVEREIGN_NONINTERACTIVE: 'true' };
@@ -1474,7 +1474,7 @@ const App = ({ initialCatI = 0, initialCmdI = -1, onRun = () => {}, executeInPan
 };
 
 // ── Command execution ───────────────────────────────────────────────────
-// Runs the built argv as a real `sovereign_cli.js` child process (inherited
+// Runs the built argv as a real `sovereign_cli.ts` child process (inherited
 // stdio) so existing auth/confirm gates inside command handlers (readline
 // prompts, requireAuth/PIN) behave exactly as they do outside the dashboard.
 // Ink owns raw mode while mounted, so it's unmounted first and remounted

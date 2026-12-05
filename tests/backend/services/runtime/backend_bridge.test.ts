@@ -1,9 +1,9 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const {
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
   backendAvailable,
   buildTradeGatewayLaunch,
   classifyGatewayEnvironmentSurface,
@@ -14,7 +14,7 @@ const {
   runGatewayCommand,
   spawnResultHasFatalError,
   stripFlagValue,
-} = require('../../../../backend/services/runtime/backend_bridge.ts');
+} from '../../../../backend/services/runtime/backend_bridge.ts';
 
 test('public source classifications cover gateway and MCP capability branches', () => {
   const gatewayCases: Array<[string[], string]> = [
@@ -95,7 +95,7 @@ test('actual temporary child receives only replacement environment when requeste
   }
 });
 
-test('spawn fatality, native fallback, and absent backend result match public contracts', () => {
+test('spawn fatality, fail-closed native resolution, and disabled backend result match public contracts', () => {
   const error = new Error('spawn failure');
   assert.equal(spawnResultHasFatalError({ error, status: 0 }), false);
   assert.equal(spawnResultHasFatalError({ error, status: null }), true);
@@ -103,8 +103,18 @@ test('spawn fatality, native fallback, and absent backend result match public co
   process.env.SOVEREIGN_DISABLE_CPP = '1';
   try {
     assert.equal(backendAvailable({ allowAutoBuild: false }), false);
-    assert.deepEqual(resolveEngineExecution('test', { silent: true }), { engine: 'js_fallback', useNative: false, binaryPath: null });
-    assert.deepEqual(runBackendCommand(['status']), { available: false, ok: false, error: 'C++ backend executable not found' });
+    // Fail-closed C++ contract check when SOVEREIGN_DISABLE_CPP is enabled.
+    // Asserts resolveEngineExecution throws NATIVE_CPP_UNAVAILABLE and runBackendCommand returns the exact disabled error payload.
+    // Without fail-closed enforcement, missing or disabled C++ binaries would silently degrade into divergent JS math paths.
+    assert.throws(
+      () => resolveEngineExecution('test', { silent: true }),
+      { code: 'NATIVE_CPP_UNAVAILABLE', message: /disabled via SOVEREIGN_DISABLE_CPP.*fail-closed/ },
+    );
+    assert.deepEqual(runBackendCommand(['status']), {
+      available: false,
+      ok: false,
+      error: 'Native C++ core engine disabled via SOVEREIGN_DISABLE_CPP (fail-closed)',
+    });
   } finally {
     if (previousDisable === undefined) delete process.env.SOVEREIGN_DISABLE_CPP;
     else process.env.SOVEREIGN_DISABLE_CPP = previousDisable;
