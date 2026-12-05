@@ -1,0 +1,349 @@
+import type { Interface as ReadlineInterface } from 'node:readline';
+
+const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs');
+const readline = require('node:readline');
+const crypto = require('node:crypto');
+
+const SESSION_DIR  = path.join(os.homedir(), '.sovereign');
+const SESSION_PATH = path.join(SESSION_DIR, 'session.json');
+
+const A = require('./ansi.ts');
+const { RESET, RED, YELLOW, GREEN, CYAN, BOLD, GRAY } = A;
+
+interface AuthUser {
+  id: string;
+  email: string;
+}
+
+interface AuthSession {
+  access_token?: string;
+  expires_at?: number;
+  user: AuthUser;
+}
+
+// ─── Non-TTY stdin queue ──────────────────────────────────────────────────────
+// Single readline interface shared across all password/line reads in piped mode.
+// Multiple createInterface calls on the same stdin interfere after rl.close().
+
+let _nonTtyRl: ReadlineInterface | null = null;
+let _nonTtyQueue: string[] = [];
+let _nonTtyWaiters: Array<(line: string) => void> = [];
+let _nonTtyClosed = false;
+
+// Set by callers (e.g. the Ink dashboard's in-pane child spawns) whose stdin
+// is a piped, never-written, never-closed pipe -- without this, the non-TTY
+// readline fallback below still blocks forever instead of erroring or
+// returning. Also doubles as the AI-testability bypass: any test runner can
+// set this to get guaranteed non-blocking prompt resolution. Mirrors
+// tui/engine/engine.js's isNonInteractive().
+function isNonInteractive() {
+  return process.env.SOVEREIGN_NONINTERACTIVE === 'true';
+}
+
+function ensureNonTtyReader(): void {
+  if (_nonTtyRl && !_nonTtyClosed) return;
+  if (_nonTtyClosed) {
+    _nonTtyRl = null;
+    _nonTtyClosed = false;
+  }
+  const rl: ReadlineInterface = readline.createInterface({ input: process.stdin, output: undefined, terminal: false });
+  _nonTtyRl = rl;
+  process.stdin.resume();
+  rl.on('line', (line: string) => {
+    const waiter = _nonTtyWaiters.shift();
+    if (waiter) {
+      waiter(line);
+    } else {
+      _nonTtyQueue.push(line);
+    }
+  });
+  rl.on('close', () => {
+    _nonTtyClosed = true;
+    while (_nonTtyWaiters.length > 0) {
+      const waiter = _nonTtyWaiters.shift();
+      if (waiter) waiter('');
+    }
+  });
+}
+
+function readNonTtyLine(): Promise<string> {
+  return new Promise((resolve) => {
+    if (!process.stdin.isTTY) ensureNonTtyReader();
+    if (_nonTtyQueue.length > 0) { resolve(_nonTtyQueue.shift() ?? ''); return; }
+    if (_nonTtyClosed) { resolve(''); return; }
+    _nonTtyWaiters.push(resolve);
+  });
+}
+
+// ─── PIN hashing ──────────────────────────────────────────────────────────────
+
+const PIN_SALT = 'sovereign-trade-pin-v1';
+
+function hashPin(pin: string | number): string {
+  return crypto.scryptSync(String(pin), PIN_SALT, 32).toString('hex');
+}
+
+function verifyPin(candidate: string | number, expected: string): boolean {
+  if (!expected) return false;
+  const hashA = Buffer.from(hashPin(candidate));
+  const hashB = /^[0-9a-f]{64}$/.test(expected)
+    ? Buffer.from(expected)
+    : Buffer.from(hashPin(expected));
+  if (hashA.length !== hashB.length) return false;
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+// ─── Email format validation ──────────────────────────────────────────────────
+
+function validateEmail(email: unknown): boolean {
+  if (typeof email !== 'string') return false;
+  const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+  return EMAIL_REGEX.test(email.trim());
+}
+
+// ─── Password strength ────────────────────────────────────────────────────────
+
+const STRENGTH_LEVELS = [
+  { label: 'Very Weak',   color: RED    },
+  { label: 'Weak',        color: RED    },
+  { label: 'Fair',        color: YELLOW },
+  { label: 'Good',        color: YELLOW },
+  { label: 'Strong',      color: GREEN  },
+  { label: 'Very Strong', color: CYAN   },
+];
+
+function evaluatePassword(pw: string) {
+  const checks = {
+    length8:  pw.length >= 8,
+    length12: pw.length >= 12,
+    upper:    /[A-Z]/.test(pw),
+    lower:    /[a-z]/.test(pw),
+    number:   /[0-9]/.test(pw),
+    special:  /[^A-Za-z0-9\s]/.test(pw),
+  };
+  const score  = Object.values(checks).filter(Boolean).length;
+  const level  = STRENGTH_LEVELS[Math.min(score, STRENGTH_LEVELS.length - 1)] ?? STRENGTH_LEVELS[0]!;
+  const missing: string[] = [];
+  if (!checks.length8)  missing.push('8+ chars');
+  if (!checks.upper)    missing.push('uppercase');
+  if (!checks.lower)    missing.push('lowercase');
+  if (!checks.number)   missing.push('number');
+  if (!checks.special)  missing.push('special char');
+  return { score, level, checks, missing };
+}
+
+function renderStrengthBar(score: number): string {
+  const level = STRENGTH_LEVELS[Math.min(score, STRENGTH_LEVELS.length - 1)] ?? STRENGTH_LEVELS[0]!;
+  const bar   = `${level.color}${'█'.repeat(score)}${GRAY}${'░'.repeat(6 - score)}${RESET}`;
+  return `${bar} ${level.color}${BOLD}${level.label}${RESET}`;
+}
+
+// ─── Password prompt ──────────────────────────────────────────────────────────
+// setRawMode(true) calls SetConsoleMode on Windows / tcsetattr on Unix to
+// disable terminal-level echo. output:null and _writeToOutput hacks do NOT
+// suppress ConPTY echo on Windows — raw mode is the only reliable gate.
+
+function makeReadlineMasked(label: string): Promise<string> {
+  // AI-testability / piped-pane bypass: resolve immediately without touching
+  // process.stdin at all — test harnesses may have a stdin that doesn't
+  // support raw mode, and child panes spawned by the dashboard have a piped
+  // stdin that is never written to and never closed.
+  if (isNonInteractive()) {
+    return Promise.resolve('');
+  }
+  return new Promise((resolve, reject) => {
+    process.stdout.write(`  ${label}: `);
+
+    // Non-TTY: piped input, CI — read via shared queue; avoids rl.close() stomping stdin.
+    if (!process.stdin.isTTY) {
+      readNonTtyLine().then((ans) => { process.stdout.write('\n'); resolve(ans); });
+      return;
+    }
+
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.setEncoding('utf8');
+
+    let input = '';
+
+    const cleanup = (cb: () => void): void => {
+      process.stdin.removeListener('data', onData);
+      process.stdin.setRawMode(false);
+      process.stdin.pause();
+      process.stdout.write('\n');
+      cb();
+    };
+
+    const CTRL_C = '\x03';
+    const CTRL_D = '\x04';
+    const CR     = '\r';
+    const LF     = '\n';
+    const BS     = '\x08';
+    const DEL    = '\x7f';
+    const ESC    = '\x1b';
+
+    const onData = (ch: string): void => {
+      if (ch === CTRL_C) {
+        cleanup(() => reject(new Error('interrupted')));
+        return;
+      }
+      if (ch === CR || ch === LF || ch === CTRL_D) {
+        cleanup(() => resolve(input));
+        return;
+      }
+      if (ch === DEL || ch === BS) {
+        if (input.length > 0) {
+          const clusters = [...input];
+          clusters.pop();
+          input = clusters.join('');
+          process.stdout.write('\b \b');
+        }
+        return;
+      }
+      // Skip ANSI escape sequences (arrow keys, function keys)
+      if (ch.startsWith(ESC)) return;
+
+      // Accept printable characters — spread handles multi-byte unicode clusters
+      const printable = [...ch].filter(c => c >= ' ' && c !== DEL);
+      if (printable.length > 0) {
+        input += printable.join('');
+        process.stdout.write('*'.repeat(printable.length));
+      }
+    };
+
+    process.stdin.on('data', onData);
+  });
+}
+
+async function promptPassword(label: string): Promise<string> {
+  return makeReadlineMasked(label);
+}
+
+async function promptPasswordWithStrength(label: string): Promise<string> {
+  const pw = await makeReadlineMasked(label);
+  const { score, missing } = evaluatePassword(pw);
+  const bar  = renderStrengthBar(score);
+  const hint = missing.length > 0
+    ? `${GRAY}  needs: ${missing.join(', ')}${RESET}`
+    : `${GREEN}  ✓ All requirements met${RESET}`;
+  process.stdout.write(`  Strength: ${bar}${hint}\n`);
+  return pw;
+}
+
+async function promptLine(label: string): Promise<string> {
+  // AI-testability / piped-pane bypass: return immediately without writing
+  // to stdout or touching stdin (see makeReadlineMasked above).
+  if (isNonInteractive()) {
+    return '';
+  }
+  if (!process.stdin.isTTY) {
+    process.stdout.write(`  ${label}: `);
+    const ans = await readNonTtyLine();
+    process.stdout.write('\n');
+    return ans.trim();
+  }
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    rl.question(`  ${label}: `, (ans: string) => { rl.close(); resolve(ans.trim()); });
+  });
+}
+
+function isSupabaseConfigured() {
+  return false;
+}
+
+// ─── Session storage ──────────────────────────────────────────────────────────
+// ~/.sovereign/session.json, mode 0o600 (owner read/write only).
+// No IP binding — IPs change on DHCP/VPN. Token expiry handles it.
+
+function loadSession(): AuthSession | null {
+  try {
+    if (!fs.existsSync(SESSION_PATH)) return null;
+    return JSON.parse(fs.readFileSync(SESSION_PATH, 'utf8')) as AuthSession;
+  } catch { return null; }
+}
+
+function saveSession(session: AuthSession): void {
+  fs.mkdirSync(SESSION_DIR, { recursive: true });
+  fs.writeFileSync(SESSION_PATH, JSON.stringify(session, null, 2), { encoding: 'utf8', mode: 0o600 });
+}
+
+function clearSession(): void {
+  try { fs.unlinkSync(SESSION_PATH); } catch { /* already gone */ }
+}
+
+function isSessionValid(session: AuthSession | null | undefined): boolean {
+  if (!session?.access_token || !session?.expires_at) return false;
+  return (Date.now() / 1000) < (session.expires_at - 60);
+}
+
+// ─── Supabase auth ────────────────────────────────────────────────────────────
+
+async function refreshSession(_session: AuthSession): Promise<AuthSession | null> {
+  return null;
+}
+
+async function loginWithCredentials(_email: string, _password: string): Promise<AuthSession> {
+  throw new Error('Supabase not configured');
+}
+
+async function registerWithCredentials(_email: string, _password: string): Promise<{ needsConfirmation: boolean; session: AuthSession }> {
+  throw new Error('Supabase not configured');
+}
+
+async function getAuthenticatedUser(options: { refreshExpired?: boolean } = {}): Promise<AuthUser | null> {
+  const { refreshExpired = true } = options;
+  if (process.env.SOVEREIGN_MOCK === 'true') {
+    return { id: 'mock-user-id', email: 'mock@sovereign.local' };
+  }
+  if (!isSupabaseConfigured()) return null;
+  let session = loadSession();
+  if (!session) return null;
+  if (isSessionValid(session)) return session.user;
+  if (!refreshExpired) return null;
+  try {
+    session = await refreshSession(session);
+    return session ? session.user : null;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    throw new Error(message ? `Failed to refresh the Supabase session: ${message}` : 'Failed to refresh the Supabase session');
+  }
+}
+
+async function requireAuth(reason?: string): Promise<boolean> {
+  if (process.env.SOVEREIGN_MOCK === 'true') {
+    return true;
+  }
+  if (!isSupabaseConfigured()) return true;
+  const session = loadSession();
+  if (session && isSessionValid(session)) return true;
+  const label = reason ? ` for ${reason}` : '';
+  console.error(`\n${RED}${BOLD}✖ Sign-in required${label}.${RESET}`);
+  console.error(`${GRAY}  Run \`sovereign login\` to authenticate, then try again.${RESET}\n`);
+  return false;
+}
+
+module.exports = {
+  SESSION_PATH,
+  SESSION_DIR,
+  hashPin,
+  verifyPin,
+  isSupabaseConfigured,
+  loadSession,
+  saveSession,
+  clearSession,
+  isSessionValid,
+  refreshSession,
+  loginWithCredentials,
+  registerWithCredentials,
+  getAuthenticatedUser,
+  validateEmail,
+  evaluatePassword,
+  renderStrengthBar,
+  promptPassword,
+  promptPasswordWithStrength,
+  promptLine,
+  requireAuth,
+};

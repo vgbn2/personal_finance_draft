@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const clusterRoutes = require('../server/routes/system/cluster_routes.js');
+const clusterRoutes = require('../routes/system/cluster_routes.ts').default;
 
 test('Cluster API Routes: exposes /api/cluster/status and returns node status', async () => {
   assert.strictEqual(clusterRoutes.path, '/api/cluster/status');

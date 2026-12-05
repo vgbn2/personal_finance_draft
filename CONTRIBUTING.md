@@ -11,7 +11,7 @@ This document outlines the zero-key development workflow, subsystem extension po
 Sovereign is built around a **Zero-Key Development Philosophy**:
 - **Local Dev & Testing Run Completely Offline**: No external exchange API keys, broker secrets, or cloud database credentials are required to build, test, or backtest.
 - **Deterministic Fixtures**: All market data ingestion, backtesting regressions, and strategy replays execute against recorded fixtures (`tests/fixtures/`, `storage/data/cache/last_fetch.json`).
-- **Virtual Paper Ledger**: Prediction markets and broker simulations execute against a cryptographic, SHA-256 checksummed virtual ledger (`backend/gateway/src/polymarket/paper_ledger.ts`).
+- **Virtual Paper Ledger**: Prediction markets and broker simulations execute against a cryptographic, SHA-256 checksummed virtual ledger (`backend/execution/src/polymarket/paper_ledger.ts`).
 - **Production Isolation**: Real-money trading keys and live broker access reside strictly on the isolated production host (`hpdesk-1`). Pull requests and local test runners never touch production brokers.
 - **No Python Virtual Environments (`venv`)**: Python is excluded from the build, test, and runtime lifecycles.
 
@@ -43,9 +43,9 @@ cp .env.example .env
 # 2. Install dependencies across all npm workspaces
 npm install
 npm install --prefix backend/api
-npm install --prefix backend/gateway
-npm install --prefix backend/mcp_server
-npm install --prefix Frontend/dashboard
+npm install --prefix backend/execution
+npm install --prefix backend/mcp
+npm install --prefix frontend/dashboard
 
 # 3. Compile native C++20 core engine
 npm run native:build
@@ -72,18 +72,18 @@ flowchart TD
     end
 
     subgraph Core [Native Analytics Core]
-        BinaryTS --> CppEngine[C++20 Analytics & Risk: backend/core/]
+        BinaryTS --> CppEngine[C++20 Analytics & Risk: backend/cpp_core/]
         CppEngine --> CTest[34/34 CTest Suite]
     end
 
     subgraph App [Application Layer]
-        Cache --> NodeCLI[CLI & Ink TUI: backend/cli/]
+        Cache --> NodeCLI[CLI & Ink TUI: frontend/cli/ & frontend/tui/]
         Cache --> RESTAPI[Private Express API: backend/api/]
-        RESTAPI --> WebUI[React 19 Dashboard: Frontend/dashboard/]
+        RESTAPI --> WebUI[React 19 Dashboard: frontend/dashboard/]
     end
 
     subgraph Execution [Execution & Gateways]
-        NodeCLI --> Gateway[Broker Gateways: backend/gateway/]
+        NodeCLI --> Gateway[Broker Gateways: backend/execution/]
         Gateway --> MT5[MetaTrader 5 TCP Bridge]
         Gateway --> Alpaca[Alpaca Adapter]
         Gateway --> Polymarket[Polymarket Paper Ledger]
@@ -93,15 +93,15 @@ flowchart TD
 ### Directory Map
 | Path | Ownership & Purpose |
 |---|---|
-| `backend/core/` | C++20 high-frequency analytics, risk limits, Kalman filter, binary time-series merger, and CTest suite. |
-| `backend/gateway/` | Broker adapters (Alpaca, Polymarket CLOB, MetaTrader 5) and cryptographic paper ledger. |
-| `backend/cli/` | Sovereign command-line interface, Ink 5 interactive TUI dashboard, and operational tools. |
+| `backend/cpp_core/` | C++20 high-frequency analytics, risk limits, Kalman filter, binary time-series merger, and CTest suite. |
+| `backend/execution/` | Broker adapters (Alpaca, Polymarket CLOB, MetaTrader 5) and cryptographic paper ledger. |
+| `frontend/cli/`, `frontend/tui/` | Sovereign command-line interface (`frontend/cli/main.ts`), Ink interactive TUI dashboard (`frontend/tui/sovereign_dashboard.mjs`), and operational commands. |
 | `backend/api/` | Private Express REST and WebSocket API bridging backend engines to web clients. |
-| `shared/lib/` | Shared domain logic: technical indicators, strategy taxonomy registry, risk checks, Social Alpha. |
-| `Frontend/dashboard/` | React 19 + TypeScript + Vite + Tailwind CSS monitoring and backtesting dashboard. |
-| `config/` | System environment manifest, risk policies, curated strategy definitions, indicator catalog. |
+| `backend/research/`, `backend/data/`, `backend/services/` | Domain logic: technical indicators, strategy taxonomy registry, risk checks, ingestion, runtime services, Social Alpha. |
+| `frontend/dashboard/` | React 19 + TypeScript + Vite + Tailwind CSS monitoring and backtesting dashboard. |
+| `configs/` | System environment manifest, risk policies, curated strategy definitions, indicator catalog. |
 | `storage/data/` | Runtime local storage: binary time-series indices (`ts/`), JSON caches (`cache/`), paper portfolios. |
-| `tests/` | Native Node.js test suites (`run_node_tests.js`), mock fixtures, and architecture verification. |
+| `tests/` | Native Node.js test suites (`node --test`), mock fixtures, and architecture verification. |
 | `docs/` | Diátaxis 4-quadrant documentation suite, specifications, and architecture deep dives. |
 | `workspace/` | Workspace state (`STATE.md`), handoffs, logs, and developer notes. |
 
@@ -109,14 +109,14 @@ flowchart TD
 
 ## 4. Subsystem Contribution Walkthroughs
 
-### 4.1 Native C++20 Core (`backend/core/`)
+### 4.1 Native C++20 Core (`backend/cpp_core/`)
 The native core provides deterministic, low-latency quantitative computing.
 
-- **Header Location**: `backend/core/include/` (public interfaces) and `backend/core/src/` (internal modules).
+- **Header Location**: `backend/cpp_core/include/` (public interfaces) and `backend/cpp_core/src/` (internal modules).
 - **Compilation Standard**: C++20, `-Wall -Wextra -Werror -Wpedantic` (GCC/Clang), `/W4 /WX` (MSVC).
 
 #### Recipe: Adding a C++ Analytical Indicator
-1. Create header `backend/core/src/indicators/<name>.hpp`:
+1. Create header `backend/cpp_core/src/technical_indicators/<name>.hpp`:
    ```cpp
    #pragma once
    #include <vector>
@@ -134,13 +134,13 @@ The native core provides deterministic, low-latency quantitative computing.
    }
    } // namespace sovereign::indicators
    ```
-2. Integrate with `IndicatorEngine::buildFrame()` in `backend/core/src/indicators/indicator_engine.cpp`:
+2. Integrate with `IndicatorEngine::buildFrame()` in `backend/cpp_core/src/technical_indicators/indicator_engine.cpp`:
    ```cpp
    #include "<name>.hpp"
    // In calculation loop:
    row.set("custom:" + std::to_string(period), metric_value);
    ```
-3. Register tests in `backend/core/CMakeLists.txt`:
+3. Register tests in `backend/cpp_core/CMakeLists.txt`:
    ```cmake
    add_sovereign_test(<name>_test test/<name>_test.cpp)
    ```
@@ -151,8 +151,8 @@ The native core provides deterministic, low-latency quantitative computing.
 
 ---
 
-### 4.2 Broker Gateways & Execution (`backend/gateway/`)
-All trading venues implement the canonical `BrokerAdapter` interface defined in `backend/gateway/src/adapters/types.ts`:
+### 4.2 Broker Gateways & Execution (`backend/execution/`)
+All trading venues implement the canonical `BrokerAdapter` interface defined in `backend/execution/src/adapters/types.ts`:
 
 ```typescript
 export interface BrokerAdapter {
@@ -167,59 +167,59 @@ export interface BrokerAdapter {
 #### Key Invariants:
 - **Fail-Closed Gate**: In the absence of validated credentials or non-interactive TTY without Trade PIN, orders fail closed.
 - **Sub-Position Tracking**: Live and paper fills record sub-position attribution metadata (`strategyId`, `timeframe`, `submittedAt`).
-- **Paper Ledger Integrity**: Events in `backend/gateway/src/polymarket/paper_ledger.ts` must maintain continuous SHA-256 state checksums.
+- **Paper Ledger Integrity**: Events in `backend/execution/src/polymarket/paper_ledger.ts` must maintain continuous SHA-256 state checksums.
 
 ---
 
-### 4.3 Strategy & Technical Indicators (`shared/lib/`)
+### 4.3 Strategy & Technical Indicators (`backend/research/`)
 
 #### Adding Technical Indicators
-1. Implement the mathematical function in `shared/lib/market/indicators.js`.
+1. Implement the mathematical function in `backend/research/analytics/indicators/indicators.ts`.
 2. Register the function in `IndicatorMethods`:
-   ```javascript
+   ```typescript
    const IndicatorMethods = {
      rsi: calculateRsiSeries,
      my_indicator: calculateMyIndicatorSeries,
    };
    ```
-3. Register default parameters in `config/system/indicator_manifest.yaml`.
+3. Register default parameters in `configs/system/indicator_manifest.yaml`.
 
 #### Adding Curated Strategies
-1. Create a strategy manifest YAML under `config/strategies/curated/<strategy_name>.yaml`.
+1. Create a strategy manifest YAML under `configs/strategies/curated/<strategy_name>.yaml`.
 2. Define the strategy hypothesis, indicators, entry/exit signal rules, and risk constraints.
 3. Test using the backtest CLI:
    ```bash
-   node backend/cli/sovereign_cli.js bt --strategy config/strategies/curated/<strategy_name>.yaml
+   node frontend/cli/main.ts bt --strategy configs/strategies/curated/<strategy_name>.yaml
    ```
 
 ---
 
-### 4.4 CLI & Ink Interactive TUI (`backend/cli/`)
+### 4.4 CLI & Ink Interactive TUI (`frontend/cli/`, `frontend/tui/`)
 
-- **Interactive Dashboard**: `backend/cli/sovereign_dashboard.mjs` renders a 3-pane Ink (React 19) terminal UI.
-- **Terminal Clean Exit**: All interactive commands and handlers must respect cursor and mode restoration via `exitTerminal(130)` (`backend/cli/tui/engine/engine.js`):
-  ```javascript
+- **Interactive Dashboard**: `frontend/tui/sovereign_dashboard.mjs` renders a 3-pane Ink (React 19) terminal UI.
+- **Terminal Clean Exit**: All interactive commands and handlers must respect cursor and mode restoration via `exitTerminal(130)` (`frontend/tui/engine/engine.ts`):
+  ```typescript
   // Restores cursor visibility, ends synchronized updates, resets ANSI codes
   process.stdout.write('\x1b[?2026l\x1b[?25h\x1b[0m\n');
   ```
 - **Adding a CLI Command**:
-  1. Implement handler under `backend/cli/commands/<category>/<command>.js`.
-  2. Wire into command map in `backend/cli/sovereign_cli.js`.
-  3. Register command options and flags in `backend/cli/tui/manifest.js`.
+  1. Implement handler under `frontend/cli/commands/<category>/<command>.ts`.
+  2. Wire into command map in `frontend/cli/sovereign_cli.ts`.
+  3. Register command options and flags in `frontend/tui/manifest.ts`.
 
 ---
 
-### 4.5 Web Dashboard (`Frontend/dashboard/`)
+### 4.5 Web Dashboard (`frontend/dashboard/`)
 
 The web UI is built with **React 19**, **TypeScript**, **Vite**, and **Tailwind CSS**.
 
-- **Panels**: Stored in `Frontend/dashboard/src/components/panels/`.
+- **Panels**: Stored in `frontend/dashboard/src/components/panels/`.
 - **Zero-Key Headless Testing**: `App.tsx` supports mock session bypass via `window.localStorage.setItem('sovereign_test_mock_session', 'true')` or `data-test-mock-session` attribute.
 - **Adding a New Dashboard Panel**:
-  1. Create `Frontend/dashboard/src/components/panels/NewFeaturePanel.tsx`.
-  2. Add tab key to `TabId` union in `Frontend/dashboard/src/types.ts`.
-  3. Lazy load in `Frontend/dashboard/src/App.tsx`.
-  4. Add tab item in `Frontend/dashboard/src/components/layout/TopBar.tsx`.
+  1. Create `frontend/dashboard/src/components/panels/NewFeaturePanel.tsx`.
+  2. Add tab key to `TabId` union in `frontend/dashboard/src/types.ts`.
+  3. Import and register in `frontend/dashboard/src/App.tsx`.
+  4. Add tab item in `frontend/dashboard/src/components/layout/TopBar.tsx`.
 
 ---
 

@@ -102,14 +102,14 @@ export function SignalPanel() {
   return (
     <div className="flex-1 overflow-y-auto flex flex-col bg-[var(--bg-primary)] animate-in slide-in-from-bottom-2 duration-300">
       
-      <div className="p-6 pb-2">
-        <h2 className="text-[32px] text-[var(--text-main)] mb-1">Candidate Signal Queue</h2>
-        <p className="text-[var(--text-muted)] text-sm mb-6 max-w-2xl">
+      <div className="p-4 sm:p-5 pb-2">
+        <h2 className="text-base font-mono font-bold uppercase tracking-wider text-[var(--text-main)] mb-1">Candidate Signal Queue</h2>
+        <p className="text-[var(--text-muted)] text-xs mb-4 max-w-2xl">
           Review fresh model candidates before recording a decision. This queue does not execute orders.
         </p>
       </div>
 
-      <div className="px-6 flex-1">
+      <div className="px-4 sm:px-5 flex-1">
         <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl shadow-sm overflow-hidden">
           <table className="data-ledger">
             <thead>
@@ -203,7 +203,7 @@ export function SignalPanel() {
                       </span>
                     </td>
                     <td className="text-right">
-                      <button className="inline-flex items-center justify-center gap-1.5 px-2 py-1 text-[10px] border border-[var(--border-focus)] rounded bg-white hover:bg-[var(--bg-tertiary)] hover:border-[var(--color-brand-cyan)] text-[var(--text-main)] transition-colors">
+                      <button className="min-h-[28px] inline-flex items-center justify-center gap-1.5 px-2 py-1 text-[10px] border border-[var(--border-focus)] bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)] hover:border-[var(--color-brand-cyan)] text-[var(--text-main)] transition-colors">
                         <Eye className="w-3 h-3 text-[var(--color-brand-cyan)]" />
                         [VIEW]
                       </button>
@@ -217,18 +217,19 @@ export function SignalPanel() {
       </div>
 
       {/* Promotion Gate */}
-      <div className="mt-auto bg-white border-t border-[var(--border-subtle)] p-4 flex items-center justify-between shrink-0 shadow-[0_-4px_12px_rgba(0,0,0,0.03)] z-10 px-6">
-        <div className="flex items-center gap-3 text-sm">
-          <ShieldAlert className="w-5 h-5 text-[var(--color-brand-amber)]" />
-          <span className="font-heading font-bold">{gatedCount} Candidates Pending Review</span>
-          <span className="text-[var(--text-muted)] ml-2 text-xs font-mono">({selectedIds.length} Selected)</span>
+      <div className="mt-auto bg-[var(--bg-secondary)] border-t border-[var(--border-subtle)] text-[var(--text-main)] p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shrink-0 z-10 px-4 sm:px-5">
+        <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+          <ShieldAlert className="w-4 h-4 text-[var(--color-brand-amber)] shrink-0" />
+          <span className="font-mono font-bold text-[var(--text-main)]">{gatedCount} Candidates Pending Review</span>
+          <span className="text-[var(--text-muted)] text-xs font-mono">({selectedIds.length} Selected)</span>
         </div>
         
         <button 
+          type="button"
           onMouseDown={startHold}
           className={cn(
-            "relative bg-[var(--color-brand-cyan)] hover:bg-opacity-90 text-white font-heading font-medium tracking-wide uppercase text-xs px-8 py-3 rounded shadow-md transition-all active:scale-95 overflow-hidden",
-            (selectedIds.length === 0 || verifying) && "opacity-50 cursor-not-allowed grayscale"
+            "min-h-[28px] relative bg-[var(--color-brand-cyan)] hover:bg-opacity-90 text-slate-950 font-mono font-bold tracking-wide uppercase text-xs px-4 py-2 transition-all active:scale-95 overflow-hidden",
+            (selectedIds.length === 0 || verifying) && "opacity-60 cursor-not-allowed bg-[var(--bg-tertiary)] text-[var(--text-muted)] border border-[var(--border-subtle)]"
           )}
         >
           <span className="relative z-10">

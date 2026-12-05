@@ -1,4 +1,11 @@
-require('../../../shared/lib/runtime/env.js');
+
+import { createRequire as __createRequire } from "node:module";
+const require = __createRequire(import.meta.url);
+import { fileURLToPath as __fileURLToPath } from "node:url";
+import * as __pathMod from "node:path";
+const __filename = __fileURLToPath(import.meta.url);
+const __dirname = __pathMod.dirname(__filename);
+require('../../services/runtime/env.ts');
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 

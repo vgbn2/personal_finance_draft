@@ -1,14 +1,13 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-heading: ui-monospace, SFMono-Regular, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, monospace;
 
   --color-brand-cyan: #06b6d4;
-  --color-brand-green: #10b981;
-  --color-brand-red: #f43f5e;
+  --color-brand-green: #26a69a;
+  --color-brand-red: #ef5350;
   --color-brand-amber: #f59e0b;
   --color-brand-violet: #6366f1;
   --color-brand-pink: #ec4899;
@@ -17,18 +16,18 @@
 @layer base {
   :root {
     /* High-density Dark Cyber-Fintech surfaces */
-    --bg-primary: #0b0f17;
-    --bg-secondary: #121824;
-    --bg-tertiary: #182030;
+    --bg-primary: #07090c;
+    --bg-secondary: #0d1117;
+    --bg-tertiary: #141a22;
 
     /* Crisp borders */
     --border-subtle: rgba(255, 255, 255, 0.08);
     --border-focus: rgba(255, 255, 255, 0.2);
 
-    /* Typography */
+    /* Typography (WCAG AA >= 4.5:1 on #0d1117 surface) */
     --text-main: #f8fafc;
     --text-muted: #94a3b8;
-    --text-faint: #64748b;
+    --text-faint: #8494aa;
   }
 
   body {
@@ -38,16 +37,33 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
   }
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-heading);
-    letter-spacing: -0.03em;
+    letter-spacing: 0;
   }
 }
 
 .dashboard-main { min-width: 0; }
-.dashboard-topbar { min-height: 56px; }
+.dashboard-topbar { min-height: 72px; }
+.dashboard-footer { min-height: 28px; }
+.terminal-pane { container-type: inline-size; }
+.overview-kpi-grid {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+@container (min-width: 520px) {
+  .overview-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 960px) {
+  .overview-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .dashboard-tabs {
   overscroll-behavior-inline: contain;
   scrollbar-width: thin;
@@ -59,45 +75,25 @@
 @media (max-width: 1023px) {
   .dashboard-topbar {
     position: relative;
-    min-height: 104px;
-    padding: 8px 12px 0;
-    align-items: stretch;
+    min-height: 76px;
   }
-  .dashboard-topbar-left {
-    width: 100%;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-  .dashboard-brand {
-    min-height: 40px;
-    padding-right: 96px;
-  }
-  .dashboard-brand em { display: none; }
-  .dashboard-tabs { width: calc(100vw - 24px); }
-  .dashboard-actions {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-  }
-  .dashboard-aux-actions { display: none; }
   .dashboard-sidebar-toggle {
     display: inline-flex;
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
     border: 1px solid var(--border-subtle);
-    border-radius: 8px;
+    border-radius: 2px;
     color: var(--text-main);
     background: var(--bg-tertiary);
   }
   .dashboard-sidebar {
     position: fixed;
     z-index: 1200;
-    top: 104px;
-    bottom: 0;
+    top: 76px;
+    bottom: 28px;
     left: 0;
     width: min(320px, calc(100vw - 32px));
     height: auto;
@@ -118,7 +114,7 @@
     display: block;
     position: fixed;
     z-index: 1100;
-    inset: 104px 0 0;
+    inset: 76px 0 28px;
     border: 0;
     background: rgba(15, 23, 42, 0.36);
   }
@@ -126,11 +122,11 @@
 
 @media (max-width: 639px) {
   .dashboard-tab {
-    height: 48px;
-    padding-inline: 12px;
-    font-size: 12px;
+    height: 36px;
+    padding-inline: 10px;
+    font-size: 11px;
   }
-  .dashboard-actions { gap: 6px; }
+  .dashboard-actions { gap: 4px; }
 }
 
 /* Custom Scrollbars */
@@ -140,33 +136,33 @@
 
 @layer components {
   /* The Pillar System */
-  .sb-section { 
-    margin-bottom: 24px; 
-    border-left: 3px solid var(--color-brand-cyan); 
-    padding-left: 16px; 
+  .sb-section {
+    margin-bottom: 24px;
+    border-left: 3px solid var(--color-brand-cyan);
+    padding-left: 16px;
   }
   .sb-section.model { border-left-color: var(--color-brand-violet); }
   .sb-section.macro { border-left-color: var(--color-brand-amber); }
   .sb-section.risk { border-left-color: var(--color-brand-red); }
 
   /* The Dense Table */
-  .data-ledger { 
-    font-family: var(--font-mono); 
-    font-size: 11px; 
-    width: 100%; 
-    border-collapse: collapse; 
+  .data-ledger {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    width: 100%;
+    border-collapse: collapse;
   }
-  .data-ledger th { 
-    text-align: left; 
-    color: var(--text-muted); 
-    text-transform: uppercase; 
-    font-size: 10px; 
-    border-bottom: 1px solid var(--border-subtle); 
-    padding: 8px 12px; 
+  .data-ledger th {
+    text-align: left;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    font-size: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 4px 8px;
   }
-  .data-ledger td { 
-    padding: 10px 12px; 
-    border-bottom: 1px solid var(--bg-tertiary); 
+  .data-ledger td {
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--bg-tertiary);
     color: var(--text-main);
   }
 
@@ -174,8 +170,12 @@
   .btn-primary {
     @apply bg-[var(--color-brand-cyan)] text-white font-medium px-4 py-2 rounded-md text-sm transition-colors hover:bg-indigo-500 flex items-center gap-2 cursor-pointer;
   }
-  
+
   .btn-ghost {
     @apply border border-transparent text-[var(--text-main)] font-medium px-4 py-2 rounded-md text-sm transition-colors hover:bg-[var(--bg-tertiary)] flex items-center gap-2 cursor-pointer;
   }
 }
+
+/* Terminal reskin: square corners and no shadows on every utility-styled surface (cards/pills) without touching panel markup. */
+.rounded-xl,.rounded-lg,.rounded-md,.rounded-2xl{border-radius:2px!important}
+[class*="shadow-"]{box-shadow:none!important}

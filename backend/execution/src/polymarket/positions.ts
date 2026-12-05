@@ -119,14 +119,15 @@ export function buildPolymarketTokenMetadata(markets: any[] = []): Map<string, T
 
     tokenIds.forEach((tokenId, index) => {
       if (!tokenId) return;
+      const outcomePrice = outcomePrices[index];
       byToken.set(tokenId, {
         tokenId,
         question: String(market.question || ''),
         outcome: outcomes[index] || '',
         lifecycle,
         closed: lifecycle === 'ended',
-        resolutionPrice: lifecycle === 'ended' && Number.isFinite(outcomePrices[index])
-          ? outcomePrices[index]
+        resolutionPrice: lifecycle === 'ended' && typeof outcomePrice === 'number' && Number.isFinite(outcomePrice)
+          ? outcomePrice
           : null,
       });
     });
