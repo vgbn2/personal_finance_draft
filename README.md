@@ -144,6 +144,8 @@ docker run --rm hello-world
 sudo apt-get purge -y docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin
 ```
 
+**Web Bind Interface (`SOVEREIGN_WEB_BIND`)**: `docker-compose.yml` publishes the web API on `${SOVEREIGN_WEB_BIND:-127.0.0.1}:8787:8787`. Leave `SOVEREIGN_WEB_BIND=127.0.0.1` (loopback default) for local-only access or Tailscale Serve; set it to a specific LAN/container/VPN IP (for example `SOVEREIGN_WEB_BIND=10.99.0.100`) only when binding to a private interface is intentional.
+
 ### 1-Command Automated Setup Flow
 
 ```text
@@ -296,6 +298,7 @@ Every TUI capability can be invoked headlessly in CI/CD pipelines, background sc
 | | `watch` | `--interval <mins>`, `--interval-secs <sec>`, `--once` | 4-family live market streaming grid (Crypto, FX, Commodities, Indices) with 30s live intervals, directional price deltas (`▲`/`▼`), and sub-second quote feeds. |
 | | `cockpit` | `--limit <n>`, `--interval <sec>` | Live console monitoring table of assets, spreads, and indicators. |
 | | `doctor` | `--full`, `--fix` | Diagnostic check of toolchains, dependencies, permissions, and caches. |
+| | `web` | `url\|status\|open\|start\|expose\|unexpose`, `--funnel`, `--confirm`, `--port <port>`, `--json` | Resolve dashboard URL, probe `/health`, open in browser, start `backend/api/app.ts`, or manage Tailscale Serve/Funnel (`--funnel` requires `SOVEREIGN_ALLOW_LOCAL_GUEST=false` and `--confirm`). |
 | | `kill-switch` | `--action engage\|disengage` | Instant safety circuit breaker halting all outbound broker orders. |
 | **Data & Feeds** | `ingest` | `--family <fam>`, `--symbol <sym>`, `--timeframe <tf>`, `--background` | Ingest raw OHLCV market feeds from Binance, Yahoo, or Polymarket in parallel across 7 asset families. |
 | | `backfill` | `--days <n>`, `--symbol <sym>` | Fetch historical market bars and append to binary TS files. |
@@ -365,13 +368,24 @@ npm run test:data
 ### B. Launch the Web Dashboard & Private API
 Start the HTTP backend bridge and the React 19 + Vite dashboard:
 ```bash
-# Terminal 1: Start backend API bridge
+# Terminal 1: Start backend API bridge (or via ./sv web start)
 npm run api:dev
 
 # Terminal 2: Start frontend dashboard
 npm run dashboard:dev
 ```
 Open **`http://localhost:3000`** in your browser.
+
+Manage the web dashboard URL, health check, browser launch, and optional Tailscale exposure via `./sv web`:
+```bash
+./sv web url                                        # resolve URL: SOVEREIGN_WEB_URL -> remote config -> http://127.0.0.1:8787
+./sv web status [--json]                            # HTTP GET <url>/health (exit 0 healthy, 1 unhealthy)
+./sv web open                                       # check health, then open dashboard in default browser
+./sv web start                                      # start backend/api/app.ts (SOVEREIGN_WEB_HOST=127.0.0.1, SOVEREIGN_WEB_PORT=8787)
+./sv web expose [--port 8787]                       # tailnet-only Tailscale Serve (`tailscale serve --bg <port>`)
+SOVEREIGN_ALLOW_LOCAL_GUEST=false ./sv web expose --funnel --confirm  # public Funnel (refused without BOTH auth & --confirm)
+./sv web unexpose [--funnel]                        # reset Tailscale Serve (and Funnel with --funnel)
+```
 
 ### C. Launch the Interactive Terminal Cockpit (TUI)
 ```bash

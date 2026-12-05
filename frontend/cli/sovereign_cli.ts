@@ -15,6 +15,7 @@ const { commandStatus, commandCockpit } = require('./commands/operational/status
 const { commandPortfolioMonitor } = require('./commands/operational/portfolio_monitor.ts');
 const { commandMarket } = require('./commands/operational/market_monitor.ts');
 const { commandRemote } = require('./commands/operational/remote.ts');
+const { commandWeb } = require('./commands/operational/web.ts');
 const { commandSetup, commandDoctor } = require('./commands/operational/setup.ts');
 const { commandUpdate } = require('./commands/operational/update.ts');
 const { commandBackend } = require('./commands/tools/backend.ts');
@@ -58,6 +59,7 @@ async function handleCommand(args: string[]): Promise<number> {
     status:           (a) => commandStatus(a),
     cluster:          (a) => commandCluster(a),
     remote:           (a) => commandRemote(a),
+    web:              (a) => commandWeb(a),
     setup:            (a) => commandSetup(a),
     update:           (a) => commandUpdate(a),
     doctor:           (a) => commandDoctor(a),
