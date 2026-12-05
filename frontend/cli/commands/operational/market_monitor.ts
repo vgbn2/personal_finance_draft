@@ -1,8 +1,9 @@
 'use strict';
 
 const {
-  createDefaultMarketMonitorService,
-} = require('../../../../backend/data/ingestion/streaming/monitor_service.ts');
+  collectMarketHealthSummary,
+  getDefaultMarketMonitorService,
+} = require('./operational_diagnostics.ts');
 const {
   hasFlag,
   optionValue,
@@ -54,11 +55,8 @@ interface MarketMonitorCommandOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-let defaultService: MarketMonitorService | null = null;
-
 function getDefaultService(): MarketMonitorService {
-  if (!defaultService) defaultService = createDefaultMarketMonitorService() as MarketMonitorService;
-  return defaultService;
+  return getDefaultMarketMonitorService() as MarketMonitorService;
 }
 
 function optionQuery(args: string[], flag: string, field: string, output: Record<string, string>) {
@@ -215,6 +213,7 @@ module.exports = {
   WATCH_MAX_INTERVAL_SECS,
   WATCH_MAX_ITERATIONS,
   WATCH_MIN_INTERVAL_SECS,
+  collectMarketHealthSummary,
   commandMarket,
   commandMarketMonitor,
   marketMonitorQueryFromArgs,

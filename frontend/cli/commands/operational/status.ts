@@ -1,224 +1,24 @@
-const path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const fs = require('node:fs');
-const {
-  fetchBinanceBaseCandles, fetchCoinbaseBaseCandles,
-  fetchStooqDailyHistory, fetchPolymarketHistoricalPrices,
-  fetchYahooBaseCandles, fetchPaginated, fetchParallelBackfill, ingestMarketData,
-  dedupePreferredMarketQuotes, loadConfig, loadExternalQuoteInputs,
-  resolveCommoditySymbol, resolveEquityOrIndexSymbol, resolveStooqSymbol
-} = require('../../../../backend/scripts/data_ops/ingest_market_data.ts');
-const { DEFAULT_PROVIDER_PRIORITY } = require('../../../../backend/data/ingestion/symbols/quote_router.ts');
-const { DEFAULT_PORTFOLIO } = require('../../../../backend/services/runtime/paths.ts');
-const { filterFeatureFrame, runBacktest, splitFeatureFrame } = require('../../../../backend/research/backtest/backtest.ts');
-const { calculateFeatureFrame, calculateRollingFeatureFrame, DEFAULT_PERIODS, generateSampleBars } = require('../../../../backend/research/analytics/indicators/indicators.ts');
-const { compareModels } = require('../../../../backend/research/analytics/ML_models/models.ts');
-const { mergeSnapshots, readSnapshot, validateSnapshot, writeJson } = require('../../../../backend/research/contracts/analysis/validation.ts');
-const { runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, isRichTerminal } = require('../../../tui/index.ts');
-const A = require('../../lib/ansi.ts');
-const { buildTradeGatewayLaunch, runGatewayCommand } = require('../../../../backend/services/runtime/backend_bridge.ts');
-const { parseGatewayJsonOutput } = require('../trade/trade_polymarket.ts');
-const { buildAggregatedPortfolioSnapshot } = require('../../../../backend/execution/src/polymarket/index.ts');
+'use strict';
+
+/**
+ * SYSTEM STATUS CLI COMMAND & SNAPSHOT RECOVERY
+ *
+ * Owns `sv status`, snapshot scope detection, history-backed snapshot recovery,
+ * and portfolio/risk/doctor status aggregation. Cockpit logic lives in
+ * `./cockpit.ts` and is re-exported here for backward compatibility.
+ */
+
+const { readSnapshot, validateSnapshot, writeJson } = require('../../../../backend/research/contracts/analysis/validation.ts');
+const { runGatewayCommand } = require('../../../../backend/services/runtime/backend_bridge.ts');
 const { resolveRuntimePolicy } = require('../../../../backend/services/runtime/runtime_policy.ts');
+const { collectMarketHealthSummary } = require('./operational_diagnostics.ts');
+const cockpit = require('./cockpit.ts');
 
 const utils = require('../../lib/utils.ts');
-const { usage, helpText, pageText, optionValue, hasFlag, printPayload, currentPhaseLabel, formatHumanNumber, formatHumanPayload, renderHumanValue, safeReadJson, labelState, numericOption } = utils;
-const { REPO_ROOT, DEFAULT_SNAPSHOT, DEFAULT_QUALITY_REPORT, DEFAULT_HISTORY, DEFAULT_FEATURES, DEFAULT_MODEL_REPORT, DEFAULT_BACKTEST, DEFAULT_STATE_PATH, BACKEND_CANDIDATES, HELP_TOPICS } = utils;
+const { hasFlag, printPayload, currentPhaseLabel, formatHumanNumber } = utils;
+const { DEFAULT_SNAPSHOT, DEFAULT_QUALITY_REPORT, DEFAULT_HISTORY } = utils;
 
-const { backendAvailability, runBackendStatus } = require('../tools/backend.ts');
-
-
-
-function summarizeModelCard(report: Record<string, any> | null | undefined) {
-  const winner = report && report.winner ? report.winner : null;
-  const top = winner || (report && Array.isArray(report.models) && report.models[0]) || null;
-  return {
-    source: DEFAULT_MODEL_REPORT,
-    last_checked: report && report.generated_at ? report.generated_at : null,
-    state: top ? labelState(true, Boolean((top.oos_expected_value != null && top.oos_expected_value < 0) || (top.expected_value != null && top.expected_value < 0))) : 'warn',
-    title: top ? top.name || top.model || 'model_candidate' : 'no_model_report',
-    subtitle: top ? top.description || `trades=${top.trades || 0}` : 'model comparison cache missing',
-    metrics: top ? {
-      expected_value: top.expected_value ?? top.oos_expected_value ?? null,
-      net_return: top.net_return ?? null,
-      oos_expected_value: top.oos_expected_value ?? null,
-      sharpe_like: top.sharpe_like ?? null,
-    } : {},
-    payload: report,
-  };
-}
-
-function summarizeBacktestCard(report: Record<string, any> | null | undefined) {
-  let backtestState = 'warn';
-  if (report) {
-    const negativeEv = Boolean(report.metrics && report.metrics.expected_value < 0);
-    const isTrusted = report.trust_assessment?.grade <= 'C' && report.trust_assessment?.verdict !== 'do-not-trust-yet';
-    const isSample = report.sample_mode === true;
-    backtestState = (!isTrusted || isSample) ? 'warn' : labelState(true, negativeEv);
-  }
-  return {
-    source: DEFAULT_BACKTEST,
-    last_checked: report && report.generated_at ? report.generated_at : null,
-    state: backtestState,
-    title: report ? `${report.model || 'model'} / ${report.timeframe || 'all'}` : 'no_backtest_report',
-    subtitle: report ? `trades=${report.metrics ? report.metrics.trades : 0}` : 'backtest cache missing',
-    metrics: report ? {
-      net_return: report.metrics ? report.metrics.net_return : null,
-      max_drawdown: report.metrics ? report.metrics.max_drawdown : null,
-      win_rate: report.metrics ? report.metrics.win_rate : null,
-      expected_value: report.metrics ? report.metrics.expected_value : null,
-      oos_expected_value: report.oos_expected_value ?? null,
-    } : {},
-    payload: report,
-  };
-}
-
-function summarizeStatusCard(snapshot: Record<string, any> | null | undefined, quality: Record<string, any> | null | undefined) {
-  const report = quality || {};
-  const ok = Boolean(report.ok);
-  const state = ok ? 'ok' : 'warn';
-  const freshness = report.freshness || {};
-  return {
-    source: DEFAULT_SNAPSHOT,
-    last_checked: snapshot && snapshot.fetched_at ? snapshot.fetched_at : null,
-    state,
-    title: snapshot && snapshot.mode ? snapshot.mode : 'unknown',
-    subtitle: ok ? 'data cache healthy' : 'data cache needs attention',
-    metrics: {
-      usable_records: report.usable_records ?? 0,
-      rejected_records: report.rejected_records ?? 0,
-      stale_records: freshness.stale_records ?? 0,
-      provider_errors: (report.provider_errors || []).length || 0,
-    },
-    payload: { snapshot, report },
-  };
-}
-
-function summarizeFeaturesCard(features: Record<string, any> | null | undefined) {
-  const featureFrame = features || {};
-  const count = featureFrame.feature_count ?? (Array.isArray(featureFrame.features) ? featureFrame.features.length : 0);
-  return {
-    source: DEFAULT_FEATURES,
-    last_checked: featureFrame.generated_at || null,
-    state: count > 0 ? 'ok' : 'warn',
-    title: `${count} feature rows`,
-    subtitle: featureFrame.timeframe ? `timeframe=${featureFrame.timeframe}` : 'feature cache',
-    metrics: {
-      feature_count: count,
-      symbols: Array.isArray(featureFrame.symbols) ? featureFrame.symbols.length : null,
-    },
-    payload: featureFrame,
-  };
-}
-
-function summarizeOptionsCard() {
-  let greeks = null;
-  let smileRecords = [];
-  try {
-    const { getDefaultAnalyticsEngine } = require('../../../../backend/data/storage/sqlite_analytics.ts');
-    const analytics = getDefaultAnalyticsEngine();
-    greeks = analytics.getNetGreekExposure('BTC');
-    smileRecords = analytics.getVolatilitySmile('BTC');
-  } catch (_) {}
-
-  const hasData = greeks && (greeks.contracts_count > 0 || greeks.total_open_interest > 0);
-  const deribitConfigured = Boolean(process.env.DERIBIT_CLIENT_ID && process.env.DERIBIT_CLIENT_SECRET);
-  const isTestnet = String(process.env.DERIBIT_TESTNET || 'true').toLowerCase() !== 'false';
-
-  return {
-    source: 'storage/data/relational/analytics.db',
-    last_checked: new Date().toISOString(),
-    state: hasData || deribitConfigured ? 'ok' : 'warn',
-    title: `OPTIONS & DERIVATIVES [${isTestnet ? 'TESTNET' : 'LIVE'}]`,
-    subtitle: deribitConfigured
-      ? (hasData ? 'deribit gateway & analytics synced' : 'deribit configured, awaiting contracts')
-      : 'zero-key options simulation & analytics active',
-    metrics: {
-      delta_oi: greeks ? Number((greeks.net_delta_oi || 0).toFixed(2)) : 0,
-      gamma_oi: greeks ? Number((greeks.net_gamma_oi || 0).toFixed(2)) : 0,
-      vega_oi: greeks ? Number((greeks.net_vega_oi || 0).toFixed(0)) : 0,
-      theta_oi: greeks ? Number((greeks.net_theta_oi || 0).toFixed(0)) : 0,
-      contracts: greeks ? greeks.contracts_count || 0 : 0,
-      smile_points: smileRecords.length,
-    },
-    payload: { greeks, smile_count: smileRecords.length },
-  };
-}
-
-// Cockpit's portfolio card previously read ONLY the static storage/data/
-// portfolio.json (mode/cash/positions/open_orders/last_mark_at -- no equity
-// field at all today, so the card always showed "portfolio unavailable")
-// and never touched Polymarket. Reuses the exact spawnSync+parse pattern
-// already proven in trade_polymarket.ts's own portfolio fetch (timeout:
-// 10000) -- returns null on any failure (not configured, unreachable,
-// timeout) so the cockpit degrades the same way it always has rather than
-// crashing or hanging the cockpit render.
-function fetchPolymarketPortfolioForCockpit() {
-  try {
-    const launch = buildTradeGatewayLaunch(['polymarket', 'portfolio', '--json']);
-    const execPath = String(launch.command || process.execPath).trim();
-    const r = spawnSync(execPath, launch.args, {
-      cwd: REPO_ROOT, encoding: 'utf8', timeout: 10000, shell: false,
-      env: launch.env,
-    });
-    return r.stdout ? parseGatewayJsonOutput(r.stdout, 'polymarket portfolio') : null;
-  } catch {
-    return null;
-  }
-}
-
-// Folds Polymarket's pUSD balance into whatever the base portfolio object
-// already carries, via the already-tested buildAggregatedPortfolioSnapshot
-// (results=[] since no other broker-balance fetch currently feeds the
-// cockpit either -- this stays a scoped "add Polymarket" change, not a
-// full multi-broker aggregation). summarizePortfolioCard's own field
-// contract ({equity, exposure, drawdown, readiness, generated_at}) is left
-// unchanged; only the equity number gains Polymarket's contribution.
-function mergePolymarketIntoPortfolio(portfolio: Record<string, any> | null | undefined, polymarket: unknown) {
-  const base = portfolio && typeof portfolio === 'object' ? portfolio : {};
-  const aggregated = buildAggregatedPortfolioSnapshot([], polymarket);
-  const pmEntry = aggregated.brokers.find((b: { name?: string }) => b.name === 'Polymarket') || null;
-  const baseEquity = Number.isFinite(Number(base.equity)) ? Number(base.equity) : null;
-  const pmEquity = pmEntry && pmEntry.status === 'connected' ? aggregated.total_equity : 0;
-  const merged: Record<string, unknown> = { ...base, polymarket: pmEntry };
-  // Omit the key entirely (rather than setting it to null) when neither side
-  // has a value -- summarizePortfolioCard does Number.isFinite(Number(x)),
-  // and Number(null) is 0 (finite!), so an explicit null would be
-  // misread as a real zero-equity portfolio instead of "no data available".
-  if (baseEquity != null || pmEquity) {
-    merged.equity = (baseEquity || 0) + pmEquity;
-  } else {
-    delete merged.equity;
-  }
-  return merged;
-}
-
-function summarizePortfolioCard(portfolio: Record<string, any> | null | undefined) {
-  const equity = portfolio && Number.isFinite(Number(portfolio.equity)) ? Number(portfolio.equity) : null;
-  const exposure = portfolio && Number.isFinite(Number(portfolio.exposure)) ? Number(portfolio.exposure) : null;
-  const credentialedPolymarketRead = Boolean(
-    portfolio
-    && portfolio.polymarket
-    && portfolio.polymarket.status === 'connected',
-  );
-  return {
-    source: DEFAULT_PORTFOLIO,
-    last_checked: portfolio && portfolio.generated_at ? portfolio.generated_at : null,
-    state: equity != null ? 'ok' : 'warn',
-    title: equity != null ? `equity ${equity}` : 'portfolio unavailable',
-    subtitle: credentialedPolymarketRead
-      ? `credentialed Polymarket account read${exposure != null ? `; exposure=${exposure}` : ''}`
-      : (exposure != null ? `exposure=${exposure}` : 'cached/local portfolio metrics only'),
-    metrics: {
-      equity,
-      evidence_class: credentialedPolymarketRead ? 'credentialed_account_read' : 'cached_or_local',
-      exposure,
-      drawdown: portfolio ? portfolio.drawdown ?? null : null,
-      readiness: portfolio ? portfolio.readiness ?? null : null,
-    },
-    payload: portfolio,
-  };
-}
+const { runBackendStatus } = require('../tools/backend.ts');
 
 function latestSeriesKey(record: Record<string, any> = {}) {
   return [
@@ -313,10 +113,9 @@ function loadStatusSnapshot() {
   const scoped = detectScopedSnapshot(snapshot, validation.report);
   const missing = !snapshot;
 
-  // A present, global (non-scoped) snapshot is authoritative -- use it as-is.
-  // A MISSING snapshot (fresh checkout / no fetch yet) or a SCOPED/targeted snapshot
-  // both fall through to history recovery so status and the cockpit present a
-  // representative global view instead of crashing on null or showing 'unknown'.
+  // Global snapshot authority check with partitioned-history fallback.
+  // Returns the primary snapshot directly when present and global, or rebuilds a global view from `DEFAULT_HISTORY` when missing/scoped.
+  // Without history recovery, fresh checkouts or targeted single-family ingests would report 'unknown' or misleading partial health.
   if (!missing && !scoped.active) {
     return {
       snapshot,
@@ -326,8 +125,9 @@ function loadStatusSnapshot() {
     };
   }
 
-  // When the primary snapshot is absent, carry a non-null empty snapshot through the
-  // fallback returns so downstream consumers never dereference null.
+  // Non-null empty snapshot sentinel.
+  // Substitutes a structured placeholder object whenever `DEFAULT_SNAPSHOT` is missing on disk.
+  // Without this sentinel, downstream status and cockpit formatters would throw on null dereferences.
   const baseSnapshot = snapshot || { mode: 'no_snapshot', fetched_at: null, sources: [], errors: [] };
 
   const historySnapshot = readSnapshot(DEFAULT_HISTORY);
@@ -567,118 +367,6 @@ function buildStatusPayload(snapshot: Record<string, any> | null, report: Record
   };
 }
 
-function buildCockpitModel(opts: { includePolymarket?: boolean; quoteState?: string } = {}) {
-  // Use the recovering loader (not a raw file read) so a fresh checkout with no
-  // last_fetch.json still presents a representative recovered_live snapshot.
-  const snapshot = loadStatusSnapshot().snapshot;
-  const quality = safeReadJson(DEFAULT_QUALITY_REPORT);
-  const features = safeReadJson(DEFAULT_FEATURES);
-  const modelReport = safeReadJson(DEFAULT_MODEL_REPORT);
-  const backtestReport = safeReadJson(DEFAULT_BACKTEST);
-  const portfolio = safeReadJson(DEFAULT_PORTFOLIO);
-  // Opt-in only: fetching Polymarket spawns a real gateway subprocess with a
-  // real network round-trip (~5s+, matches the existing trade_polymarket.js
-  // precedent) -- fine for the actual interactive `cockpit` CLI command
-  // (commandCockpit passes includePolymarket:true below), but every other
-  // caller of buildCockpitModel (tests included -- this function previously
-  // had zero network I/O) should keep getting the fast, offline, file-read-
-  // only behavior they already depend on.
-  const polymarket = opts.includePolymarket ? fetchPolymarketPortfolioForCockpit() : null;
-  const statusCard = summarizeStatusCard(snapshot, quality);
-  const modelCard = summarizeModelCard(modelReport);
-  const backtestCard = summarizeBacktestCard(backtestReport);
-  const featuresCard = summarizeFeaturesCard(features);
-  const portfolioCard = summarizePortfolioCard(mergePolymarketIntoPortfolio(portfolio, polymarket));
-  const optionsCard = summarizeOptionsCard();
-  const cards = [
-    statusCard,
-    featuresCard,
-    modelCard,
-    backtestCard,
-    portfolioCard,
-    optionsCard,
-  ];
-  return {
-    generated_at: new Date().toISOString(),
-    time: new Date().toLocaleTimeString(),
-    title: 'Sovereign CLI Cockpit',
-    status: {
-      backend: backendAvailability().available ? 'available' : 'unavailable',
-      cache: statusCard.state,
-      quote_provider: opts.quoteState !== undefined
-        ? opts.quoteState
-        : ((quality && (!quality.ok || (quality.provider_errors && quality.provider_errors.length > 0) || (quality.freshness && quality.freshness.stale_records > 0))) ? 'warn' : 'ok'),
-    },
-    cards,
-  };
-}
-
-async function quoteProviderHeaderState() {
-  try {
-    const config = await loadConfig();
-    const imported = await loadExternalQuoteInputs(config);
-    const report = validateSnapshot({
-      mode: 'live',
-      fetched_at: new Date().toISOString(),
-      sources: imported.records,
-      errors: imported.errors,
-    }, { rejectStale: true }).report;
-    return imported.errors.length === 0 && report.ok ? 'ok' : 'warn';
-  } catch {
-    return 'warn';
-  }
-}
-
-function renderCockpit(model: ReturnType<typeof buildCockpitModel>) {
-  // Rich-gated rule character: ═ when Unicode is available, = otherwise.
-  const dline = A.richGlyph('dline', isRichTerminal);
-  // Rich-gated status indicator: ■ when Unicode is available, * otherwise.
-  const indicator = A.richGlyph('indicator', isRichTerminal);
-
-  const lines = [];
-  lines.push(`${A.c(A.SEMANTIC.HEADER, model.title)} ${A.muted('| ' + model.time)}`);
-  lines.push(A.muted(dline.repeat(80)));
-
-  const backendStatus = A.c(A.statusColor(model.status.backend), model.status.backend);
-  const cacheStatus   = A.c(A.statusColor(model.status.cache),   model.status.cache);
-  const quoteStatus   = A.c(A.statusColor(model.status.quote_provider), model.status.quote_provider);
-
-  lines.push(`  ${A.c(A.BOLD, 'System:')} backend=${backendStatus}  cache=${cacheStatus}  quotes=${quoteStatus}`);
-  lines.push(A.muted(A.GLYPH.hline.repeat(80)));
-
-  for (const card of model.cards) {
-    const dot = A.c(A.statusColor(card.state), indicator);
-    lines.push(`  ${dot} ${A.c(A.BOLD, card.title.toUpperCase())} ${A.muted('(' + card.subtitle + ')')}`);
-
-    const metrics = Object.entries(card.metrics || {}).filter(([, value]) => value != null);
-    if (metrics.length) {
-      const metricLine = metrics
-        .map(([key, value]) => `${A.muted(key + '=')}${A.c(A.WHITE, String(renderHumanValue(value)).trim())}`)
-        .join('  ');
-      lines.push(`    ${metricLine}`);
-    }
-    lines.push('');
-  }
-
-  lines.push(A.muted(A.GLYPH.hline.repeat(80)));
-  lines.push(`  ${A.c(A.BOLD, 'Commands:')} status | backend status | quotes status | models | bt | ${A.c(A.CYAN, 'trade balance')}`);
-  lines.push(A.muted('  Tip: use --inspect <status|features|model|backtest|portfolio|options> for raw JSON.'));
-  return lines.join('\n');
-}
-
-function cockpitInspectPayload(name: string) {
-  const model = buildCockpitModel();
-  const lookup: Record<string, unknown> = {
-    status: model.cards[0],
-    features: model.cards[1],
-    model: model.cards[2],
-    backtest: model.cards[3],
-    portfolio: model.cards[4],
-    options: model.cards[5],
-  };
-  return lookup[name] || null;
-}
-
 function renderStatus(payload: Record<string, any>) {
   const line = '-'.repeat(72);
   const lines = [`\n=== SYSTEM STATUS & HEALTH ===`];
@@ -773,7 +461,7 @@ function commandStatus(args: string[]) {
   const report = loaded.report;
   const backend = runBackendStatus(args);
   writeJson(DEFAULT_QUALITY_REPORT, report);
-  
+
   const payload = buildStatusPayload(snapshot, report, backend);
   if (hasFlag(args, '--json')) {
     printPayload(payload, args);
@@ -783,36 +471,24 @@ function commandStatus(args: string[]) {
   return 0;
 }
 
-async function commandCockpit(args: string[]) {
-  const quoteState = await quoteProviderHeaderState();
-  const model = buildCockpitModel({ quoteState, includePolymarket: true });
-  if (hasFlag(args, '--json')) {
-    printPayload(model, args);
-    return 0;
-  }
-  if (hasFlag(args, '--pager')) {
-    pageText(renderCockpit(model), args);
-  } else {
-    console.log(renderCockpit(model));
-  }
-  return 0;
-}
-
 module.exports = {
-  summarizeModelCard,
-  summarizeBacktestCard,
-  summarizeStatusCard,
-  summarizeFeaturesCard,
-  summarizePortfolioCard,
-  mergePolymarketIntoPortfolio,
-  buildCockpitModel,
-  quoteProviderHeaderState,
-  renderCockpit,
-  cockpitInspectPayload,
+  summarizeModelCard: cockpit.summarizeModelCard,
+  summarizeBacktestCard: cockpit.summarizeBacktestCard,
+  summarizeStatusCard: cockpit.summarizeStatusCard,
+  summarizeFeaturesCard: cockpit.summarizeFeaturesCard,
+  summarizeOptionsCard: cockpit.summarizeOptionsCard,
+  summarizePortfolioCard: cockpit.summarizePortfolioCard,
+  mergePolymarketIntoPortfolio: cockpit.mergePolymarketIntoPortfolio,
+  buildCockpitModel: cockpit.buildCockpitModel,
+  quoteProviderHeaderState: cockpit.quoteProviderHeaderState,
+  renderCockpit: cockpit.renderCockpit,
+  cockpitInspectPayload: cockpit.cockpitInspectPayload,
+  commandCockpit: cockpit.commandCockpit,
+  collectMarketHealthSummary,
   detectScopedSnapshot,
   buildRecoveredSnapshotFromHistory,
   loadStatusSnapshot,
   buildStatusPayload,
+  renderStatus,
   commandStatus,
-  commandCockpit,
 };

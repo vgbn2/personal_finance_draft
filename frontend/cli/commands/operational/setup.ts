@@ -1,4 +1,3 @@
-const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const A = require('../../lib/ansi.ts');
@@ -9,6 +8,12 @@ const { promptPassword } = require('../../lib/auth.ts');
 const { listBrokers, getBrokerSpec, buildBrokerReport } = require('../../../../backend/execution/brokers/index.ts');
 const { upsertEnvFile, getEnvValue } = require('../../../../backend/execution/brokers/common.ts');
 const { redactedSettings, runAlpacaPaperAuthDiagnostic } = require('../../../../backend/execution/brokers/alpaca_paper_auth_diagnostic.ts');
+const {
+  collectClusterHealthSnapshot,
+  collectDataStorageSnapshot,
+  collectRuntimeHealthSnapshot,
+  renderClusterDoctorLines,
+} = require('./operational_diagnostics.ts');
 
 interface SetupFieldReport {
   key: string;
@@ -224,9 +229,9 @@ async function commandSetup(args: string[]) {
     return commandDoctor(['--deep', ...args.filter((arg) => arg !== '--doctor')]);
   }
   const broker = args[0];
-  const knownSpecials = ['runtime', 'data'];
+  const knownSpecials = ['runtime', 'data', 'cluster'];
   if (broker && knownSpecials.includes(broker)) {
-    printPayload({ ok: false, error: `Use \`doctor ${broker}\` for runtime/data diagnostics` }, args);
+    printPayload({ ok: false, error: `Use \`doctor ${broker}\` for runtime/data/cluster diagnostics` }, args);
     return 1;
   }
   if (broker && getBrokerSpec(broker)) {
@@ -295,19 +300,33 @@ async function commandDoctor(args: string[]) {
     return payload.ok ? 0 : 1;
   }
 
-  const section = args[0] && ['runtime', 'data'].includes(args[0]) ? args[0] : null;
-  if (section === 'runtime') {
+  const section = args[0] && ['runtime', 'data', 'cluster'].includes(args[0]) ? args[0] : null;
+  if (section === 'cluster') {
+    const snapshot = await collectClusterHealthSnapshot(undefined, 1500);
+    const { report } = snapshot;
     const payload = {
-      ok: true,
-      section: 'runtime',
-      node: process.version,
-      platform: process.platform,
-      repo_root: utils.REPO_ROOT,
-      cli_entry: path.join(utils.REPO_ROOT, 'frontend', 'cli', 'sovereign_cli.ts'),
-      gateway_launcher: fs.existsSync(path.join(utils.REPO_ROOT, 'frontend', 'cli', 'lib', 'run_trade_gateway.ts')),
-      package_json: fs.existsSync(path.join(utils.REPO_ROOT, 'package.json')),
-      node_modules: fs.existsSync(path.join(utils.REPO_ROOT, 'node_modules')),
+      ok: report.ok,
+      section: 'cluster',
+      command: 'doctor',
+      node_id: snapshot.node_id,
+      priority: snapshot.priority,
+      role: snapshot.role,
+      is_leader: snapshot.is_leader,
+      leader: snapshot.leader,
+      nodes: snapshot.nodes,
+      remote_peers: snapshot.remote_peers,
+      report,
     };
+    if (hasFlag(args, '--json')) {
+      printPayload(payload, args);
+    } else {
+      pageText(renderClusterDoctorLines(snapshot).join('\n'), args);
+    }
+    return report.ok ? 0 : 1;
+  }
+
+  if (section === 'runtime') {
+    const payload = collectRuntimeHealthSnapshot(utils.REPO_ROOT);
     printPayload(payload, args);
     if (!hasFlag(args, '--json')) {
       pageText([
@@ -324,30 +343,18 @@ async function commandDoctor(args: string[]) {
   }
 
   if (section === 'data') {
-    const storageRoot = path.join(utils.REPO_ROOT, 'storage', 'data');
-    const paperTrading = path.join(storageRoot, 'paper_trading');
-    fs.mkdirSync(paperTrading, { recursive: true });
-    const payload = {
-      ok: true,
-      section: 'data',
-      storage_root: storageRoot,
-      writable: true,
-      paper_trading: {
-        path: paperTrading,
-        exists: fs.existsSync(paperTrading),
-      },
-    };
+    const payload = collectDataStorageSnapshot(utils.REPO_ROOT, { ensurePaperTrading: true });
     printPayload(payload, args);
     if (!hasFlag(args, '--json')) {
       pageText([
         `${A.B_CYAN}Data Doctor${A.RESET}`,
         A.GRAY + '='.repeat(72) + A.RESET,
-        `  Storage root: ${storageRoot}`,
-        `  Paper trading: ${paperTrading}`,
-        `  Writable: yes`,
+        `  Storage root: ${payload.storage_root}`,
+        `  Paper trading: ${payload.paper_trading.path}`,
+        `  Writable: ${payload.writable ? 'yes' : 'no'}`,
       ].join('\n'), args);
     }
-    return 0;
+    return payload.ok ? 0 : 1;
   }
 
   const probeNetwork = !hasFlag(args, '--no-network');

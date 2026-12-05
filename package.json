@@ -40,7 +40,7 @@
     "test:core": "npm run test:prepare && npm run native:build && ctest --test-dir build/core -C Release --output-on-failure",
     "test:go": "bash -c \"cd backend/go && go test -v -race ./...\"",
     "test:api": "node --test --test-concurrency=1 backend/api/tests/*.test.js",
-    "test:cli": "node --test tests/frontend/cli/main.test.ts tests/frontend/cli/web_command.test.ts tests/frontend/tui_cli/cli_surfaces.test.js tests/frontend/tui_cli/cli_tui_contract.test.js tests/frontend/tui_cli/intersection.test.js tests/frontend/tui_cli/tui_search_contract.test.js",
+    "test:cli": "node --test tests/frontend/cli/main.test.ts tests/frontend/cli/web_command.test.ts tests/frontend/cli/operational_diagnostics.test.ts tests/frontend/tui_cli/cli_surfaces.test.js tests/frontend/tui_cli/cli_tui_contract.test.js tests/frontend/tui_cli/intersection.test.js tests/frontend/tui_cli/tui_search_contract.test.js",
     "test:contracts": "node --test --test-concurrency=1 backend/api/tests/*.test.js tests/scripts/cache_contract.test.js tests/scripts/exit_guard_contract.test.js tests/scripts/prop_firms_contract.test.js tests/frontend/tui_cli/tui_search_contract.test.js tests/frontend/tui_cli/cli_tui_contract.test.js tests/frontend/cli/strategy_modules_contract.test.mjs tests/integration/shared_settings_contract.test.mts",
     "test:structure": "node --test tests/scripts/structure_contract.test.js",
     "test:data": "node --test tests/scripts/tests/backfill_regression.test.js tests/scripts/lib/indicators.data_flow.test.js tests/integration/backfill_restart.test.mjs",

@@ -19,6 +19,24 @@ const brokers = require('../../../../backend/execution/brokers/index.ts') as {
     missing?: string[];
   };
 };
+const {
+  collectDataStorageSnapshot,
+  collectRuntimeHealthSnapshot,
+} = require('./operational_diagnostics.ts') as {
+  collectDataStorageSnapshot: (
+    repoRoot?: string,
+    options?: { storageDataDir?: string; ensurePaperTrading?: boolean },
+  ) => {
+    storage_root: string;
+    binary_ts: { path: string; exists: boolean };
+    json_cache: { path: string; exists: boolean };
+  };
+  collectRuntimeHealthSnapshot: (repoRoot?: string) => {
+    node: string;
+    platform: NodeJS.Platform;
+    repo_root: string;
+  };
+};
 
 const MAX_SAFE_JSON_CACHE_BYTES = 10 * 1024 * 1024;
 
@@ -99,16 +117,20 @@ function toMb(bytes: number): number {
 
 function checkStorageSubsystem(options: { storageDataDir?: string; repoRoot?: string } = {}): StorageSubsystemReport {
   const repoRoot = options.repoRoot || paths.REPO_ROOT;
-  const storageDataDir = options.storageDataDir || process.env.SOVEREIGN_STORAGE_DATA_DIR || paths.STORAGE_DATA_DIR;
-  const tsDir = path.join(storageDataDir, 'ts');
-  const cacheDir = path.join(storageDataDir, 'cache');
+  const storageSnapshot = collectDataStorageSnapshot(options.repoRoot, {
+    ...(options.storageDataDir ? { storageDataDir: options.storageDataDir } : {}),
+    ensurePaperTrading: false,
+  });
+  const storageDataDir = storageSnapshot.storage_root;
+  const tsDir = storageSnapshot.binary_ts.path;
+  const cacheDir = storageSnapshot.json_cache.path;
 
   const issues: string[] = [];
   const warnings: string[] = [];
 
   let tsFileCount = 0;
   let tsTotalBytes = 0;
-  const tsExists = fs.existsSync(tsDir);
+  const tsExists = storageSnapshot.binary_ts.exists;
   if (tsExists) {
     try {
       for (const entry of fs.readdirSync(tsDir)) {
@@ -130,7 +152,7 @@ function checkStorageSubsystem(options: { storageDataDir?: string; repoRoot?: st
   let jsonTotalBytes = 0;
   const oversizedFiles: Array<{ path: string; size_bytes: number }> = [];
   const orphanedTmpFiles: Array<{ path: string; size_bytes: number }> = [];
-  const cacheExists = fs.existsSync(cacheDir);
+  const cacheExists = storageSnapshot.json_cache.exists;
 
   function scanCache(dir: string): void {
     if (!fs.existsSync(dir)) return;
@@ -318,6 +340,7 @@ async function runSystemDoctor(
   ];
   const ok = issues.length === 0;
 
+  const runtimeSnapshot = collectRuntimeHealthSnapshot(paths.REPO_ROOT);
   return {
     ok,
     deep,
@@ -331,9 +354,9 @@ async function runSystemDoctor(
     stub_and_mock_gates: stubAndMockGates,
     brokers: brokerReports,
     runtime: {
-      node: process.version,
-      platform: process.platform,
-      repo_root: paths.REPO_ROOT,
+      node: runtimeSnapshot.node,
+      platform: runtimeSnapshot.platform,
+      repo_root: runtimeSnapshot.repo_root,
     },
     issues,
     warnings,
