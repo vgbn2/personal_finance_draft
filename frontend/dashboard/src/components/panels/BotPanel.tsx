@@ -84,16 +84,11 @@ export function BotPanel() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-[var(--text-muted)] font-mono text-xs animate-pulse">
-        Loading Sovereign Execution State...
-      </div>
-    );
-  }
-
   const cfg = state?.config;
 
+  /* Persistent panel shell during initial hydration.
+     Renders the header, status badge, disabled action button, and inline loading state instead of collapsing to a single div.
+     Without it, rapid tab switches onto [09] Edge Bot while /api/bot/status is pending leave <main> with only 1 DOM node and 0 controls. */
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
 
@@ -112,7 +107,7 @@ export function BotPanel() {
               ? 'bg-[var(--color-brand-green)]/10 border-[var(--color-brand-green)]/40 text-[var(--color-brand-green)]'
               : 'bg-slate-900/60 border-slate-700 text-slate-400'
           )}>
-            {cfg?.enabled ? 'ACTIVE' : 'DISABLED'}
+            {loading ? 'LOADING' : cfg?.enabled ? 'ACTIVE' : 'DISABLED'}
           </span>
           {cfg?.liveTrading && (
             <span className="text-[10px] font-mono px-2 py-0.5 rounded border bg-[var(--color-brand-red)]/10 border-[var(--color-brand-red)]/40 text-[var(--color-brand-red)] animate-pulse font-semibold">
@@ -121,11 +116,12 @@ export function BotPanel() {
           )}
         </div>
         <button
+          type="button"
           onClick={() => setConfirmAction({ type: 'cycle' })}
-          disabled={cycling}
+          disabled={loading || cycling}
           className={cn(
-            'px-4 py-1.5 rounded border text-xs font-mono font-semibold transition-all shadow-sm cursor-pointer',
-            cycling
+            'min-h-[28px] px-4 py-1.5 rounded border text-xs font-mono font-semibold transition-all shadow-sm cursor-pointer',
+            loading || cycling
               ? 'border-slate-700 text-slate-500 bg-slate-900/50 cursor-not-allowed'
               : 'border-[var(--color-brand-cyan)]/50 text-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)]/10 hover:bg-[var(--color-brand-cyan)]/20 hover:border-[var(--color-brand-cyan)]'
           )}
@@ -134,14 +130,22 @@ export function BotPanel() {
         </button>
       </div>
 
-      {error && (
+      {loading && (
+        <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl p-6 text-center text-[var(--text-muted)] font-mono text-xs animate-pulse">
+          Loading Sovereign Execution State...
+        </div>
+      )}
+
+      {!loading && error && (
         <div className="text-xs font-mono text-[var(--color-brand-red)] bg-[var(--color-brand-red)]/10 border border-[var(--color-brand-red)]/30 rounded px-3 py-2">
           {error}
         </div>
       )}
 
-      {/* ── Stats grid ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      {!loading && (
+        <>
+          {/* ── Stats grid ── */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {[
           { label: 'Balance (pUSD)', value: cfg ? `$${(state?.balance ?? 0).toFixed(2)}` : '—', color: 'var(--color-brand-cyan)' },
           { label: 'Open Positions', value: `${state?.positions.length ?? 0} / ${cfg?.maxPositions ?? 0}`, color: 'var(--color-brand-violet)' },
@@ -257,25 +261,27 @@ export function BotPanel() {
         </div>
       )}
 
-      {/* ── Config summary ── */}
-      <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl p-4 shadow-sm">
-        <div className="text-xs font-mono text-[var(--text-muted)] uppercase tracking-widest mb-3">Bot Parameter Matrix</div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-          {cfg && Object.entries({
-            'Min Edge Floor':   `${((cfg.minEdgeThreshold ?? 0) * 100).toFixed(0)}%`,
-            'Bet Size (USDC)': `$${cfg.positionSizeUsdc}`,
-            'Max Positions':   cfg.maxPositions,
-            'Stop Loss Floor': `${((cfg.stopLossPct ?? 0) * 100).toFixed(0)}%`,
-            'Capture Ratio':   `${((cfg.edgeCaptureRatio ?? 0) * 100).toFixed(0)}%`,
-            'Cycle Interval':  `${cfg.intervalMinutes} min`,
-          }).map(([k, v]) => (
-            <div key={k} className="flex justify-between items-center p-2 rounded bg-[var(--bg-primary)] border border-[var(--border-subtle)]">
-              <span className="text-[var(--text-muted)]">{k}</span>
-              <span className="text-[var(--text-main)] font-semibold">{v}</span>
+          {/* ── Config summary ── */}
+          <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl p-4 shadow-sm">
+            <div className="text-xs font-mono text-[var(--text-muted)] uppercase tracking-widest mb-3">Bot Parameter Matrix</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+              {cfg && Object.entries({
+                'Min Edge Floor':   `${((cfg.minEdgeThreshold ?? 0) * 100).toFixed(0)}%`,
+                'Bet Size (USDC)': `$${cfg.positionSizeUsdc}`,
+                'Max Positions':   cfg.maxPositions,
+                'Stop Loss Floor': `${((cfg.stopLossPct ?? 0) * 100).toFixed(0)}%`,
+                'Capture Ratio':   `${((cfg.edgeCaptureRatio ?? 0) * 100).toFixed(0)}%`,
+                'Cycle Interval':  `${cfg.intervalMinutes} min`,
+              }).map(([k, v]) => (
+                <div key={k} className="flex justify-between items-center p-2 rounded bg-[var(--bg-primary)] border border-[var(--border-subtle)]">
+                  <span className="text-[var(--text-muted)]">{k}</span>
+                  <span className="text-[var(--text-main)] font-semibold">{v}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </div>
+          </div>
+        </>
+      )}
 
       {/* ── Confirmation Modal ── */}
       {confirmAction && (

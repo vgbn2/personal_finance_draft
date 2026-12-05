@@ -285,3 +285,184 @@ test('1440px restores four overview columns and persistent controls', async () =
   assert.equal(state.sidebarWidth, 260);
   assert.equal(state.toggleVisible, false);
 });
+
+test('740px rapid switching across Edge Bot, Settings, and Infra never collapses main DOM', async () => {
+  await loadViewport(browser.client, server.url, 740);
+  const results = await evaluate(browser.client, `(async () => {
+    const navButtons = [...document.querySelectorAll('nav[aria-label="Dashboard views"] button')];
+    const findTab = (label) => navButtons.find((b) => b.textContent.includes(label));
+    const sequence = ['Edge Bot', 'Settings', 'Infra', 'Edge Bot', 'Infra', 'Settings', 'Infra'];
+
+    // Pass 1: pending API fetches must still render full panel shells (>2 DOM nodes), never a 1-div fallback.
+    window.fetch = async () => new Promise(() => {});
+    const pendingChecks = [];
+    for (const label of sequence) {
+      findTab(label).click();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const main = document.querySelector('main');
+      pendingChecks.push({
+        label,
+        domNodes: main?.querySelectorAll('*').length ?? 0,
+      });
+    }
+
+    // Pass 2: resolved API fetches verify interactive controls and Infra button target sizes.
+    window.fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('/api/infra')) {
+        return new Response(JSON.stringify({ ok: true, images: [], containers: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/config')) {
+        return new Response(JSON.stringify({ ok: true, config: {} }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/bot/status')) {
+        return new Response(JSON.stringify({
+          ok: true,
+          balance: 1000,
+          positions: [],
+          cycleHistory: [],
+          lastCycleAt: null,
+          config: {
+            enabled: false,
+            liveTrading: false,
+            minEdgeThreshold: 0.05,
+            positionSizeUsdc: 25,
+            maxPositions: 5,
+            stopLossPct: 0.1,
+            edgeCaptureRatio: 0.5,
+            intervalMinutes: 15,
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+
+    const resolvedChecks = [];
+    for (const label of ['Edge Bot', 'Settings', 'Infra']) {
+      findTab(label).click();
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      const main = document.querySelector('main');
+      const buttons = [...(main?.querySelectorAll('button') ?? [])];
+      resolvedChecks.push({
+        label,
+        domNodes: main?.querySelectorAll('*').length ?? 0,
+        controlCount: main?.querySelectorAll('button, input, select, textarea').length ?? 0,
+        minButtonHeight: buttons.length > 0
+          ? Math.min(...buttons.map((b) => Math.round(b.getBoundingClientRect().height)))
+          : 0,
+        buttonTexts: buttons.map((b) => b.textContent.trim()),
+      });
+    }
+    return { pendingChecks, resolvedChecks };
+  })()`);
+
+  for (const entry of results.pendingChecks) {
+    assert.ok(entry.domNodes > 2, `${entry.label} collapsed to ${entry.domNodes} DOM nodes at 740px while pending`);
+  }
+  for (const entry of results.resolvedChecks) {
+    assert.ok(entry.domNodes > 2, `${entry.label} collapsed to ${entry.domNodes} DOM nodes at 740px`);
+    assert.ok(entry.controlCount >= 1, `${entry.label} rendered 0 interactive controls at 740px`);
+    if (entry.label === 'Infra') {
+      assert.ok(entry.minButtonHeight >= 24, `Infra button height ${entry.minButtonHeight}px is below 24px`);
+      assert.equal(entry.buttonTexts.includes('positions'), false, 'Infra must not duplicate Edge Bot positions sub-tab');
+    }
+  }
+});
+
+test('Quote Health pagination bounds rendered table rows to <=25 and keeps buttons >=24px', async () => {
+  const families = ['crypto', 'equities', 'forex'];
+  const freshnessStates = ['fresh', 'delayed', 'stale'];
+  const rows = Array.from({ length: 60 }, (_, index) => {
+    const id = String(index + 1).padStart(2, '0');
+    const family = families[index % families.length];
+    const freshness = freshnessStates[index % freshnessStates.length];
+    return {
+      instrument_id: `${family}:SYM_${id}`,
+      symbol: `SYM_${id}`,
+      display_name: `Instrument ${id}`,
+      family,
+      market: 'global',
+      base_timeframe: '1m',
+      value: 100 + index,
+      value_kind: 'price',
+      currency_or_unit: 'USD',
+      provider: 'binance',
+      observed_at: new Date(Date.now() - 10_000).toISOString(),
+      age_ms: 10_000,
+      freshness_threshold_ms: 60_000,
+      expected_next_at: null,
+      freshness_state: freshness,
+      provider_state: 'reachable',
+      update_state: 'idle',
+      last_update_attempt_at: null,
+      last_update_error: null,
+      record_count: 100,
+      source_mode: 'canonical',
+    };
+  });
+
+  await openMarketMonitor(1440, { payload: marketPayload({ rows }) });
+
+  const state = await evaluate(browser.client, `(async () => {
+    const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const readPage = () => {
+      const table = document.querySelector('[data-market-monitor-state] table');
+      const rowCount = table?.querySelectorAll('tbody tr').length ?? 0;
+      const pagination = document.querySelector('[data-instrument-pagination]')?.textContent?.trim() ?? '';
+      const indicator = document.querySelector('[data-instrument-page-indicator]')?.textContent?.trim() ?? '';
+      const mainButtons = [...document.querySelectorAll('main button')].map((button) => ({
+        text: button.textContent.trim(),
+        height: Math.round(button.getBoundingClientRect().height),
+      }));
+      return { rowCount, pagination, indicator, mainButtons };
+    };
+
+    const page1 = readPage();
+    document.querySelector('button[aria-label="Next page"]').click();
+    await waitFrame();
+    const page2 = readPage();
+    document.querySelector('button[aria-label="Next page"]').click();
+    await waitFrame();
+    const page3 = readPage();
+
+    // Sort must reset back to page 1.
+    document.querySelector('[data-market-monitor-state] thead button').click();
+    await waitFrame();
+    const afterSort = readPage();
+
+    // Advance to page 2 then change family filter; must reset back to page 1.
+    document.querySelector('button[aria-label="Next page"]').click();
+    await waitFrame();
+    const familySelect = document.querySelector('select[aria-label="Filter by family"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    setter.call(familySelect, 'crypto');
+    familySelect.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFrame();
+    const afterFamilyFilter = readPage();
+
+    return { page1, page2, page3, afterSort, afterFamilyFilter };
+  })()`);
+
+  assert.equal(state.page1.rowCount, 25);
+  assert.match(state.page1.pagination, /1-25 of 60/);
+  assert.equal(state.page1.indicator, 'Page 1 / 3');
+  assert.equal(state.page2.rowCount, 25);
+  assert.match(state.page2.pagination, /26-50 of 60/);
+  assert.equal(state.page2.indicator, 'Page 2 / 3');
+  assert.equal(state.page3.rowCount, 10);
+  assert.match(state.page3.pagination, /51-60 of 60/);
+  assert.equal(state.page3.indicator, 'Page 3 / 3');
+  assert.equal(state.afterSort.indicator, 'Page 1 / 3');
+  assert.equal(state.afterSort.rowCount, 25);
+  assert.equal(state.afterFamilyFilter.indicator, 'Page 1 / 1');
+  assert.equal(state.afterFamilyFilter.rowCount, 20);
+
+  const undersized = state.page1.mainButtons.filter((button) => button.height < 24);
+  assert.deepEqual(undersized, [], `Quote Health buttons must be >=24px tall: ${JSON.stringify(undersized)}`);
+});

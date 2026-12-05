@@ -22,7 +22,7 @@ export function ServiceHealthSection({
     <>
       <section
         data-service-health
-        className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl shadow-sm overflow-hidden min-w-0"
+        className="shrink-0 bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl shadow-sm overflow-hidden min-w-0"
       >
         <div className="h-10 border-b border-[var(--border-subtle)] flex items-center justify-between px-4 sm:px-5 bg-[var(--bg-primary)]">
           <span className="font-heading text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">
@@ -88,7 +88,7 @@ export function ServiceHealthSection({
         )}
       </section>
 
-      <section className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl shadow-sm overflow-hidden min-w-0">
+      <section className="shrink-0 bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl shadow-sm overflow-hidden min-w-0">
         <div className="h-10 border-b border-[var(--border-subtle)] flex items-center px-4 sm:px-5 bg-[var(--bg-primary)]">
           <span className="font-heading text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">
             Provider health context

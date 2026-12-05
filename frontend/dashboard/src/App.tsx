@@ -3,27 +3,26 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import type { Session } from './lib/supabase';
 import { supabase } from './lib/supabase';
 import { clearLocalSession, restoreVerifiedSession, verifySession } from './lib/session';
 import { TopBar } from './components/layout/TopBar';
 import { Sidebar } from './components/layout/Sidebar';
 import { OverviewPanel } from './components/panels/OverviewPanel';
+import { SignalPanel } from './components/panels/SignalPanel';
+import TelemetryPanel from './components/panels/TelemetryPanel';
+import { MarketIntelPanel } from './components/panels/MarketIntelPanel';
+import { BacktestPanel } from './components/panels/BacktestPanel';
+import { QuoteHealthPanel } from './components/panels/QuoteHealthPanel';
+import { AuditLogPanel } from './components/panels/AuditLogPanel';
+import { SigmaBandPanel } from './components/panels/SigmaBandPanel';
+import { BotPanel } from './components/panels/BotPanel';
+import SettingsPage from './pages/SettingsPage';
+import { InfraPanel } from './components/panels/InfraPanel';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import LoginPage from './pages/LoginPage';
 import { TabId } from './types';
-
-const SignalPanel = lazy(() => import('./components/panels/SignalPanel').then((module) => ({ default: module.SignalPanel })));
-const TelemetryPanel = lazy(() => import('./components/panels/TelemetryPanel'));
-const MarketIntelPanel = lazy(() => import('./components/panels/MarketIntelPanel').then((module) => ({ default: module.MarketIntelPanel })));
-const BacktestPanel = lazy(() => import('./components/panels/BacktestPanel').then((module) => ({ default: module.BacktestPanel })));
-const QuoteHealthPanel = lazy(() => import('./components/panels/QuoteHealthPanel').then((module) => ({ default: module.QuoteHealthPanel })));
-const AuditLogPanel = lazy(() => import('./components/panels/AuditLogPanel').then((module) => ({ default: module.AuditLogPanel })));
-const SigmaBandPanel = lazy(() => import('./components/panels/SigmaBandPanel').then((module) => ({ default: module.SigmaBandPanel })));
-const BotPanel = lazy(() => import('./components/panels/BotPanel').then((module) => ({ default: module.BotPanel })));
-const SettingsPage = lazy(() => import('./pages/SettingsPage'));
-const InfraPanel = lazy(() => import('./components/panels/InfraPanel').then((m) => ({ default: m.InfraPanel })));
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -204,23 +203,24 @@ export default function App() {
 
         <main className="dashboard-main flex-1 relative overflow-hidden flex flex-col bg-[var(--bg-primary)]">
           <ErrorBoundary>
-            <Suspense fallback={<div className="flex-1 grid place-items-center font-mono text-sm text-[var(--text-muted)]">Loading panel...</div>}>
-              {activeTab === 'overview' && <OverviewPanel />}
-              {activeTab === 'signals' && <SignalPanel />}
-              {activeTab === 'market_intel' && <MarketIntelPanel />}
-              {activeTab === 'backtest' && <BacktestPanel />}
-              {activeTab === 'quote_health' && <QuoteHealthPanel />}
-              {activeTab === 'audit_log' && <AuditLogPanel />}
-              {activeTab === 'sigma_band' && <SigmaBandPanel />}
-              {activeTab === 'bot' && <BotPanel />}
-              {activeTab === 'infra'     && <InfraPanel />}
-              {activeTab === 'settings' && <SettingsPage session={session} />}
-              {activeTab === 'telemetry' && (
-                <div className="flex-1 p-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                  <TelemetryPanel />
-                </div>
-              )}
-            </Suspense>
+            {/* Eagerly mounted panel switcher.
+                Renders directly imported local panel components without React.lazy/Suspense boundaries.
+                Without eager imports, rapid tab switching at narrow viewports hits the 1-div Suspense fallback and collapses <main> to 1-2 DOM nodes with 0 controls. */}
+            {activeTab === 'overview' && <OverviewPanel />}
+            {activeTab === 'signals' && <SignalPanel />}
+            {activeTab === 'market_intel' && <MarketIntelPanel />}
+            {activeTab === 'backtest' && <BacktestPanel />}
+            {activeTab === 'quote_health' && <QuoteHealthPanel />}
+            {activeTab === 'audit_log' && <AuditLogPanel />}
+            {activeTab === 'sigma_band' && <SigmaBandPanel />}
+            {activeTab === 'bot' && <BotPanel />}
+            {activeTab === 'infra' && <InfraPanel onNavigateToBot={() => handleTabChange('bot')} />}
+            {activeTab === 'settings' && <SettingsPage session={session} />}
+            {activeTab === 'telemetry' && (
+              <div className="flex-1 p-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                <TelemetryPanel />
+              </div>
+            )}
           </ErrorBoundary>
         </main>
       </div>
