@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { buildAggregatedPortfolioSnapshot } = require('../../../backend/gateway/src/polymarket_portfolio.js');
+const { buildAggregatedPortfolioSnapshot } = require('../../../backend/execution/src/polymarket/portfolio.ts');
 
 test('aggregate portfolio synthetic fixture includes Polymarket pUSD in totals and sidecar output', () => {
   // This is a pure math test. It proves the helper folds Polymarket pUSD into totals.
@@ -25,12 +25,12 @@ test('aggregate portfolio synthetic fixture includes Polymarket pUSD in totals a
       ok: true,
       configured: true,
       balance: { pUSD: 25 },
-      positions: [{ symbol: 'YES', quantity: 3, averagePrice: 0.5, marketValue: 1.5, unrealizedPl: 0 }],
+      positions: [{ symbol: 'YES', quantity: 3, averagePrice: 0.5, marketValue: 1.5, unrealizedPl: 0, lifecycle: 'active', valuationStatus: 'live_quote' }],
     }
   );
 
   assert.equal(snapshot.total_usd, 175);
-  assert.equal(snapshot.total_equity, 195);
+  assert.equal(snapshot.total_equity, 196.5);
   assert.equal(snapshot.brokers.length, 3);
   assert.equal(snapshot.brokers[2].name, 'Polymarket');
   assert.equal(snapshot.brokers[2].position_count, 1);

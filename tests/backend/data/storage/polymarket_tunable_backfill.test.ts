@@ -1,16 +1,18 @@
-'use strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const {
+import {
   resolveTunableRegressionFidelity,
   bucketTicksToOhlcv,
   timeframeToSeconds,
   backfillPolymarketArchive,
-} = require('../../../../backend/data/storage/polymarket_history.ts');
+} from '../../../../backend/data/storage/polymarket_history.ts';
 
 test('resolveTunableRegressionFidelity computes expected intervals across lifespans', () => {
   // 5-minute market: 300s -> 1s
@@ -100,7 +102,7 @@ test('polymarket_scope.json has valid universes and schema', () => {
 });
 
 test('backfillPolymarketArchive filters by targetSymbols, targetSlugs, and minVolume', async (t: any) => {
-  const tmpRoot = fs.mkdtempSync(path.join('/tmp/opencode', 'test_polymarket_tunable_'));
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'test_polymarket_tunable_'));
   t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
   const fixtureMarkets = [
     {

@@ -1,11 +1,11 @@
-const assert = require('node:assert/strict');
-const test = require('node:test');
-const {
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
   buildPolymarketFeatureRows,
   estimatePolymarketExecutionCost,
   normalizePricePoints,
   rollingWindowBars,
-} = require('../../../../../backend/research/analytics/data_prep/polymarket_features.ts');
+} from '../../../../../backend/research/analytics/data_prep/polymarket_features.ts';
 
 function dailyPoint(dayIndex: number, p: number) {
   const start = Date.parse('2026-01-01T00:00:00.000Z');
@@ -13,9 +13,9 @@ function dailyPoint(dayIndex: number, p: number) {
   return { t: Math.floor(ms / 1000), iso: new Date(ms).toISOString(), p };
 }
 
-function closeTo(actual: number | null | undefined, expected: number, tolerance = 1e-12) {
+function closeTo(actual: unknown, expected: number, tolerance = 1e-12) {
   assert.ok(
-    actual !== null && actual !== undefined && Math.abs(actual - expected) <= tolerance,
+    typeof actual === 'number' && Math.abs(actual - expected) <= tolerance,
     `expected ${actual} to be within ${tolerance} of ${expected}`,
   );
 }
@@ -38,9 +38,9 @@ test('normalizePricePoints sorts, dedupes, and filters invalid normalized points
 
   const normalized = normalizePricePoints(points);
   assert.equal(normalized.length, 2);
-  assert.equal(normalized[0].p, 0.15, 'last duplicate timestamp wins');
-  assert.equal(normalized[1].p, 0.30);
-  assert.ok(normalized[0].iso < normalized[1].iso);
+  assert.equal(normalized[0]!.p, 0.15, 'last duplicate timestamp wins');
+  assert.equal(normalized[1]!.p, 0.30);
+  assert.ok(normalized[0]!.iso < normalized[1]!.iso);
 });
 
 test('buildPolymarketFeatureRows is point-in-time and does not leak future prices', () => {
@@ -81,8 +81,8 @@ test('buildPolymarketFeatureRows computes volatility, z-score, drawdown, and ela
   assert.equal(rows[0]?.p_vol_7d, 0);
   assert.equal(rows[0]?.p_zscore_7d, 0);
   closeTo(rows[3]?.drawdown_from_peak, (0.35 / 0.70) - 1);
-  assert.ok((rows[3]?.p_vol_7d ?? 0) > 0);
-  assert.ok((rows[3]?.p_zscore_7d ?? 0) < 0);
+  assert.ok(Number(rows[3]?.p_vol_7d ?? 0) > 0);
+  assert.ok(Number(rows[3]?.p_zscore_7d ?? 0) < 0);
   closeTo(rows[0]?.elapsed_fraction, 0);
   closeTo(rows[3]?.elapsed_fraction, 3 / 4);
   closeTo(rows[3]?.time_to_resolution_hours, 24);
