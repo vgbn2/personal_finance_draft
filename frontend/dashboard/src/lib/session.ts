@@ -47,3 +47,13 @@ export async function clearLocalSession(auth: SupabaseAuthLike): Promise<boolean
     return false;
   }
 }
+
+/**
+ * Security gate for headless/dev mock-session bypass.
+ * Permits test mock-session flags only on loopback hosts when running in Vite dev mode or under WebDriver automation.
+ * Without this gate, production bundles served to non-loopback browsers or Tailscale/public origins would accept localStorage/DOM bypass flags.
+ */
+export function canUseMockSession(hostname: string, isDev: boolean, isWebDriver: boolean): boolean {
+  const isLoopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+  return isLoopback && (isDev || isWebDriver);
+}

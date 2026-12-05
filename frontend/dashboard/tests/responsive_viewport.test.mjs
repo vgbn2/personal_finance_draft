@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { canUseMockSession } from '../src/lib/session.ts';
 import {
   evaluate,
   loadViewport,
@@ -745,4 +746,14 @@ test('fail-closed kill switch, truthful LIVE/UNKNOWN execution mode, and footer 
   } finally {
     await browser.client.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   }
+});
+
+test('canUseMockSession enforces loopback and dev/webdriver security boundary', () => {
+  assert.equal(canUseMockSession('app.sovereign.example', true, true), false);
+  assert.equal(canUseMockSession('10.99.0.100', true, true), false);
+  assert.equal(canUseMockSession('127.0.0.1', false, false), false);
+  assert.equal(canUseMockSession('localhost', false, false), false);
+  assert.equal(canUseMockSession('127.0.0.1', false, true), true);
+  assert.equal(canUseMockSession('localhost', true, false), true);
+  assert.equal(canUseMockSession('[::1]', true, false), true);
 });

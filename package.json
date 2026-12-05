@@ -35,7 +35,7 @@
     "probe:backfill": "node backend/scripts/dev/parallel_backfill_probe.ts",
     "test": "node --test tests/frontend/tui_cli/tui_usecase_matrix.test.ts tests/pen_testing/security_penetration.test.js backend/api/tests/*.test.js",
     "test:cluster": "node --test backend/api/tests/cluster_routes.test.js",
-    "test:safety": "node --test --test-concurrency=1 tests/scripts/exit_guard_contract.test.js tests/pen_testing/security_penetration.test.js tests/backend/services/runtime/backend_bridge.test.ts",
+    "test:safety": "node --test --test-concurrency=1 tests/scripts/exit_guard_contract.test.js tests/pen_testing/security_penetration.test.js tests/backend/services/runtime/backend_bridge.test.ts tests/backend/research/ai/ai_client.test.ts",
     "test:prepare": "node backend/scripts/dev/seed_master_fixture.ts",
     "test:core": "npm run test:prepare && npm run native:build && ctest --test-dir build/core -C Release --output-on-failure",
     "test:go": "bash -c \"cd backend/go && go test -v -race ./...\"",

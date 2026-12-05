@@ -6,7 +6,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { Session } from './lib/supabase';
 import { supabase } from './lib/supabase';
-import { clearLocalSession, restoreVerifiedSession, verifySession } from './lib/session';
+import { canUseMockSession, clearLocalSession, restoreVerifiedSession, verifySession } from './lib/session';
 import { TopBar } from './components/layout/TopBar';
 import { Sidebar } from './components/layout/Sidebar';
 import { CommandPalette } from './components/layout/CommandPalette';
@@ -70,8 +70,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Mock session bypass for headless viewport verification
-    const isMock = typeof window !== 'undefined' && (
+    // Gate mock-session bypass behind loopback + dev/WebDriver boundary so production non-loopback browsers never honor test flags.
+    // Prevents localStorage/DOM mock-session flags from bypassing Supabase/operator auth in deployed production bundles.
+    // Without this guard, an attacker or misconfigured browser on a non-loopback host could inject a mock session.
+    const allowMockSession = typeof window !== 'undefined' && canUseMockSession(
+      window.location.hostname,
+      Boolean(import.meta.env.DEV),
+      typeof navigator !== 'undefined' && navigator.webdriver === true,
+    );
+    const isMock = allowMockSession && (
       window.localStorage.getItem('sovereign_test_mock_session') === 'true'
       || (window as any).__SOVEREIGN_MOCK_SESSION__ === true
       || document.documentElement.hasAttribute('data-test-mock-session')
