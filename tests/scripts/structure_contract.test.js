@@ -76,3 +76,24 @@ test('generated and local-only paths are not tracked', () => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), '', 'generated/local-only paths should not be tracked');
 });
+
+test('local skills, agent configs, and workspace paths are not tracked', () => {
+  const result = git([
+    'ls-files',
+    'skills',
+    '.skills',
+    '.agents',
+    '.agent',
+    '.claude',
+    '.gemini',
+    'skills-lock.json',
+    'skill-lock.json',
+    'AGENTS.md',
+    'CLAUDE.md',
+    'GEMINI.md',
+    'workspace',
+  ]);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), '', 'local skills, agent configs, and workspace paths should not be tracked');
+});
