@@ -27,6 +27,7 @@ export interface BinanceLiveFeedOptions {
   onBar?: ((symbol: string, bar: BinanceLiveBar) => void) | null;
   onError?: ((err: unknown) => void) | null;
   reconnectMs?: number;
+  wsBaseUrl?: string;
 }
 
 async function fetchBinanceBaseCandles(
@@ -104,7 +105,9 @@ function startBinanceLiveFeed(symbols: string[], options: BinanceLiveFeedOptions
     onBar = null,
     onError = null,
     reconnectMs = 5000,
+    wsBaseUrl = 'wss://stream.binance.com:9443',
   } = options;
+  const normalizedWsBase = wsBaseUrl.replace(/\/+$/, '');
 
   let stopped = false;
   let ws: WebSocket | null = null;
@@ -121,7 +124,7 @@ function startBinanceLiveFeed(symbols: string[], options: BinanceLiveFeedOptions
     const streams = symbols
       .map((s: string) => `${s.toLowerCase()}@kline_${timeframe}`)
       .join('/');
-    const url = `wss://stream.binance.com:9443/stream?streams=${streams}`;
+    const url = `${normalizedWsBase}/stream?streams=${streams}`;
 
     ws = new WebSocket(url);
 

@@ -63,5 +63,11 @@ jobs:
       - name: Run unit, API, security, integration & release suites
         run: |
           npm test
+          npm run test:cli
+          node --test --test-concurrency=1 tests/scripts/exit_guard_contract.test.js tests/backend/services/runtime/backend_bridge.test.ts tests/backend/research/ai/ai_client.test.ts
+          node --test tests/scripts/tests/backfill_regression.test.js tests/scripts/lib/indicators.data_flow.test.js
+          npm run test:polymarket
+          npm run test:mt5
+          npm run test:ws
           node --test tests/integration/*.test.* tests/release/*.test.mjs
           ruby tests/release/workflow.test.rb

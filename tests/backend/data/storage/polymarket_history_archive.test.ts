@@ -1,11 +1,12 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
-const {
+import {
   ARCHIVE_SCHEMA_VERSION,
+  ARCHIVE_SCHEMA_VERSION_V2,
   archivePaths,
   backfillPolymarketArchive,
   loadArchivedFeatureRows,
@@ -18,12 +19,12 @@ const {
   tokenFeaturePath,
   writePolymarketArchiveChunk,
   syncGammaMarketsDelta,
-} = require('../../../../backend/data/storage/polymarket_history.ts');
-const { ARCHIVE_SCHEMA_VERSION_V2 } = require('../../../../backend/data/storage/polymarket_history.ts');
-const { writeSovpBinaryArchive, readSovpBinaryArchive } = require('../../../../backend/data/storage/polymarket_history.ts');
+  writeSovpBinaryArchive,
+  readSovpBinaryArchive,
+} from '../../../../backend/data/storage/polymarket_history.ts';
 
 function tempArchive() {
-  return fs.mkdtempSync(path.join('/tmp/opencode', 'polyhist-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'polyhist-'));
 }
 
 test('normalizeGammaMarket extracts resolved market tokens and winner metadata', () => {
@@ -59,10 +60,10 @@ test('normalizePriceHistory sorts, dedupes, and filters invalid prices', () => {
   ]);
 
   assert.equal(rows.length, 2);
-  assert.equal(rows[0].t, 1700000000);
-  assert.equal(rows[0].p, 0.12);
-  assert.equal(rows[1].p, 0.25);
-  assert.equal(rows[0].iso, new Date(1700000000 * 1000).toISOString());
+  assert.equal(rows[0]!.t, 1700000000);
+  assert.equal(rows[0]!.p, 0.12);
+  assert.equal(rows[1]!.p, 0.25);
+  assert.equal(rows[0]!.iso, new Date(1700000000 * 1000).toISOString());
 });
 
 test('writePolymarketArchiveChunk writes readable market index and price files', () => {
