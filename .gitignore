@@ -20,6 +20,7 @@ frontend/dashboard/dist/
 npm-debug.log*
 
 # Build Directories
+build
 build/
 backend/cpp_core/build/
 backend/cpp_core/build_asan/

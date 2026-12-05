@@ -24,9 +24,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Configure
-        run: |
-          if [ -L build ]; then rm -f build && mkdir -p build; fi
-          cmake -S backend/cpp_core -B build/ci-debug -DCMAKE_BUILD_TYPE=Debug -DSOVEREIGN_ENABLE_SANITIZERS=ON -DSOVEREIGN_ENABLE_ONNX_RUNTIME=OFF
+        run: cmake -S backend/cpp_core -B build/ci-debug -DCMAKE_BUILD_TYPE=Debug -DSOVEREIGN_ENABLE_SANITIZERS=ON -DSOVEREIGN_ENABLE_ONNX_RUNTIME=OFF
 
       - name: Build
         run: cmake --build build/ci-debug --parallel
@@ -54,9 +52,7 @@ jobs:
         run: git fetch origin main:refs/heads/main || true
 
       - name: Install dependencies
-        run: |
-          if [ -L build ]; then rm -f build && mkdir -p build; fi
-          npm ci --ignore-scripts
+        run: npm ci --ignore-scripts
 
       - name: Build dashboard frontend
         run: npm run build
