@@ -35,17 +35,27 @@ const { STORAGE_DATA_DIR } = require('../../../../backend/services/runtime/paths
 // Why: Returning an empty JS heuristic payload masks missing ONNX runtime builds and silently corrupts research pipelines.
 async function commandMlPredict(args: string[] = []): Promise<number> {
   const isJson = hasFlag(args, '--json');
-  const engineInfo = bridge.resolveEngineExecution('ml predict', { silent: isJson });
   const action = args[0] === 'compare' ? 'compare' : 'predict';
   const defaultInput = path.join(STORAGE_DATA_DIR, 'cache', 'ml_features.csv');
   const inputFile = optionValue(args, '--input', defaultInput) || defaultInput;
+
+  // What: Exception-safe native engine resolution for ML inference CLI.
+  // Does: Catches fail-closed throws from resolveEngineExecution so --json emits structured JSON error output.
+  // Why: Uncaught resolution errors bypass printPayload and break automated callers expecting JSON on failure.
+  let engineInfo: EngineInfo = { useNative: false, engine: 'unavailable' };
+  let engineError: string | null = null;
+  try {
+    engineInfo = bridge.resolveEngineExecution('ml predict', { silent: isJson });
+  } catch (err) {
+    engineError = err instanceof Error ? err.message : String(err);
+  }
 
   if (!engineInfo.useNative) {
     printPayload({
       type: 'ml_predict_error',
       action,
       input_file: inputFile,
-      error: 'Native C++ ONNX Runtime engine is required; JavaScript heuristic fallback has been removed.',
+      error: engineError || 'Native C++ ONNX Runtime engine is required; JavaScript heuristic fallback has been removed.',
       engine: engineInfo.engine,
       ok: false,
     }, args);

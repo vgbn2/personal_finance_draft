@@ -1,11 +1,21 @@
+import path from 'node:path';
+import { createRequire as __createRequire } from 'node:module';
 import { z } from 'zod';
+import { REPO_ROOT } from '../../services/runtime/paths.ts';
 import type { ToolResponse } from '../lib/schemas.ts';
 
+const require = __createRequire(import.meta.url);
+
+/*
+ * What: Runtime loader for the TypeScript quant research harness from MCP tool handlers.
+ * Does: Resolves backend/scripts/ops/quant_research_harness.ts via REPO_ROOT so it works from both source and compiled dist/mcp/.
+ * Why: Avoids relative-path breakage when compiled to dist/mcp/tools/ and eliminates the unimplemented stub error.
+ */
 function loadStrategyExplorer(): {
   evaluateAndRegisterSpec: (spec: Record<string, unknown>, opts: { save_yaml: boolean }) => Promise<unknown>;
-  runExplorationCycle: () => Promise<unknown>;
+  runExplorationCycle: (opts?: { save_yaml?: boolean; family?: string; universe?: string[] }) => Promise<unknown>;
 } {
-  throw new Error('auto_strategy_explorer is not available in this trimmed workspace');
+  return require(path.join(REPO_ROOT, 'backend', 'scripts', 'ops', 'quant_research_harness.ts'));
 }
 
 export const exploreStrategySchema = z.object({
@@ -53,7 +63,11 @@ export async function exploreStrategy(args: z.infer<typeof exploreStrategySchema
       result = await evaluateAndRegisterSpec(spec, { save_yaml: args.save_yaml !== false });
     } else {
       const { runExplorationCycle } = loadStrategyExplorer();
-      result = await runExplorationCycle();
+      result = await runExplorationCycle({
+        save_yaml: args.save_yaml !== false,
+        family: args.family,
+        universe: args.universe,
+      });
     }
 
     return {

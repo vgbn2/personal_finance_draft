@@ -8,7 +8,7 @@
     "node": ">=20.0.0",
     "npm": ">=10.0.0"
   },
-  "main": "index.js",
+  "main": "frontend/cli/main.ts",
   "directories": {
     "doc": "docs",
     "test": "tests"

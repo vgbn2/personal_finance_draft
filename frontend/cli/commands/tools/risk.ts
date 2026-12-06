@@ -158,12 +158,22 @@ async function commandRiskCheck(args: string[] = [], options: RiskCommandOptions
 
   const { notional, equity, drawdown, maxDrawdown, maxConcentration } = parsed.values;
   const isJson = parsed.json;
-  const engineInfo = bridge.resolveEngineExecution('risk check', { silent: isJson });
+
+  // What: Exception-safe native engine resolution for pre-trade risk check CLI.
+  // Does: Catches fail-closed throws from resolveEngineExecution so --json emits structured JSON error output.
+  // Why: Uncaught resolution errors bypass printPayload and break machine-readable fail-closed contracts.
+  let engineInfo: RiskEngineInfo = { useNative: false, engine: 'unavailable' };
+  let engineError: string | null = null;
+  try {
+    engineInfo = bridge.resolveEngineExecution('risk check', { silent: isJson });
+  } catch (err) {
+    engineError = err instanceof Error ? err.message : String(err);
+  }
 
   if (!engineInfo.useNative) {
     const errorPayload = {
       type: 'risk_engine_error',
-      error: 'Native C++ risk engine is required; JavaScript computation fallback has been removed.',
+      error: engineError || 'Native C++ risk engine is required; JavaScript computation fallback has been removed.',
       engine: engineInfo.engine,
       ok: false,
     };

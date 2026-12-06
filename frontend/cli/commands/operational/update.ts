@@ -35,11 +35,18 @@ export interface UpdateCheckReport {
   };
 }
 
-function capture(command: string, args: string[], cwd: string): { status: number | null; stdout: string; stderr: string } {
+function capture(
+  command: string,
+  args: string[],
+  cwd: string,
+  options: { timeout?: number; env?: NodeJS.ProcessEnv } = {},
+): { status: number | null; stdout: string; stderr: string } {
   const res = spawnSync(command, args, {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: options.timeout,
+    env: options.env,
   });
   return {
     status: res.status,
@@ -53,27 +60,62 @@ function commandExists(command: string): boolean {
   return spawnSync(probe, [command], { encoding: 'utf8', stdio: 'ignore' }).status === 0;
 }
 
-function readFlagValue(args: string[], name: string): string | null {
-  const prefix = `${name}=`;
-  const inline = args.find((a) => a.startsWith(prefix));
-  if (inline) return inline.slice(prefix.length);
-  const idx = args.indexOf(name);
-  if (idx !== -1 && idx + 1 < args.length) return args[idx + 1] ?? null;
-  return null;
-}
-
+// What: Strict argument parser for `sv update`.
+// Does: Validates known boolean and value flags (--check, --dry-run, --json, --help/-h, --mode, --version, --repo) and rejects unknown flags or arguments.
+// Why: Silently ignoring unknown flags masks typos and causes operators to run unintended update checks or modes.
 function parseUpdateArgs(args: string[] = []): ParsedUpdateArgs {
-  const modeRaw = (readFlagValue(args, '--mode') || 'auto').toLowerCase();
+  let check = false;
+  let json = false;
+  let help = false;
+  let modeRaw = 'auto';
+  let version: string | null = null;
+  let repoSlugRaw: string | null = null;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg === '--check' || arg === '--dry-run') {
+      check = true;
+      continue;
+    }
+    if (arg === '--json') {
+      json = true;
+      continue;
+    }
+    if (arg === '--help' || arg === '-h') {
+      help = true;
+      continue;
+    }
+    if (arg === '--mode' || arg.startsWith('--mode=')) {
+      const val = arg.startsWith('--mode=') ? arg.slice('--mode='.length) : (args[++i] ?? '');
+      if (!val.trim()) throw new Error('Missing value for --mode');
+      modeRaw = val.trim().toLowerCase();
+      continue;
+    }
+    if (arg === '--version' || arg.startsWith('--version=')) {
+      const val = arg.startsWith('--version=') ? arg.slice('--version='.length) : (args[++i] ?? '');
+      if (!val.trim()) throw new Error('Missing value for --version');
+      version = val.trim();
+      continue;
+    }
+    if (arg === '--repo' || arg.startsWith('--repo=')) {
+      const val = arg.startsWith('--repo=') ? arg.slice('--repo='.length) : (args[++i] ?? '');
+      if (!val.trim()) throw new Error('Missing value for --repo');
+      repoSlugRaw = val.trim();
+      continue;
+    }
+    throw new Error(`Unknown or unexpected argument: ${arg}`);
+  }
+
   if (modeRaw !== 'auto' && modeRaw !== 'dev' && modeRaw !== 'ct') {
     throw new Error(`Unsupported update mode "${modeRaw}"; expected auto, dev, or ct`);
   }
   return {
-    check: args.includes('--check') || args.includes('--dry-run'),
-    json: args.includes('--json'),
-    help: args.includes('--help') || args.includes('-h'),
+    check,
+    json,
+    help,
     mode: modeRaw,
-    version: readFlagValue(args, '--version'),
-    repoSlug: readFlagValue(args, '--repo') || process.env.SOVEREIGN_REPO_SLUG || DEFAULT_REPO_SLUG,
+    version,
+    repoSlug: repoSlugRaw || process.env.SOVEREIGN_REPO_SLUG || DEFAULT_REPO_SLUG,
   };
 }
 
@@ -114,6 +156,26 @@ function compareSemverTags(a: string, b: string): number {
   return pa[2] - pb[2];
 }
 
+// What: Remote release tag resolver querying `origin`.
+// Does: Lists semver release tags from `git ls-remote --tags --refs origin` with non-interactive prompt suppression and a 3s timeout, returning the highest semver tag or null offline.
+// Why: Local git tags may lag behind `origin`; checking `origin` first ensures `sv update --check` surfaces upstream releases while still degrading gracefully offline.
+function getLatestOriginReleaseTag(cwd: string = utils.REPO_ROOT): string | null {
+  const res = capture('git', ['ls-remote', '--tags', '--refs', 'origin', 'v[0-9]*.[0-9]*.[0-9]*'], cwd, {
+    timeout: 3000,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+  });
+  if (res.status !== 0) return null;
+  const tags = res.stdout
+    .split(/\r?\n/)
+    .map((line) => {
+      const match = /\trefs\/tags\/(v\d+\.\d+\.\d+)$/.exec(line.trim());
+      return match ? match[1] : null;
+    })
+    .filter((tag): tag is string => Boolean(tag && parseSemverTag(tag)))
+    .sort(compareSemverTags);
+  return tags.at(-1) || null;
+}
+
 function getLatestLocalReleaseTag(cwd: string = utils.REPO_ROOT): string | null {
   const res = capture('git', ['tag', '-l', 'v[0-9]*.[0-9]*.[0-9]*'], cwd);
   if (res.status !== 0) return null;
@@ -147,8 +209,7 @@ function inspectGitState(cwd: string = utils.REPO_ROOT): { branch: string; dirty
 
 function runUpdateCheck(options: Partial<ParsedUpdateArgs> = {}, cwd: string = utils.REPO_ROOT): UpdateCheckReport {
   const currentVersion = readPackageVersion(cwd);
-  const latestLocalTag = getLatestLocalReleaseTag(cwd);
-  const targetTag = options.version || latestLocalTag || currentVersion;
+  const targetTag = options.version || getLatestOriginReleaseTag(cwd) || getLatestLocalReleaseTag(cwd) || currentVersion;
   const mode = detectUpdateMode(options, { cwd });
   const git = inspectGitState(cwd);
   const imageRef = resolveGhcrImageRef(targetTag, options.repoSlug || DEFAULT_REPO_SLUG);
@@ -211,6 +272,7 @@ module.exports = {
   detectUpdateMode,
   resolveGhcrImageRef,
   compareSemverTags,
+  getLatestOriginReleaseTag,
   getLatestLocalReleaseTag,
   runUpdateCheck,
   commandUpdate,

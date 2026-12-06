@@ -30,15 +30,25 @@ const { hasFlag, optionValue, printPayload } = require('../../lib/utils.ts') as 
 // Why: A JS-only lockfile diverges from the authoritative C++ safety gate and can leave live execution unprotected.
 async function commandKillSwitch(args: string[] = []): Promise<number> {
   const isJson = hasFlag(args, '--json');
-  const engineInfo = bridge.resolveEngineExecution('kill-switch', { silent: isJson });
   const action = args[0] || 'status';
   const reason = optionValue(args, '--reason', 'manual_cli_trigger') || 'manual_cli_trigger';
+
+  // What: Exception-safe native engine resolution for kill-switch CLI.
+  // Does: Catches fail-closed throws from resolveEngineExecution so --json still emits structured JSON error output.
+  // Why: Uncaught resolution errors bypass printPayload and print raw stack traces to stderr instead of valid JSON.
+  let engineInfo: EngineInfo = { useNative: false, engine: 'unavailable' };
+  let engineError: string | null = null;
+  try {
+    engineInfo = bridge.resolveEngineExecution('kill-switch', { silent: isJson });
+  } catch (err) {
+    engineError = err instanceof Error ? err.message : String(err);
+  }
 
   if (!engineInfo.useNative) {
     printPayload({
       type: 'kill_switch_error',
       action,
-      error: 'Native C++ kill-switch engine is required; JavaScript lockfile fallback has been removed.',
+      error: engineError || 'Native C++ kill-switch engine is required; JavaScript lockfile fallback has been removed.',
       engine: engineInfo.engine,
       ok: false,
     }, args);

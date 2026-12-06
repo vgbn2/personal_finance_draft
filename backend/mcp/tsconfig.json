@@ -5,7 +5,7 @@
     "moduleResolution": "NodeNext",
     "rewriteRelativeImportExtensions": true,
     "types": ["node"],
-    "outDir": "../../dist/mcp",
+    "outDir": "../../dist",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,

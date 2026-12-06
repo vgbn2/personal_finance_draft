@@ -236,7 +236,7 @@ function getRegisteredStrategies(): SelectOptionItem[] {
     _strategiesCacheTime = now;
     return _strategiesCache;
   } catch {
-    _strategiesCache = [{ label: 'Mean Reversion', value: 'configs/strategies/mean_reversion.yaml' }];
+    _strategiesCache = [{ label: 'Mean Reversion', value: 'configs/strategies/curated/mean_reversion.yaml' }];
     _strategiesCacheTime = now;
     return _strategiesCache;
   }
