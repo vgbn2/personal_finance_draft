@@ -17,6 +17,19 @@ All services default to `LIVE_TRADING="false"` and `SOVEREIGN_EXECUTION_AUTHORIZ
 | `monitoring` | `portfolio-monitor`, `host-health`, `host-backup` | `sv-portfolio-monitor`, `sv-host-health`, `sv-host-backup` | Portfolio monitoring, host disk/TS health checks, and scheduled backups |
 | `quant` | `quant` | `sv-quant` | Periodic quant research harness (`backend/scripts/ops/quant_research_harness.ts --once`) |
 
+### Per-Service Environment Isolation & Persistent Mounts
+
+- **Layered `env_file` configuration:** Each Sovereign Compose service (`web`, `paper-bot`, `alpaca-paper-bot`, `backfill`, `portfolio-monitor`, `host-health`, `host-backup`, `quant`) loads `.env` (`required: false`) first and its dedicated `.env.services/<name>.env` (`required: false`) second, so service-specific keys override central defaults without requiring `.env.services/` in local dev.
+- **CT 114 scrubbed central env & live-secret guard:** On CT 114, `operator_promote.sh` resolves `CT114_ENV_FILE` (defaulting to `$CT114_STATE_DIR/.env.central`, falling back to `.env`), symlinks `.env.services/`, and runs a fail-closed live-secret guard driven by `configs/system/environment_manifest.json` (`execution`-class keys) across both the central env file and `.env.services/*.env` before linking `.env` or stopping the active stack.
+- **Env-driven runtime parameters & V8 memory ceilings:** Services honor `.env` / `.env.services/*.env` overrides instead of hardcoded CLI flags:
+  - `alpaca-paper-bot`: `ALPACA_PAPER_INTERVAL_MIN` (5), `ALPACA_PAPER_MIN_TRUST_SCORE` (50), `ALPACA_PAPER_MAX_NOTIONAL` (100), `ALPACA_PAPER_DAILY_MAX_NOTIONAL` (2500), `ALPACA_PAPER_ALLOWED_TIMEFRAMES` (`1m,5m,15m,1h,1d`).
+  - `backfill`: `NODE_OPTIONS=--max-old-space-size=2560`, `BACKFILL_INTERVAL_SECS` (1800), `BACKFILL_DEEP_ALL` (`false`).
+  - `portfolio-monitor`: `PORTFOLIO_MONITOR_SCOPE`, `PORTFOLIO_MONITOR_ALPACA_SCOPE`, `PORTFOLIO_MONITOR_INTERVAL_SECS`, `PORTFOLIO_MONITOR_TIMEOUT_MS` (read natively by `portfolio-monitor --json`).
+  - `host-health`: `HOST_HEALTH_INTERVAL_SECS` (300), `HOST_HEALTH_TS_MAX_AGE_MIN` (120), `HOST_HEALTH_MIN_FREE_GB` (10), `HOST_HEALTH_MIN_FREE_PERCENT` (10).
+  - `host-backup`: `HOST_BACKUP_EXTERNAL_DIR` (fallback `SOVEREIGN_BACKUP_DIR`, `./storage/backups`) mounted at `/data/backups`, `HOST_BACKUP_ROOT` (`/data/backups`), `HOST_BACKUP_INTERVAL_SECS` (86400), `HOST_BACKUP_RETENTION_DAYS` (30), `HOST_BACKUP_MAX_COUNT` (14).
+  - `quant`: `NODE_OPTIONS=--max-old-space-size=1536`, `QUANT_INTERVAL_SECS` (60), `QUANT_ALL_MARKETS`, `QUANT_UNIVERSE`, `QUANT_FROM`, `QUANT_TO`, plus `SOVEREIGN_ROUTER_*` from `quant.env` / `.env`.
+- **Host-owned strategy mounts:** `web` and `alpaca-paper-bot` mount `./configs/strategies/curated` and `./configs/strategies/automated` read-only (`:ro`), and `quant` mounts `./configs/strategies/automated` read-write so host-maintained and automated strategy YAMLs persist across container rebuilds and release swaps without being tracked in git.
+
 ---
 
 ## 1. Inspection (Read-Only)
