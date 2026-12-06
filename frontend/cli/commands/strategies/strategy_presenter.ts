@@ -98,12 +98,27 @@ interface StrategyRecord {
   issues?: string[];
 }
 
+// What: Linear-time leading/trailing underscore trimmer for strategy slugs.
+// Does: Advances start/end pointers past '_' characters and returns a single slice in O(n) time.
+// Why: Replaces `.replace(/^_+|_+$/g, '')`, whose global alternation triggers O(n^2) ReDoS backtracking on long underscore runs (CodeQL js/polynomial-redos).
+function trimUnderscores(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value[start] === '_') {
+    start += 1;
+  }
+  while (end > start && value[end - 1] === '_') {
+    end -= 1;
+  }
+  return value.slice(start, end);
+}
+
 function slugifyStrategyName(name: unknown): string {
-  return String(name || '')
+  const collapsed = String(name || '')
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
+    .replace(/[^a-z0-9]+/g, '_');
+  return trimUnderscores(collapsed);
 }
 
 function get_Current_Universe_Symbols(): string[] {

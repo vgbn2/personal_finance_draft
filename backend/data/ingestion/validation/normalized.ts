@@ -30,13 +30,28 @@ function isValidSymbol(symbol: unknown): boolean {
   return SAFE_SYMBOL_REGEX.test(upper);
 }
 
+// What: Linear-time leading/trailing underscore trimmer for normalized symbols and strategy IDs.
+// Does: Advances start/end pointers past '_' characters and returns a single slice in O(n) time.
+// Why: Replaces `.replace(/^_+|_+$/g, '')`, whose global alternation triggers O(n^2) ReDoS backtracking on long underscore runs (CodeQL js/polynomial-redos).
+function trimUnderscores(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value[start] === '_') {
+    start += 1;
+  }
+  while (end > start && value[end - 1] === '_') {
+    end -= 1;
+  }
+  return value.slice(start, end);
+}
+
 function normalizeSymbol(rawSymbol: unknown): string | null {
   if (!rawSymbol) return null;
-  const cleaned = String(rawSymbol)
-    .trim()
-    .replace(/[/\s]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .toUpperCase();
+  const cleaned = trimUnderscores(
+    String(rawSymbol)
+      .trim()
+      .replace(/[/\s]+/g, '_'),
+  ).toUpperCase();
 
   return isValidSymbol(cleaned) ? cleaned : null;
 }
@@ -49,10 +64,9 @@ function isValidIdentifier(id: unknown): boolean {
 function normalizeStrategyId(rawId: unknown): string | null {
   if (!rawId) return null;
   const stripped = stripSpecialSymbols(rawId, ' ');
-  const cleaned = stripped
-    .replace(/[\s-]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .toLowerCase();
+  const cleaned = trimUnderscores(
+    stripped.replace(/[\s-]+/g, '_'),
+  ).toLowerCase();
 
   return isValidIdentifier(cleaned) ? cleaned : null;
 }

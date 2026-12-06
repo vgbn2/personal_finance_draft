@@ -52,3 +52,20 @@ test('CLI callers strategy.js and research_sweep.js resolve migrated .ts modules
   assert.equal(typeof strategyCli, 'object');
   assert.equal(typeof sweepCli, 'object');
 });
+
+test('slugifyStrategyName trims punctuation and runs in linear time on adversarial underscores', () => {
+  const { slugifyStrategyName } = require('../../../frontend/cli/commands/strategies/strategy_presenter.ts');
+  assert.equal(slugifyStrategyName('  Alpha--Beta_1  '), 'alpha_beta_1');
+  assert.equal(slugifyStrategyName('___foo___bar___'), 'foo_bar');
+  assert.equal(slugifyStrategyName('___'), '');
+  assert.equal(slugifyStrategyName(''), '');
+  assert.equal(slugifyStrategyName(null), '');
+
+  const adversarial = `${'_'.repeat(50_000)}a${'_'.repeat(50_000)}`;
+  const start = performance.now();
+  const slug = slugifyStrategyName(adversarial);
+  const elapsedMs = performance.now() - start;
+
+  assert.equal(slug, 'a');
+  assert.ok(elapsedMs < 200, `expected linear-time slugify, took ${elapsedMs.toFixed(2)}ms`);
+});
