@@ -327,40 +327,31 @@ function buildTradeGatewayLaunch(
     };
   }
 
-  const tsxBin = process.platform === 'win32' ? 'tsx.cmd' : 'tsx';
-  const tsxCandidates = [
-    path.join(REPO_ROOT, 'node_modules', '.bin', tsxBin),
-    path.join(REPO_ROOT, 'backend', 'execution', 'node_modules', '.bin', tsxBin),
+  // What: Direct JS entrypoint resolution for the tsx TypeScript runner.
+  // Does: Resolves `tsx/dist/cli.mjs` in root or execution `node_modules` and launches it via `process.execPath` with `shell: false`, falling back to `gatewayBootstrapPath` via `process.execPath`.
+  // Why: Eliminates Windows shell-wrapper invocations so trade gateway launches execute directly without a shell interpreter.
+  const tsxCliCandidates = [
+    path.join(REPO_ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+    path.join(REPO_ROOT, 'backend', 'execution', 'node_modules', 'tsx', 'dist', 'cli.mjs'),
   ];
-  const tsxPath = tsxCandidates.find((candidate) => fs.existsSync(candidate));
-  if (tsxPath) {
-    if (process.platform === 'win32' && tsxPath.toLowerCase().endsWith('.cmd')) {
-      const quoteForPowerShell = (value: string): string => `'${String(value).replace(/'/g, "''")}'`;
-      return {
-        command: 'powershell.exe',
-        args: ['-NoProfile', '-Command', `& ${[tsxPath, gatewayPath, ...args].map(quoteForPowerShell).join(' ')}`],
-        shell: false,
-        env,
-        surface,
-      };
-    }
-    return { command: tsxPath, args: [gatewayPath, ...args], shell: false, env, surface };
-  }
-
-  if (fs.existsSync(gatewayBootstrapPath)) {
+  const tsxCliPath = tsxCliCandidates.find((candidate) => fs.existsSync(candidate));
+  if (tsxCliPath) {
     return {
       command: process.execPath,
-      args: [gatewayBootstrapPath, ...args],
+      args: [tsxCliPath, gatewayPath, ...args],
       shell: false,
       env,
       surface,
     };
   }
 
-  if (process.platform === 'win32') {
-    return { command: 'cmd.exe', args: ['/c', 'npx', 'tsx', gatewayPath, ...args], shell: false, env, surface };
-  }
-  return { command: process.execPath, args: [gatewayBootstrapPath, ...args], shell: false, env, surface };
+  return {
+    command: process.execPath,
+    args: [gatewayBootstrapPath, ...args],
+    shell: false,
+    env,
+    surface,
+  };
 }
 
 function runBackendCommand(

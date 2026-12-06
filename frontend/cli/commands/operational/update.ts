@@ -41,9 +41,13 @@ function capture(
   cwd: string,
   options: { timeout?: number; env?: NodeJS.ProcessEnv } = {},
 ): { status: number | null; stdout: string; stderr: string } {
+  // What: Synchronous subprocess output capture with shell disabled.
+  // Does: Runs `command` with explicit `args` and `shell: false`, returning exit status, stdout, and stderr.
+  // Why: Prevents OS shell interpolation of arguments or environment-derived strings (CodeQL #45 class).
   const res = spawnSync(command, args, {
     cwd,
     encoding: 'utf8',
+    shell: false,
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: options.timeout,
     env: options.env,
@@ -57,7 +61,7 @@ function capture(
 
 function commandExists(command: string): boolean {
   const probe = process.platform === 'win32' ? 'where' : 'which';
-  return spawnSync(probe, [command], { encoding: 'utf8', stdio: 'ignore' }).status === 0;
+  return spawnSync(probe, [command], { encoding: 'utf8', shell: false, stdio: 'ignore' }).status === 0;
 }
 
 // What: Strict argument parser for `sv update`.
