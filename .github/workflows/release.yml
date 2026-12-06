@@ -2,7 +2,7 @@ name: Sovereign release promotion
 
 "on":
   push:
-    branches: [main, refactor/personal-finance-ts-debloat]
+    branches: [main]
   workflow_dispatch:
 
 permissions: {}
@@ -15,12 +15,13 @@ jobs:
   build:
     if: >-
       github.repository == 'vgbn2/personal_finance_draft' &&
-      ((github.ref == 'refs/heads/main' && github.ref_protected) ||
-      github.ref == 'refs/heads/refactor/personal-finance-ts-debloat')
+      (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     permissions:
       contents: read
+      id-token: write
+      attestations: write
     outputs:
       digest: ${{ steps.package.outputs.digest }}
     steps:
@@ -46,99 +47,13 @@ jobs:
           node backend/scripts/ops/release_gate.mjs artifact "$RUNNER_TEMP/sovereign/sovereign.tar.gz" "$GITHUB_SHA" "$digest" "$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           printf 'Commit: `%s`\nSHA-256: `%s`\n' "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ runner.temp }}/sovereign/sovereign.tar.gz
       - uses: actions/upload-artifact@v6
         with:
           name: release-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/sovereign/
           if-no-files-found: error
           compression-level: 0
-
-  deployment-config:
-    if: github.ref_protected
-    needs: build
-    runs-on: ubuntu-22.04
-    env:
-      CONTROLLERS_PROVISIONED: ${{ vars.SOVEREIGN_RELEASE_CONTROLLERS_PROVISIONED }}
-    steps:
-      - name: Require operator provisioning
-        run: |
-          if [[ "$CONTROLLERS_PROVISIONED" != 'true' ]]; then
-            echo '::error::No approved release controllers are configured. See docs/runbooks/release-promotion.md.'
-            exit 1
-          fi
-
-  stage:
-    needs: [build, deployment-config]
-    runs-on:
-      group: sovereign-release-ct100
-      labels: sovereign-release-ct100
-    environment: ct100-mock
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      DIGEST: ${{ needs.build.outputs.digest }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/download-artifact@v7
-        with:
-          name: release-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/sovereign
-      - name: Qualify exact artifact on CT100 with mock execution
-        run: |
-          set -euo pipefail
-          scratch=$(mktemp -d "$RUNNER_TEMP/sovereign-stage.XXXXXXXX")
-          archive="$RUNNER_TEMP/sovereign/sovereign.tar.gz"
-          run="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
-          backend/scripts/ops/promote_release.sh stage "$archive" "$GITHUB_SHA" "$DIGEST" "$run" \
-            /usr/local/libexec/sovereign-ct100-release "$scratch/receipt.json"
-          echo "STAGE_RECEIPT=$scratch/receipt.json" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v6
-        with:
-          name: ct100-receipt-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ env.STAGE_RECEIPT }}
-          if-no-files-found: error
-
-  production:
-    if: github.ref == 'refs/heads/main' && github.ref_protected
-    needs: [build, stage]
-    runs-on:
-      group: sovereign-release-ct114
-      labels: sovereign-release-ct114
-    environment: ct114-production
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      DIGEST: ${{ needs.build.outputs.digest }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/download-artifact@v7
-        with:
-          name: release-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/sovereign
-      - uses: actions/download-artifact@v7
-        with:
-          name: ct100-receipt-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ct100
-      - name: Promote only the CT100-qualified artifact to CT114
-        run: |
-          set -euo pipefail
-          scratch=$(mktemp -d "$RUNNER_TEMP/sovereign-production.XXXXXXXX")
-          archive="$RUNNER_TEMP/sovereign/sovereign.tar.gz"
-          run="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
-          stage_receipt="$RUNNER_TEMP/ct100/receipt.json"
-          backend/scripts/ops/promote_release.sh production "$archive" "$GITHUB_SHA" "$DIGEST" "$run" \
-            /usr/local/libexec/sovereign-ct114-release "$scratch/receipt.json" "$stage_receipt"
-          echo "PRODUCTION_RECEIPT=$scratch/receipt.json" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v6
-        with:
-          name: ct114-receipt-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ env.PRODUCTION_RECEIPT }}
-          if-no-files-found: error
