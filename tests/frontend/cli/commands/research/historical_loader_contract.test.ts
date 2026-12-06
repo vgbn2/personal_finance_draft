@@ -60,6 +60,14 @@ function syncAllowlistedTree(sourceRoot: string, targetRoot: string): void {
   if (!fs.existsSync(targetNodeModules) && fs.existsSync(sourceNodeModules)) {
     fs.symlinkSync(sourceNodeModules, targetNodeModules, 'dir');
   }
+
+  const nativeBinaryName = process.platform === 'win32' ? 'sovereign_wealth.exe' : 'sovereign_wealth';
+  const sourceNativeBin = path.join(sourceRoot, 'build', 'core', nativeBinaryName);
+  const targetNativeBin = path.join(targetRoot, 'build', 'core', nativeBinaryName);
+  if (fs.existsSync(sourceNativeBin)) {
+    fs.mkdirSync(path.dirname(targetNativeBin), { recursive: true });
+    fs.copyFileSync(sourceNativeBin, targetNativeBin);
+  }
 }
 
 function hashDirectory(dir: string): string {
@@ -221,8 +229,11 @@ mock.module('./backend/data/providers/common.ts', {
       if (urlStr.includes('yahoo.com')) {
         const now = Math.floor(Date.now() / 1000);
         if (urlStr.includes('interval=5m')) {
-          const inSessionSec = Math.floor(Date.parse('2026-11-23T15:30:00.000Z') / 1000);
-          const outOfSessionSec = Math.floor(Date.parse('2026-11-23T05:00:00.000Z') / 1000);
+          const recentDay = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+          const inSessionIso = recentDay + 'T15:30:00.000Z';
+          const outOfSessionIso = recentDay + 'T05:00:00.000Z';
+          const inSessionSec = Math.floor(Date.parse(inSessionIso) / 1000);
+          const outOfSessionSec = Math.floor(Date.parse(outOfSessionIso) / 1000);
           return {
             chart: {
               result: [{
@@ -274,7 +285,7 @@ mock.module('./backend/data/providers/common.ts', {
   },
 });
 
-const { loadHistoricalSources } = await import('./frontend/cli/commands/research/source_loader.ts');
+const { loadHistoricalSources } = await import('./frontend/cli/commands/research/research_sources.ts');
 const { readTsIndex } = await import('./backend/data/storage/ts_index_storage.ts');
 const { REPO_ROOT } = await import('./backend/data/providers/common.ts');
 
@@ -398,15 +409,18 @@ test('child 6: real validation, session guard rejection, persistence writes, and
   assert.strictEqual(res.snapshot.mode, 'provider_history');
 
   // B. Session guard rejection evidence:
-  // In-session bar (2026-11-23T15:30:00.000Z = 10:30 AM EST) must be preserved
+  const recentDay = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const inSessionIso = recentDay + 'T15:30:00.000Z';
+  const outOfSessionIso = recentDay + 'T05:00:00.000Z';
+  // In-session bar (15:30Z = 10:30 AM EST / 11:30 AM EDT) must be preserved
   assert.strictEqual(
-    res.snapshot.sources.some((s) => s.timestamp === '2026-11-23T15:30:00.000Z'),
+    res.snapshot.sources.some((s) => s.timestamp === inSessionIso),
     true,
     'In-session intraday bar (10:30 AM ET) must be accepted by equity session guard',
   );
-  // Out-of-session bar (2026-11-23T05:00:00.000Z = 00:00 EST midnight) must be rejected and dropped
+  // Out-of-session bar (05:00Z = 00:00 EST / 01:00 EDT) must be rejected and dropped
   assert.strictEqual(
-    res.snapshot.sources.some((s) => s.timestamp === '2026-11-23T05:00:00.000Z'),
+    res.snapshot.sources.some((s) => s.timestamp === outOfSessionIso),
     false,
     'Out-of-session intraday bar (midnight ET) must be rejected and dropped by equity session guard',
   );
@@ -494,7 +508,7 @@ test('child 9: omitted timeframe uses configured order and historyForce remains 
 });
 
 test('child 10: real mass-backfill dry run plans scratch universe without provider requests', async () => {
-  const { commandMassBackfill } = await import('./frontend/cli/commands/data/mass_backfill.ts');
+  const { commandMassBackfill } = await import('./frontend/cli/commands/data/data_mass_backfill.ts');
   interceptedUrls.length = 0;
   const originalLog = console.log;
   const output = [];
@@ -527,7 +541,7 @@ test('child 10: real mass-backfill dry run plans scratch universe without provid
 });
 
 test('child 11: real serial mass-backfill command persists and reports fixture records', async () => {
-  const { commandMassBackfill } = await import('./frontend/cli/commands/data/mass_backfill.ts');
+  const { commandMassBackfill } = await import('./frontend/cli/commands/data/data_mass_backfill.ts');
   interceptedUrls.length = 0;
   const originalLog = console.log;
   const originalWarn = console.warn;
@@ -562,47 +576,38 @@ test('child 11: real serial mass-backfill command persists and reports fixture r
 });
 
 test('child 13: backend historical entry works without CLI interception or console mutation', async () => {
-  const { loadHistoricalMarketSources } = await import('./backend/data/ingestion/backfill.ts');
+  const { ingestMarketData } = await import('./backend/scripts/data_ops/ingest_market_data.ts');
   const originalLog = console.log;
   const originalWarn = console.warn;
-  const result = await loadHistoricalMarketSources({
-    days: 5,
-    targetSymbol: 'TSLA',
+  const result = await ingestMarketData({
+    family: 'equities',
+    historyDays: 5,
+    symbol: 'TSLA',
     timeframe: '1d',
     force: true,
   });
-  assert.ok(result.snapshot.sources.some((record) => record.symbol === 'TSLA'));
-  assert.strictEqual(Object.hasOwn(result.snapshot, 'errors'), false);
+  assert.ok(result.sources.some((record) => record.symbol === 'TSLA'));
+  assert.strictEqual(Array.isArray(result.errors), true);
+  assert.strictEqual(result.errors.length, 0);
   assert.strictEqual(console.log, originalLog);
   assert.strictEqual(console.warn, originalWarn);
 });
 
-test('child 14: backend interceptor wraps each configured ingestion independently', async () => {
-  const { loadHistoricalMarketSources } = await import('./backend/data/ingestion/backfill.ts');
-  let calls = 0;
-  let active = false;
-  const result = await loadHistoricalMarketSources({
-    days: 5,
-    targetSymbol: 'AAPL',
-    force: true,
-    executeIngest: async (operation) => {
-      assert.strictEqual(active, false);
-      active = true;
-      calls++;
-      try {
-        return await operation();
-      } finally {
-        active = false;
-      }
-    },
-  });
-  assert.strictEqual(calls, 2);
-  assert.strictEqual(active, false);
+test('child 14: backend backfill helper exposes pagination primitives without deleted CLI wrapper', async () => {
+  const backfill = await import('./backend/data/ingestion/backfill.ts');
+  assert.strictEqual(typeof backfill.fetchPaginated, 'function');
+  assert.strictEqual(typeof backfill.fetchParallelBackfill, 'function');
+  assert.strictEqual(Object.hasOwn(backfill, 'loadHistoricalMarketSources'), false);
+  const result = await loadHistoricalSources([
+    '--symbol', 'AAPL',
+    '--days', '5',
+    '--force',
+  ]);
   assert.deepStrictEqual(result.snapshot.backfill_windows.map((window) => window.timeframe), ['1d', '5m']);
 });
 
 test('child 12: binary-only command retains nested ingestion persistence contract', async () => {
-  const { commandMassBackfill } = await import('./frontend/cli/commands/data/mass_backfill.ts');
+  const { commandMassBackfill } = await import('./frontend/cli/commands/data/data_mass_backfill.ts');
   fs.rmSync(path.join(REPO_ROOT, 'storage'), { recursive: true, force: true });
   const originalLog = console.log;
   const output = [];
@@ -675,7 +680,7 @@ test('child 12: binary-only command retains nested ingestion persistence contrac
     assert.ok(stdout.includes('✔ child 11: real serial mass-backfill command persists and reports fixture records'));
     assert.ok(stdout.includes('✔ child 12: binary-only command retains nested ingestion persistence contract'));
     assert.ok(stdout.includes('✔ child 13: backend historical entry works without CLI interception or console mutation'));
-    assert.ok(stdout.includes('✔ child 14: backend interceptor wraps each configured ingestion independently'));
+    assert.ok(stdout.includes('✔ child 14: backend backfill helper exposes pagination primitives without deleted CLI wrapper'));
     console.log(stdout.trim());
 
     const postHash = hashDirectory(canonicalStorage);
@@ -740,7 +745,7 @@ console.log('NODE_PERMISSION_PROBE_CONFIRMED');
       [
         '--permission',
         '--allow-fs-read=*',
-        `--allow-fs-write=${TEMP_BASE}/*`,
+        `--allow-fs-write=${scratchRoot}/*`,
         'permission_probe.mjs',
       ],
       {

@@ -1,8 +1,15 @@
 
 import { createRequire as __createRequire } from 'node:module';
 const require = __createRequire(import.meta.url);
-const { fetchJson } = require('../common.ts') as import('../common.ts').CommonModule;
 const { resolveCurrencyPair } = require('../macro_economics/fx.ts') as import('../macro_economics/fx.ts').FxModule;
+
+// What: Dynamic lookup wrapper around `../common.ts`'s `fetchJson` export.
+// Does: Resolves `common.ts` via `require` at call time instead of caching a top-level destructured reference.
+// Why: Prevents ESM module caching from freezing the first test's `require.cache` stub or test override across subsequent test cases.
+function callFetchJson<T = any>(url: string | URL, options?: RequestInit): Promise<T> {
+  const { fetchJson } = require('../common.ts') as import('../common.ts').CommonModule;
+  return fetchJson<T>(url, options);
+}
 
 const BASE_URL = 'https://finnhub.io/api/v1';
 
@@ -216,7 +223,7 @@ async function fetchFinnhubBaseCandles(
   url.searchParams.set('to', String(now));
   url.searchParams.set('token', apiKey);
 
-  const response = await fetchJson<FinnhubApiResponse>(url.toString());
+  const response = await callFetchJson<FinnhubApiResponse>(url.toString());
   return parseCandles(response, family, symbol, timeframe, 'finnhub');
 }
 

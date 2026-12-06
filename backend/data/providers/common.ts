@@ -160,7 +160,19 @@ export async function cachedFetch(url: string | URL, options: RequestInit = {}, 
   return response;
 }
 
+// What: Optional in-process override for `fetchJson` used during isolated tests.
+// Does: Redirects `fetchJson` calls to a caller-supplied implementation when set, bypassing real HTTP fetches.
+// Why: Node caches ESM provider modules by URL across tests, so mutating `require.cache` cannot swap top-level imports between test cases.
+let fetchJsonOverride: typeof fetchJson | null = null;
+
+export function setFetchJsonForTest(impl: typeof fetchJson | null): void {
+  fetchJsonOverride = impl;
+}
+
 export async function fetchJson<T = any>(url: string | URL, options: RequestInit = {}): Promise<T> {
+  if (fetchJsonOverride) {
+    return fetchJsonOverride<T>(url, options);
+  }
   const response = await cachedFetch(url, {
     ...options,
     headers: {
@@ -176,6 +188,7 @@ export async function fetchJson<T = any>(url: string | URL, options: RequestInit
 export interface CommonModule {
   cachedFetch: typeof cachedFetch;
   fetchJson: typeof fetchJson;
+  setFetchJsonForTest: typeof setFetchJsonForTest;
   pruneApiCache: typeof pruneApiCache;
   REPO_ROOT: string;
   API_CACHE_DIR: string;

@@ -1,9 +1,14 @@
-const assert = require('node:assert/strict');
-const os = require('node:os');
-const fs = require('node:fs');
-const path = require('node:path');
-const test = require('node:test');
-const { spawnSync } = require('node:child_process');
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { aggregateBias, assessTimeframeFreshness, computeCachedBias, TF_CONFIG } = require('../../../../../frontend/cli/commands/research/bias.ts');
 const compatibility = require('../../../../../frontend/cli/commands/research/bias.ts');
 const computation = require('../../../../../frontend/cli/commands/research/bias.ts');

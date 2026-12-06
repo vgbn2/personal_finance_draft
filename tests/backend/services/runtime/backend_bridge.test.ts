@@ -121,3 +121,30 @@ test('spawn fatality, fail-closed native resolution, and disabled backend result
   }
   assert.equal(typeof runGatewayCommand, 'function');
 });
+
+test('paper-provider balance and polymarket paper-run preserve only scoped non-live environment keys', () => {
+  assert.equal(classifyGatewayEnvironmentSurface(['balance', '--paper-provider']), 'gateway_account');
+  assert.equal(classifyMcpCliCapability(['trade', 'balance', '--paper-provider']), 'account_read');
+
+  const balanceLaunch = buildTradeGatewayLaunch(['balance', '--paper-provider', '--json'], {
+    environment: {
+      ALPACA_PAPER_API_KEY: 'paper-key-123',
+      ALPACA_PAPER_SECRET_KEY: 'paper-secret-456',
+      ALPACA_LIVE_API_KEY: 'live-key-999',
+      ALPACA_LIVE_SECRET_KEY: 'live-secret-999',
+    },
+  });
+  assert.equal(balanceLaunch.env.ALPACA_PAPER_API_KEY, 'paper-key-123');
+  assert.equal(balanceLaunch.env.ALPACA_PAPER_SECRET_KEY, 'paper-secret-456');
+  assert.equal(balanceLaunch.env.ALPACA_LIVE_API_KEY, undefined);
+  assert.equal(balanceLaunch.env.ALPACA_LIVE_SECRET_KEY, undefined);
+
+  const polymarketPaperLaunch = buildTradeGatewayLaunch(['polymarket', 'paper-run'], {
+    environment: {
+      SOVEREIGN_POLYMARKET_PAPER_DIR: '/tmp/poly-paper-test',
+      POLYMARKET_PRIVATE_KEY: 'poly-live-key',
+    },
+  });
+  assert.equal(polymarketPaperLaunch.env.SOVEREIGN_POLYMARKET_PAPER_DIR, '/tmp/poly-paper-test');
+  assert.equal(polymarketPaperLaunch.env.POLYMARKET_PRIVATE_KEY, undefined);
+});

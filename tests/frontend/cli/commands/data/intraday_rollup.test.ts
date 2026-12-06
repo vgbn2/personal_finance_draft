@@ -1,15 +1,16 @@
-'use strict';
-
 // intraday-rollup: derives deep 15m/30m/1h/4h from the deep 5m bin by local OHLCV
 // aggregation. Proves it is LOSSLESS (5m bin untouched) and the aggregation is correct.
 
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
 
-const { commandIntradayRollup, listDeepFiveMinSymbols, rollupFromBase, rollupTargetsAboveBase } = require('../../../../../frontend/cli/commands/data/rollup.ts');
+const require = createRequire(import.meta.url);
+
+const { commandIntradayRollup, listDeepFiveMinSymbols, rollupFromBase, rollupTargetsAboveBase } = require('../../../../../frontend/cli/commands/data/data_rollup.ts');
 const { writeTsIndex, readTsIndex } = require('../../../../../backend/data/storage/ts_index_storage.ts');
 
 type AnyRecord = Record<string, any>;

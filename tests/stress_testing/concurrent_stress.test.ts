@@ -1,8 +1,11 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const test = require('node:test');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+
+const require = createRequire(import.meta.url);
 const {
   acquireFileLockSync,
   releaseFileLockSync,
@@ -83,8 +86,11 @@ test('stress-test: rapid TS index append and read under burst workload', () => {
 
 test('stress-test: concurrent CLI commands and native calculations execute deterministically', async () => {
   const { spawnSync } = await import('node:child_process');
-  const nativeBinary = path.resolve('builds/native/finance-indicators');
-  const sovereignBinary = path.resolve('builds/native/sovereign_wealth');
+  const { findBackendBinary } = require('../../backend/services/runtime/paths.ts') as {
+    findBackendBinary: () => string | null;
+  };
+  const sovereignBinary = findBackendBinary() || path.resolve('build/core/sovereign_wealth');
+  assert.ok(fs.existsSync(sovereignBinary), `Native binary not found at ${sovereignBinary}`);
 
   const concurrency = 12;
   const promises = [];
@@ -92,14 +98,21 @@ test('stress-test: concurrent CLI commands and native calculations execute deter
   for (let i = 0; i < concurrency; i++) {
     promises.push(
       new Promise<{ index: number; ok: boolean }>((resolve) => {
-        // Alternating native tasks
+        // Alternating native subcommands against the built C++ core binary.
         if (i % 2 === 0) {
-          const res = spawnSync(nativeBinary, ['sma', '3', '10', '20', '30', '40', '50'], { encoding: 'utf8' });
-          if (res.status === 0 && res.stdout.includes('[null,null,20,30,40]')) {
-            resolve({ index: i, ok: true });
-          } else {
-            resolve({ index: i, ok: false });
+          const res = spawnSync(
+            sovereignBinary,
+            ['risk', 'check', '--notional', '1000', '--equity', '5000', '--drawdown', '0.05', '--json'],
+            { encoding: 'utf8' },
+          );
+          if (res.status === 0) {
+            const payload = JSON.parse(res.stdout) as { type?: string; approved?: boolean; halt_trading?: boolean };
+            if (payload.type === 'risk_decision' && payload.approved === true && payload.halt_trading === false) {
+              resolve({ index: i, ok: true });
+              return;
+            }
           }
+          resolve({ index: i, ok: false });
         } else {
           const res = spawnSync(
             sovereignBinary,

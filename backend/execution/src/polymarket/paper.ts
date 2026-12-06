@@ -26,7 +26,7 @@ const { resolveRuntimePolicy } = runtimePolicy;
 const { SIZING_MODES, normalizeSizingIntent } = positionSizing;
 
 const REPO_ROOT = typeof __dirname === 'string'
-  ? path.resolve(__dirname, '..', '..', '..')
+  ? path.resolve(__dirname, '..', '..', '..', '..')
   : process.cwd();
 export const DEFAULT_STORAGE_DIR = path.join(REPO_ROOT, 'storage', 'data', 'paper_trading');
 export const DEFAULT_PORTFOLIO = {
@@ -257,8 +257,15 @@ export function summarizePortfolio(portfolio: any): Record<string, any> {
   };
 }
 
+function resolvePaperStorageDir(explicitDir?: string): string {
+  return explicitDir || process.env.SOVEREIGN_POLYMARKET_PAPER_DIR || DEFAULT_STORAGE_DIR;
+}
+
 export async function runPolymarketPaperRun(options: any = {}): Promise<any> {
-  const storageDir = options.storageDir || DEFAULT_STORAGE_DIR;
+  // What: Environment-overridable paper trading storage directory resolution.
+  // Does: Honors explicit options.storageDir, then SOVEREIGN_POLYMARKET_PAPER_DIR, then REPO_ROOT/storage/data/paper_trading.
+  // Why: Without 4-level REPO_ROOT resolution and env var fallback, runs write inside backend/storage or ignore isolated staging/test dirs.
+  const storageDir = resolvePaperStorageDir(options.storageDir);
   const strategy = options.strategy || 'low_prob_dip';
   const virtualBalance = toNumber(options.virtualBalance, 100);
   const maxPositionUsd = toNumber(options.maxPositionUsd, 1);
@@ -499,10 +506,11 @@ export async function runPolymarketPaperRun(options: any = {}): Promise<any> {
   };
 }
 
-export async function checkAndCloseResolvedPositions(storageDir = DEFAULT_STORAGE_DIR): Promise<any> {
-  const migration = migrateLegacyPaperState(storageDir);
+export async function checkAndCloseResolvedPositions(storageDir?: string): Promise<any> {
+  const resolvedDir = resolvePaperStorageDir(storageDir);
+  const migration = migrateLegacyPaperState(resolvedDir);
   if (!migration.ok) return migration;
-  const portfolio = loadPortfolio(storageDir);
+  const portfolio = loadPortfolio(resolvedDir);
   if ((portfolio.positions || []).length === 0) return { ok: true, closed: [] };
 
   const now = new Date().toISOString();
@@ -556,7 +564,7 @@ export async function checkAndCloseResolvedPositions(storageDir = DEFAULT_STORAG
     const cashCredit = Number((pos.shares * tokenPrice).toFixed(6));
     portfolio.virtual_balance = Number((toNumber(portfolio.virtual_balance) + cashCredit).toFixed(6));
     portfolio.positions.splice(i, 1);
-    const settled = appendLedgerEvents(storageDir, [{
+    const settled = appendLedgerEvents(resolvedDir, [{
       event_type: 'position_settled',
       idempotency_key: `settlement:${pos.position_id || crypto
         .createHash('sha256')

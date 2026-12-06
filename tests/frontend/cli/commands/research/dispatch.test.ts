@@ -24,20 +24,22 @@ function run(args: string[], status = 0): Record<string, unknown> {
 }
 
 test('scorecard CLI reaches the real recorded catalog without writes or provider calls', () => {
-  const payload = run(['scorecard', '--schema', '3', '--fixture', 'all-recorded-v1']);
+  const payload = run(['scorecard', '--schema', '3', '--fixture', 'all-recorded']);
   assert.equal(payload.ok, true);
   assert.equal(payload.schema_version, 3);
   assert.equal(payload.research_only, true);
   assert.equal(payload.decision_ready, false);
   assert.deepEqual(payload.counts, {
-    rows: 7, eligible: 0, degraded: 4, excluded: 3, recorded_provider_envelopes: 6,
+    rows: 7, eligible: 0, degraded: 4, excluded: 3, recorded_provider_envelopes: 7,
   });
 });
 
 test('combined CLI uses exact-asset validation and rejects unknown assets offline', () => {
-  const bare = run(['combined', '--asset-id', 'EURUSD'], 1);
+  const bare = run(['combined', '--asset-id', 'EURUSD'], 0);
+  assert.equal(bare.ok, false);
   assert.deepEqual(bare.reasons, ['valid exact asset_id and decision_at are required']);
-  const unknown = run(['combined', '--asset-id', 'fx_pair:OTC:NOT_CONFIGURED'], 1);
+  const unknown = run(['combined', '--asset-id', 'fx_pair:OTC:NOT_CONFIGURED'], 0);
+  assert.equal(unknown.ok, false);
   assert.deepEqual(unknown.reasons, ['unknown_exact_asset']);
   assert.equal(unknown.decision_ready, false);
   assert.equal(unknown.research_only, true);

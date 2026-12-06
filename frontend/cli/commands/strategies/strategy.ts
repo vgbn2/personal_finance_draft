@@ -187,6 +187,41 @@ async function refreshSymbolCandles(symbol: string, timeframe: string, sortedTim
   }
 }
 
+// What: Numeric signal threshold resolver preserving zero overrides.
+// Does: Parses strategy.risk?.signal_threshold when defined and finite, defaulting to 0.65 only when missing, empty, or non-numeric.
+// Why: Without zero-safe parsing, `signal_threshold || 0.65` silently coerces an explicit 0 threshold into 0.65.
+function resolveSignalThreshold(risk?: { signal_threshold?: number | string | null } | null): number {
+  const raw = risk?.signal_threshold;
+  if (raw !== undefined && raw !== null && raw !== '') {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 0.65;
+}
+
+// What: Automation portfolio equity lookup helper.
+// Does: Queries balance with live and provider-paper context, throwing on live errors and falling back to $100,000 only in non-live failure cases.
+// Why: Ensures Alpaca paper runs size positions from real paper account equity while keeping offline dry runs resilient.
+async function fetchAutomationEquity(opts: {
+  isLive?: boolean;
+  providerPaper?: boolean;
+  broker?: string | null;
+  fetchBalanceFn?: (live?: boolean, broker?: string | null, opts?: { paperProvider?: boolean }) => Promise<Record<string, unknown>>;
+} = {}): Promise<number> {
+  const isLive = Boolean(opts.isLive);
+  const providerPaper = Boolean(opts.providerPaper);
+  const broker = opts.broker ?? null;
+  const balanceFetcher = opts.fetchBalanceFn || require('../trade/trade.ts').fetchBalance;
+  const balanceObj = await balanceFetcher(isLive, broker, { paperProvider: providerPaper }).catch((err: unknown) => {
+    if (isLive) {
+      throw new Error(`Critical: Failed to fetch balance in LIVE mode: ${errorMessage(err)}`);
+    }
+    console.warn(`\x1b[1;33m[WARNING]\x1b[0m Failed to fetch balance: ${errorMessage(err)}. Using $100,000 baseline.`);
+    return { EQUITY: 100000 };
+  });
+  return Number(balanceObj?.EQUITY ?? balanceObj?.USD ?? 100000);
+}
+
 function recordSubPositionTrade(
   tradeType: string,
   lastTrade: StrategyTradeSignal,
@@ -206,7 +241,7 @@ function recordSubPositionTrade(
         entryPrice: currentPrice,
         source: 'bot',
         timeframe: strategyTimeframe,
-        confidence: trust.score ? trust.score / 100 : Number(strategy.risk?.signal_threshold || 0.65),
+        confidence: trust.score ? trust.score / 100 : resolveSignalThreshold(strategy.risk),
         signature,
         submittedAt: new Date().toISOString(),
       });
@@ -334,7 +369,7 @@ async function executeOrderForTrade(params: {
     '--timeframe',
     strategyTimeframe,
     '--confidence',
-    String(trust.score ? trust.score / 100 : (strategy.risk?.signal_threshold || 0.65)),
+    String(trust.score ? trust.score / 100 : resolveSignalThreshold(strategy.risk)),
     '--source',
     'bot',
     ...(providerPaper && broker !== 'mt5' ? ['--json'] : []),
@@ -878,14 +913,12 @@ async function runAutomationPass(args: string[], strategiesOverride: StrategyRec
 
    
     console.log(`[AUTOMATION] Fetching portfolio balance for dynamic sizing...`);
-    const balanceObj = await fetchBalance(isLive, broker).catch((err: unknown) => {
-        if (isLive) {
-            throw new Error(`Critical: Failed to fetch balance in LIVE mode: ${errorMessage(err)}`);
-        }
-        console.warn(`\x1b[1;33m[WARNING]\x1b[0m Failed to fetch balance: ${errorMessage(err)}. Using $100,000 baseline.`);
-        return { EQUITY: 100000 };
+    const totalEquity = await fetchAutomationEquity({
+        isLive,
+        providerPaper,
+        broker,
+        fetchBalanceFn: fetchBalance,
     });
-    const totalEquity = balanceObj.EQUITY || balanceObj.USD || 100000;
     console.log(`[AUTOMATION] Total Equity: $${formatHumanNumber(totalEquity)}`);
 
     const verifyGatewayMode = hasFlag(args, '--verify-gateway');
@@ -898,7 +931,7 @@ async function runAutomationPass(args: string[], strategiesOverride: StrategyRec
         const strategyTimeframe = resolveStrategyTimeframe(strategy, args);
         const thresholdToUse = verifyGatewayMode
             ? String(probeConfidence)
-            : String(strategy.risk?.signal_threshold || 0.65);
+            : String(resolveSignalThreshold(strategy.risk));
 
         const report = await obtainStrategyReport(strategy, strategyTimeframe, thresholdToUse, universeArgs);
         // Yield event loop between strategy signal passes to prevent CPU starvation
@@ -1044,7 +1077,7 @@ async function runAutomationPass(args: string[], strategiesOverride: StrategyRec
                 const signature = generateOrderSignature({
                     strategyId: strategy.name,
                     timeframe: strategyTimeframe,
-                    confidence: trust.score ? trust.score / 100 : Number(strategy.risk?.signal_threshold || 0.65),
+                    confidence: trust.score ? trust.score / 100 : resolveSignalThreshold(strategy.risk),
                     source: 'bot',
                     symbol: lastTrade.symbol
                 });
@@ -1469,5 +1502,5 @@ async function commandPropFirmMenu(args: string[]): Promise<number> {
 }
 
 module.exports = {
-  slugifyStrategyName, get_Current_Universe_Symbols, buildStrategyPlan, getStrategyRegistryPath, getStrategyDirectory, readStrategyRegistry, listStrategyFiles, strategySectionPresent, inspectStrategyFile, isLiveEligibleStrategy, selectAutomationStrategies, syncStrategyRegistry, strategyRegistryReport, registeredStrategyOptions, writeStrategyRegistry, interactiveStrategyWizard, commandPropFirmProfiles, commandStrategy, commandStrategyMenu, commandPropFirmMenu, runAutomatedStrategies, runAutomationPass, buildAutomationTrustDecision, buildStrategySizingDecision, deriveLiveStrategySignal, maybeRecordAlpacaPaperEntry, executeOrderForTrade
+  slugifyStrategyName, get_Current_Universe_Symbols, buildStrategyPlan, getStrategyRegistryPath, getStrategyDirectory, readStrategyRegistry, listStrategyFiles, strategySectionPresent, inspectStrategyFile, isLiveEligibleStrategy, selectAutomationStrategies, syncStrategyRegistry, strategyRegistryReport, registeredStrategyOptions, writeStrategyRegistry, interactiveStrategyWizard, commandPropFirmProfiles, commandStrategy, commandStrategyMenu, commandPropFirmMenu, runAutomatedStrategies, runAutomationPass, buildAutomationTrustDecision, buildStrategySizingDecision, deriveLiveStrategySignal, maybeRecordAlpacaPaperEntry, executeOrderForTrade, resolveSignalThreshold, fetchAutomationEquity
 };

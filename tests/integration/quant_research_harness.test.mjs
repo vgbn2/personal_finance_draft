@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { parseArgs, runHarness } = require('../../backend/scripts/ops/quant_research_harness.ts');
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const HARNESS_PATH = join(REPO_ROOT, 'backend/scripts/ops/quant_research_harness.ts');
+const { parseArgs, runHarness } = require(HARNESS_PATH);
 
 test('quant_research_harness evaluates one cycle and appends one verified JSONL record', async (t) => {
   const dir = mkdtempSync('/dev/shm/sovereign-quant-harness-');
@@ -37,7 +40,11 @@ test('quant_research_harness parses --asset-class/--category/--all-markets/--eng
 });
 
 test('quant_research_harness --help exits 0 and dry-run --universe resolves symbols', async (t) => {
-  const helpOut = execFileSync(process.execPath, ['backend/scripts/ops/quant_research_harness.ts', '--help'], {
+  // What: Pin harness CLI invocation to REPO_ROOT and absolute HARNESS_PATH.
+  // Does: Resolves quant_research_harness.ts from REPO_ROOT and passes cwd: REPO_ROOT to execFileSync.
+  // Why: Prevents MODULE_NOT_FOUND when node --test is launched from a directory other than repository root.
+  const helpOut = execFileSync(process.execPath, [HARNESS_PATH, '--help'], {
+    cwd: REPO_ROOT,
     encoding: 'utf8',
   });
   assert.match(helpOut, /Usage:/);

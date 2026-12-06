@@ -1,7 +1,14 @@
 
 import { createRequire as __createRequire } from 'node:module';
 const require = __createRequire(import.meta.url);
-const { fetchJson } = require('../common.ts') as import('../common.ts').CommonModule;
+
+// What: Dynamic lookup wrapper around `../common.ts`'s `fetchJson` export.
+// Does: Resolves `common.ts` via `require` at call time instead of caching a top-level destructured reference.
+// Why: Prevents ESM module caching from freezing the first test's `require.cache` stub or test override across subsequent test cases.
+function callFetchJson<T = any>(url: string | URL, options?: RequestInit): Promise<T> {
+  const { fetchJson } = require('../common.ts') as import('../common.ts').CommonModule;
+  return fetchJson<T>(url, options);
+}
 
 const BASE_URL = 'https://api.twelvedata.com/time_series';
 
@@ -202,7 +209,7 @@ async function fetchTwelveDataBaseCandles(
   url.searchParams.set('start_date', start.toISOString());
   url.searchParams.set('end_date', end.toISOString());
 
-  const response = await fetchJson<TwelveApiResponse>(url.toString());
+  const response = await callFetchJson<TwelveApiResponse>(url.toString());
   return parseRows(response, family, symbol, timeframe, 'twelve');
 }
 

@@ -19,14 +19,18 @@ test('full universe retains first grid identity, source symbol deduplication, an
         outDir: path.join(stage, 'builds', 'ts'),
         typeRoots: [path.join(root, 'node_modules', '@types')],
       },
-      include: [path.join(root, 'frontend', 'cli', 'lib', 'utils.ts')],
     }));
     const build = spawnSync(process.execPath, [path.join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', config], {
-      cwd: root, encoding: 'utf8', timeout: 30_000,
+      cwd: root, encoding: 'utf8', timeout: 60_000,
     });
     assert.ifError(build.error);
     assert.equal(build.status, 0, build.stdout + build.stderr);
-    fs.writeFileSync(path.join(stage, 'package.json'), JSON.stringify({ type: 'module' }));
+    fs.writeFileSync(path.join(stage, 'package.json'), JSON.stringify({ type: 'commonjs' }));
+    for (const dir of ['api', 'data', 'execution', 'mcp', 'research', 'services']) {
+      const targetDir = path.join(stage, 'builds', 'ts', 'backend', dir);
+      fs.mkdirSync(targetDir, { recursive: true });
+      fs.copyFileSync(path.join(root, 'backend', dir, 'package.json'), path.join(targetDir, 'package.json'));
+    }
     const markets = path.join(stage, 'configs', 'markets');
     fs.mkdirSync(markets, { recursive: true });
     fs.writeFileSync(path.join(markets, 'data_sources.yaml'), [

@@ -158,6 +158,15 @@ function isRichTerminal(): boolean {
   return Boolean(process.stdout.isTTY && !process.env.CI);
 }
 
+// What: Strict live-confirmation interactivity predicate.
+// Does: Requires live TTY on both stdin and stdout without CI, SOVEREIGN_NONINTERACTIVE, or --json, ignoring SOVEREIGN_FORCE_TUI.
+// Why: Prevents live trade confirmation prompts from hanging on piped stdin or JSON invocations under SOVEREIGN_FORCE_TUI.
+function isInteractiveLiveTerminal(args: readonly unknown[] = []): boolean {
+  const hasJson = Array.isArray(args) && args.map((v) => String(v)).includes('--json');
+  if (hasJson || isNonInteractive() || process.env.CI) return false;
+  return Boolean(process.stdin.isTTY && process.stdout.isTTY);
+}
+
 function isNonInteractive(): boolean {
   return process.env.SOVEREIGN_NONINTERACTIVE === 'true';
 }
@@ -951,6 +960,7 @@ module.exports = {
   setAuthEmail,
   setStatusLine,
   isRichTerminal,
+  isInteractiveLiveTerminal,
   renderSigmaSparkline,
   renderCorrelationHeatmap,
   _test: {

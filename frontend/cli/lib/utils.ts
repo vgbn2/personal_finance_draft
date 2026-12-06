@@ -1,6 +1,12 @@
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+// What: Emitted-JS `.ts` -> `.js` CommonJS require resolver hook for standalone utility imports.
+// Does: Loads `./emitted_ts_resolve` when `utils.js` is imported directly without passing through `main.js`.
+// Why: Emitted `builds/ts/frontend/cli/lib/utils.js` and its dependencies contain CJS `require('./...ts')` calls that fail unless `.ts` requests fall back to `.js`.
+if (typeof __filename === 'string' && __filename.endsWith('.js')) {
+  require('./emitted_ts_resolve');
+}
 const A = require('./ansi.ts');
 
 const {
@@ -9,7 +15,8 @@ const {
   promptSelect,
   promptText,
   promptConfirm,
-  isRichTerminal
+  isRichTerminal,
+  isInteractiveLiveTerminal
 } = require('../../tui/index.ts');
 const { resolveSymbols } = require('../../../backend/data/ingestion/symbols/symbol_resolver.ts');
 const {
@@ -563,7 +570,7 @@ module.exports = {
   BACKEND_CANDIDATES, HELP_TOPICS,
   usage, helpText, pageText, optionValue, hasFlag, stripFlagValue, printPayload, shouldAnimate, withLoadingAnimation, currentPhaseLabel,
   formatHumanNumber, formatHumanPayload, renderHumanValue, safeReadJson, labelState, numericOption,
-  runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, isRichTerminal,
+  runInteractiveMenu, handleIntersection, promptSelect, promptText, promptConfirm, isRichTerminal, isInteractiveLiveTerminal,
   buildStatusLine,
   get_Current_Universe_Symbols, get_Full_Universe_Symbols, resolveSymbols, logger,
   promptMultiSelect: require('../../tui/engine/engine.ts').promptMultiSelect

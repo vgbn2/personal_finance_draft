@@ -325,6 +325,10 @@ export class ExecutionGateway {
     return order?.broker === 'alpaca' || this.adapter instanceof AlpacaAdapter;
   }
 
+  private isSimulation(): boolean {
+    return this.adapter instanceof SimulationAdapter;
+  }
+
   async authenticatedAccountNamespaceForRead(): Promise<string> {
     if (!this.adapter.getAccountNamespace) {
       throw new Error('Authenticated account namespace is unavailable');
@@ -362,9 +366,10 @@ export class ExecutionGateway {
 
     let riskContext: RiskContext;
     try {
-      // Provider-paper execution is non-live and must not require live-only
-      // drawdown state, while still running the native risk-engine check.
-      riskContext = await buildRiskContext(order, this.adapter, this.dryRun || Boolean(order.providerPaper));
+      // What: Non-live risk context flag for dry-run, provider-paper, and simulation adapters.
+      // Does: Signals buildRiskContext to skip live-only CURRENT_PORTFOLIO_DRAWDOWN requirements when no real-money adapter executes.
+      // Why: Without this.isSimulation(), dryRun:false paper runs on SimulationAdapter abort on missing live drawdown env state.
+      riskContext = await buildRiskContext(order, this.adapter, this.dryRun || Boolean(order.providerPaper) || this.isSimulation());
     } catch (error: any) {
       console.error(`[RISK] Rejection: ${error.message}`);
       order.error = error.message;
@@ -435,10 +440,11 @@ export class ExecutionGateway {
           order.filledQty = receipt.filledQty;
           order.filledAvgPrice = receipt.filledAvgPrice;
           if (receipt.status === 'filled') order.status = OrderStatus.FILLED;
-        } else try {
-          // Other brokers retain their existing contract until their receipts are qualified.
-          if (order.side === 'buy') {
-            subLedger.recordSubPositionEntry({
+        } else if (!this.isSimulation()) {
+          try {
+            // Other live brokers retain their existing contract until their receipts are qualified.
+            if (order.side === 'buy') {
+              subLedger.recordSubPositionEntry({
               symbol: order.instrumentId,
               strategyId: order.strategyId || order.strategy || 'manual',
               quantity: order.quantity,
@@ -458,8 +464,9 @@ export class ExecutionGateway {
               { exitPrice: order.price || 0 }
             );
           }
-        } catch (ledgerErr) {
-          console.warn(`[LEDGER-SYNC] Warning: Could not record sub-position in ledger:`, ledgerErr);
+          } catch (ledgerErr) {
+            console.warn(`[LEDGER-SYNC] Warning: Could not record sub-position in ledger:`, ledgerErr);
+          }
         }
 
         await this.persistence.logOrder(order, order.providerPaper ? 'alpaca_paper' : 'alpaca', {

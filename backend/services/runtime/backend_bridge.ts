@@ -125,7 +125,9 @@ function classifyGatewayEnvironmentSurface(args: readonly unknown[] = []): Gatew
   if (!command) throw environmentClassificationError(command);
   if (command === '--help' || command === '-h' || normalized.includes('--demo')) return 'gateway_public';
   if (command === 'aggregate_portfolio' || command === 'positions' || command === 'order') return 'gateway_account';
-  if (command === 'balance') return normalized.includes('--live') ? 'gateway_account' : 'gateway_public';
+  if (command === 'balance') {
+    return (normalized.includes('--live') || normalized.includes('--paper-provider')) ? 'gateway_account' : 'gateway_public';
+  }
   if (command === 'buy' || command === 'sell' || command === 'bot' || command === 'process') return 'execution';
   if (command !== 'polymarket') throw environmentClassificationError(command);
 
@@ -142,7 +144,7 @@ function classifyMcpCliCapability(args: readonly unknown[] = []): McpCliCapabili
   if (command === 'auto-trade') return 'execution';
   if (command === 'trade') {
     const action = normalized[1] ?? '';
-    if (action === 'aggregate_portfolio' || (action === 'balance' && normalized.includes('--live'))) {
+    if (action === 'aggregate_portfolio' || (action === 'balance' && (normalized.includes('--live') || normalized.includes('--paper-provider')))) {
       return 'account_read';
     }
     if (normalized.includes('--live')) return 'execution';
@@ -283,6 +285,24 @@ function buildTradeGatewayLaunch(
   const sourceEnvironment = options.environment ?? process.env;
   const gatewaySourceEnvironment: NodeJS.ProcessEnv = { ...sourceEnvironment };
   delete gatewaySourceEnvironment.SOVEREIGN_TRADE_PIN;
+  // What: Paper-scoped live credential scrubber in trade gateway launcher.
+  // Does: Removes Alpaca Live and Polymarket signing keys from gatewaySourceEnvironment for --paper-provider and polymarket paper-run commands when --live is absent.
+  // Why: Without scrubbing live keys, shared gateway_account surfaces under developer/all-in-one profiles expose real-money credentials to non-live paper invocations.
+  const isNonLivePaperInvocation = !args.includes('--live')
+    && (args.includes('--paper-provider') || (String(args[0] ?? '').toLowerCase() === 'polymarket' && String(args[1] ?? '').toLowerCase() === 'paper-run'));
+  if (isNonLivePaperInvocation) {
+    for (const liveKey of [
+      'ALPACA_LIVE_API_KEY',
+      'ALPACA_LIVE_SECRET_KEY',
+      'ALPACA_LIVE_BASE_URL',
+      'POLYMARKET_PRIVATE_KEY',
+      'POLYMARKET_API_KEY',
+      'POLYMARKET_API_SECRET',
+      'POLYMARKET_API_PASSPHRASE',
+    ]) {
+      delete gatewaySourceEnvironment[liveKey];
+    }
+  }
   const nodeOptions = sourceEnvironment.NODE_OPTIONS ?? '';
   const gatewayNodeOptions = nodeOptions.includes('--no-deprecation')
     ? nodeOptions

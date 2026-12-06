@@ -14,7 +14,7 @@ test('development utilities expose safe paths and fixture categories', () => {
   assert.equal(categoryFor('quote_router_sample.json'), 'ingestion_and_quotes');
   assert.equal(categoryFor('model_comparison_output.json'), 'ml_and_backtest');
   assert.equal(categoryFor('other_visibility.json'), 'misc');
-  assert.equal(FIXTURE_PATH.endsWith(path.join('scripts', 'test', 'fixtures', 'real_bars_btc.json')), true);
+  assert.equal(FIXTURE_PATH.endsWith(path.join('tests', 'fixtures', 'real_bars_btc.json')), true);
 });
 
 test('parallel backfill probe supports dependency injection for offline evidence', async () => {
@@ -69,7 +69,7 @@ test('loading animation helper renders and clears without waiting for TTY output
   const result = await withLoadingAnimation(
     'Running backtest',
     async () => {
-      await new Promise((resolve) => setTimeout(resolve, 15));
+      await new Promise((resolve) => setTimeout(resolve, 40));
       return 42;
     },
     [],

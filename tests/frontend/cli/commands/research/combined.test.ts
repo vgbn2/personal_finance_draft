@@ -1,5 +1,8 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+
+const require = createRequire(import.meta.url);
 const { composeCombinedExactAsset } = require('../../../../../backend/research/analytics/analysis/services/combined_exact_asset.ts');
 const {
   buildCachedCombinedResearch,

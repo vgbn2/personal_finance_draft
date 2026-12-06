@@ -32,11 +32,15 @@ test('backend api entry point loads without broken requires', () => {
   assert.equal(result.status, 0, `backend/api/app.ts failed to load:\n${result.stderr}`);
 });
 
-test('#shared/* subpath imports resolve correctly', () => {
+test('legacy #shared/* subpath imports fail closed after domain split', () => {
   const result = spawnSync(process.execPath, ['-e', `
-    require('#shared/market_validation');
-    require('#shared/indicators');
-    require('#shared/backtest');
+    const assert = require('node:assert/strict');
+    for (const legacy of ['#shared/market_validation', '#shared/indicators', '#shared/backtest']) {
+      assert.throws(() => require(legacy), { code: 'ERR_PACKAGE_IMPORT_NOT_DEFINED' });
+    }
+    require('./backend/research/contracts/analysis/validation.ts');
+    require('./backend/research/analytics/indicators/indicators.ts');
+    require('./backend/research/backtest/backtest.ts');
   `], { cwd: REPO_ROOT, encoding: 'utf8' });
-  assert.equal(result.status, 0, `#shared/* imports failed:\n${result.stderr}`);
+  assert.equal(result.status, 0, `domain module loading check failed:\n${result.stderr}`);
 });

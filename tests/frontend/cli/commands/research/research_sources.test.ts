@@ -1,5 +1,8 @@
-const assert = require('node:assert/strict');
-const test = require('node:test');
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+
+const require = createRequire(import.meta.url);
 const {
   candlesToSources,
   loadSampleSources,
@@ -81,21 +84,20 @@ test('provider log filter always restores global console methods', async () => {
 test('CLI source-loader compatibility namespace does not expose backend-only operations', async () => {
   const loader = require('../../../../../frontend/cli/commands/research/research_sources.ts');
   assert.equal(Object.hasOwn(loader, 'loadHistoricalMarketSources'), false);
-  assert.equal(typeof backendBackfill.loadHistoricalMarketSources, 'function');
+  assert.equal(Object.hasOwn(loader, 'fetchPaginated'), false);
+  assert.equal(Object.hasOwn(loader, 'fetchParallelBackfill'), false);
+  assert.equal(typeof backendBackfill.fetchPaginated, 'function');
+  assert.equal(typeof backendBackfill.fetchParallelBackfill, 'function');
 });
 
-test('candlesToSources reference identity matches backend export', () => {
-  assert.equal(
-    candlesToSources,
-    backendBackfill.candlesToSources,
-  );
-});
-
-test('recordBackfillSummary reference identity matches backend export', () => {
-  assert.equal(
-    recordBackfillSummary,
-    backendBackfill.recordBackfillSummary,
-  );
+test('candlesToSources and recordBackfillSummary are canonical CLI research source helpers', () => {
+  const loader = require('../../../../../frontend/cli/commands/research/research_sources.ts');
+  assert.equal(typeof candlesToSources, 'function');
+  assert.equal(typeof recordBackfillSummary, 'function');
+  assert.equal(loader.candlesToSources, candlesToSources);
+  assert.equal(loader.recordBackfillSummary, recordBackfillSummary);
+  assert.equal(backendBackfill.candlesToSources, undefined);
+  assert.equal(backendBackfill.recordBackfillSummary, undefined);
 });
 
 test('recordBackfillSummary handles null and undefined candle arrays without modifying summaries', () => {

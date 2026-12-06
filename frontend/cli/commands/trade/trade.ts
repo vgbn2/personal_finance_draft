@@ -15,6 +15,7 @@ const {
   promptText,
   promptConfirm,
   isRichTerminal,
+  isInteractiveLiveTerminal,
   currentPhaseLabel,
   hasFlag,
   optionValue,
@@ -88,8 +89,23 @@ function tradeDeskText() {
 /**
  * Fetches the current portfolio balance from the gateway.
  */
-async function fetchBalance(live = false, broker: string | null = null) {
-  const payload = runGatewayCommand(['balance', ...(live ? ['--live'] : []), ...(broker ? ['--broker', broker] : []), '--json']);
+// What: Portfolio balance query wrapper supporting live, provider-paper, and demo gateway modes.
+// Does: Translates live/paperProvider flags into gateway arguments so provider-paper queries fetch real Alpaca Paper equity instead of demo $100k defaults.
+// Why: Without forwarding --paper-provider, balance queries hit demo fallback fixtures and size automated paper orders against dummy equity.
+async function fetchBalance(
+  live = false,
+  broker: string | null = null,
+  paperOrOpts: boolean | { paperProvider?: boolean; runGatewayCommandFn?: typeof runGatewayCommand } = false,
+) {
+  const paperProvider = typeof paperOrOpts === 'boolean' ? paperOrOpts : Boolean(paperOrOpts?.paperProvider);
+  const gatewayRunner = (typeof paperOrOpts === 'object' && paperOrOpts?.runGatewayCommandFn) || runGatewayCommand;
+  const payload = gatewayRunner([
+    'balance',
+    ...(live ? ['--live'] : []),
+    ...(paperProvider && !live ? ['--paper-provider'] : []),
+    ...(broker ? ['--broker', broker] : []),
+    '--json',
+  ]);
   if (!payload.ok) {
     throw new Error(payload.error || 'Failed to fetch balance');
   }
@@ -324,7 +340,7 @@ async function authorizeLiveTradePin(args: string[]) {
   const expectedPin = process.env.SOVEREIGN_TRADE_PIN;
   const providedPin = optionValue(args, '--pin', null);
   if (!expectedPin) {
-    if (isRichTerminal()) {
+    if (isInteractiveLiveTerminal(args)) {
       console.warn(`${A.B_YELLOW}[WARNING] SOVEREIGN_TRADE_PIN not set. LIVE trade proceeding without MFA gate.${A.RESET}`);
       const finalProceed = await promptConfirm('Confirm LIVE execution WITHOUT PIN?');
       return finalProceed ? null : 0;
@@ -335,12 +351,12 @@ async function authorizeLiveTradePin(args: string[]) {
   }
 
   let inputPin = providedPin;
-  if (!inputPin && isRichTerminal()) {
+  if (!inputPin && isInteractiveLiveTerminal(args)) {
     inputPin = await promptText('Enter Trade PIN to confirm LIVE execution:', '');
   }
   if (!verifyPin(inputPin, expectedPin)) {
     console.error(`${A.B_RED}[ERROR] Invalid or missing Trade PIN. LIVE execution blocked.${A.RESET}`);
-    if (!isRichTerminal() && !providedPin) {
+    if (!isInteractiveLiveTerminal(args) && !providedPin) {
       console.error(`${A.GRAY}(Tip: For automated execution, set SOVEREIGN_TRADE_PIN and pass --pin <val> or ensure the environment is trusted.)${A.RESET}`);
     }
     return 1;
@@ -373,7 +389,7 @@ async function commandTrade(args: string[], options: { receipt?: boolean } = {})
 
   if (subcommand === 'balance' && hasFlag(args, '--json')) {
       try {
-          const balance = await fetchBalance(hasFlag(args, '--live'), optionValue(args, '--broker', null));
+          const balance = await fetchBalance(hasFlag(args, '--live'), optionValue(args, '--broker', null), hasFlag(args, '--paper-provider'));
           console.log(JSON.stringify(balance, null, 2));
           return 0;
       } catch (err) {
@@ -580,6 +596,7 @@ module.exports = {
   polymarketHistoryPayload,
   commandTrade,
   inspectMt5Setup,
+  authorizeLiveTradePin,
   fetchBalance,
   fetchAggregatePortfolio,
   fetchPolymarketOrderbookSnapshot,

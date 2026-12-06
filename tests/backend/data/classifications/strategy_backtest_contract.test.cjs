@@ -4,14 +4,15 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
-const { renderEquityCurveChart } = require('../../../../backend/research/backtest/backtest.ts');
-const { validateSnapshot } = require('../../../../backend/research/contracts/analysis/validation.ts');
+const { renderEquityCurveChart, rollingWalkForward, runBacktest } = require('../../../../backend/research/backtest/backtest.ts');
+const { calculateRollingFeatureFrame } = require('../../../../backend/research/analytics/indicators/indicators.ts');
+const { readSnapshot, validateSnapshot } = require('../../../../backend/research/contracts/analysis/validation.ts');
 const { STRATEGY_GRADE_INDEX_PATH } = require('../../../../backend/research/strategies/registry.ts');
 
 const REPO_ROOT = path.join(__dirname, '..', '..', '..', '..');
-const CLI = path.join(REPO_ROOT, 'frontend', 'cli', 'sovereign_cli.js');
+const CLI = path.join(REPO_ROOT, 'frontend', 'cli', 'main.ts');
 const { buildStrategyPlan, inspectStrategyFile } = require('../../../../frontend/cli/commands/strategies/strategy.ts');
-const { buildOptimizationGrid } = require('../../../../frontend/cli/commands/research');
+const { buildOptimizationGrid, historicalWindowFromArgs } = require('../../../../frontend/cli/commands/research/research.ts');
 
 test('market validation rejects impossible crypto history and lower-timeframe synthetic bars', () => {
   const { report, usableSources } = validateSnapshot({
@@ -69,8 +70,9 @@ test('market validation rejects impossible crypto history and lower-timeframe sy
   assert.ok(report.issues.some((issue) => issue.code === 'synthetic_lower_timeframe'));
 });
 
-test('cache-clean quarantines rejected cache records and keeps usable history', () => {
+test('cache-clean quarantines rejected cache records and keeps usable history', (t) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-cache-clean-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
   const cryptoDir = path.join(tempRoot, 'crypto');
   fs.mkdirSync(cryptoDir, { recursive: true });
   const historyPath = path.join(cryptoDir, 'backtest_history.json');
@@ -140,7 +142,7 @@ test('TUI manifest exposes registered strategies as select options', () => {
   const options = getRegisteredStrategies();
 
   assert.ok(options.length >= 1);
-  assert.ok(options.some((option) => option.value === 'config/strategies/mean_reversion.yaml'));
+  assert.ok(options.some((option) => option.value === 'configs/strategies/curated/mean_reversion.yaml'));
 });
 
 test('TUI backtest exposes a history window field for longer runs', () => {
@@ -158,7 +160,7 @@ test('backtest uses strategy YAML defaults unless CLI flags override them', () =
     CLI,
     'bt',
     '--strategy',
-    'config/strategies/mean_reversion.yaml',
+    'configs/strategies/curated/mean_reversion.yaml',
     '--allow-degraded',
     '--json',
   ], {
@@ -170,7 +172,7 @@ test('backtest uses strategy YAML defaults unless CLI flags override them', () =
   const payload = JSON.parse(result.stdout);
 
   assert.equal(payload.strategy, 'mean_reversion');
-  assert.equal(payload.strategy_source, 'config/strategies/mean_reversion.yaml');
+  assert.equal(payload.strategy_source, 'configs/strategies/curated/mean_reversion.yaml');
   assert.equal(payload.strategy_family, 'mean_reversion');
   assert.equal(payload.strategy_lane, 'single_asset');
   assert.equal(payload.strategy_role, 'strategy');
@@ -179,7 +181,7 @@ test('backtest uses strategy YAML defaults unless CLI flags override them', () =
   assert.equal(payload.threshold, 0.65);
 
   const gradeIndex = JSON.parse(fs.readFileSync(STRATEGY_GRADE_INDEX_PATH, 'utf8'));
-  const gradeRecord = gradeIndex.strategies['config/strategies/mean_reversion.yaml'];
+  const gradeRecord = gradeIndex.strategies['configs/strategies/curated/mean_reversion.yaml'];
   assert.ok(gradeRecord, 'expected backtest grade index entry for mean_reversion');
   assert.equal(gradeRecord.family, 'mean_reversion');
   assert.equal(gradeRecord.lane, 'single_asset');
@@ -192,7 +194,7 @@ test('backtest uses strategy YAML defaults unless CLI flags override them', () =
     CLI,
     'bt',
     '--strategy',
-    'config/strategies/mean_reversion.yaml',
+    'configs/strategies/curated/mean_reversion.yaml',
     '--symbol',
     'SPY',
     '--threshold',
@@ -219,17 +221,29 @@ test('backtest uses strategy YAML defaults unless CLI flags override them', () =
   assert.ok(payload.prop_firm_suitability && typeof payload.prop_firm_suitability.score === 'number');
 });
 
-test('strategy files expose indicator presets and optimize respects disabled indicator dimensions', () => {
-  const strategy = inspectStrategyFile('config/strategies/trend_following.yaml');
+test('strategy files expose indicator presets and optimize respects disabled indicator dimensions', (t) => {
+  const strategy = inspectStrategyFile('configs/strategies/curated/mean_reversion.yaml');
 
   assert.equal(strategy.ok, true);
-  assert.equal(strategy.family, 'ml');
+  assert.equal(strategy.family, 'mean_reversion');
   assert.equal(strategy.lane, 'single_asset');
   assert.equal(strategy.role, 'strategy');
   assert.equal(strategy.indicators.rsi, true);
-  assert.equal(strategy.indicator_periods.rsi, 7);
+  assert.equal(strategy.indicator_periods.rsi, 14);
 
-  const crossAssetStrategy = inspectStrategyFile('config/strategies/ml_multi_asset.yaml');
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-cross-asset-'));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+  const crossAssetPath = path.join(tempDir, 'ml_multi_asset.yaml');
+  fs.writeFileSync(crossAssetPath, buildStrategyPlan('ml_multi_asset', {
+    kind: 'ml',
+    family: 'ml',
+    lane: 'cross_asset',
+    role: 'portfolio_optimization',
+    universe: ['SPY', 'QQQ'],
+  }), 'utf8');
+
+  const crossAssetStrategy = inspectStrategyFile(crossAssetPath);
+  assert.equal(crossAssetStrategy.ok, true);
   assert.equal(crossAssetStrategy.family, 'ml');
   assert.equal(crossAssetStrategy.lane, 'cross_asset');
   assert.equal(crossAssetStrategy.role, 'portfolio_optimization');
@@ -260,7 +274,7 @@ test('strategy files expose indicator presets and optimize respects disabled ind
   assert.equal(new Set(grid.map((row) => row.rsi)).size, 3);
 });
 
-test('strategy generation and inspection preserve timeframe metadata', () => {
+test('strategy generation and inspection preserve timeframe metadata', (t) => {
   const payload = buildStrategyPlan('automation_timeframe_check', {
     kind: 'ml',
     timeframe: '15m',
@@ -278,6 +292,7 @@ test('strategy generation and inspection preserve timeframe metadata', () => {
   assert.match(payload, /^  features:\s*$/m);
 
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-strategy-'));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
   const tempPath = path.join(tempDir, 'automation_timeframe_check.yaml');
   fs.writeFileSync(tempPath, payload, 'utf8');
 
@@ -295,7 +310,7 @@ test('backtest human output renders as a sectioned terminal report', () => {
     CLI,
     'bt',
     '--strategy',
-    'config/strategies/trend_following.yaml',
+    'configs/strategies/curated/mean_reversion.yaml',
     '--sample',
     '--allow-degraded',
   ], {
@@ -309,7 +324,7 @@ test('backtest human output renders as a sectioned terminal report', () => {
   assert.match(result.stdout, /Backtest Metrics/);
   assert.match(result.stdout, /Risk/);
   assert.match(result.stdout, /Out Of Sample/);
-  assert.match(result.stdout, /Universe\s+SPY, QQQ/);
+  assert.match(result.stdout, /Universe\s+BTCUSDT, SPY/);
   assert.match(result.stdout, /Runtime\s+\d+ ms/);
   assert.match(result.stdout, /Annualized\s+\d/);
   assert.match(result.stdout, /Backtest Panel/);
@@ -333,7 +348,7 @@ test('backtest always uses live data and reports a live-mode note', () => {
     CLI,
     'bt',
     '--strategy',
-    'config/strategies/defensive_rotation.yaml',
+    'configs/strategies/fixtures/paper_dca_test.yaml',
     '--timeframe',
     '1h',
     '--allow-degraded',
@@ -363,7 +378,7 @@ test('sample backtest uses generated bars and ignores history window', () => {
     CLI,
     'bt',
     '--strategy',
-    'config/strategies/defensive_rotation.yaml',
+    'configs/strategies/fixtures/paper_dca_test.yaml',
     '--timeframe',
     '1h',
     '--days',
@@ -416,7 +431,6 @@ test('--days restricts the backtest window to the requested number of days', () 
   // The invariant: historicalWindowFromArgs(['--days', 'N']) returns a startTs
   // that is approximately N days before now, preventing regression of the Session 50
   // fix (bt --days 30 was using the full 9-year cache before).
-  const { historicalWindowFromArgs } = require('../../backend/cli/commands/research');
   const now = Math.floor(Date.now() / 1000);
 
   const window14 = historicalWindowFromArgs(['--days', '14']);
@@ -433,9 +447,6 @@ test('--days restricts the backtest window to the requested number of days', () 
 });
 
 test('live backtest includes rolling walk-forward result', () => {
-  const { rollingWalkForward, runBacktest } = require('../../shared/lib/backtest');
-  const { calculateRollingFeatureFrame } = require('../../shared/lib/indicators');
-
   const now = Date.now();
   const bars = [];
   for (let i = 0; i < 60; i += 1) {
@@ -458,9 +469,6 @@ test('live backtest includes rolling walk-forward result', () => {
 });
 
 test('monte carlo stress keeps retained paths sparse', () => {
-  const { runBacktest } = require('../../shared/lib/backtest');
-  const { calculateRollingFeatureFrame } = require('../../shared/lib/indicators');
-
   const now = Date.now();
   const bars = [];
   for (let i = 0; i < 160; i += 1) {
@@ -475,9 +483,9 @@ test('monte carlo stress keeps retained paths sparse', () => {
   assert.ok(result.metrics.monte_carlo.median_path.equity_curve.length <= 50);
 });
 
-test('snapshot reader can load one family from history directories', () => {
-  const { readSnapshot } = require('../../shared/lib/market_validation');
+test('snapshot reader can load one family from history directories', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-snapshot-family-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const cryptoDir = path.join(root, 'crypto');
   const equitiesDir = path.join(root, 'equities');
   fs.mkdirSync(cryptoDir, { recursive: true });

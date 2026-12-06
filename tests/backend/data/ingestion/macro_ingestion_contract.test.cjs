@@ -2,36 +2,29 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const fsPromises = require('node:fs/promises');
-const providersPath = require.resolve('../../../../backend/data/providers/common');
-const marketValidationPath = require.resolve('../../../../backend/research/contracts/analysis/validation');
-const supabasePath = require.resolve('../../shared/lib/supabase_admin');
+const { setFetchJsonForTest } = require('../../../../backend/data/providers/common.ts');
+const marketValidationPath = require.resolve('../../../../backend/research/contracts/analysis/validation.ts');
 const macroStorePath = require.resolve('../../../../backend/data/storage/macro_store.ts');
-const ingestPath = require.resolve('../../../../backend/scripts/data_ops/ingest_market_data');
+const fileLockPath = require.resolve('../../../../backend/services/runtime/file_lock.ts');
+const ingestPath = require.resolve('../../../../backend/scripts/data_ops/ingest_market_data/index.ts');
 
-function clearModule(modulePath) {
-  delete require.cache[modulePath];
-}
-
-function withStubbedIngestEnvironment(stubs, run) {
-  const originalProviders = require.cache[providersPath];
+async function withStubbedIngestEnvironment(t, fetchJsonImpl, run) {
   const originalValidation = require.cache[marketValidationPath];
-  const originalSupabase = require.cache[supabasePath];
   const originalMacroStore = require.cache[macroStorePath];
+  const originalFileLock = require.cache[fileLockPath];
   const originalWriteFile = fsPromises.writeFile;
   const originalMkdir = fsPromises.mkdir;
   const originalReadFile = fsPromises.readFile;
+  const prevFredApiKey = process.env.FRED_API_KEY;
 
-  const realProviders = require(providersPath);
+  t.after(() => {
+    setFetchJsonForTest(null);
+    if (prevFredApiKey === undefined) delete process.env.FRED_API_KEY;
+    else process.env.FRED_API_KEY = prevFredApiKey;
+  });
 
-  require.cache[providersPath] = {
-    id: providersPath,
-    filename: providersPath,
-    loaded: true,
-    exports: {
-      ...realProviders,
-      ...stubs.providers,
-    },
-  };
+  process.env.FRED_API_KEY = 'test-fred-key';
+  setFetchJsonForTest(fetchJsonImpl);
 
   require.cache[marketValidationPath] = {
     id: marketValidationPath,
@@ -39,6 +32,7 @@ function withStubbedIngestEnvironment(stubs, run) {
     loaded: true,
     exports: {
       readSnapshot: () => ({ sources: [] }),
+      readTsIndex: () => ({ sources: [] }),
       recordKey: (_record, index) => `record-${index}`,
       validateSnapshot: (snapshot) => ({
         report: {
@@ -50,21 +44,6 @@ function withStubbedIngestEnvironment(stubs, run) {
       mergeSnapshots: (_existing, snapshot) => snapshot,
       writePartitionedSnapshot: () => {},
       writeTsIndex: () => {},
-    },
-  };
-
-  require.cache[supabasePath] = {
-    id: supabasePath,
-    filename: supabasePath,
-    loaded: true,
-    exports: {
-      getAdminClient: () => ({
-        from: () => ({
-          select: () => ({
-            limit: () => ({ data: [], error: null })
-          })
-        })
-      }),
     },
   };
 
@@ -83,57 +62,46 @@ function withStubbedIngestEnvironment(stubs, run) {
     },
   };
 
+  require.cache[fileLockPath] = {
+    id: fileLockPath,
+    filename: fileLockPath,
+    loaded: true,
+    exports: {
+      withFileLockSync: () => {},
+    },
+  };
+
   fsPromises.mkdir = async () => {};
   fsPromises.writeFile = async () => {};
   fsPromises.readFile = originalReadFile;
 
-  clearModule(ingestPath);
-
   try {
-    return run(require(ingestPath));
+    return await run(require(ingestPath));
   } finally {
     fsPromises.writeFile = originalWriteFile;
     fsPromises.mkdir = originalMkdir;
     fsPromises.readFile = originalReadFile;
 
-    if (originalProviders) require.cache[providersPath] = originalProviders;
-    else clearModule(providersPath);
-
     if (originalValidation) require.cache[marketValidationPath] = originalValidation;
-    else clearModule(marketValidationPath);
-
-    if (originalSupabase) require.cache[supabasePath] = originalSupabase;
-    else clearModule(supabasePath);
+    else delete require.cache[marketValidationPath];
 
     if (originalMacroStore) require.cache[macroStorePath] = originalMacroStore;
-    else clearModule(macroStorePath);
+    else delete require.cache[macroStorePath];
 
-    clearModule(ingestPath);
+    if (originalFileLock) require.cache[fileLockPath] = originalFileLock;
+    else delete require.cache[fileLockPath];
   }
 }
 
-test('macro history ingest path returns canonical history rows through the full ingest entrypoint', async () => {
-  await withStubbedIngestEnvironment({
-    providers: {
-      fetchFredHistory: async (seriesId, days) => [
-        {
-          family: 'macro',
-          source: 'fred',
-          series_id: seriesId,
-          timestamp: '2026-05-01T00:00:00.000Z',
-          value: 2.5,
-          requested_days: days,
-        },
-        {
-          family: 'macro',
-          source: 'fred',
-          series_id: seriesId,
-          timestamp: '2026-05-08T00:00:00.000Z',
-          value: 2.75,
-          requested_days: days,
-        },
+test('macro history ingest path returns canonical history rows through the full ingest entrypoint', async (t) => {
+  await withStubbedIngestEnvironment(t, async (url) => {
+    assert.match(String(url), /api\.stlouisfed\.org\/fred\/series\/observations/);
+    return {
+      observations: [
+        { date: '2026-05-01', value: '2.5', realtime_start: '2026-05-01' },
+        { date: '2026-05-08', value: '2.75', realtime_start: '2026-05-08' },
       ],
-    },
+    };
   }, async ({ ingestMarketData }) => {
     const snapshot = await ingestMarketData({ family: 'macro', historyDays: 30 });
     const macroRows = snapshot.sources.filter((row) => row.family === 'macro');
@@ -155,21 +123,15 @@ test('macro history ingest path returns canonical history rows through the full 
   });
 });
 
-test('reserves history ingest path keeps country and metric context through the full ingest entrypoint', async () => {
-  await withStubbedIngestEnvironment({
-    providers: {
-      fetchWorldBankHistory: async (country, indicator, days) => [
-        {
-          family: 'reserves',
-          source: 'worldbank',
-          country_code: country,
-          indicator,
-          timestamp: '2025-01-01T00:00:00.000Z',
-          value: 1.5,
-          requested_days: days,
-        },
+test('reserves history ingest path keeps country and metric context through the full ingest entrypoint', async (t) => {
+  await withStubbedIngestEnvironment(t, async (url) => {
+    assert.match(String(url), /api\.worldbank\.org\/v2\/country\//);
+    return [
+      { page: 1 },
+      [
+        { date: '2025', value: 1.5 },
       ],
-    },
+    ];
   }, async ({ ingestMarketData }) => {
     const snapshot = await ingestMarketData({ family: 'reserves', historyDays: 3650 });
     const reserveRows = snapshot.sources.filter((row) => row.family === 'reserves');

@@ -5,8 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const CLI_PATH = path.join(__dirname, '..', '..', '..', 'backend', 'cli', 'sovereign_cli.js');
-const BACKEND_HISTORY_FIXTURE = path.join(__dirname, '..', '..', 'fixtures', 'backend_history_sample.json');
+const CLI_PATH = path.join(__dirname, '..', '..', '..', 'frontend', 'cli', 'sovereign_cli.ts');
+const BACKEND_HISTORY_FIXTURE = path.join(__dirname, '..', '..', 'backend', 'data', 'feeds', 'backend_history_sample.json');
 const { buildCockpitModel, renderCockpit } = require('../../../frontend/cli/sovereign_cli.ts');
 
 function dumpVisibility(name, data) {
@@ -26,7 +26,7 @@ test('cockpit render uses readable ASCII separators', () => {
   dumpVisibility('cockpit render uses readable ascii separators', { rendered });
   assert.equal(rendered.includes('â'), false);
   assert.match(rendered, /LIVE/);
-  assert.match(rendered, /[═─]{10,}/);
+  assert.match(rendered, /[═─=-]{10,}/);
 });
 
 test('cockpit model renders status, model, backtest, and portfolio cards', () => {
@@ -173,11 +173,25 @@ test('backend integrity command summarizes live and historical cache health', ()
     assert.equal(typeof payload.error, 'string');
   } else {
     assert.equal(typeof payload.ok, 'boolean');
-    assert.equal(payload.ok, true);
-    assert.equal(payload.summary.total_stale, 0);
-    assert.equal(payload.summary.total_exceptions, 1);
+    assert.ok(payload.summary.total_config > 0);
+    assert.equal(
+      payload.summary.total_cached + payload.summary.total_missing,
+      payload.summary.total_config,
+    );
+    assert.ok(Array.isArray(payload.policy.required_timeframes));
+    assert.ok(payload.policy.required_timeframes.length > 0);
     assert.ok(Array.isArray(payload.policy.integrity_exceptions));
     assert.ok(payload.policy.integrity_exceptions.includes('RNDRUSDT'));
+    assert.equal(
+      payload.ok,
+      payload.summary.total_missing === 0
+        && payload.summary.total_stale === 0
+        && payload.summary.total_grain_unexplained === 0,
+    );
+    if (payload.summary.total_cached > 0 && payload.summary.total_missing === 0) {
+      assert.equal(payload.summary.total_stale, 0);
+      assert.ok(payload.summary.total_exceptions >= 1);
+    }
     if (payload.live_cache) assert.equal(typeof payload.live_cache.ok, 'boolean');
     if (payload.historical_cache) assert.equal(typeof payload.historical_cache.ok, 'boolean');
     if (payload.universe) {

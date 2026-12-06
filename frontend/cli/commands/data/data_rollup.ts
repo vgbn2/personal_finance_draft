@@ -342,7 +342,10 @@ async function commandIntradayRollup(args: string[]): Promise<number> {
     errors: results.errors,
     symbol_results: symbolResults,
     error_messages: [...new Set(allErrors.map((e) => e.message).filter(Boolean))].slice(0, 24),
-    output: DEFAULT_TS_DIR,
+    // What: Report the actual directory operated on by intraday-rollup.
+    // Does: Emits `tsDir` (whether defaulted or passed via `--ts-dir`) instead of hardcoding `DEFAULT_TS_DIR`.
+    // Why: Callers passing `--ts-dir` would otherwise receive a misleading output path pointing to the default workspace storage.
+    output: tsDir,
   }, args);
   return results.errors === 0 ? 0 : 1;
 }

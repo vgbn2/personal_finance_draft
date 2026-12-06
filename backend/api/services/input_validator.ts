@@ -40,7 +40,19 @@ export function isPathWithinAllowedRoots(
 ): boolean {
   if (typeof targetPath !== 'string' || !targetPath.trim()) return false;
   try {
-    const resolvedTarget = path.resolve(targetPath);
+    const trimmed = targetPath.trim();
+    // What: Relative parent-traversal and temp-root boundary guard.
+    // Does: Rejects relative '..' escapes before cwd resolution and forbids exact match against os.tmpdir() root.
+    // Why: When running inside a /tmp worktree, relative '..' resolves to os.tmpdir() (/tmp) itself, which would wrongly bypass path confinement.
+    const normalizedInput = path.normalize(trimmed);
+    if (!path.isAbsolute(trimmed) && (normalizedInput === '..' || normalizedInput.startsWith(`..${path.sep}`))) {
+      return false;
+    }
+    const resolvedTarget = path.resolve(trimmed);
+    const resolvedTmpRoot = path.resolve(os.tmpdir());
+    if (resolvedTarget === resolvedTmpRoot) {
+      return false;
+    }
     return allowedRoots.some((root) => {
       const resolvedRoot = path.resolve(root);
       return resolvedTarget === resolvedRoot || resolvedTarget.startsWith(resolvedRoot + path.sep);

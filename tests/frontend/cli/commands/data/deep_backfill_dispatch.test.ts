@@ -10,7 +10,7 @@ const main = fileURLToPath(new URL('../../../../../frontend/cli/main.ts', import
 test('deep-backfill dispatcher produces read-only plans and rejects invalid requests', () => {
   for (const [args, expectedStatus, expected] of [
     [['crypto-deep-backfill', '--symbol', 'BTCUSDT', '--days', '30'], 0, { dry_run: true, symbol_list: ['BTCUSDT'], timeframe: '1m', days: 30 }],
-    [['data', 'equity-deep-backfill', '--symbol', 'AAPL', '--days', '30'], 0, { dry_run: true, symbol_list: ['AAPL'], timeframe: '5m', days: 30 }],
+    [['data', 'equity-deep-backfill', '--symbol', 'AAPL', '--days', '30'], 0, { dry_run: true, symbol_list: ['AAPL'], timeframe: '1m', days: 30 }],
     [['data', 'crypto-deep-backfill', '--symbol', 'BTCUSDT', '--days', '5'], 1, { ok: false }],
     [['crypto-deep-backfill', '--symbol', 'NOT_CONFIGURED'], 1, { ok: false }],
   ] as const) {

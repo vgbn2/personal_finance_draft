@@ -4,7 +4,6 @@ const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
 const readline = require('node:readline');
-const crypto = require('node:crypto');
 
 const SESSION_DIR  = path.join(os.homedir(), '.sovereign');
 const SESSION_PATH = path.join(SESSION_DIR, 'session.json');
@@ -78,22 +77,13 @@ function readNonTtyLine(): Promise<string> {
 }
 
 // ─── PIN hashing ──────────────────────────────────────────────────────────────
-
-const PIN_SALT = 'sovereign-trade-pin-v1';
-
-function hashPin(pin: string | number): string {
-  return crypto.scryptSync(String(pin), PIN_SALT, 32).toString('hex');
-}
-
-function verifyPin(candidate: string | number, expected: string): boolean {
-  if (!expected) return false;
-  const hashA = Buffer.from(hashPin(candidate));
-  const hashB = /^[0-9a-f]{64}$/.test(expected)
-    ? Buffer.from(expected)
-    : Buffer.from(hashPin(expected));
-  if (hashA.length !== hashB.length) return false;
-  return crypto.timingSafeEqual(hashA, hashB);
-}
+// What: Canonical PIN hashing and constant-time verification delegation.
+// Does: Imports and re-exports `hashPin` and `verifyPin` from `backend/api/auth/pin_verification.ts`.
+// Why: Eliminates salt/hash drift between CLI and backend auth while keeping strict function identity checks intact.
+const { hashPin, verifyPin } = require('../../../backend/api/auth/pin_verification.ts') as {
+  hashPin: (pin: unknown) => string;
+  verifyPin: (candidate: unknown, expected: string) => boolean;
+};
 
 // ─── Email format validation ──────────────────────────────────────────────────
 

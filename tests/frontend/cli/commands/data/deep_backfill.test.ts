@@ -1,10 +1,13 @@
-const assert = require('node:assert/strict');
-const test = require('node:test');
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+
+const require = createRequire(import.meta.url);
 const {
   buildEquityDeepBackfillPlan,
   commandCryptoDeepBackfill,
   estimateEquity5mApiCalls,
-} = require('../../../../../frontend/cli/commands/data/deep_backfill.ts');
+} = require('../../../../../frontend/cli/commands/data/data_deep_backfill.ts');
 const {
   DEFAULT_HISTORY,
   hasFlag,
@@ -66,20 +69,22 @@ test('CLI utility options and machine payload preserve source behavior', async (
   assert.equal(lines[0], '{\n  "ok": true\n}');
 });
 
-test('deep-backfill command fails visibly while the real coordinator port is absent', async () => {
+test('deep-backfill command emits dry-run plan via coordinator and fails visibly on unknown symbols', async () => {
   const lines: string[] = [];
   const originalLog = console.log;
   console.log = message => lines.push(String(message));
   try {
-    assert.equal(await commandCryptoDeepBackfill(['--days', '1825', '--dry-run', '--json']), 1);
+    assert.equal(await commandCryptoDeepBackfill(['--days', '1825', '--dry-run', '--json']), 0);
+    assert.equal(await commandCryptoDeepBackfill(['--symbol', 'MISSING_SYMBOL', '--days', '1825', '--dry-run', '--json']), 1);
   } finally {
     console.log = originalLog;
   }
-  assert.equal(lines.length, 1);
-  const payload: unknown = JSON.parse(lines[0]!);
-  assert.ok(payload !== null && typeof payload === 'object');
-  const record = payload as Record<string, unknown>;
-  assert.equal(record.ok, false);
-  assert.equal(typeof record.error, 'string');
-  assert.match(record.error as string, /market_ingestion\.ts/);
+  assert.equal(lines.length, 2);
+  const dryRunPayload = JSON.parse(lines[0]!) as Record<string, unknown>;
+  assert.equal(dryRunPayload.ok, true);
+  assert.equal(dryRunPayload.dry_run, true);
+  const errorPayload = JSON.parse(lines[1]!) as Record<string, unknown>;
+  assert.equal(errorPayload.ok, false);
+  assert.equal(typeof errorPayload.error, 'string');
+  assert.match(errorPayload.error as string, /not found in crypto universe/);
 });

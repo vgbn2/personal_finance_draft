@@ -1,9 +1,12 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { buildScorecard, buildScorecardRefreshArgs, refreshScorecardData, renderScorecard } = require('../../../../../backend/api/routes/market/scorecard.ts');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+
+const require = createRequire(import.meta.url);
+const { buildScorecard, buildScorecardRefreshArgs, refreshScorecardData, renderScorecard } = require('../../../../../frontend/cli/commands/research/scorecard.ts');
 const { adaptTechnicalV2Row } = require('../../../../../backend/research/analytics/analysis/analyzers/technical_v2_adapter.ts');
 const { writeTsIndex } = require('../../../../../backend/data/storage/ts_index_storage.ts');
 type Result = Extract<Awaited<ReturnType<typeof buildScorecard>>, { schema_version: 2 }>;

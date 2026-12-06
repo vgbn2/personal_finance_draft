@@ -20,6 +20,7 @@ type LoopStarter = (
 
 interface RunPaperLoopOptions {
   once?: boolean;
+  passes?: number;
   strategy?: string;
   sizingMode?: string | null;
   size?: string | number | null;
@@ -32,8 +33,62 @@ interface RunPaperLoopOptions {
   settings?: Record<string, any>;
   args?: string[];
   startLoop?: LoopStarter;
+  stopLoop?: (name: string) => unknown;
   waitForShutdown?: boolean;
   runAutomatedStrategies?: (args: string[]) => Promise<unknown>;
+}
+
+function resolveFinitePasses(opts: RunPaperLoopOptions): number {
+  const fromArgs = Array.isArray(opts.args) && opts.args.includes('--passes')
+    ? numericOption(opts.args, '--passes', 0)
+    : 0;
+  const raw = opts.passes ?? fromArgs ?? 0;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+}
+
+// What: Shared bounded/persistent runner loop helper.
+// Does: Wraps startLoop with optional finite --passes termination, stopping the loop handle and resolving cleanly once target iterations complete.
+// Why: Without explicit stopLoop + promise completion for --passes N, paper bot invocations hang forever on an unresolved promise and leaked interval timer.
+async function runManagedLoop(
+  loopName: string,
+  fn: (tick: RunLoopTick) => Promise<unknown>,
+  intervalMs: number,
+  opts: RunPaperLoopOptions,
+): Promise<number> {
+  const maxPasses = resolveFinitePasses(opts);
+  const start = opts.startLoop || startLoop;
+  const stop = opts.stopLoop || stopLoop;
+  let resolveDone: (() => void) | null = null;
+  const donePromise = maxPasses > 0
+    ? new Promise<void>((resolve) => {
+        resolveDone = resolve;
+      })
+    : null;
+  let loopHandle: { stop?: () => void } | unknown = null;
+
+  loopHandle = start(loopName, async (tick: RunLoopTick) => {
+    try {
+      return await fn(tick);
+    } finally {
+      if (maxPasses > 0 && tick.iteration >= maxPasses) {
+        setImmediate(() => {
+          if (loopHandle && typeof (loopHandle as { stop?: () => void }).stop === 'function') {
+            (loopHandle as { stop: () => void }).stop();
+          }
+          stop(loopName);
+          if (resolveDone) resolveDone();
+        });
+      }
+    }
+  }, intervalMs, { continueOnError: true });
+
+  if (donePromise) {
+    await donePromise;
+    return 0;
+  }
+  if (opts.waitForShutdown !== false) await new Promise(() => {});
+  return 0;
 }
 
 async function runBackfillLoop(intervalMin: number, opts: { once?: boolean } = {}) {
@@ -140,8 +195,7 @@ async function runPaperBotLoop(intervalMin: number | null | undefined, opts: Run
     console.log(`[run bot paper] Starting Polymarket paper bot every ${effectiveIntervalMin} min (global=${intervalPolicy.global_minimum_min} personal=${intervalPolicy.personal_interval_min} admin=${intervalPolicy.admin_minimum_min}). Ctrl+C to stop.`);
   }
 
-  const start = opts.startLoop || startLoop;
-  start('paper_bot', async ({ iteration }: RunLoopTick) => {
+  return runManagedLoop('paper_bot', async ({ iteration }: RunLoopTick) => {
     const currentSettings = opts.settings || loadRuntimeSettings();
     const currentGate = featureGate('bot_autopilot', { settings: currentSettings, surface: 'Paper bot loop' });
     if (!currentGate.ok) {
@@ -152,10 +206,7 @@ async function runPaperBotLoop(intervalMin: number | null | undefined, opts: Run
     const closed = await checkAndCloseResolvedPositions();
     if (closed.closed.length > 0) console.log(`[paper_bot] Auto-closed ${closed.closed.length} resolved position(s)`);
     await commandPolymarket(paperArgs);
-  }, intervalMs, { continueOnError: true });
-
-  if (opts.waitForShutdown !== false) await new Promise(() => {});
-  return 0;
+  }, intervalMs, opts);
 }
 
 async function runAlpacaPaperLoop(intervalMin: number, opts: RunPaperLoopOptions = {}) {
@@ -194,8 +245,7 @@ async function runAlpacaPaperLoop(intervalMin: number, opts: RunPaperLoopOptions
     console.log(`[run bot alpaca-paper] Starting Alpaca Paper automation loop every ${effectiveIntervalMin} min. Ctrl+C to stop.`);
   }
 
-  const start = opts.startLoop || startLoop;
-  start('alpaca_paper_bot', async ({ iteration }: RunLoopTick) => {
+  return runManagedLoop('alpaca_paper_bot', async ({ iteration }: RunLoopTick) => {
     const currentSettings = opts.settings || loadRuntimeSettings();
     const currentGate = featureGate('bot_autopilot', { settings: currentSettings, surface: 'Alpaca Paper bot loop' });
     if (!currentGate.ok) {
@@ -205,10 +255,7 @@ async function runAlpacaPaperLoop(intervalMin: number, opts: RunPaperLoopOptions
     console.log(`[alpaca_paper_bot] #${iteration} — ${new Date().toISOString()}`);
     const strategyArgs = buildAlpacaPaperStrategyArgs(opts);
     return await runStrategies(strategyArgs);
-  }, intervalMs, { continueOnError: true });
-
-  if (opts.waitForShutdown !== false) await new Promise(() => {});
-  return 0;
+  }, intervalMs, opts);
 }
 
 async function runMt5BotLoop(intervalMin: number, opts: RunPaperLoopOptions = {}) {
@@ -277,6 +324,7 @@ async function commandRunBot(args: string[]) {
     const settings = loadRuntimeSettings();
     const interval = numericOption(botArgs, '--interval', 1);
     const once = hasFlag(botArgs, '--once');
+    const passes = botArgs.includes('--passes') ? numericOption(botArgs, '--passes', 0) : 0;
     const minTrustScore = numericOption(botArgs, '--min-trust-score', 70);
     const defaultMaxNotional = Number(process.env.ALPACA_PAPER_MAX_NOTIONAL) || 100;
     const defaultDailyNotional = Number(process.env.ALPACA_PAPER_DAILY_MAX_NOTIONAL) || 2500;
@@ -286,6 +334,7 @@ async function commandRunBot(args: string[]) {
 
     return runAlpacaPaperLoop(interval, {
       once,
+      passes,
       minTrustScore,
       paperMaxNotional,
       paperDailyMaxNotional: botArgs.includes('--paper-daily-max-notional')
@@ -303,10 +352,12 @@ async function commandRunBot(args: string[]) {
       ? numericOption(botArgs, '--interval', null)
       : null;
     const once = hasFlag(botArgs, '--once');
+    const passes = botArgs.includes('--passes') ? numericOption(botArgs, '--passes', 0) : 0;
     const strategy = optionValue(botArgs, '--strategy', 'low_prob_dip');
 
     return runPaperBotLoop(requestedInterval, {
       once,
+      passes,
       strategy,
       settings,
       args: botArgs,

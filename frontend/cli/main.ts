@@ -15,6 +15,13 @@ if (process.argv[2] === '--version' || process.argv[2] === '-v') {
   process.exit(0);
 }
 
+// What: Emitted-JS `.ts` -> `.js` CommonJS require resolver hook.
+// Does: Loads `./lib/emitted_ts_resolve` only when running compiled `.js` output so CJS `require('./...ts')` calls resolve to emitted `.js` files.
+// Why: TypeScript's `rewriteRelativeImportExtensions` skips `require()` literals; without this hook, emitted `builds/ts/frontend/cli/main.js` throws MODULE_NOT_FOUND.
+if (typeof __filename === 'string' && __filename.endsWith('.js')) {
+  require('./lib/emitted_ts_resolve');
+}
+
 const cli = require('./sovereign_cli.ts') as CliEntryModule;
 
 if (require.main === module) {

@@ -16,6 +16,7 @@ const {
   promptText,
   promptConfirm,
   isRichTerminal,
+  isInteractiveLiveTerminal,
   hasFlag,
   optionValue,
   numericOption,
@@ -503,7 +504,7 @@ async function authorizePolymarketLive(args: string[], reason: string): Promise<
   const providedPin = optionValue(args, '--pin', null);
   if (expectedPin) {
     let inputPin = providedPin;
-    if (!inputPin && isRichTerminal()) {
+    if (!inputPin && isInteractiveLiveTerminal(args)) {
       inputPin = await promptText('Enter Trade PIN to confirm LIVE Polymarket trading:', '');
     }
     if (!verifyPin(inputPin, expectedPin)) {
@@ -514,7 +515,7 @@ async function authorizePolymarketLive(args: string[], reason: string): Promise<
     return POLYMARKET_LIVE_AUTHORIZATION;
   }
 
-  if (!isRichTerminal()) {
+  if (!isInteractiveLiveTerminal(args)) {
     console.error(`${A.B_RED}[ERROR] SOVEREIGN_TRADE_PIN not set. Unattended LIVE Polymarket execution blocked (Fail-Closed).${A.RESET}`);
     return false;
   }

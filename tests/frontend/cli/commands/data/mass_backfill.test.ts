@@ -1,11 +1,14 @@
-const assert = require('node:assert/strict');
-const os = require('node:os');
-const path = require('node:path');
-const { mkdtempSync, rmSync } = require('node:fs');
-const { test } = require('node:test');
-const { inspectMassBackfillJob, buildMassBackfillExecutionPlan, classifyBackfillError, summarizeMassBackfillByFamily, renderMassBackfillReport } = require('../../../../../frontend/cli/commands/data/mass_backfill.ts');
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+
+const require = createRequire(import.meta.url);
+const { inspectMassBackfillJob, buildMassBackfillExecutionPlan, classifyBackfillError, summarizeMassBackfillByFamily, renderMassBackfillReport } = require('../../../../../frontend/cli/commands/data/data_mass_backfill.ts');
 const { writeTsIndex } = require('../../../../../backend/data/storage/ts_index_storage.ts');
-const backendBackfill = require('../../../../../backend/data/ingestion/backfill.ts');
+const cliData = require('../../../../../frontend/cli/commands/data/data.ts');
 
 test('freshness inspection reads genuine SOVT data and applies weekend exemption only to daily market data', () => {
   const tsDir = mkdtempSync(path.join(os.tmpdir(), 'mass-backfill-freshness-'));
@@ -45,8 +48,8 @@ test('execution plans preserve symbol/timeframe order, freshness skips and force
 });
 
 test('error classes, family summaries and report rendering retain their public output signals', () => {
-  assert.equal(classifyBackfillError, backendBackfill.classifyBackfillError);
-  assert.equal(summarizeMassBackfillByFamily, backendBackfill.summarizeMassBackfillByFamily);
+  assert.equal(classifyBackfillError, cliData.classifyBackfillError);
+  assert.equal(summarizeMassBackfillByFamily, cliData.summarizeMassBackfillByFamily);
   assert.equal(classifyBackfillError('EPERM during rename'), 'filesystem_rename_eperm');
   assert.equal(classifyBackfillError('fetch failed: ECONNRESET'), 'provider_transport');
   assert.equal(classifyBackfillError('HTTP 429 rate limit'), 'provider_rate_limit');

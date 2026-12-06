@@ -23,7 +23,7 @@ const { commandQuotes } = require('./commands/quotes/quotes.ts');
 const { commandStrategyMenu, commandPropFirmMenu } = require('./commands/strategies/strategy.ts');
 const { commandBacktest, commandOptimize, commandEdgeDecay, commandSweep, commandDemo, commandIndicators, commandModelCompare } = require('./commands/research/research.ts');
 const { commandMassBt } = require('./commands/research/research_mass_bt.ts');
-const { commandWatch, commandIngest, commandBackfill, commandMassBackfill, commandCacheClean, commandClearApiCache, commandValidate, commandPrune, commandLoc, commandUniverse } = require('./commands/data/data.ts');
+const { commandWatch, commandIngest, commandBackfill, commandMassBackfill, commandCacheClean, commandClearApiCache, commandValidate, commandPrune, commandLoc, commandUniverse, commandCryptoDeepBackfill, commandEquityDeepBackfill, commandFiveMinAccumulate, commandIntradayAccumulate, commandIntradayRollup } = require('./commands/data/data.ts');
 const { commandBackfillDaemon, commandStopBackfillDaemon } = require('./commands/data/backfill_daemon.ts');
 const { commandTrade, buildTradeGatewayLaunch, commandMt5, commandMt5Profile, commandMt5Connect, commandMt5Bridge, commandAutoTrade, commandAddPlatform, commandAgent, commandPolymarket, commandBot } = require('./commands/trade/trade.ts');
 const { commandAuth, commandLogin, commandRegister, commandLogout, commandAuthStatus } = require('./commands/account/auth.ts');
@@ -41,6 +41,40 @@ const { commandCluster } = require('./commands/operational/health.ts');
 const { installDoubleCtrlCExit } = require('./lib/exit_guard.ts');
 
 installDoubleCtrlCExit();
+
+// What: Namespace router for `sovereign data <subcommand> [...args]`.
+// Does: Dispatches data ingestion, backfill, validation, rollup, and maintenance subcommands to `commands/data/data.ts`.
+// Why: Restores CLI parity for callers using the grouped `data <subcommand>` interface and returns exit 1 on missing/unknown subcommands.
+async function commandData(args: string[]): Promise<number> {
+  const subcommand = args[0] && !args[0].startsWith('-') ? args[0] : '';
+  const dataHandlers: Record<string, (a: string[]) => Promise<number> | number> = {
+    watch: (a) => commandWatch(a),
+    ingest: (a) => commandIngest(a),
+    backfill: (a) => commandBackfill(a),
+    'mass-backfill': (a) => commandMassBackfill(a),
+    'crypto-deep-backfill': (a) => commandCryptoDeepBackfill(a),
+    'equity-deep-backfill': (a) => commandEquityDeepBackfill(a),
+    'five-min-accumulate': (a) => commandFiveMinAccumulate(a),
+    'intraday-accumulate': (a) => commandIntradayAccumulate(a),
+    'intraday-rollup': (a) => commandIntradayRollup(a),
+    'cache-clean': (a) => commandCacheClean(a),
+    'clear-api-cache': (a) => commandClearApiCache(a),
+    universe: (a) => commandUniverse(a),
+    validate: (a) => commandValidate(a),
+    check: (a) => commandValidate(a),
+    prune: (a) => commandPrune(a),
+    loc: (a) => commandLoc(a),
+  };
+  const handler = subcommand ? dataHandlers[subcommand] : undefined;
+  if (!handler) {
+    printPayload({
+      ok: false,
+      error: subcommand ? `Unknown data subcommand: ${subcommand}` : 'Missing data subcommand',
+    }, args);
+    return 1;
+  }
+  return await handler(args.slice(1));
+}
 
 async function handleCommand(args: string[]): Promise<number> {
   const isDebug = args.includes('--debug') || process.env.SOVEREIGN_DEBUG === 'true';
@@ -138,6 +172,12 @@ async function handleCommand(args: string[]): Promise<number> {
     demo:             (a) => commandDemo(a),
     loc:              (a) => commandLoc(a),
     whoami:           () =>  commandAuthStatus(),     // alias: auth-status
+    data:             (a) => commandData(a),
+    'crypto-deep-backfill':  (a) => commandCryptoDeepBackfill(a),
+    'equity-deep-backfill':  (a) => commandEquityDeepBackfill(a),
+    'five-min-accumulate':   (a) => commandFiveMinAccumulate(a),
+    'intraday-accumulate':   (a) => commandIntradayAccumulate(a),
+    'intraday-rollup':       (a) => commandIntradayRollup(a),
   };
 
   const handler = handlers[command];

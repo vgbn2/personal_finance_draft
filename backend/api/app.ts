@@ -586,24 +586,25 @@ try {
   console.warn('socket.io not installed; realtime socket features disabled');
 }
 
-if (fs.existsSync(DEFAULT_SNAPSHOT)) {
-  fs.watchFile(DEFAULT_SNAPSHOT, { interval: 1000 }, (curr, prev) => {
-    if (curr.mtime > prev.mtime && io) {
-      console.log('[TELEMETRY] Emitting real-time market data update');
-      const universe = backendUniverse({});
-      const dataSummary = backendDataSummary({});
-      const status = backendStatus({});
-      io.to('sv:telemetry').emit('market_data', { universe, dataSummary, status });
-    }
-  });
-}
-
-(globalThis as GlobalWithSovereignIo).sovereignIo = io;
-
 const isDirectEntry =
   process.argv[1] !== undefined && path.resolve(process.argv[1]) === path.resolve(__filename);
 
 if (isDirectEntry) {
+  // What: Poll-based file watcher on DEFAULT_SNAPSHOT that broadcasts telemetry updates on change.
+  // Does: Registers `fs.watchFile` only when `app.ts` starts as the direct server entrypoint.
+  // Why: Running `fs.watchFile` at module import time pins the Node event loop open and hangs library/contract imports.
+  if (fs.existsSync(DEFAULT_SNAPSHOT)) {
+    fs.watchFile(DEFAULT_SNAPSHOT, { interval: 1000 }, (curr, prev) => {
+      if (curr.mtime > prev.mtime && io) {
+        console.log('[TELEMETRY] Emitting real-time market data update');
+        const universe = backendUniverse({});
+        const dataSummary = backendDataSummary({});
+        const status = backendStatus({});
+        io.to('sv:telemetry').emit('market_data', { universe, dataSummary, status });
+      }
+    });
+  }
+
   server.listen(PORT, HOST, () => {
     console.log(`Sovereign web API listening on http://${HOST}:${PORT}`);
     if (io) console.log('[TELEMETRY] WebSocket server active');

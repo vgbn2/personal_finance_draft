@@ -1,11 +1,13 @@
-const assert = require('node:assert/strict');
-const os = require('node:os');
-const fs = require('node:fs');
-const path = require('node:path');
-const test = require('node:test');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+const require = createRequire(import.meta.url);
 const { writeTsIndex } = require('../../../../../backend/data/storage/ts_index_storage.ts');
 const { buildCachedCombinedResearch } = require('../../../../../frontend/cli/commands/research/combined.ts');
-const { buildCachedCombinedResearch: buildBackendCombinedResearch } = require('../../../../../backend/research/analytics/analysis/services/cached_combined_research.ts');
 
 const DECISION_AT = '2026-07-11T12:00:00.000Z';
 const DECISION_MS = Date.parse(DECISION_AT);
@@ -65,8 +67,8 @@ test('cached combined research runs exact-asset inventory through real TS-index 
       engineConfigPath,
     });
 
-    assert.equal(buildCachedCombinedResearch, buildBackendCombinedResearch);
-    const backendResult = await buildBackendCombinedResearch({
+    assert.equal(typeof buildCachedCombinedResearch, 'function');
+    const replayResult = await buildCachedCombinedResearch({
       assetId: 'fx_pair:OTC:EURUSD',
       decisionAt: DECISION_AT,
       timeframes: '1h,4h',
@@ -75,7 +77,7 @@ test('cached combined research runs exact-asset inventory through real TS-index 
       marketConfigPath,
       engineConfigPath,
     });
-    assert.deepEqual(backendResult, result);
+    assert.deepEqual(replayResult, result);
 
     assert.equal(result.ok, true);
     assert.equal(result.asset_id, 'fx_pair:OTC:EURUSD');

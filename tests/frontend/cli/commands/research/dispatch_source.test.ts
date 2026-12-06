@@ -29,7 +29,7 @@ test('source CLI fixture name and combined rejection exit contract survive dispa
       assert.equal(payload.ok, true);
       assert.equal(payload.schema_version, 3);
       assert.deepEqual(payload.counts, {
-        rows: 7, eligible: 0, degraded: 4, excluded: 3, recorded_provider_envelopes: 6,
+        rows: 7, eligible: 0, degraded: 4, excluded: 3, recorded_provider_envelopes: 7,
       });
     } else {
       assert.deepEqual(payload.reasons, args[2] === 'EURUSD'

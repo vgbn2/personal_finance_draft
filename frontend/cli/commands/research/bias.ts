@@ -533,7 +533,11 @@ async function computeCachedBias(symbol = 'BTCUSDT', options: ComputeBiasOptions
 }
 
 async function commandBias(args: string[]) {
-  const symbol = (args[0] || optionValue(args, '--symbol', 'BTCUSDT')).toUpperCase();
+  // What: Positional symbol resolver for the `bias` CLI command.
+  // Does: Uses args[0] as the positional symbol only when it is not a `--flag`, falling back to `--symbol` or `BTCUSDT`.
+  // Why: Without skipping leading-dash flags, `bias --symbol AAPL` interprets `--symbol` as the ticker and computes bias for `--SYMBOL`.
+  const positionalSymbol = args[0] && !args[0].startsWith('-') ? args[0] : '';
+  const symbol = String(optionValue(args, '--symbol', positionalSymbol || 'BTCUSDT') || 'BTCUSDT').toUpperCase();
   const isJson = hasFlag(args, '--json');
   const skipBackfill = hasFlag(args, '--no-backfill');
 

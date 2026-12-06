@@ -1,10 +1,12 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const test = require('node:test');
-const { buildScorecard, buildScorecardRefreshArgs, parseScorecardOptions, renderScorecard: routeRenderScorecard, renderShadowCatalog: routeRenderShadowCatalog, summarizeExclusions } = require('../../../../../backend/api/routes/market/scorecard.ts');
-const { renderScorecard, renderShadowCatalog } = require('../../../../../frontend/cli/commands/research/scorecard.ts');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+
+const require = createRequire(import.meta.url);
+const { buildScorecard, buildScorecardRefreshArgs, parseScorecardOptions, renderScorecard, renderShadowCatalog, summarizeExclusions } = require('../../../../../frontend/cli/commands/research/scorecard.ts');
 const { writeTsIndex } = require('../../../../../backend/data/storage/ts_index_storage.ts');
 
 const NOW = Date.parse('2026-07-11T12:00:00.000Z');
@@ -53,8 +55,8 @@ test('scorecard reads real TS-index storage and excludes incomplete timeframe co
 });
 
 test('scorecard options, refresh arguments, and exclusion aggregation retain source contracts', () => {
-  assert.equal(routeRenderScorecard, renderScorecard);
-  assert.equal(routeRenderShadowCatalog, renderShadowCatalog);
+  assert.equal(typeof renderScorecard, 'function');
+  assert.equal(typeof renderShadowCatalog, 'function');
   assert.equal(parseScorecardOptions(['--tf', 'invalid']).ok, false);
   assert.deepEqual(buildScorecardRefreshArgs({ family: 'crypto', timeframes: ['1h', '4h', '1d'] }), [
     '--families', 'crypto', '--timeframes', '1h,4h,1d', '--days', '30', '--concurrency', '3',
