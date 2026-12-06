@@ -31,13 +31,15 @@ test('active domain-layout entrypoints exist', () => {
     'backend/execution',
     'backend/mcp',
     'frontend/dashboard/package.json',
-    'storage/data',
     'README.md',
   ].forEach((relativePath) => {
     assert.equal(exists(relativePath), true, `${relativePath} should exist`);
   });
 });
 
+// What: Ignored-path contract for generated and runtime-only directories.
+// Does: Asserts build outputs, dependencies, and gitignored runtime paths including storage/data remain ignored.
+// Why: storage/data is created lazily at runtime/test seeding rather than tracked in git, so clean clones and CI runners must not require it before test:prepare.
 test('generated and local-only paths are ignored', () => {
   const ignoredPaths = [
     'node_modules',
@@ -45,6 +47,7 @@ test('generated and local-only paths are ignored', () => {
     'backend/execution/node_modules',
     'frontend/dashboard/node_modules',
     'frontend/dashboard/dist',
+    'storage/data',
     'storage/data/cache',
     'storage/data/ts',
     '.mcp.json',
@@ -68,6 +71,7 @@ test('generated and local-only paths are not tracked', () => {
     'backend/execution/node_modules',
     'frontend/dashboard/node_modules',
     'frontend/dashboard/dist',
+    'storage/data',
     'storage/data/cache',
     'storage/data/ts',
     '.mcp.json',
