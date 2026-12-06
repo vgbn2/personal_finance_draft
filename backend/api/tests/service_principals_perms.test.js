@@ -9,7 +9,7 @@ const {
   readRegistry,
   writeRegistry,
   emptyRegistry,
-} = require('../auth/service_principals.ts');
+} = require('../../../shared/lib/auth/service_principals');
 
 test('readRegistry warns on loose file permissions on POSIX', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-principal-test-'));

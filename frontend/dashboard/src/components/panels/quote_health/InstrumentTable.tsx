@@ -1,14 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import React from 'react';
+import { Search } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { formatMarketAge, formatMarketValue } from '../../../lib/market_monitor';
 
 export type SortDirection = 'asc' | 'desc';
-
-/* Client-side page size cap for the Configured Instruments table.
-   Bounds the rendered tbody slice to at most 25 rows per page with Prev/Next navigation.
-   Without it, large instrument snapshots render >1,800 unvirtualized DOM nodes inside <main>, degrading layout and interaction responsiveness. */
-const PAGE_SIZE = 25;
 
 interface InstrumentTableProps {
   visibleRows: any[];
@@ -54,32 +49,15 @@ export function InstrumentTable({
   sortDirection,
   onSort,
 }: InstrumentTableProps) {
-  const [page, setPage] = useState(1);
-
-  /* Pagination reset on filter or sort mutation.
-     Resets the active page back to 1 whenever search query, family, freshness, or sort order changes.
-     Without it, filtering a large table down to fewer rows leaves operators stranded on an out-of-range page. */
-  useEffect(() => {
-    setPage(1);
-  }, [query, family, freshness, sortKey, sortDirection]);
-
-  const totalPages = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const startIndex = (currentPage - 1) * PAGE_SIZE;
-  const endIndex = Math.min(startIndex + PAGE_SIZE, visibleRows.length);
-  const pagedRows = visibleRows.slice(startIndex, endIndex);
-
   return (
-    <section className="shrink-0 bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl shadow-sm overflow-hidden min-w-0">
+    <section className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl shadow-sm overflow-hidden min-w-0">
       <div className="p-3 sm:p-4 border-b border-[var(--border-subtle)] bg-[var(--bg-primary)] flex flex-col xl:flex-row gap-3 xl:items-center xl:justify-between">
         <div>
           <h3 className="font-heading text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">
             Configured instruments
           </h3>
           <p className="font-mono text-[9px] text-[var(--text-faint)]">
-            {visibleRows.length === 0
-              ? `0 of ${totalRows} verified rows shown`
-              : `${startIndex + 1}-${endIndex} of ${visibleRows.length} (${totalRows} total verified rows)`}
+            {visibleRows.length} of {totalRows} verified rows shown
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 min-w-0">
@@ -122,9 +100,9 @@ export function InstrumentTable({
         </div>
       </div>
 
-      <div className="overflow-x-auto overflow-y-auto max-h-[420px] min-w-0">
+      <div className="overflow-x-auto min-w-0">
         <table className="data-ledger min-w-[980px] w-full">
-          <thead className="bg-[var(--bg-tertiary)] sticky top-0 z-10">
+          <thead className="bg-[var(--bg-tertiary)] sticky top-0">
             <tr>
               {[
                 ['symbol', 'Instrument'],
@@ -140,7 +118,7 @@ export function InstrumentTable({
                   <button
                     type="button"
                     onClick={() => onSort(key)}
-                    className="inline-flex items-center min-h-[28px] py-1 px-1.5 uppercase hover:text-[var(--text-main)] transition-colors font-mono font-semibold cursor-pointer"
+                    className="uppercase hover:text-[var(--text-main)] transition-colors font-mono font-semibold"
                   >
                     {label}
                     {sortKey === key ? (sortDirection === 'asc' ? ' ↑' : ' ↓') : ''}
@@ -150,7 +128,7 @@ export function InstrumentTable({
             </tr>
           </thead>
           <tbody>
-            {pagedRows.length === 0 ? (
+            {visibleRows.length === 0 ? (
               <tr>
                 <td
                   colSpan={8}
@@ -162,7 +140,7 @@ export function InstrumentTable({
                 </td>
               </tr>
             ) : (
-              pagedRows.map((row: any) => (
+              visibleRows.map((row: any) => (
                 <tr
                   key={row.instrument_id}
                   className="hover:bg-[var(--bg-primary)] border-b border-[var(--border-subtle)] last:border-0 transition-colors"
@@ -225,42 +203,6 @@ export function InstrumentTable({
           </tbody>
         </table>
       </div>
-
-      {visibleRows.length > 0 && (
-        <div
-          data-instrument-pagination
-          className="px-3 sm:px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-primary)] flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[var(--text-muted)]"
-        >
-          <span>
-            {startIndex + 1}-{endIndex} of {visibleRows.length}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label="Previous page"
-              disabled={currentPage <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="inline-flex items-center gap-1 min-h-[28px] px-2.5 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-main)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              Prev
-            </button>
-            <span data-instrument-page-indicator className="px-1.5 text-[var(--text-main)]">
-              Page {currentPage} / {totalPages}
-            </span>
-            <button
-              type="button"
-              aria-label="Next page"
-              disabled={currentPage >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="inline-flex items-center gap-1 min-h-[28px] px-2.5 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-main)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              Next
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

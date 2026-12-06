@@ -32,7 +32,7 @@ export function parseCsvTable(text: string): Array<Record<string, string>> {
     .map((line) => line.trimEnd())
     .filter(Boolean);
   if (lines.length === 0) return [];
-  const headers = csvSplit(lines[0] ?? '').map((cell) => cell.trim());
+  const headers = csvSplit(lines[0]).map((cell) => cell.trim());
   return lines.slice(1).map((line) => {
     const cells = csvSplit(line);
     const row: Record<string, string> = {};

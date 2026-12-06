@@ -13,9 +13,9 @@
 /docs/ @vgbn2
 
 # Core-maintainer-only boundaries
-/backend/api/auth/ @vgbn2
-/backend/services/runtime/ @vgbn2
-/backend/data/ @vgbn2
+/shared/lib/auth/ @vgbn2
+/shared/lib/runtime/ @vgbn2
+/shared/lib/market/ @vgbn2
 /configs/ @vgbn2
 /infra/ @vgbn2
 /.github/ @vgbn2

@@ -15,59 +15,129 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: 'true'
+
 jobs:
+  source-evidence:
+    name: Committed source evidence
+    runs-on: ubuntu-latest
+    env:
+      # CPU is bundled; this job does not qualify CUDA/TensorRT providers.
+      ONNXRUNTIME_NODE_INSTALL: 'skip'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Verify committed archive across all package roots
+        run: npm run verify:committed-archive -- --evidence-out "$RUNNER_TEMP/sovereign-source-evidence.json"
+
+      - name: Retain source evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sovereign-source-evidence
+          path: ${{ runner.temp }}/sovereign-source-evidence.json
+          if-no-files-found: error
+
   cpp-debug:
     name: C++ debug sanitizer tests
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Configure
-        run: cmake -S backend/cpp_core -B build/ci-debug -DCMAKE_BUILD_TYPE=Debug -DSOVEREIGN_ENABLE_SANITIZERS=ON -DSOVEREIGN_ENABLE_ONNX_RUNTIME=OFF
+        run: cmake -S . -B build/ci-debug -DCMAKE_BUILD_TYPE=Debug -DSOVEREIGN_ENABLE_SANITIZERS=ON -DSOVEREIGN_ENABLE_ONNX_RUNTIME=OFF
 
       - name: Build
         run: cmake --build build/ci-debug --parallel
 
       - name: Run CTest
-        run: ctest --test-dir build/ci-debug --output-on-failure
+        run: ctest --test-dir build/ci-debug/backend/cpp_core --output-on-failure
 
   node-tests:
     name: Node test suite
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: '24.19.0'
+          node-version: '22'
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            frontend/dashboard/package-lock.json
 
-      - name: Ensure main ref for replay parity
-        run: git fetch origin main:refs/heads/main || true
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Cache C++ core build
+        id: cache-native-core
+        uses: actions/cache@v6
+        with:
+          path: backend/cpp_core/build
+          key: native-core-${{ runner.os }}-${{ hashFiles('backend/cpp_core/**', 'CMakeLists.txt') }}
+
+      - name: Cache MCP server build
+        id: cache-mcp-server
+        uses: actions/cache@v6
+        with:
+          path: dist/mcp_server
+          key: mcp-server-${{ runner.os }}-${{ hashFiles('backend/mcp_server/**') }}
+
+      - name: Cache dashboard build
+        id: cache-dashboard
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/dashboard
+            frontend/dashboard/node_modules
+          key: dashboard-dist-${{ runner.os }}-${{ hashFiles('frontend/dashboard/package-lock.json', 'frontend/dashboard/src/**', 'frontend/dashboard/vite.config.*', 'frontend/dashboard/index.html') }}
 
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      - name: Install dashboard dependencies
+        if: steps.cache-dashboard.outputs.cache-hit != 'true'
+        run: npm --prefix frontend/dashboard ci --ignore-scripts
+
+      - name: Build TypeScript workspaces
+        run: |
+          npx tsc -p backend/mcp_server/tsconfig.json
+          npx tsc -p backend/execution/tsconfig.json
+          npx tsc -p frontend/dashboard/tsconfig.json --noEmit
+
       - name: Build dashboard frontend
-        run: npm run build
+        if: steps.cache-dashboard.outputs.cache-hit != 'true'
+        run: npm --prefix frontend/dashboard run build
 
       - name: Build native core
+        if: steps.cache-native-core.outputs.cache-hit != 'true'
         run: npm run native:build
 
-      - name: Run unit, API, security, integration & release suites
+      - name: Seed test fixtures and workspace skeleton
         run: |
-          npm test
-          npm run test:cli
-          node --test --test-concurrency=1 tests/scripts/exit_guard_contract.test.js tests/backend/services/runtime/backend_bridge.test.ts tests/backend/research/ai/ai_client.test.ts
-          node --test tests/scripts/tests/backfill_regression.test.js tests/scripts/lib/indicators.data_flow.test.js
-          npm run test:polymarket
-          npm run test:mt5
-          npm run test:ws
-          node --test tests/integration/*.test.* tests/release/*.test.mjs
-          ruby tests/release/workflow.test.rb
+          node backend/scripts/dev/seed_master_fixture.js
+          node tools/dev/ensure_workspace_skeleton.js
+
+      - name: Structure contracts
+        run: npm run test:structure
+
+      - name: Documentation audit
+        run: npm run audit:documentation && node tools/dev/filter_docs.js --strict
+
+      - name: Full Node test suite
+        run: npm test -- --test-concurrency=4

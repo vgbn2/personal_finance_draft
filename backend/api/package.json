@@ -4,10 +4,10 @@
   "version": "1.0.0",
   "description": "Sovereign Intelligence Suite Dashboard",
   "license": "SEE LICENSE IN ../../LICENSE",
-  "main": "app.ts",
+  "main": "app.js",
   "scripts": {
-    "start": "node app.ts",
-    "dev": "nodemon app.ts"
+    "start": "node app.js",
+    "dev": "nodemon app.js"
   },
   "dependencies": {
     "socket.io": "^4.8.4"

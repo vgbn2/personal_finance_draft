@@ -1,7 +1,4 @@
-
-import { createRequire as __createRequire } from "node:module";
-const require = __createRequire(import.meta.url);
-const { fetchWithRetry } = require('../../services/runtime/fetch_retry.ts');
+const { fetchWithRetry } = require('../../../shared/lib/runtime/fetch_retry');
 
 const GAMMA_API = 'https://gamma-api.polymarket.com';
 
@@ -14,7 +11,7 @@ export interface TradingInfo {
 
 export async function fetchTradingInfo(slug: string): Promise<TradingInfo | null> {
   const parts = slug.split('--');
-  const eventSlug  = parts[0] ?? slug;
+  const eventSlug  = parts[0];
   const marketSlug = parts.slice(1).join('--') || slug; // re-join or use full slug
 
   let events: any[];
@@ -46,8 +43,8 @@ export async function fetchTradingInfo(slug: string): Promise<TradingInfo | null
     if (tokenIds.length < 2) return null;
 
     return {
-      yesTokenId: tokenIds[0]!,
-      noTokenId:  tokenIds[1]!,
+      yesTokenId: tokenIds[0],
+      noTokenId:  tokenIds[1],
       negRisk:    Boolean(market.negRisk ?? market.neg_risk ?? false),
       active:     Boolean(market.active ?? true),
     };

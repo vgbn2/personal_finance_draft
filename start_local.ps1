@@ -1,32 +1,22 @@
-# Sovereign Local Orchestration Script (PowerShell)
+# Sovereign Local Orchestration Script
 Write-Host "--- Starting Sovereign Local Suite ---" -ForegroundColor Cyan
 
-$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-Set-Location $scriptDir
-
-if (-not (Test-Path "logs")) {
-    New-Item -ItemType Directory -Path "logs" | Out-Null
+$TSX = ".\node_modules\.bin\tsx.cmd"
+if (-not (Test-Path $TSX)) {
+    $TSX = "npx tsx"
 }
 
-$port = if ($env:PORT) { $env:PORT } else { "8787" }
+# 1. The Brain: Continuous Ingestion
+Write-Host "[1/3] Starting Data Ingestor (CLI)..."
+Start-Process powershell.exe -ArgumentList "-NoExit", "-Command", "node backend\cli\sovereign_cli.js watch"
 
-# Non-destructive port check
-try {
-    $tcp = New-Object System.Net.Sockets.TcpClient
-    $tcp.Connect("127.0.0.1", [int]$port)
-    $tcp.Close()
-    Write-Warning "Port $port appears to be in use. Please verify no conflicting service is running."
-} catch {
-    # Port is free, expected healthy condition
-}
+# 2. The Dashboard: Visualization (API)
+Write-Host "[2/3] Starting Web API & Dashboard..."
+Start-Process powershell.exe -ArgumentList "-NoExit", "-Command", "node backend\api\app.js"
 
-# 1. Continuous Ingestion (CLI backfill daemon)
-Write-Host "[1/2] Starting Data Ingestor (CLI backfill daemon)..."
-Start-Process powershell.exe -ArgumentList "-NoExit", "-Command", "node frontend/cli/main.ts backfill-daemon --interval-secs 1800"
-
-# 2. Web API & Dashboard
-Write-Host "[2/2] Starting Web API & Dashboard..."
-Start-Process powershell.exe -ArgumentList "-NoExit", "-Command", "node backend/api/app.ts"
+# 3. The Hands: Execution Gateway
+Write-Host "[3/3] Starting Execution Gateway..."
+Start-Process powershell.exe -ArgumentList "-NoExit", "-Command", "$TSX backend\gateway\src\index.ts --demo"
 
 Write-Host "`nAll systems launched." -ForegroundColor Green
-Write-Host "Dashboard: http://localhost:$port"
+Write-Host "Dashboard: http://localhost:8787"

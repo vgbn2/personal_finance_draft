@@ -7,7 +7,7 @@ const {
   isMcpAllowed,
   isMcpRequest,
   redactDeep,
-} = require('../../mcp/gate.ts');
+} = require('../../../shared/lib/mcp/gate');
 
 function request(headers = {}) {
   return { headers };

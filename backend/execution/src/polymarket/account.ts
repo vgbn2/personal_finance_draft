@@ -1,7 +1,5 @@
 // @ts-ignore
-import polymarketEnv from '../../brokers/polymarket_env.ts';
-
-const { resolveSignatureType: resolvePolymarketSignatureType, resolveWalletAddress: resolvePolymarketWalletAddress } = polymarketEnv;
+const { resolveSignatureType: resolvePolymarketSignatureType, resolveWalletAddress: resolvePolymarketWalletAddress } = require('../../../../shared/lib/brokers/polymarket_env.js');
 
 export function getConfiguredWalletAddress(env: Record<string, any> = process.env): string | undefined {
   return resolvePolymarketWalletAddress(env);

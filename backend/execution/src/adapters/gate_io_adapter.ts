@@ -1,11 +1,8 @@
-import type { BrokerAdapter, Position, TradeOrder } from './types.ts';
-import { createRequire as __createRequire } from "node:module";
-const require = __createRequire(import.meta.url);
+import { BrokerAdapter, Position, TradeOrder } from './types';
 
-
-const { resolveGateIoSettings } = require('../../brokers/gateio_env.ts');
-const { fetchWithRetry } = require('../../../services/runtime/fetch_retry.ts');
-const { signGateIoRequest } = require('../../brokers/gateio_sign.ts');
+const { resolveGateIoSettings } = require('../../../../shared/lib/brokers/gateio_env');
+const { fetchWithRetry } = require('../../../../shared/lib/runtime/fetch_retry');
+const { signGateIoRequest } = require('../../../../shared/lib/brokers/gateio_sign');
 
 export interface GateIoAdapterOptions {
   apiKey?: string;
@@ -30,9 +27,9 @@ export class GateIoAdapter implements BrokerAdapter {
   private readonly apiKey: string | undefined;
   private readonly apiSecret: string | undefined;
   private readonly simulateIfMissingCredentials: boolean;
-  private readonly timeoutMs: number | undefined;
-  private readonly attempts: number | undefined;
-  private readonly baseDelayMs: number | undefined;
+  private readonly timeoutMs?: number;
+  private readonly attempts?: number;
+  private readonly baseDelayMs?: number;
 
   constructor(options: GateIoAdapterOptions = {}) {
     const settings = resolveGateIoSettings(process.env, options);

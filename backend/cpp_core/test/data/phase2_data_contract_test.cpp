@@ -15,7 +15,6 @@ bool expect(bool condition, const char* message) {
 
 std::filesystem::path locateConfig() {
     const std::filesystem::path candidates[] = {
-        std::filesystem::path(SOVEREIGN_REPO_ROOT) / "configs" / "data_sources.yaml",
         std::filesystem::path(SOVEREIGN_REPO_ROOT) / "configs" / "markets" / "data_sources.yaml",
         std::filesystem::path("../../../configs/markets/data_sources.yaml"),
         std::filesystem::path("../../configs/markets/data_sources.yaml"),

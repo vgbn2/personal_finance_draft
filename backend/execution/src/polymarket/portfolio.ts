@@ -1,4 +1,4 @@
-import { isMarkedActivePolymarketPosition, partitionPolymarketPositions } from './positions.ts';
+import { isMarkedActivePolymarketPosition, partitionPolymarketPositions } from './positions';
 
 function toNumber(value: any): number {
   const parsed = Number(value);

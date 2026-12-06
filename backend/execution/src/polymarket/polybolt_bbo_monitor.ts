@@ -1,4 +1,4 @@
-import WebSocket from 'ws';
+const WebSocket = require('ws');
 
 export const POLYBOLT_URL = 'wss://ws-live-data.polymarket.com';
 export type PolymarketBookState = 'INVALID_AWAITING_SNAPSHOT' | 'SYNCHRONIZED';
@@ -210,9 +210,7 @@ export function startPolyBoltBboMonitor(options: PolyBoltMonitorOptions): PolyBo
         } else {
           const message = settled.reason instanceof Error ? settled.reason.message : String(settled.reason);
           const assetId = recoveryAssetIds[results.indexOf(settled)];
-          if (assetId !== undefined) {
-            assets.set(assetId, { state: 'INVALID_AWAITING_SNAPSHOT', error: message });
-          }
+          assets.set(assetId, { state: 'INVALID_AWAITING_SNAPSHOT', error: message });
         }
       }
       connect();

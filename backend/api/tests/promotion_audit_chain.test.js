@@ -9,7 +9,7 @@ const {
   appendWorkflowEvent,
   readWorkflow,
   workflowScope,
-} = require('../../research/analytics/analysis/promotion_store.ts');
+} = require('../../../shared/lib/analysis/promotion_store');
 
 test('promotion_store - cryptographic SHA-256 audit chain integrity', () => {
   const tmpRoot = path.join(__dirname, 'tmp_promotion_test_' + Date.now());

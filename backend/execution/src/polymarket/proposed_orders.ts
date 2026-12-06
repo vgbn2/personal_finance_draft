@@ -53,7 +53,7 @@ export function normalizeProposedOrder(record: any, index = 0): NormalizedPropos
           instrumentId,
           side: side as 'buy' | 'sell',
           quantity,
-          ...(price !== undefined ? { price } : {}),
+          price,
           type: type as 'market' | 'limit',
         }
       : null,

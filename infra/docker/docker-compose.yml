@@ -1,0 +1,524 @@
+# Private research host. Plain Compose startup is web-only. The central updater
+# explicitly enables the writer profile; paper, monitoring, and research loops
+# require their own profiles. Keep SOVEREIGN_WEB_BIND private.
+
+name: sv
+
+x-common-build: &common-build
+  context: ../..
+  dockerfile: infra/docker/Dockerfile
+  args:
+    SOVEREIGN_SOURCE_REVISION: ${SOVEREIGN_SOURCE_REVISION:-unverified}
+    SOVEREIGN_SOURCE_TREE: ${SOVEREIGN_SOURCE_TREE:-unverified}
+
+x-central-runtime: &central-runtime
+  NODE_ENV: production
+  SOVEREIGN_DEPLOYMENT_PROFILE: ${SOVEREIGN_DEPLOYMENT_PROFILE:-central-host}
+  SOVEREIGN_RUNTIME_MODE: cloud-compute
+  LIVE_TRADING: "false"
+  SOVEREIGN_EXECUTION_AUTHORIZED: "false"
+  NODE_OPTIONS: --max-old-space-size=768
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  web:
+    container_name: sv-web
+    logging: *default-logging
+    build: *common-build
+    image: ${SOVEREIGN_IMAGE_REF:-personal_finance:latest}
+    networks:
+      - edge-net
+      - internal-net
+    env_file:
+      - path: ${SOVEREIGN_WEB_ENV_FILE:-../../.env.services/web.env}
+        required: true
+    environment:
+      <<: *central-runtime
+      SOVEREIGN_WEB_HOST: 0.0.0.0
+      SOVEREIGN_WEB_PORT: 8787
+      SOVEREIGN_CACHE_TTL_MS: 30000
+      SOVEREIGN_CACHE_MAX_ENTRIES: 100
+      NODE_OPTIONS: --max-old-space-size=768
+    ports:
+      - "${SOVEREIGN_WEB_BIND:-127.0.0.1}:8787:8787"
+    volumes:
+      - ../../storage:/app/storage
+      - ../../workspace:/app/workspace
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  bot:
+    logging: *default-logging
+    profiles: [paper]
+    build: *common-build
+    image: ${SOVEREIGN_IMAGE_REF:-personal_finance:latest}
+    networks:
+      - internal-net
+    depends_on:
+      web:
+        condition: service_healthy
+    env_file:
+      - path: ${SOVEREIGN_BOT_ENV_FILE:-../../.env.services/bot.env}
+        required: true
+    environment: *central-runtime
+    volumes:
+      - ../../storage:/app/storage
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    # The image's HEALTHCHECK probes :8787/health, but bot runs no HTTP server —
+    # disable it here so `docker compose ps` doesn't report a false "unhealthy".
+    healthcheck:
+      disable: true
+    init: true
+    # The CLI owns the single global/personal/admin interval resolver. Its default
+    # effective paper-bot cadence is one minute; SOVEREIGN_ADMIN_BOT_INTERVAL_MIN
+    # may impose a slower host-wide minimum.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        exec node frontend/cli-tui/sovereign_cli.js run bot paper --strategy low_prob_dip
+
+  mt5:
+    container_name: sv-mt5
+    logging: *default-logging
+    profiles: [paper-mt5]
+    build:
+      context: ../mt5
+      dockerfile: Dockerfile
+    networks:
+      - mt5-net
+      - internal-net
+    env_file:
+      - path: ${SOVEREIGN_MT5_ENV_FILE:-../../.env.services/mt5.env}
+        required: false
+    environment:
+      MT5_LOGIN: ${MT5_LOGIN:-}
+      MT5_PASSWORD: ${MT5_PASSWORD:-}
+      MT5_SERVER: ${MT5_SERVER:-}
+    volumes:
+      - ../../storage/mt5/terminal:/opt/mt5/terminal
+      - ../../tools/mt5:/opt/mt5/terminal/MQL5/Experts:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 2048M
+
+  bot-alpaca-paper:
+    container_name: sv-bot-alpaca-paper
+    logging: *default-logging
+    profiles: [paper-alpaca]
+    build: *common-build
+    image: ${SOVEREIGN_IMAGE_REF:-personal_finance:latest}
+    networks:
+      - internal-net
+    depends_on:
+      web:
+        condition: service_healthy
+    env_file:
+      - path: ${SOVEREIGN_BOT_ALPACA_PAPER_ENV_FILE:-../../.env.services/bot-alpaca-paper.env}
+        required: true
+    environment: *central-runtime
+    volumes:
+      - ../../storage:/app/storage
+      - feedd-sock:/tmp
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    healthcheck:
+      disable: true
+    # Alpaca Paper automation loop: scans registered strategies against Alpaca Paper
+    # at a configurable interval (default 15 minutes). The CLI owns the loop; this
+    # service wraps it with restart and duplicate-loop detection.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        INTERVAL=$${ALPACA_PAPER_INTERVAL_MIN:-1}
+        TRUST=$${ALPACA_PAPER_MIN_TRUST_SCORE:-50}
+        NOTIONAL=$${ALPACA_PAPER_MAX_NOTIONAL:-100}
+        DAILY_NOTIONAL=$${ALPACA_PAPER_DAILY_MAX_NOTIONAL:-2500}
+        TIMEFRAMES=$${ALPACA_PAPER_ALLOWED_TIMEFRAMES:-1m,5m,15m,1h,1d}
+        exec node frontend/cli-tui/sovereign_cli.js run bot alpaca-paper \
+          --interval "$$INTERVAL" \
+          --min-trust-score "$$TRUST" \
+          --paper-max-notional "$$NOTIONAL" \
+          --paper-daily-max-notional "$$DAILY_NOTIONAL" \
+          --allowed-timeframes "$$TIMEFRAMES"
+
+  feedd:
+    container_name: sv-feedd
+    logging: *default-logging
+    profiles: [paper-alpaca]
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile
+      target: feedd-runtime
+    image: ${SOVEREIGN_IMAGE_REF:-personal_finance:latest}-feedd
+    networks:
+      - internal-net
+    volumes:
+      - feedd-sock:/tmp
+    environment:
+      SOVEREIGN_FEEDD_SOCKET: /tmp/sovereign-feed.sock
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "test", "-S", "/tmp/sovereign-feed.sock"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  backfill:
+    container_name: sv-backfill
+    logging: *default-logging
+    profiles: [writer]
+    build: *common-build
+    image: ${SOVEREIGN_IMAGE_REF:-personal_finance:latest}
+    networks:
+      - internal-net
+    env_file:
+      - path: ${SOVEREIGN_BACKFILL_ENV_FILE:-../../.env.services/backfill.env}
+        required: true
+    environment:
+      <<: *central-runtime
+      # Headroom for the merge-write path: an incremental crypto/equity cycle still
+      # reads the existing deep 1m bin (millions of rows) to merge-protect it. The
+      # per-lane concurrency cap keeps this bounded, but keep V8 old-space ceiling
+      # strictly below the 3072M container cgroup ceiling (INFRA-01).
+      NODE_OPTIONS: --max-old-space-size=2560
+    volumes:
+      - ../../storage:/app/storage
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 3072M
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    # grain (1m crypto/equities, 5m Yahoo families), then locally derives only each
+    # family's configured coarser TFs. It is cache-aware (skips fresh symbols) and runs no HTTP server, so disable the image's
+    # :8787 healthcheck to avoid a false "unhealthy".
+    healthcheck:
+      disable: true
+    # The daemon loops internally every BACKFILL_INTERVAL_SECS (default 1800s); the
+    # restart policy covers crashes. Set BACKFILL_INTERVAL_SECS in .env to override.
+    # Set BACKFILL_DEEP_ALL=true only for a bounded historical bootstrap, then remove it:
+    # leaving it set repeats multi-year provider reads on every cycle.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        INTERVAL=$${BACKFILL_INTERVAL_SECS:-1800}
+        DEEP_ALL_ARGS=""
+        if [ "$${BACKFILL_DEEP_ALL:-false}" = "true" ]; then
+          DEEP_ALL_ARGS="--deep-all"
+        fi
+        exec node frontend/cli-tui/sovereign_cli.js backfill-daemon --interval-secs "$$INTERVAL" $$DEEP_ALL_ARGS
+
+  portfolio-monitor:
+    container_name: sv-portfolio-monitor
+    logging: *default-logging
+    profiles: [monitoring]
+    build: *common-build
+    image: ${SOVEREIGN_IMAGE_REF:-personal_finance:latest}
+    networks:
+      - internal-net
+    depends_on:
+      backfill:
+        condition: service_started
+    env_file:
+      - path: ${SOVEREIGN_PORTFOLIO_MONITOR_ENV_FILE:-../../.env.services/portfolio-monitor.env}
+        required: true
+    environment:
+      <<: *central-runtime
+      NODE_OPTIONS: --max-old-space-size=384
+    volumes:
+      - ../../storage:/app/storage
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+    healthcheck:
+      disable: true
+    command:
+      - /bin/sh
+      - -c
+      - |
+        exec node frontend/cli-tui/sovereign_cli.js portfolio-monitor --json \
+          --scope "$${PORTFOLIO_MONITOR_SCOPE:-both}" \
+          --alpaca-scope "$${PORTFOLIO_MONITOR_ALPACA_SCOPE:-paper}" \
+          --interval-secs "$${PORTFOLIO_MONITOR_INTERVAL_SECS:-60}" \
+          --timeout-ms "$${PORTFOLIO_MONITOR_TIMEOUT_MS:-45000}"
+
+  host-health:
+    container_name: sv-host-health
+    logging: *default-logging
+    profiles: [monitoring]
+    build: *common-build
+    image: ${SOVEREIGN_IMAGE_REF:-personal_finance:latest}
+    networks:
+      - internal-net
+    depends_on:
+      backfill:
+        condition: service_started
+    env_file:
+      - path: ${SOVEREIGN_HOST_HEALTH_ENV_FILE:-../../.env.services/host-health.env}
+        required: true
+    environment:
+      <<: *central-runtime
+      NODE_OPTIONS: --max-old-space-size=384
+    volumes:
+      - ../../storage:/app/storage
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+    healthcheck:
+      disable: true
+    command:
+      - /bin/sh
+      - -c
+      - |
+        exec node backend/scripts/ops/host_health.js --watch \
+          --no-runner \
+          --interval-secs "$${HOST_HEALTH_INTERVAL_SECS:-300}" \
+          --ts-max-age-min "$${HOST_HEALTH_TS_MAX_AGE_MIN:-120}" \
+          --min-free-gb "$${HOST_HEALTH_MIN_FREE_GB:-10}" \
+          --min-free-percent "$${HOST_HEALTH_MIN_FREE_PERCENT:-10}"
+
+  host-backup:
+    container_name: sv-host-backup
+    logging: *default-logging
+    profiles: [monitoring]
+    build: *common-build
+    image: ${SOVEREIGN_IMAGE_REF:-personal_finance:latest}
+    networks:
+      - internal-net
+    env_file:
+      - path: ${SOVEREIGN_HOST_BACKUP_ENV_FILE:-../../.env.services/host-backup.env}
+        required: true
+    environment:
+      <<: *central-runtime
+      NODE_OPTIONS: --max-old-space-size=384
+    volumes:
+      - ../../storage:/app/storage
+      - ${HOST_BACKUP_EXTERNAL_DIR:-/data/backups}:/data/backups
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+    healthcheck:
+      disable: true
+    command:
+      - /bin/sh
+      - -c
+      - |
+        exec node backend/scripts/ops/host_backup.js --watch \
+          --interval-secs "$${HOST_BACKUP_INTERVAL_SECS:-86400}" \
+          --destination "$${HOST_BACKUP_ROOT:-/app/storage/backups/host}" \
+          --retention-days "$${HOST_BACKUP_RETENTION_DAYS:-30}" \
+          --max-count "$${HOST_BACKUP_MAX_COUNT:-14}"
+
+  polymarket-research:
+    container_name: sv-polymarket-research
+    logging: *default-logging
+    profiles: [research]
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile
+      args:
+        SOVEREIGN_SOURCE_REVISION: ${SOVEREIGN_SOURCE_REVISION:-unverified}
+        SOVEREIGN_SOURCE_TREE: ${SOVEREIGN_SOURCE_TREE:-unverified}
+    image: ${SOVEREIGN_IMAGE_REF:-personal_finance:latest}
+    networks:
+      - internal-net
+    env_file:
+      - path: ${SOVEREIGN_POLYMARKET_RESEARCH_ENV_FILE:-../../.env.services/polymarket-research.env}
+        required: true
+    environment: *central-runtime
+    volumes:
+      - ../../storage:/app/storage
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    healthcheck:
+      disable: true
+    init: true
+    command:
+      - /bin/sh
+      - -c
+      - |
+        if [ -z "$${POLYMARKET_RESEARCH_SCOPE_FILE}" ]; then
+          echo "POLYMARKET_RESEARCH_SCOPE_FILE is required" >&2
+          exit 1
+        fi
+        INTERVAL=$${POLYMARKET_RESEARCH_INTERVAL_SECS:-300}
+        while true; do
+          node frontend/cli-tui/sovereign_cli.js polymarket history schedule --scope-file "$${POLYMARKET_RESEARCH_SCOPE_FILE}" --execute --once --json --poll-seconds $${POLYMARKET_RESEARCH_INTERVAL_SECS:-300} --max-tokens $${POLYMARKET_RESEARCH_MAX_TOKENS:-20} --retention-days $${POLYMARKET_RESEARCH_RETENTION_DAYS:-30} --max-rows-per-token $${POLYMARKET_RESEARCH_MAX_ROWS_PER_TOKEN:-5000} --max-archive-bytes $${POLYMARKET_RESEARCH_MAX_ARCHIVE_BYTES:-5368709120} || true
+          sleep $$INTERVAL
+        done
+
+  strategy-explorer:
+    container_name: sv-strategy-explorer
+    logging: *default-logging
+    profiles: [research]
+    build: *common-build
+    image: ${SOVEREIGN_IMAGE_REF:-personal_finance:latest}
+    networks:
+      - internal-net
+    depends_on:
+      web:
+        condition: service_healthy
+    env_file:
+      - path: ${SOVEREIGN_STRATEGY_EXPLORER_ENV_FILE:-../../.env.services/strategy-explorer.env}
+        required: true
+    environment: *central-runtime
+    volumes:
+      - ../../config:/app/config
+      - ../../storage:/app/storage
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2048M
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    healthcheck:
+      disable: true
+    init: true
+    command:
+      - /bin/sh
+      - -c
+      - |
+        INTERVAL=$${EXPLORER_INTERVAL_MINUTES:-30}
+        exec node tools/strategies/auto_strategy_explorer.js --interval "$$INTERVAL"
+
+  quant:
+    container_name: sv-quant
+    logging: *default-logging
+    profiles: [quant, research]
+    build: *common-build
+    image: ${SOVEREIGN_IMAGE_REF:-personal_finance:latest}
+    networks:
+      - internal-net
+    environment:
+      <<: *central-runtime
+      SOVEREIGN_ROUTER_URL: ${SOVEREIGN_ROUTER_URL:-http://192.168.4.103:20128/v1}
+      SOVEREIGN_ROUTER_KEY: ${SOVEREIGN_ROUTER_KEY:-}
+      SOVEREIGN_ROUTER_MODEL: ${SOVEREIGN_ROUTER_MODEL:-ag/gemini-3.8-flash}
+      NODE_OPTIONS: --max-old-space-size=1536
+    volumes:
+      - ../../storage:/app/storage
+      - ../../configs/strategies/automated:/app/configs/strategies/automated
+      - ../../tools:/app/tools
+      - ../../shared:/app/shared
+      - ../../workspace:/app/workspace
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2048M
+        reservations:
+          cpus: '0.2'
+          memory: 256M
+    healthcheck:
+      disable: true
+    command:
+      - /bin/sh
+      - -c
+      - |
+        : "$${SOVEREIGN_ROUTER_KEY:?SOVEREIGN_ROUTER_KEY is required}"
+        INTERVAL=$${QUANT_INTERVAL_SECS:-60}
+        EXTRA_ARGS=""
+        if [ "$${QUANT_ALL_MARKETS:-false}" = "true" ]; then
+          EXTRA_ARGS="$$EXTRA_ARGS --all-markets"
+        elif [ -n "$$QUANT_UNIVERSE" ]; then
+          EXTRA_ARGS="$$EXTRA_ARGS --universe $$QUANT_UNIVERSE"
+        fi
+        if [ -n "$$QUANT_FROM" ]; then
+          EXTRA_ARGS="$$EXTRA_ARGS --from $$QUANT_FROM"
+        fi
+        if [ -n "$$QUANT_TO" ]; then
+          EXTRA_ARGS="$$EXTRA_ARGS --to $$QUANT_TO"
+        fi
+        while true; do
+          node tools/agent/quant_research_harness.js --once $$EXTRA_ARGS || true
+          sleep "$$INTERVAL"
+        done
+
+networks:
+  edge-net:
+    driver: bridge
+  internal-net:
+    driver: bridge
+  mt5-net:
+    driver: bridge
+
+volumes:
+  feedd-sock:

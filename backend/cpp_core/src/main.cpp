@@ -903,9 +903,7 @@ int printBacktest(const std::vector<std::string>& args) {
         }
         if (bars.empty()) continue;
         sovereign::BacktestResult res;
-        // What is it?: Selector-based strategy sweep dispatch branch.
-        // What does it do?: Maps a named model/archetype selector to SweepStrategyParams and runs StrategySweepEvaluator, stamping symbol/timeframe on emitted trades.
-        // Why is it needed?: Without this branch, named strategy selectors would fall through to the default Backtester::run path instead of evaluating the requested archetype.
+        // ponytail: route named model/archetype to sweep evaluator; upgrade path: plug in full rule compiler when dynamic predicates needed
         if (!selector.empty()) {
             sovereign::strategies::SweepStrategyParams params;
             params.archetype = sovereign::strategies::stringToArchetype(selector);

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
-const { server, io, DEFAULT_SNAPSHOT } = require('../app.ts');
+const { server, io, DEFAULT_SNAPSHOT } = require('../app');
 
 const REQUIRED_UI_ENDPOINTS = [
   '/api/system/status',

@@ -1,15 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { API_ENDPOINTS, getAuthHeaders } from '../../lib/api';
+import { BotPosition } from '../../types';
 import { cn } from '../../lib/utils';
 
-/* Infra sub-tab set scoped strictly to Docker infrastructure resources.
-   Exposes only images and container logs instead of duplicating BotPanel's /api/bot/status positions fetch.
-   Without this boundary, InfraPanel overlaps Edge Bot's API polling and splits position management across two panels. */
-type SubTab = 'images' | 'logs';
-
-interface InfraPanelProps {
-  onNavigateToBot?: () => void;
-}
+type SubTab = 'images' | 'logs' | 'positions';
 
 interface DockerImage {
   Repository: string;
@@ -26,7 +20,7 @@ interface DockerContainer {
   Image: string;
 }
 
-export function InfraPanel({ onNavigateToBot }: InfraPanelProps = {}) {
+export function InfraPanel() {
   const [sub, setSub] = useState<SubTab>('images');
 
   // images + containers
@@ -40,6 +34,11 @@ export function InfraPanel({ onNavigateToBot }: InfraPanelProps = {}) {
   const [logs, setLogs] = useState<string[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsError, setLogsError] = useState<string | null>(null);
+
+  // positions
+  const [positions, setPositions] = useState<BotPosition[]>([]);
+  const [posLoading, setPosLoading] = useState(false);
+  const [posError, setPosError] = useState<string | null>(null);
 
   async function fetchImages() {
     setImagesLoading(true);
@@ -79,47 +78,52 @@ export function InfraPanel({ onNavigateToBot }: InfraPanelProps = {}) {
     }
   }
 
+  async function fetchPositions() {
+    setPosLoading(true);
+    setPosError(null);
+    try {
+      const res = await fetch(API_ENDPOINTS.BOT_STATUS, { headers: await getAuthHeaders() });
+      const data = await res.json();
+      if (data.ok) setPositions(data.positions ?? []);
+      else setPosError(data.error ?? 'Failed to load positions');
+    } catch (e: any) {
+      setPosError(e.message);
+    } finally {
+      setPosLoading(false);
+    }
+  }
+
   useEffect(() => { fetchImages(); }, []);
 
   function handleSubTab(t: SubTab) {
     setSub(t);
+    if (t === 'positions' && positions.length === 0 && !posLoading) fetchPositions();
   }
 
   const tabCls = (t: SubTab) =>
-    cn('inline-flex items-center min-h-[28px] px-3 py-1 text-xs font-mono rounded-sm transition-colors cursor-pointer',
+    cn('px-4 py-1.5 text-xs font-mono rounded-sm transition-colors',
       sub === t
         ? 'bg-[var(--color-brand-cyan)] text-black'
         : 'text-[var(--text-muted)] hover:text-[var(--text-main)]');
 
   return (
     <div className="flex-1 flex flex-col p-6 gap-4 animate-in fade-in slide-in-from-bottom-4 duration-500 overflow-hidden">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-2">
         <h2 className="font-heading text-sm font-semibold text-[var(--text-main)] tracking-wider uppercase">Infra</h2>
         <div className="flex gap-1 ml-4">
-          {(['images', 'logs'] as SubTab[]).map((t) => (
+          {(['images', 'logs', 'positions'] as SubTab[]).map((t) => (
             <button key={t} type="button" className={tabCls(t)} onClick={() => handleSubTab(t)}>
               {t}
             </button>
           ))}
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          {onNavigateToBot && (
-            <button
-              type="button"
-              className="inline-flex items-center min-h-[28px] px-2.5 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)] text-xs font-mono text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors cursor-pointer"
-              onClick={onNavigateToBot}
-            >
-              [09] Edge Bot →
-            </button>
-          )}
-          <button
-            type="button"
-            className="inline-flex items-center min-h-[28px] px-2.5 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)] text-xs font-mono text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors cursor-pointer"
-            onClick={() => (sub === 'images' ? fetchImages() : fetchLogs(selectedContainer))}
-          >
-            ↻ refresh
-          </button>
-        </div>
+        <button
+          type="button"
+          className="ml-auto text-xs font-mono text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
+          onClick={() => sub === 'images' ? fetchImages() : sub === 'logs' ? fetchLogs(selectedContainer) : fetchPositions()}
+        >
+          ↻ refresh
+        </button>
       </div>
 
       {/* Images + Containers */}
@@ -223,6 +227,51 @@ export function InfraPanel({ onNavigateToBot }: InfraPanelProps = {}) {
               ))
             }
           </div>
+        </div>
+      )}
+
+      {/* Positions */}
+      {sub === 'positions' && (
+        <div className="flex-1 overflow-auto">
+          {posLoading && <p className="text-xs font-mono text-[var(--text-muted)] animate-pulse">Loading...</p>}
+          {posError && <p className="text-xs font-mono text-red-400">{posError}</p>}
+          {!posLoading && !posError && (
+            positions.length === 0
+              ? <p className="text-xs font-mono text-[var(--text-muted)]">No open positions.</p>
+              : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs font-mono border-collapse">
+                    <thead>
+                      <tr className="text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
+                        {['Slug', 'Side', 'Shares', 'Entry', 'Fill', 'Target', 'Stop', 'Age'].map((h) => (
+                          <th key={h} className="text-left py-1 pr-4 font-normal">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {positions.map((p) => {
+                        const ms = Date.now() - new Date(p.entryTimestamp).getTime();
+                        const age = Math.floor(ms / 3600000) > 0
+                          ? `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`
+                          : `${Math.floor(ms / 60000)}m`;
+                        return (
+                          <tr key={p.positionId} className="border-b border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)]">
+                            <td className="py-1 pr-4 text-[var(--text-main)] max-w-[200px] truncate">{p.slug}</td>
+                            <td className={cn('py-1 pr-4 font-bold', p.side === 'YES' ? 'text-green-400' : 'text-red-400')}>{p.side}</td>
+                            <td className="py-1 pr-4">{p.shares}</td>
+                            <td className="py-1 pr-4">{(p.entryPrice * 100).toFixed(1)}¢</td>
+                            <td className="py-1 pr-4">{(p.fillPrice * 100).toFixed(1)}¢</td>
+                            <td className="py-1 pr-4 text-green-400">{(p.targetPrice * 100).toFixed(1)}¢</td>
+                            <td className="py-1 pr-4 text-red-400">{(p.stopPrice * 100).toFixed(1)}¢</td>
+                            <td className="py-1 pr-4 text-[var(--text-muted)]">{age}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )
+          )}
         </div>
       )}
     </div>

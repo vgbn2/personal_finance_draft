@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const ttlCache = require('../services/ttl_cache.ts');
+const ttlCache = require('../server/services/ttl_cache');
 
 test('ttl cache keeps memory bounded with oldest-entry eviction', () => {
   for (let i = 0; i < 55; i += 1) {

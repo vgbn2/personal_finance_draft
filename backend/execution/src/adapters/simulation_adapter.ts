@@ -1,4 +1,4 @@
-import type { BrokerAdapter, Position, TradeOrder } from './types.ts';
+import { BrokerAdapter, Position, TradeOrder } from './types';
 
 export class SimulationAdapter implements BrokerAdapter {
   private simulatedBalance: number = 100000;

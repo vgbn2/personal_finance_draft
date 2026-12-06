@@ -1,9 +1,9 @@
-import type { GatewayPosition } from '../polymarket_read_adapter.ts';
-import { renderPolymarketSection } from './polymarket_private.ts';
+import type { GatewayPosition } from '../polymarket_read_adapter';
+import { renderPolymarketSection } from './polymarket_private';
 import {
   buildAggregatedPortfolioSnapshot,
   summarizePortfolio as summarizeInternalPaperPortfolio,
-} from '../polymarket/index.ts';
+} from '../polymarket/index.js';
 
 const ansi = {
   reset: '\x1b[0m', bold: '\x1b[1m', red: '\x1b[31m', green: '\x1b[32m',

@@ -1,10 +1,15 @@
-.PHONY: build test typecheck
-build:
-	cmake -S backend/cpp_core -B build/core-test
-	cmake --build build/core-test -j$$(nproc)
+# Root Makefile for Sovereign Finance
 
-test: build
-	ctest --test-dir build/core-test --output-on-failure
+.PHONY: all clean test build-core
 
-typecheck:
-	npm run typecheck
+all: build-core
+
+build-core:
+	cmake -S . -B build
+	cmake --build build
+
+test: build-core
+	ctest --test-dir build/backend/cpp_core --output-on-failure --no-tests=error
+
+clean:
+	cmake -E remove_directory build

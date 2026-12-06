@@ -1,4 +1,1 @@
-node --no-deprecation "$PSScriptRoot/frontend/cli/main.ts" @args
-if ($null -ne $LASTEXITCODE) {
-    exit $LASTEXITCODE
-}
+node --no-deprecation backend/cli/sovereign_cli.js $args

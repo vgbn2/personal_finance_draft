@@ -11,7 +11,7 @@ const {
   evaluateIpRisk,
   normalizeIp,
   requestNetworkContext,
-} = require('../auth/session_registry.ts');
+} = require('../server/services/auth_session_registry');
 
 const PRINCIPAL = Object.freeze({
   id: 'user-1',
