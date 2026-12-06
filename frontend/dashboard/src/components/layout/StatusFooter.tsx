@@ -4,15 +4,27 @@ import {
   type MarketScope,
   type WorkspaceId,
 } from '../../lib/terminal_workspace';
-import { useFooterTelemetry, type ServiceAndSafetyState } from '../../lib/use_runtime_safety';
+import type { ServiceAndSafetyState } from '../../lib/use_runtime_safety';
 import { cn } from '../../lib/utils';
+
+type FooterTelemetry = ServiceAndSafetyState & { refresh: () => Promise<void> };
+
+// What: Fail-closed static fallback telemetry for standalone StatusFooter renders.
+// Does: Supplies `'unknown'` kill-switch state and no-op refresh when no parent telemetry prop is passed.
+// Why: Calling `useFooterTelemetry()` inside StatusFooter caused duplicate telemetry polling alongside `App.tsx`.
+const FALLBACK_TELEMETRY: FooterTelemetry = {
+  servicesOk: null,
+  killSwitch: 'unknown',
+  loading: false,
+  refresh: async () => {},
+};
 
 interface StatusFooterProps {
   workspace: WorkspaceId;
   showSplit: boolean;
   marketScope: MarketScope;
   onJumpToSafety: () => void;
-  telemetry?: ServiceAndSafetyState & { refresh: () => Promise<void> };
+  telemetry?: FooterTelemetry;
 }
 
 // Permanent 28px bottom telemetry and fail-closed kill-switch footer.
@@ -25,8 +37,7 @@ export function StatusFooter({
   onJumpToSafety,
   telemetry,
 }: StatusFooterProps) {
-  const ownTelemetry = useFooterTelemetry();
-  const { servicesOk, killSwitch, loading, refresh } = telemetry ?? ownTelemetry;
+  const { servicesOk, killSwitch, loading, refresh } = telemetry ?? FALLBACK_TELEMETRY;
 
   const wsPreset = getWorkspacePreset(workspace);
   const serviceDotColor = servicesOk === true

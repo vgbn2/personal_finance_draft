@@ -703,7 +703,7 @@ test('fail-closed kill switch, truthful LIVE/UNKNOWN execution mode, and footer 
     const probe = async (status, body, isHtml = false) => {
       window.fetch = async (input) => {
         const url = String(input);
-        if (url.includes('/api/kill-switch')) {
+        if (url.includes('/api/kill-switch?command=status')) {
           if (isHtml) return new Response('<!doctype html><html></html>', { status, headers: { 'Content-Type': 'text/html' } });
           return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
         }
@@ -769,4 +769,157 @@ test('canUseMockSession enforces loopback and dev/webdriver security boundary', 
   assert.equal(canUseMockSession('127.0.0.1', false, true), true);
   assert.equal(canUseMockSession('localhost', true, false), true);
   assert.equal(canUseMockSession('[::1]', true, false), true);
+});
+
+test('FE-01/FE-02: dockview sash-resize reload persistence, corrupt JSON fallback, and tab-close sync', async () => {
+  await loadViewport(browser.client, server.url, 1440);
+  const sashInfo = await evaluate(browser.client, `(async () => {
+    const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    window.localStorage.removeItem('sovereign_terminal_layout_v2');
+    window.localStorage.removeItem('sovereign_dockview_layout_v2');
+    await waitFrame();
+    document.querySelector('[data-split-toggle="true"]').click();
+    await waitFrame();
+    const sash = document.querySelector('.dv-sash');
+    const rect = sash?.getBoundingClientRect();
+    const hostRect = document.querySelector('[data-dockview-workspace="true"]')?.getBoundingClientRect();
+    return {
+      x: rect ? Math.round(rect.left + rect.width / 2) : 0,
+      y: rect ? Math.round(rect.top + rect.height / 2) : 0,
+      hostWidth: hostRect ? Math.round(hostRect.width) : 0,
+    };
+  })()`);
+  assert.ok(sashInfo.x > 0 && sashInfo.hostWidth > 400, 'dockview sash must be positioned for drag');
+
+  // Drag sash left by 180px via CDP mouse events to commit a new splitRatio.
+  const targetX = Math.max(120, sashInfo.x - 180);
+  await browser.client.send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: sashInfo.x,
+    y: sashInfo.y,
+    button: 'left',
+    clickCount: 1,
+  });
+  await browser.client.send('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x: targetX,
+    y: sashInfo.y,
+    button: 'left',
+  });
+  await browser.client.send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: targetX,
+    y: sashInfo.y,
+    button: 'left',
+    clickCount: 1,
+  });
+
+  const afterDrag = await evaluate(browser.client, `(async () => {
+    const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await waitFrame();
+    const stored = JSON.parse(window.localStorage.getItem('sovereign_terminal_layout_v2') || 'null');
+    const primaryWidth = Math.round(document.querySelector('[data-terminal-pane="primary"]')?.getBoundingClientRect().width ?? 0);
+    return { storedRatio: stored?.splitRatio ?? 0, primaryWidth };
+  })()`);
+  assert.ok(afterDrag.storedRatio < 0.54, `expected dragged splitRatio < 0.54, got ${afterDrag.storedRatio}`);
+
+  // Reload and verify the dragged ratio persists across reload.
+  await loadViewport(browser.client, server.url, 1440);
+  const afterReload = await evaluate(browser.client, `(async () => {
+    const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await waitFrame();
+    const primaryWidth = Math.round(document.querySelector('[data-terminal-pane="primary"]')?.getBoundingClientRect().width ?? 0);
+    const stored = JSON.parse(window.localStorage.getItem('sovereign_terminal_layout_v2') || 'null');
+    return { primaryWidth, storedRatio: stored?.splitRatio ?? 0 };
+  })()`);
+  assert.ok(
+    Math.abs(afterReload.primaryWidth - afterDrag.primaryWidth) <= 12,
+    `reloaded primaryWidth (${afterReload.primaryWidth}) must match dragged width (${afterDrag.primaryWidth})`,
+  );
+
+  // Close secondary tab via Dockview's own tab close button and verify StatusFooter + splitEnabled sync.
+  const afterCloseSecondary = await evaluate(browser.client, `(async () => {
+    const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const tabs = [...document.querySelectorAll('.dv-tab')];
+    const secondaryCloseBtn = tabs[1]?.querySelector('.dv-default-tab-action');
+    secondaryCloseBtn?.click();
+    await waitFrame();
+    const stored = JSON.parse(window.localStorage.getItem('sovereign_terminal_layout_v2') || 'null');
+    return {
+      splitEnabled: stored?.splitEnabled,
+      footerLayout: document.querySelector('[data-footer-layout]')?.getAttribute('data-footer-layout'),
+      hasSecondary: document.querySelector('[data-terminal-pane="secondary"]') !== null,
+      hasPrimary: document.querySelector('[data-terminal-pane="primary"]') !== null,
+    };
+  })()`);
+  assert.equal(afterCloseSecondary.splitEnabled, false, 'closing secondary Dockview tab must set splitEnabled=false');
+  assert.equal(afterCloseSecondary.footerLayout, 'single', 'StatusFooter must sync to SINGLE when secondary tab closes');
+  assert.equal(afterCloseSecondary.hasSecondary, false);
+  assert.equal(afterCloseSecondary.hasPrimary, true);
+
+  // Close primary tab via Dockview's tab close button and verify empty-shell guard restores primary.
+  const afterClosePrimary = await evaluate(browser.client, `(async () => {
+    const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const primaryCloseBtn = document.querySelector('.dv-tab .dv-default-tab-action');
+    primaryCloseBtn?.click();
+    await waitFrame();
+    return {
+      hasPrimary: document.querySelector('[data-terminal-pane="primary"]') !== null,
+    };
+  })()`);
+  assert.equal(afterClosePrimary.hasPrimary, true, 'closing primary tab must never leave an empty Dockview shell');
+
+  // Corrupt sovereign_dockview_layout_v2 JSON must safely fall back to default layout without crashing.
+  await evaluate(browser.client, `window.localStorage.setItem('sovereign_dockview_layout_v2', '{corrupt-json')`);
+  await loadViewport(browser.client, server.url, 1440);
+  const afterCorrupt = await evaluate(browser.client, `(async () => {
+    const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await waitFrame();
+    return document.querySelector('[data-terminal-pane="primary"]') !== null;
+  })()`);
+  assert.equal(afterCorrupt, true, 'corrupt dockview layout JSON must fall back to default primary pane');
+});
+
+test('FE-03/FE-04: single footer telemetry poller and [04] Edge Bot infra label', async () => {
+  const { identifier } = await browser.client.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `
+      window.__telemetryFetchCount = { health: 0, kill: 0 };
+      const origFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (url.includes('/api/system/service-health')) {
+          window.__telemetryFetchCount.health += 1;
+          return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (url.includes('/api/kill-switch?command=status')) {
+          window.__telemetryFetchCount.kill += 1;
+          return new Response(JSON.stringify({ engaged: false }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        return origFetch(input, init);
+      };
+    `,
+  });
+  try {
+    await loadViewport(browser.client, server.url, 1440);
+    const result = await evaluate(browser.client, `(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const infraBtn = [...document.querySelectorAll('nav[aria-label="Dashboard views"] button')]
+        .find((btn) => btn.textContent.includes('Infra'));
+      infraBtn?.click();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const edgeBotBtn = [...document.querySelectorAll('main button')]
+        .find((btn) => btn.textContent.includes('Edge Bot'));
+      return {
+        counts: window.__telemetryFetchCount,
+        edgeBotLabel: edgeBotBtn?.textContent?.trim() ?? null,
+        hasStaleLabel: document.querySelector('main')?.textContent?.includes('[09] Edge Bot') ?? false,
+      };
+    })()`);
+    assert.equal(result.counts.health, 1, 'expected exactly 1 initial service-health fetch (no duplicate StatusFooter poller)');
+    assert.equal(result.counts.kill, 1, 'expected exactly 1 initial kill-switch fetch (no duplicate StatusFooter poller)');
+    assert.equal(result.edgeBotLabel, '[04] Edge Bot →');
+    assert.equal(result.hasStaleLabel, false, 'InfraPanel must not render stale [09] Edge Bot label');
+  } finally {
+    await browser.client.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
 });

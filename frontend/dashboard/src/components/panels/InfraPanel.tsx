@@ -109,7 +109,7 @@ export function InfraPanel({ onNavigateToBot }: InfraPanelProps = {}) {
               className="inline-flex items-center min-h-[28px] px-2.5 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)] text-xs font-mono text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors cursor-pointer"
               onClick={onNavigateToBot}
             >
-              [09] Edge Bot →
+              [04] Edge Bot →
             </button>
           )}
           <button

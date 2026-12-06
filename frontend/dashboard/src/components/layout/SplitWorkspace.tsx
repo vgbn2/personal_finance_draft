@@ -4,10 +4,12 @@ import {
   createDockview,
   type DockviewApi,
   type IContentRenderer,
+  type SerializedDockview,
 } from 'dockview';
 import { Columns2, X } from 'lucide-react';
 import type { TabId } from '../../types';
 import {
+  clampSplitRatio,
   DOCKABLE_SECONDARY_TABS,
   DOCKVIEW_LAYOUT_STORAGE_KEY,
   getWorkspacePreset,
@@ -45,6 +47,46 @@ function tabTitle(tab: TabId): string {
   return entry ? `[${entry.number}] ${entry.label}` : tab;
 }
 
+// What: Safe Dockview JSON layout restorer with structural validation and fallback.
+// Does: Reads `DOCKVIEW_LAYOUT_STORAGE_KEY` from localStorage, validates its shape, invokes `api.fromJSON()`, and verifies the `'primary'` panel exists.
+// Why: Corrupt, truncated, or schema-mismatched storage JSON would otherwise throw on boot or leave an empty Dockview shell with no primary pane.
+function restoreDockviewLayout(api: DockviewApi): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+  const raw = window.localStorage.getItem(DOCKVIEW_LAYOUT_STORAGE_KEY);
+  if (!raw) return false;
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      !('grid' in parsed) ||
+      !('panels' in parsed) ||
+      typeof (parsed as SerializedDockview).grid !== 'object' ||
+      typeof (parsed as SerializedDockview).panels !== 'object'
+    ) {
+      window.localStorage.removeItem(DOCKVIEW_LAYOUT_STORAGE_KEY);
+      return false;
+    }
+
+    api.fromJSON(parsed as SerializedDockview);
+    if (!api.getPanel('primary')) {
+      api.clear();
+      window.localStorage.removeItem(DOCKVIEW_LAYOUT_STORAGE_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    try {
+      api.clear();
+      window.localStorage.removeItem(DOCKVIEW_LAYOUT_STORAGE_KEY);
+    } catch {
+      // Ignore storage or clear errors during fallback recovery.
+    }
+    return false;
+  }
+}
+
 // What: Docking workspace powered by TradingView-style dockview with React 19 createPortal panel rendering.
 // Does: Hosts primary and optional split secondary panels inside dockview tab groups, persists layout JSON, and renders the Multi-Market Context Strip.
 // Why: Replaces the custom 2-pane splitter with a true drag-and-drop docking engine while keeping all React panel state and test hooks intact.
@@ -65,6 +107,19 @@ export function SplitWorkspace({
   const apiRef = useRef<DockviewApi | null>(null);
   const [portals, setPortals] = useState<PortalSlot[]>([]);
   const [dockReady, setDockReady] = useState(false);
+
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const showSplitRef = useRef(showSplit);
+  showSplitRef.current = showSplit;
+  const splitRatioRef = useRef(splitRatio);
+  splitRatioRef.current = splitRatio;
+  const onSplitRatioCommitRef = useRef(onSplitRatioCommit);
+  onSplitRatioCommitRef.current = onSplitRatioCommit;
+  const onCloseSplitRef = useRef(onCloseSplit);
+  onCloseSplitRef.current = onCloseSplit;
+  const programmaticRemoveRef = useRef(false);
+  const sashDragActiveRef = useRef(false);
 
   const showContextStrip = CONTEXT_STRIP_TABS.has(activeTab);
   const activeScopeSpec = MARKET_SCOPES.find((s) => s.id === marketScope) ?? MARKET_SCOPES[0];
@@ -116,8 +171,51 @@ export function SplitWorkspace({
     });
 
     apiRef.current = api;
+    if (host.clientWidth > 0 && host.clientHeight > 0) {
+      api.layout(host.clientWidth, host.clientHeight);
+    }
+    restoreDockviewLayout(api);
     setDockReady(true);
 
+    const commitCurrentSplitRatio = () => {
+      const primaryGroup = api.getPanel('primary')?.group;
+      const secondaryGroup = api.getPanel('secondary')?.group;
+      const totalWidth = api.width || host.clientWidth || 0;
+      if (
+        primaryGroup &&
+        secondaryGroup &&
+        primaryGroup.id !== secondaryGroup.id &&
+        totalWidth > 0 &&
+        primaryGroup.api.width > 0 &&
+        secondaryGroup.api.width > 0
+      ) {
+        const clamped = clampSplitRatio(primaryGroup.api.width / totalWidth);
+        if (Math.abs(clamped - splitRatioRef.current) >= 0.005) {
+          onSplitRatioCommitRef.current(clamped);
+        }
+      }
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.dv-sash')) {
+        sashDragActiveRef.current = true;
+      }
+    };
+
+    const handlePointerUp = () => {
+      if (!sashDragActiveRef.current) return;
+      sashDragActiveRef.current = false;
+      commitCurrentSplitRatio();
+    };
+
+    host.addEventListener('pointerdown', handlePointerDown, true);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+
+    // What: Layout persistence and sash-resize ratio commit listener.
+    // Does: Saves serialized Dockview JSON to localStorage and commits clamped primary-to-total width ratio when an active `.dv-sash` drag changes split geometry.
+    // Why: Gating ratio commits on `.dv-sash` pointer interaction prevents viewport transitions (such as 768px -> 1440px) or programmatic panel additions from overwriting persisted workspace/ratio state.
     const layoutDisposable = api.onDidLayoutChange(() => {
       try {
         if (typeof window !== 'undefined' && window.localStorage) {
@@ -125,6 +223,40 @@ export function SplitWorkspace({
         }
       } catch {
         // Ignore storage quota errors.
+      }
+
+      if (sashDragActiveRef.current) {
+        commitCurrentSplitRatio();
+      }
+    });
+
+    // What: Dockview panel removal synchronization and empty-shell guard.
+    // Does: Syncs `splitEnabled` via `onCloseSplit` when the user closes `'secondary'`, and restores `'primary'` if `'primary'` is closed.
+    // Why: Closing Dockview tabs directly via the tab `x` button would otherwise desync `StatusFooter` split state or leave an empty workspace shell.
+    const removeDisposable = api.onDidRemovePanel((panel) => {
+      if (programmaticRemoveRef.current) return;
+
+      if (panel.id === 'secondary') {
+        if (showSplitRef.current) {
+          onCloseSplitRef.current();
+        }
+        return;
+      }
+
+      if (panel.id === 'primary' || api.panels.length === 0) {
+        queueMicrotask(() => {
+          const currentApi = apiRef.current;
+          if (!currentApi || currentApi.getPanel('primary')) return;
+          const tab = activeTabRef.current;
+          const hasSecondary = Boolean(currentApi.getPanel('secondary'));
+          currentApi.addPanel({
+            id: 'primary',
+            component: 'sovereign-panel',
+            title: tabTitle(tab),
+            params: { tab },
+            ...(hasSecondary ? { position: { referencePanel: 'secondary', direction: 'left' } } : {}),
+          });
+        });
       }
     });
 
@@ -137,7 +269,11 @@ export function SplitWorkspace({
     resizeObserver.observe(host);
 
     return () => {
+      host.removeEventListener('pointerdown', handlePointerDown, true);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
       resizeObserver.disconnect();
+      removeDisposable.dispose();
       layoutDisposable.dispose();
       api.dispose();
       apiRef.current = null;
@@ -189,7 +325,12 @@ export function SplitWorkspace({
         );
       }
     } else if (secondaryPanel) {
-      api.removePanel(secondaryPanel);
+      programmaticRemoveRef.current = true;
+      try {
+        api.removePanel(secondaryPanel);
+      } finally {
+        programmaticRemoveRef.current = false;
+      }
     }
   }, [dockReady, activeTab, showSplit, effectiveSecondaryTab, splitRatio]);
 
