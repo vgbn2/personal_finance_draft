@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const fs = require('node:fs') as typeof import('node:fs');
 const net = require('node:net') as typeof import('node:net');
 const path = require('node:path') as typeof import('node:path');
@@ -393,7 +395,7 @@ class AuthSessionRegistry {
 
 const authSessionRegistry = new AuthSessionRegistry();
 
-module.exports = {
+export {
   AuthSessionRegistry,
   DEFAULT_MAX_ENTRIES,
   DEFAULT_TTL_DAYS,

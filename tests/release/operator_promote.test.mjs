@@ -204,6 +204,16 @@ test('operator_promote.sh supports CT114_ENV_FILE, .env.services, configs/strate
   assert.match(script, /configs\/strategies\/automated/);
   assert.match(script, /configs\/strategies\/curated/);
   assert.match(script, /SOVEREIGN_ENV_MANIFEST/);
+  assert.match(script, /SOVEREIGN_SEARXNG_PROJECT=\$\{SOVEREIGN_SEARXNG_PROJECT:-sovereign-search\}/);
+  assert.match(script, /COMPOSE_PROJECT_NAME=\\?"?\$SOVEREIGN_SEARXNG_PROJECT/);
+
+  // What: Pre-build strategy symlink ordering check.
+  // Does: Verifies docker compose build runs before linking CT114_STATE_DIR/configs/strategies/{automated,curated}.
+  // Why: Ensures host strategy symlinks are runtime bind-mounts only and are never baked into the Docker image.
+  const promoteStart = script.indexOf('cmd_promote_ct114()');
+  const buildIdx = script.indexOf('docker compose $profile_str build', promoteStart);
+  const stratLinkIdx = script.indexOf('ln -sfn \\"$CT114_STATE_DIR/configs/strategies/automated\\"', promoteStart);
+  assert.ok(promoteStart !== -1 && buildIdx !== -1 && stratLinkIdx !== -1 && buildIdx < stratLinkIdx, 'configs/strategies symlinks must be created after docker compose build');
 });
 
 test('promote-ct114 manifest-driven guard blocks custom execution-class keys from SOVEREIGN_ENV_MANIFEST without leaking values', (t) => {

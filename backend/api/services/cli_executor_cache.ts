@@ -1,3 +1,8 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
+import { fileURLToPath as __fileURLToPath } from 'node:url';
+import { dirname as __dirnameFn } from 'node:path';
+const __dirname = __dirnameFn(__fileURLToPath(import.meta.url));
 const path = require('node:path') as typeof import('node:path');
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
 const { Worker } = require('node:worker_threads') as typeof import('node:worker_threads');
@@ -218,7 +223,7 @@ function runNodeCli(commandArgs: string[]): ExecutorPayload {
   }
 }
 
-module.exports = {
+export {
   MEMORY_CACHE,
   MEMORY_CACHE_TTL_MS,
   SCORECARD_CACHE,

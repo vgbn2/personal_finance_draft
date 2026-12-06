@@ -84,8 +84,11 @@ COPY --from=build --chown=node:node /app/configs ./configs
 COPY --from=build --chown=node:node /app/tools ./tools
 COPY --from=build /usr/lib/x86_64-linux-gnu/libgomp.so.1* /usr/lib/x86_64-linux-gnu/
 
-RUN mkdir -p storage/data storage/logs storage/runtime workspace \
-    && chown -R node:node storage workspace
+# What: Runtime writable directories and bind-mount anchor points.
+# Does: Creates storage, workspace, and strategy mountpoint directories owned by node:node inside the image.
+# Why: Host configs/strategies/{automated,curated} are runtime bind-mounts only; keeping clean mountpoints prevents pre-build symlinks from being baked into the image.
+RUN mkdir -p storage/data storage/logs storage/runtime workspace configs/strategies/automated configs/strategies/curated \
+    && chown -R node:node storage workspace configs/strategies
 
 USER node
 

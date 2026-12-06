@@ -479,12 +479,18 @@ function quoteImportPath(provider: string): string | null {
   const explicit = process.env[`SOVEREIGN_${key}_QUOTES_PATH`] || process.env[`${key}_QUOTES_PATH`] || null;
   if (explicit) return explicit;
 
+  // 1. Windows-only MT5 Common Files auto-discovery guard.
+  // 2. Requires a non-empty APPDATA environment variable and respects both '1' and 'true' for SOVEREIGN_DISABLE_MT5_AUTO_PATH.
+  // 3. Prevents Linux/container backfill runs from probing a relative MetaQuotes/.../headway_mt5_quotes.json path and logging ENOENT noise.
+  const disableAutoPath = String(process.env.SOVEREIGN_DISABLE_MT5_AUTO_PATH || '').trim().toLowerCase();
   if (
     String(provider || '').toLowerCase() === 'headway_mt5' &&
-    process.env.SOVEREIGN_DISABLE_MT5_AUTO_PATH !== '1'
+    disableAutoPath !== '1' &&
+    disableAutoPath !== 'true' &&
+    Boolean(process.env.APPDATA && process.env.APPDATA.trim())
   ) {
     const commonPath = path.join(
-      process.env.APPDATA || '',
+      process.env.APPDATA!,
       'MetaQuotes',
       'Terminal',
       'Common',
@@ -498,6 +504,8 @@ function quoteImportPath(provider: string): string | null {
 }
 
 async function loadExternalQuoteProvider(provider: string) {
+  const key = String(provider || '').toUpperCase();
+  const hasExplicitPath = Boolean(process.env[`SOVEREIGN_${key}_QUOTES_PATH`] || process.env[`${key}_QUOTES_PATH`]);
   const filePath = quoteImportPath(provider);
   if (!filePath) {
     return { records: [] as AnyRecord[], provider_check: null as AnyRecord | null, error: null as AnyRecord | null };
@@ -527,6 +535,9 @@ async function loadExternalQuoteProvider(provider: string) {
         : null,
     };
   } catch (error) {
+    if (!hasExplicitPath && (error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return { records: [] as AnyRecord[], provider_check: null as AnyRecord | null, error: null as AnyRecord | null };
+    }
     return {
       records: [] as AnyRecord[],
       provider_check: {

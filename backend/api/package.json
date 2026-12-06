@@ -2,6 +2,7 @@
   "name": "sovereign-web",
   "private": true,
   "version": "1.0.0",
+  "type": "module",
   "description": "Sovereign Intelligence Suite Dashboard",
   "license": "SEE LICENSE IN ../../LICENSE",
   "main": "app.ts",

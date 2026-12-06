@@ -161,6 +161,16 @@ export const PATHS = {
   state: DEFAULT_STATE_PATH,
 } as const;
 
+// 1. Canonical Unix domain socket path for sv-feedd IPC between feedd and alpaca-paper-bot.
+// 2. Resolves SOVEREIGN_FEEDD_SOCKET first, then legacy alias SOVEREIGN_FEEDD_SOCK, falling back to /var/run/sovereign/feedd.sock.
+// 3. Prevents TypeScript/Compose socket drift where sv-feedd listens on /var/run/sovereign/feedd.sock while callers guess a different path.
+export const DEFAULT_FEEDD_SOCKET_PATH = '/var/run/sovereign/feedd.sock';
+
+export function resolveFeeddSocketPath(env: Record<string, string | undefined> = process.env): string {
+  const configured = (env.SOVEREIGN_FEEDD_SOCKET || env.SOVEREIGN_FEEDD_SOCK || '').trim();
+  return configured || DEFAULT_FEEDD_SOCKET_PATH;
+}
+
 export interface PathsModule {
   REPO_ROOT: string;
   STORAGE_DATA_DIR: string;

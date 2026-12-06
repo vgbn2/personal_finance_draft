@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const path = require('node:path') as typeof import('node:path');
 const {
   REPO_ROOT,
@@ -449,7 +451,7 @@ async function backendCombinedResearch(query: Record<string, unknown> = {}): Pro
   });
 }
 
-module.exports = {
+export {
   DEFAULT_BACKTEST_REPORT,
   SIGNAL_REPORT_MAX_AGE_MS,
   directionFromReturn,

@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 const crypto = require('node:crypto') as typeof import('node:crypto');
@@ -155,7 +157,7 @@ function readPublicArtifact(artifactName: unknown): PublicArtifactReadResult {
   }
 }
 
-module.exports = {
+export {
   generatePublicMarketArtifacts,
   readPublicArtifact,
   ALLOWED_ARTIFACTS,

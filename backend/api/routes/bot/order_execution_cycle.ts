@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 import type { IncomingMessage } from 'node:http';
 
 const { botCycle } = require('../../services/cli_executor.ts') as {
@@ -22,7 +24,7 @@ interface RouteContext {
   body?: Record<string, unknown>;
 }
 
-module.exports = {
+const __routeExport = {
   path: '/api/bot/cycle',
   status: (payload: BotCyclePayload | null | undefined): number => {
     if (payload && payload.error === 'insufficient_live_execution_capability') return 403;
@@ -51,3 +53,9 @@ module.exports = {
     return botCycle(query);
   },
 };
+
+const __routePath = __routeExport.path;
+export { __routePath as path };
+export const status = __routeExport.status;
+export const handle = __routeExport.handle;
+export default __routeExport;

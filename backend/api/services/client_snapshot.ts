@@ -1,4 +1,6 @@
 'use strict';
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
@@ -376,7 +378,7 @@ async function buildCachedBias(
   };
 }
 
-module.exports = {
+export {
   DEFAULT_CLIENT_PATHS,
   buildCachedBias,
   buildClientStatus,

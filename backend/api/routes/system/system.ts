@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const { systemStatus } = require('../../services/cli_executor.ts') as {
   systemStatus: () => { degraded?: boolean; components: { cache: Record<string, unknown> } & Record<string, unknown> } & Record<string, unknown>;
 };
@@ -15,7 +17,7 @@ const { getQuarantineMetrics } = require('../../../data/ingestion/validation/qua
   getQuarantineMetrics: () => Record<string, unknown>;
 };
 
-module.exports = {
+const __routeExport = {
   path: '/api/system/status',
   status: (): number => 200,
   handle: (): Record<string, unknown> => {
@@ -49,3 +51,9 @@ module.exports = {
     };
   },
 };
+
+const __routePath = __routeExport.path;
+export { __routePath as path };
+export const status = __routeExport.status;
+export const handle = __routeExport.handle;
+export default __routeExport;

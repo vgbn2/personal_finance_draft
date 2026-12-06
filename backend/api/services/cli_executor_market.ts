@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const fs = require('node:fs') as typeof import('node:fs');
 const {
   DEFAULT_SNAPSHOT,
@@ -504,7 +506,7 @@ function localBackendFallback(command: string, query: Record<string, unknown> = 
   }
 }
 
-module.exports = {
+export {
   DEFAULT_HISTORY,
   stringOrFallback,
   readJsonFile,

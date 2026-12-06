@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 
@@ -141,7 +143,7 @@ function checkStrategyDataReadiness(strategySpec: unknown, options: Record<strin
   return { ok: true, symbol_count: symbols.length, timeframe };
 }
 
-module.exports = {
+export {
   DEFAULT_SNAPSHOT_MAX_AGE_MS,
   checkSnapshotReadiness,
   checkDataSeriesSufficiency,

@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 
@@ -515,7 +517,7 @@ function botSell(query: Record<string, unknown> = {}): Record<string, unknown> {
   return runNodeCli(['bot', 'sell', '--position-id', positionId, '--json']);
 }
 
-module.exports = {
+export {
   BACKEND_CANDIDATES,
   CLI_CANDIDATES,
   DEFAULT_BACKTEST_REPORT,

@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 
@@ -132,7 +134,7 @@ function computeSigmaBand(query: Record<string, unknown> = {}, { snapshotPath = 
   };
 }
 
-module.exports = {
+const __routeExport = {
   path: '/api/sigma-band',
   status: (payload: { ok?: boolean; error?: string } | null | undefined): number => {
     if (!payload || !payload.ok) {
@@ -145,3 +147,9 @@ module.exports = {
   handle: (query: Record<string, unknown> = {}) => computeSigmaBand(query),
   computeSigmaBand,
 };
+
+const __routePath = __routeExport.path;
+export { __routePath as path };
+export const status = __routeExport.status;
+export const handle = __routeExport.handle;
+export default __routeExport;

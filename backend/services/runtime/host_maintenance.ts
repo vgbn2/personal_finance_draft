@@ -333,11 +333,13 @@ function readCgroupLimit(directory: string, filename: string, invalidReason: str
 function readCgroupMemory(directory: string): CgroupMemory {
   const current = fs.readFileSync(path.join(directory, 'memory.current'), 'utf8').trim();
   const peakPath = path.join(directory, 'memory.peak');
-  const events = fs.readFileSync(path.join(directory, 'memory.events'), 'utf8');
-  const eventValues: Record<string, number> = Object.fromEntries(events.trim().split('\n').map((line) => {
-    const [name = '', count] = line.trim().split(/\s+/);
-    return [name, Number(count)];
-  }));
+  const eventsPath = path.join(directory, 'memory.events');
+  const eventValues: Record<string, number> = fs.existsSync(eventsPath)
+    ? Object.fromEntries(fs.readFileSync(eventsPath, 'utf8').trim().split('\n').filter(Boolean).map((line) => {
+      const [name = '', count] = line.trim().split(/\s+/);
+      return [name, Number(count)];
+    }))
+    : {};
   if (!/^\d+$/.test(current) || Object.values(eventValues).some((value) => !Number.isFinite(value))) {
     throw new Error('invalid cgroup memory counters');
   }
@@ -366,15 +368,31 @@ function readCgroupMemory(directory: string): CgroupMemory {
   };
 }
 
+// 1. Container-aware cgroup v2 directory resolver.
+// 2. Resolves the unified cgroup path from /proc/self/cgroup and falls back to cgroupRoot when memory.current is mounted directly at the container cgroup root.
+// 3. Fixes host_health reporting health_container as unavailable inside cgroup-namespaced Docker/LXC containers where /proc/self/cgroup paths are relative to the host.
 function currentCgroupDirectory(cgroupRoot: string, procRoot: string): string {
-  const entries = fs.readFileSync(path.join(procRoot, 'self', 'cgroup'), 'utf8').trim().split('\n');
+  const hasRootMemory = fs.existsSync(path.join(cgroupRoot, 'memory.current'));
+  let entries: string[] = [];
+  try {
+    entries = fs.readFileSync(path.join(procRoot, 'self', 'cgroup'), 'utf8').trim().split('\n');
+  } catch (error) {
+    if (hasRootMemory) return cgroupRoot;
+    throw error;
+  }
   const unified = entries.find((line) => line.startsWith('0::'));
-  if (!unified) throw Object.assign(new Error('unified cgroup path missing'), { code: 'source_unavailable' });
+  if (!unified) {
+    if (hasRootMemory) return cgroupRoot;
+    throw Object.assign(new Error('unified cgroup path missing'), { code: 'source_unavailable' });
+  }
   const relative = path.posix.normalize(unified.slice(3).replace(/^\/+/, ''));
   if (relative === '..' || relative.startsWith('../') || path.posix.isAbsolute(relative)) {
     throw Object.assign(new Error('invalid cgroup path'), { code: 'source_unavailable' });
   }
-  return path.join(cgroupRoot, relative);
+  const candidate = path.join(cgroupRoot, relative);
+  if (fs.existsSync(path.join(candidate, 'memory.current'))) return candidate;
+  if (hasRootMemory) return cgroupRoot;
+  return candidate;
 }
 
 function probeResourceTelemetry(options: ResourceTelemetryOptions = {}): ResourceTelemetryResult {
@@ -428,13 +446,26 @@ function probeResourceTelemetry(options: ResourceTelemetryOptions = {}): Resourc
   scopes.worker = { state: 'unavailable', reason: 'worker_scope_not_exposed_to_container' };
   try {
     const directory = currentCgroupDirectory(options.cgroupRoot || '/sys/fs/cgroup', options.procRoot || '/proc');
-    const pressure = parseMemoryPressure(fs.readFileSync(path.join(directory, 'memory.pressure'), 'utf8'));
-    scopes.health_container = {
-      state: 'observed',
-      memory: readCgroupMemory(directory),
-      pressure,
-      classification: classifyPressure(pressure),
-    };
+    const memory = readCgroupMemory(directory);
+    const pressurePath = path.join(directory, 'memory.pressure');
+    // 1. Optional PSI reader for container cgroup memory telemetry.
+    // 2. Parses memory.pressure when present, and degrades classification to psi_unavailable when PSI is absent in container/LXC cgroups.
+    // 3. Prevents missing memory.pressure from discarding valid cgroup memory.current/memory.max telemetry and reporting health_container as unavailable.
+    if (fs.existsSync(pressurePath)) {
+      const pressure = parseMemoryPressure(fs.readFileSync(pressurePath, 'utf8'));
+      scopes.health_container = {
+        state: 'observed',
+        memory,
+        pressure,
+        classification: classifyPressure(pressure),
+      };
+    } else {
+      scopes.health_container = {
+        state: 'observed',
+        memory,
+        classification: 'psi_unavailable',
+      };
+    }
   } catch (error) {
     const errCode = (error as { code?: unknown } | null | undefined)?.code;
     scopes.health_container = {

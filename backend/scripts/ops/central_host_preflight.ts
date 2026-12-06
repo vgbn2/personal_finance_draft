@@ -15,6 +15,13 @@ const {
 } = require('../../services/runtime/deployment_profile.ts') as {
   validateDeploymentProfile: (profile: string, opts?: { requireWriter?: boolean }) => { ok: boolean; [key: string]: unknown };
 };
+const {
+  loadEnvironmentManifest,
+} = require('../../services/runtime/environment_manifest.ts') as {
+  loadEnvironmentManifest: () => {
+    entries: readonly { name: string; environment_class: string; sensitivity: string }[];
+  };
+};
 
 const MIN_API_TOKEN_LENGTH = 24;
 const DEFAULT_MIN_FREE_BYTES = 10 * 1024 ** 3;
@@ -25,13 +32,12 @@ const RECOMMENDED_INSTALLED_MEMORY_GIB = 16;
 const DEFAULT_MIN_DETECTED_MEMORY_BYTES = Math.floor(7.5 * 1024 ** 3);
 const SUPPORTED_ARCHITECTURES = ['x64'];
 const VALID_IP_CHANGE_POLICIES = ['audit', 'reauth'];
-const EXECUTION_ONLY_KEYS = [
-  'SOVEREIGN_TRADE_PIN',
-  'POLYMARKET_PRIVATE_KEY',
-  'POLYMARKET_API_KEY',
-  'POLYMARKET_API_SECRET',
-  'POLYMARKET_API_PASSPHRASE',
-];
+// 1. Manifest-driven list of execution-class secret keys forbidden on central hosts.
+// 2. Reads environment_manifest.json at load time so keys such as ALPACA_LIVE_API_KEY, ALPACA_LIVE_SECRET_KEY, Polymarket secrets, and SOVEREIGN_TRADE_PIN are all covered automatically.
+// 3. Prevents live broker or wallet credentials from leaking onto central-host deployments when new execution keys are registered in the manifest.
+const EXECUTION_ONLY_KEYS: string[] = loadEnvironmentManifest().entries
+  .filter((entry) => entry.environment_class === 'execution' && entry.sensitivity === 'secret')
+  .map((entry) => entry.name);
 
 export type EnvRecord = Record<string, string | undefined>;
 export type SpawnSyncLike = typeof spawnSync;

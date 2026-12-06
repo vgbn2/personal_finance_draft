@@ -96,4 +96,25 @@ test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-clos
     compose.includes('./configs/strategies/curated:/app/configs/strategies/curated:ro'),
     'Missing curated strategy bind mount: ./configs/strategies/curated:/app/configs/strategies/curated:ro',
   );
+
+  // What: Resource memory limits, quant router wiring, host-backup container root, and searxng parity checks.
+  // Does: Asserts per-service deploy.resources.limits.memory, SOVEREIGN_ROUTER_* on quant, HOST_BACKUP_ROOT=/data/backups, and SEARXNG_ENV_FILE + external volume parity.
+  // Why: Prevents regressions of LIVE-01..LIVE-05 container parity invariants.
+  assert.match(dockerfile, /configs\/strategies\/automated configs\/strategies\/curated/);
+  for (const memLimit of ['memory: 256M', 'memory: 512M', 'memory: 1024M', 'memory: 1536M', 'memory: 2048M', 'memory: 3072M']) {
+    assert.ok(compose.includes(memLimit), `Missing Compose memory limit: ${memLimit}`);
+  }
+  for (const routerKey of [
+    'SOVEREIGN_ROUTER_URL:',
+    'SOVEREIGN_ROUTER_URLS:',
+    'SOVEREIGN_ROUTER_KEY:',
+    'SOVEREIGN_ROUTER_MODEL:',
+    'SOVEREIGN_ROUTER_FALLBACK_MODELS:',
+    'SOVEREIGN_ROUTER_TIMEOUT_MS:',
+  ]) {
+    assert.ok(compose.includes(routerKey), `Missing quant router pass-through env: ${routerKey}`);
+  }
+  assert.match(compose, /HOST_BACKUP_ROOT:\s*\/data\/backups/);
+  assert.match(compose, /\$\{SEARXNG_ENV_FILE:-\$\{SOVEREIGN_SEARXNG_ENV_FILE:-\.env\.services\/searxng\.env\}\}/);
+  assert.match(compose, /external:\s*\$\{SEARXNG_EXTERNAL_VOLUMES:-false\}/);
 });

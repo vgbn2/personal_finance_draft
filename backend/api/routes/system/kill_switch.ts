@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 import type { IncomingMessage } from 'node:http';
 
 const { backendKillSwitch } = require('../../services/cli_executor.ts') as {
@@ -17,7 +19,7 @@ interface RouteContext {
   body?: Record<string, unknown>;
 }
 
-module.exports = {
+const __routeExport = {
   path: '/api/kill-switch',
   status: (payload: KillSwitchPayload | null | undefined): number => {
     if (payload && payload.error && payload.error.startsWith('Unauthorized:')) return 401;
@@ -40,3 +42,9 @@ module.exports = {
     return backendKillSwitch(String(query.command || 'status'));
   },
 };
+
+const __routePath = __routeExport.path;
+export { __routePath as path };
+export const status = __routeExport.status;
+export const handle = __routeExport.handle;
+export default __routeExport;

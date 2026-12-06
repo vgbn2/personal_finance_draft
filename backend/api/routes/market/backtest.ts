@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const fs = require('node:fs') as typeof import('node:fs');
 
 const { backendStats, backtestSummary, DEFAULT_BACKTEST_REPORT } = require('../../services/cli_executor.ts') as {
@@ -14,7 +16,7 @@ function readJsonFile(filePath: string): unknown {
   }
 }
 
-module.exports = {
+const __routeExport = {
   path: '/api/backtest',
   status: (payload: { ok?: boolean } | null | undefined): number => (payload && payload.ok !== false ? 200 : 503),
   handle: (query: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -25,3 +27,9 @@ module.exports = {
     summary: backtestSummary(readJsonFile(DEFAULT_BACKTEST_REPORT)),
   }),
 };
+
+const __routePath = __routeExport.path;
+export { __routePath as path };
+export const status = __routeExport.status;
+export const handle = __routeExport.handle;
+export default __routeExport;

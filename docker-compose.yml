@@ -56,6 +56,14 @@ services:
       - ./configs/strategies/automated:/app/configs/strategies/automated:ro
     networks:
       - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 1536M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
@@ -85,6 +93,14 @@ services:
       - ./storage:/app/storage
     networks:
       - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     command: ["node", "frontend/cli/sovereign_cli.ts", "run", "bot", "paper"]
     healthcheck:
       test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
@@ -120,6 +136,14 @@ services:
       - ./configs/strategies/automated:/app/configs/strategies/automated:ro
     networks:
       - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     command:
       - sh
       - -ec
@@ -153,6 +177,11 @@ services:
       - feedd-sock:/var/run/sovereign
     networks:
       - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
     healthcheck:
       test: ["CMD", "test", "-S", "/var/run/sovereign/feedd.sock"]
       interval: 15s
@@ -179,6 +208,14 @@ services:
       - ./storage:/app/storage
     networks:
       - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 3072M
+        reservations:
+          cpus: '0.5'
+          memory: 512M
     command:
       - sh
       - -ec
@@ -213,6 +250,14 @@ services:
       - ./storage:/app/storage
     networks:
       - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
     command: ["node", "frontend/cli/sovereign_cli.ts", "portfolio-monitor", "--json"]
     healthcheck:
       test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
@@ -240,6 +285,14 @@ services:
       - ./workspace:/app/workspace
     networks:
       - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
     command:
       - sh
       - -ec
@@ -271,11 +324,23 @@ services:
         required: false
     environment:
       <<: *runtime-env
+      # What: Container-local backup destination override for sv-host-backup.
+      # Does: Pins HOST_BACKUP_ROOT to /data/backups inside the container so it matches the external volume mount.
+      # Why: Without this, .env's host-side HOST_BACKUP_ROOT=/app/storage/backups/host overrides the container mountpoint.
+      HOST_BACKUP_ROOT: /data/backups
     volumes:
       - ./storage:/app/storage
       - ${HOST_BACKUP_EXTERNAL_DIR:-${SOVEREIGN_BACKUP_DIR:-./storage/backups}}:/data/backups
     networks:
       - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
     command:
       - sh
       - -ec
@@ -306,6 +371,15 @@ services:
         required: false
     environment:
       <<: *runtime-env
+      # What: Pass-through AI router configuration for sv-quant.
+      # Does: Forwards host SOVEREIGN_ROUTER_* variables when set without clobbering .env.services/quant.env when unset.
+      # Why: Preserves quant research LLM routing parity while keeping per-service env_file isolation intact.
+      SOVEREIGN_ROUTER_URL:
+      SOVEREIGN_ROUTER_URLS:
+      SOVEREIGN_ROUTER_KEY:
+      SOVEREIGN_ROUTER_MODEL:
+      SOVEREIGN_ROUTER_FALLBACK_MODELS:
+      SOVEREIGN_ROUTER_TIMEOUT_MS:
       NODE_OPTIONS: --max-old-space-size=1536
     volumes:
       - ./storage:/app/storage
@@ -316,6 +390,14 @@ services:
       - ./configs/strategies/automated:/app/configs/strategies/automated
     networks:
       - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2048M
+        reservations:
+          cpus: '0.2'
+          memory: 256M
     command:
       - sh
       - -ec
@@ -349,6 +431,11 @@ services:
     profiles: [search]
     image: ${SOVEREIGN_SEARXNG_IMAGE:-searxng/searxng@sha256:6d4c6fa77ff704d35d4123613986a14ef1555e9e8a64b11c0a44d8c0b94988f7}
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+      - path: ${SEARXNG_ENV_FILE:-${SOVEREIGN_SEARXNG_ENV_FILE:-.env.services/searxng.env}}
+        required: false
     ports:
       - "${SOVEREIGN_SEARXNG_BIND:-127.0.0.1}:8888:8080"
     volumes:
@@ -356,6 +443,14 @@ services:
       - searxng-cache:/var/cache/searxng
     networks:
       - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
 
 networks:
   internal-net:
@@ -364,4 +459,8 @@ networks:
 volumes:
   feedd-sock:
   searxng-config:
+    external: ${SEARXNG_EXTERNAL_VOLUMES:-false}
+    name: ${SEARXNG_CONFIG_VOLUME:-searxng-config}
   searxng-cache:
+    external: ${SEARXNG_EXTERNAL_VOLUMES:-false}
+    name: ${SEARXNG_CACHE_VOLUME:-searxng-cache}

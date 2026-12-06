@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 import type { IncomingMessage } from 'node:http';
 
 const {
@@ -115,7 +117,7 @@ interface ConfigPayload {
   config?: Record<string, unknown>;
 }
 
-module.exports = {
+const __routeExport = {
   path: '/api/config',
   status: (payload: ConfigPayload): number => {
     if (payload.ok) return 200;
@@ -147,5 +149,10 @@ module.exports = {
   },
 };
 
-module.exports.CONFIG_DEFAULTS = CONFIG_DEFAULTS;
-module.exports.isValidConfigValue = isValidConfigValue;
+
+const __routePath = __routeExport.path;
+export { __routePath as path };
+export const status = __routeExport.status;
+export const handle = __routeExport.handle;
+export { CONFIG_DEFAULTS, isValidConfigValue };
+export default __routeExport;

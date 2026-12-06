@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const crypto = require('node:crypto') as typeof import('node:crypto');
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
@@ -233,7 +235,7 @@ function revokeServicePrincipal(id: string, options: RegistryIoOptions = {}) {
   return { changed: true, service: { id: service.id, active: false, revoked_at: service.revoked_at } };
 }
 
-module.exports = {
+export {
   DEFAULT_REGISTRY_PATH,
   SCHEMA_VERSION,
   authenticateServiceToken,

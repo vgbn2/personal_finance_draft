@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const crypto = require('node:crypto') as typeof import('node:crypto');
 const {
   CAPABILITIES,
@@ -232,7 +234,7 @@ async function resolveSocketPrincipal(
   return resolvePrincipal(request, options);
 }
 
-module.exports = {
+export {
   CLIENT_CAPABILITIES,
   constantTimeEqual,
   parseUserRoleMap,

@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 import type { IncomingMessage } from 'node:http';
 
 interface SovereignPrincipal {
@@ -46,7 +48,7 @@ interface PromotePayload {
   error?: string;
 }
 
-module.exports = {
+const __routeExport = {
   path: '/api/signal/promote',
   status: (payload: PromotePayload | null | undefined): number => {
     if (payload && payload.ok) return 200;
@@ -166,3 +168,9 @@ module.exports = {
     }
   },
 };
+
+const __routePath = __routeExport.path;
+export { __routePath as path };
+export const status = __routeExport.status;
+export const handle = __routeExport.handle;
+export default __routeExport;

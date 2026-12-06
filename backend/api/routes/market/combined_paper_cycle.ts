@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 import type { IncomingMessage } from 'node:http';
 
 interface SovereignPrincipal {
@@ -27,7 +29,7 @@ interface PaperCyclePayload {
   error?: string;
 }
 
-module.exports = {
+const __routeExport = {
   path: '/api/combined-analysis/paper-cycle',
   status: (payload: PaperCyclePayload): number => (payload.ok ? 200 : payload.error === 'auth_required' ? 401 : 400),
   handle: async (
@@ -83,3 +85,9 @@ module.exports = {
     };
   },
 };
+
+const __routePath = __routeExport.path;
+export { __routePath as path };
+export const status = __routeExport.status;
+export const handle = __routeExport.handle;
+export default __routeExport;

@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 interface MarketMonitorService {
   query: (query: Record<string, unknown>) => Record<string, unknown>;
 }
@@ -28,6 +30,10 @@ function createMarketMonitorRoute(service: MarketMonitorService = defaultService
   };
 }
 
-module.exports = Object.assign(createMarketMonitorRoute(), {
-  createMarketMonitorRoute,
-});
+const __routeExport = Object.assign(createMarketMonitorRoute(), { createMarketMonitorRoute });
+const __routePath = __routeExport.path;
+export { __routePath as path };
+export const status = __routeExport.status;
+export const handle = __routeExport.handle;
+export { createMarketMonitorRoute };
+export default __routeExport;

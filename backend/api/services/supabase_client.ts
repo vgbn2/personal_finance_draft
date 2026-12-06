@@ -114,7 +114,7 @@ async function setUserConfig(
   }
 }
 
-module.exports = {
+export {
   isConfigured,
   getClient,
   createSovereignSupabaseClient,

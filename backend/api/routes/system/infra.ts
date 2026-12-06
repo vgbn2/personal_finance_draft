@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const { dockerImages, dockerPs, dockerLogs } = require('../../services/infra_service.ts') as {
   dockerImages: () => { error?: string; containerized?: boolean } & Record<string, unknown>;
   dockerPs: () => unknown;
@@ -8,7 +10,7 @@ interface InfraPayload {
   error?: string;
 }
 
-module.exports = {
+const __routeExport = {
   path: '/api/system/infra',
   status: (payload: InfraPayload | null | undefined): number => (
     payload?.error && payload?.error !== 'docker_unavailable' ? 500 : 200
@@ -39,3 +41,9 @@ module.exports = {
     return { error: `unknown resource: ${resource}` };
   },
 };
+
+const __routePath = __routeExport.path;
+export { __routePath as path };
+export const status = __routeExport.status;
+export const handle = __routeExport.handle;
+export default __routeExport;

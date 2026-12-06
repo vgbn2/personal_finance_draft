@@ -68,6 +68,7 @@ require_vars() {
 }
 
 SOVEREIGN_COMPOSE_PROJECT=${SOVEREIGN_COMPOSE_PROJECT:-sv}
+SOVEREIGN_SEARXNG_PROJECT=${SOVEREIGN_SEARXNG_PROJECT:-sovereign-search}
 SOVEREIGN_WEB_PORT=${SOVEREIGN_WEB_PORT:-8787}
 SOVEREIGN_HEALTH_TIMEOUT_SECS=${SOVEREIGN_HEALTH_TIMEOUT_SECS:-60}
 SOVEREIGN_FEEDD_SOCKET=${SOVEREIGN_FEEDD_SOCKET:-/var/run/sovereign/feedd.sock}
@@ -384,17 +385,18 @@ EOF
     fi
     rm -rf \"\$rel/storage\" && ln -sfn \"$CT114_STATE_DIR/storage\" \"\$rel/storage\"
     rm -rf \"\$rel/workspace\" && ln -sfn \"$CT114_STATE_DIR/workspace\" \"\$rel/workspace\"
+
+    # What: Pre-build new release images before linking host strategy directories or stopping the active stack.
+    # Does: Runs native docker compose build in \$rel before creating configs/strategies/{automated,curated} symlinks.
+    # Why: Prevents Docker COPY configs ./configs from baking host-path symlinks into the image; strategies are runtime bind-mounts only.
+    (cd \"\$rel\" && COMPOSE_PROJECT_NAME=\"$SOVEREIGN_COMPOSE_PROJECT\" LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str build)
+
     if [[ -d \"$CT114_STATE_DIR/configs/strategies/automated\" ]]; then
       mkdir -p \"\$rel/configs/strategies\" && rm -rf \"\$rel/configs/strategies/automated\" && ln -sfn \"$CT114_STATE_DIR/configs/strategies/automated\" \"\$rel/configs/strategies/automated\"
     fi
     if [[ -d \"$CT114_STATE_DIR/configs/strategies/curated\" ]]; then
       mkdir -p \"\$rel/configs/strategies\" && rm -rf \"\$rel/configs/strategies/curated\" && ln -sfn \"$CT114_STATE_DIR/configs/strategies/curated\" \"\$rel/configs/strategies/curated\"
     fi
-
-    # What: Pre-build new release images before stopping the active stack.
-    # Does: Runs native docker compose build in \$rel while previous services remain online.
-    # Why: Minimizes CT 114 cutover downtime and avoids hardcoding buildable service names.
-    (cd \"\$rel\" && COMPOSE_PROJECT_NAME=\"$SOVEREIGN_COMPOSE_PROJECT\" LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str build)
 
     if prev_dir=\$(readlink -f \"$CT114_RELEASES_DIR/current\" 2>/dev/null); then
       :
@@ -412,7 +414,7 @@ EOF
       fi
     fi
     if [[ \"\$prev_dir\" == \"$CT114_LEGACY_COMPOSE_DIR\" && -f \"\$prev_dir/searxng/compose.yml\" ]]; then
-      if ! COMPOSE_PROJECT_NAME=\"$SOVEREIGN_COMPOSE_PROJECT\" docker compose -f \"\$prev_dir/searxng/compose.yml\" down --remove-orphans; then
+      if ! COMPOSE_PROJECT_NAME=\"$SOVEREIGN_SEARXNG_PROJECT\" docker compose -f \"\$prev_dir/searxng/compose.yml\" down --remove-orphans; then
         echo \"warn: legacy searxng down returned nonzero\" >&2
       fi
     fi
@@ -471,7 +473,7 @@ EOF
         (cd \"\$prev_dir\" && COMPOSE_PROJECT_NAME=\"$SOVEREIGN_COMPOSE_PROJECT\" LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose \$prev_profiles up -d)
       fi
       if [[ \"\$prev_dir\" == \"$CT114_LEGACY_COMPOSE_DIR\" && -f \"\$prev_dir/searxng/compose.yml\" ]]; then
-        COMPOSE_PROJECT_NAME=\"$SOVEREIGN_COMPOSE_PROJECT\" docker compose -f \"\$prev_dir/searxng/compose.yml\" up -d
+        COMPOSE_PROJECT_NAME=\"$SOVEREIGN_SEARXNG_PROJECT\" docker compose -f \"\$prev_dir/searxng/compose.yml\" up -d
       fi
       exit 1
     fi
@@ -529,7 +531,7 @@ EOF
     cd \"\$prev_dir\"
     COMPOSE_PROJECT_NAME=\"$SOVEREIGN_COMPOSE_PROJECT\" LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose \$prev_profiles up -d
     if [[ \"\$prev_dir\" == \"$CT114_LEGACY_COMPOSE_DIR\" && -f \"\$prev_dir/searxng/compose.yml\" ]]; then
-      COMPOSE_PROJECT_NAME=\"$SOVEREIGN_COMPOSE_PROJECT\" docker compose -f \"\$prev_dir/searxng/compose.yml\" up -d
+      COMPOSE_PROJECT_NAME=\"$SOVEREIGN_SEARXNG_PROJECT\" docker compose -f \"\$prev_dir/searxng/compose.yml\" up -d
     fi
     env_src=\"$CT114_ENV_FILE\"
     if [[ ! -f \"\$env_src\" && -f \"$CT114_STATE_DIR/.env\" ]]; then

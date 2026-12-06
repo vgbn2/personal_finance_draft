@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module';
+const require = __createRequire(import.meta.url);
 const { parentPort, workerData } = require('node:worker_threads') as typeof import('node:worker_threads');
 
 const { buildScorecard } = require('../../../frontend/cli/commands/research/scorecard.ts') as {
