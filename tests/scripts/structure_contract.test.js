@@ -122,13 +122,14 @@ test('strategy YAMLs are gitignored except minimal template and CI fixtures', ()
   ]);
 });
 
-test('docs/ contains only canonical runbooks and explicitly allowed docs', () => {
+test('docs/ contains only the 4 canonical runbooks', () => {
   const tracked = git(['ls-files', 'docs']);
   assert.equal(tracked.status, 0, tracked.stderr);
   const trackedDocs = tracked.stdout.split(/\r?\n/).filter(Boolean).sort();
-  const explicitAllowlist = new Set(['docs/dashboard_terminal_wireframe.md']);
-  const unexpectedDocs = trackedDocs.filter(
-    (relPath) => !relPath.startsWith('docs/runbooks/') && !explicitAllowlist.has(relPath),
-  );
-  assert.deepEqual(unexpectedDocs, [], `Unexpected non-runbook files in docs/: ${unexpectedDocs.join(', ')}`);
+  assert.deepEqual(trackedDocs, [
+    'docs/runbooks/container-runtime.md',
+    'docs/runbooks/local-build.md',
+    'docs/runbooks/release-promotion.md',
+    'docs/runbooks/research-auth-ownership.md',
+  ]);
 });
