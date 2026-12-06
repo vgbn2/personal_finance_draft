@@ -2,12 +2,12 @@
 
 GitHub Actions (`release.yml`) builds a reproducible, CTest-qualified archive (`sovereign.tar.gz`) on `main`, signs it with Sigstore build provenance (`actions/attest-build-provenance`), and uploads it as a workflow artifact. The operator then pulls and verifies that exact archive on their workstation via `backend/scripts/ops/operator_promote.sh` — keeping **zero self-hosted GitHub runners** inside the homelab.
 
-Both targets keep `.env` and `storage/` outside immutable release directories (`/home/sovereign/releases/<sha>` on CT 100, `/home/vgbn/sovereign-releases/<sha>` on CT 114) and default `LIVE_TRADING=false` + `SOVEREIGN_EXECUTION_AUTHORIZED=false`.
+Both targets keep `.env`, `.env.services/`, `storage/`, `workspace/`, and host-owned `configs/strategies/{automated,curated}` outside immutable release directories (`CT100_RELEASES_DIR/<sha>` and `CT114_RELEASES_DIR/<sha>`), configured via `SOVEREIGN_PROMOTE_CONFIG` (default `~/.config/sovereign/promote.env`; see `configs/ops/promote.env.example`), and default `LIVE_TRADING=false` + `SOVEREIGN_EXECUTION_AUTHORIZED=false`.
 
 ## Security Hardening
 - Verify GitHub build provenance before staging (`gh attestation verify`, enforced by `operator_promote.sh fetch`).
 - Gate production SSH access with a passphrase-protected or hardware-backed key (`ed25519-sk` or `ssh-add -t 900`) rather than an always-unlocked agent.
-- `promote-ct114` fails closed if `--confirm-ct114` is omitted, archive SHA-256 differs, or the CT 100 staging receipt does not match `(commit, digest, run)`.
+- `promote-ct114` fails closed if `--confirm-ct114` is omitted, archive SHA-256 differs, the CT 100 staging receipt does not match `(commit, digest, run)`, required target config is missing, or any `execution`-class key defined in `configs/system/environment_manifest.json` is non-empty in `.env.central` / `.env.services/*.env`.
 
 ## 4-Tier Operator Runbook
 
@@ -40,6 +40,6 @@ backend/scripts/ops/operator_promote.sh promote-ct114 "$OUT/sovereign.tar.gz" "$
 
 ### 4. Rollback CT 114
 ```bash
-# Restores previous release pointer (or legacy /home/vgbn/sovereign-trades/infra/docker) without touching storage/ or .env
+# Restores previous release pointer (or CT114_LEGACY_COMPOSE_DIR) without touching storage/ or .env
 backend/scripts/ops/operator_promote.sh rollback-ct114 --confirm-ct114
 ```

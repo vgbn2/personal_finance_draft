@@ -43,10 +43,22 @@ function setup(t) {
   );
 
   const prodReceipt = join(dir, 'prod-receipt.json');
-  const exec = (args) =>
+  const testTargetEnv = {
+    SOVEREIGN_PROMOTE_CONFIG: '/dev/null',
+    CT100_HOST: 'stage-host.example',
+    CT100_VMID: '9100',
+    CT100_STATE_DIR: '/var/lib/sovereign/stage',
+    CT100_RELEASES_DIR: '/var/lib/sovereign/stage-releases',
+    CT114_HOST: 'prod-host.example',
+    CT114_VMID: '9114',
+    CT114_STATE_DIR: '/var/lib/sovereign/prod',
+    CT114_RELEASES_DIR: '/var/lib/sovereign/prod-releases',
+    CT114_LEGACY_COMPOSE_DIR: '/var/lib/sovereign/prod/infra/docker',
+  };
+  const exec = (args, extraEnv = {}) =>
     spawnSync(operatorPromote, args, {
       encoding: 'utf8',
-      env: { ...process.env, SSH_BIN: sshSpy },
+      env: { ...process.env, ...testTargetEnv, SSH_BIN: sshSpy, ...extraEnv },
     });
 
   return { archive, digest, exec, prodReceipt, sshLog, stageReceipt };
@@ -111,14 +123,61 @@ test('rollback-ct114 enforces --confirm-ct114 and supports --dry-run offline', (
   assert.equal(existsSync(f.sshLog), false);
 });
 
-test('operator_promote.sh symlinks workspace, enforces >=9 containers, pins COMPOSE_PROJECT_NAME=sv, and handles legacy searxng', () => {
+test('operator_promote.sh uses config-driven targets, manifest guard, dynamic compose service discovery, and bounded health polling', () => {
   const script = readFileSync(operatorPromote, 'utf8');
-  assert.match(script, /CT100_STATE_DIR\/workspace/);
-  assert.match(script, /count -ge 9/);
-  assert.match(script, /COMPOSE_PROJECT_NAME=sv/);
-  assert.match(script, /build web feedd/);
+  assert.match(script, /SOVEREIGN_PROMOTE_CONFIG/);
+  assert.match(script, /extract_forbidden_keys_regex/);
+  assert.match(script, /docker compose \$profile_str build/);
+  assert.match(script, /config --services/);
+  assert.match(script, /SOVEREIGN_HEALTH_TIMEOUT_SECS/);
+  assert.match(script, /COMPOSE_PROJECT_NAME=\\?"?\$SOVEREIGN_COMPOSE_PROJECT/);
   assert.match(script, /searxng\/compose\.yml/);
   assert.match(script, /SOVEREIGN_WEB_BIND=/);
+
+  for (const hardcoded of ['dell-ts', 'hpdesk', '/home/vgbn', '/home/sovereign', 'count -ge 9', 'build web feedd', 'sleep 15']) {
+    assert.equal(script.includes(hardcoded), false, `operator_promote.sh must not hardcode ${hardcoded}`);
+  }
+});
+
+test('stage and promote-ct114 fail closed when required target config is missing and honor SOVEREIGN_PROMOTE_CONFIG', (t) => {
+  const f = setup(t);
+  const unsetTargets = {
+    CT100_HOST: '',
+    CT100_VMID: '',
+    CT100_STATE_DIR: '',
+    CT100_RELEASES_DIR: '',
+    CT114_HOST: '',
+    CT114_VMID: '',
+    CT114_STATE_DIR: '',
+    CT114_RELEASES_DIR: '',
+  };
+
+  const missingStage = f.exec(['stage', f.archive, commit, f.digest, run, `${f.stageReceipt}.missing-cfg`, '--dry-run'], unsetTargets);
+  assert.notEqual(missingStage.status, 0);
+  assert.match(missingStage.stderr, /missing required operator config variable/);
+  assert.equal(existsSync(f.sshLog), false);
+
+  const missingPromote = f.exec(['promote-ct114', f.archive, commit, f.digest, run, f.stageReceipt, f.prodReceipt, '--confirm-ct114', '--dry-run'], unsetTargets);
+  assert.notEqual(missingPromote.status, 0);
+  assert.match(missingPromote.stderr, /missing required operator config variable/);
+  assert.equal(existsSync(f.sshLog), false);
+
+  const cfgPath = `${f.stageReceipt}.promote.env`;
+  writeFileSync(
+    cfgPath,
+    [
+      'CT100_HOST=cfg-stage.example',
+      'CT100_VMID=200',
+      'CT100_STATE_DIR=/srv/stage',
+      'CT100_RELEASES_DIR=/srv/stage-releases',
+    ].join('\n'),
+  );
+  const cfgDry = f.exec(
+    ['stage', f.archive, commit, f.digest, run, `${f.stageReceipt}.cfg-dry`, '--dry-run'],
+    { ...unsetTargets, SOVEREIGN_PROMOTE_CONFIG: cfgPath },
+  );
+  assert.equal(cfgDry.status, 0, cfgDry.stderr);
+  assert.match(cfgDry.stdout, /cfg-stage\.example \(pct exec 200\) \/srv\/stage-releases/);
 });
 
 test('stage publishes a valid receipt cleanly without unbound variable errors using ssh spy', (t) => {
@@ -138,12 +197,107 @@ test('stage publishes a valid receipt cleanly without unbound variable errors us
   assert.match(prodDry.stdout, /live-secret fail-closed guard/);
 });
 
-test('operator_promote.sh supports CT114_ENV_FILE, .env.services, configs/strategies/automated, and live-secret guard', () => {
+test('operator_promote.sh supports CT114_ENV_FILE, .env.services, configs/strategies/automated, and manifest-driven live-secret guard', () => {
   const script = readFileSync(operatorPromote, 'utf8');
   assert.match(script, /CT114_ENV_FILE=\$\{CT114_ENV_FILE:-\$CT114_STATE_DIR\/\.env\.central\}/);
   assert.match(script, /\.env\.services/);
   assert.match(script, /configs\/strategies\/automated/);
-  assert.match(script, /ALPACA_LIVE_API_KEY\|ALPACA_LIVE_SECRET_KEY\|POLYMARKET_PRIVATE_KEY/);
+  assert.match(script, /configs\/strategies\/curated/);
+  assert.match(script, /SOVEREIGN_ENV_MANIFEST/);
+});
+
+test('promote-ct114 manifest-driven guard blocks custom execution-class keys from SOVEREIGN_ENV_MANIFEST without leaking values', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'operator-promote-manifest-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const srcDir = join(dir, 'relsrc');
+  mkdirSync(srcDir, { recursive: true });
+  writeFileSync(join(srcDir, 'RELEASE_COMMIT'), `${commit}\n`);
+  const archive = join(dir, 'sovereign.tar.gz');
+  const tarRes = spawnSync('tar', ['-czf', archive, '-C', srcDir, 'RELEASE_COMMIT'], { encoding: 'utf8' });
+  assert.equal(tarRes.status, 0, tarRes.stderr);
+  const digest = createHash('sha256').update(readFileSync(archive)).digest('hex');
+
+  const manifestPath = join(dir, 'environment_manifest.json');
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({
+      groups: [
+        {
+          environment_class: 'private',
+          members: [{ name: 'CUSTOM_EXECUTION_SECRET', environment_class: 'execution' }],
+        },
+      ],
+    }),
+  );
+
+  const stateDir = join(dir, 'ct114-state');
+  const releasesDir = join(dir, 'ct114-releases');
+  mkdirSync(join(stateDir, '.env.services'), { recursive: true });
+  mkdirSync(releasesDir, { recursive: true });
+  const secretValue = 'CustomSecretValueMustNotLeak999';
+  writeFileSync(join(stateDir, '.env.central'), `CUSTOM_EXECUTION_SECRET=${secretValue}\n`);
+
+  const dockerLog = join(dir, 'docker-called');
+  const binDir = join(dir, 'bin');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'docker'), `#!/bin/sh\necho "$@" >> '${dockerLog}'\nexit 0\n`, { mode: 0o700 });
+
+  const sshExec = join(dir, 'ssh-exec');
+  writeFileSync(
+    sshExec,
+    `#!/usr/bin/env bash
+set -euo pipefail
+remote_cmd="$4"
+bash_cmd="\${remote_cmd#*-- }"
+exec bash -c "$bash_cmd"
+`,
+    { mode: 0o700 },
+  );
+
+  const stageReceipt = join(dir, 'stage-receipt.json');
+  writeFileSync(
+    stageReceipt,
+    JSON.stringify({
+      schema: 1,
+      commit,
+      digest,
+      run,
+      target: 'CT100',
+      profile: 'mock',
+      native: true,
+      api: true,
+      dashboard: true,
+      mockOrder: true,
+      liveDisabled: true,
+      stateExternal: true,
+    }),
+  );
+
+  const res = spawnSync(
+    operatorPromote,
+    ['promote-ct114', archive, commit, digest, run, stageReceipt, join(dir, 'prod-receipt.json'), '--confirm-ct114'],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${binDir}:${process.env.PATH}`,
+        SSH_BIN: sshExec,
+        SOVEREIGN_PROMOTE_CONFIG: '/dev/null',
+        SOVEREIGN_ENV_MANIFEST: manifestPath,
+        CT114_HOST: 'prod-host.example',
+        CT114_VMID: '9114',
+        CT114_STATE_DIR: stateDir,
+        CT114_RELEASES_DIR: releasesDir,
+      },
+    },
+  );
+
+  assert.notEqual(res.status, 0);
+  assert.match(res.stderr, /CUSTOM_EXECUTION_SECRET/);
+  assert.doesNotMatch(res.stderr, new RegExp(secretValue));
+  assert.doesNotMatch(res.stdout, new RegExp(secretValue));
+  assert.equal(existsSync(dockerLog), false, 'docker must not be called when manifest-driven guard trips');
 });
 
 test('promote-ct114 live-secret guard aborts with key name only (never value) before stopping stack', (t) => {
@@ -214,6 +368,9 @@ exec bash -c "$bash_cmd"
         ...process.env,
         PATH: `${binDir}:${process.env.PATH}`,
         SSH_BIN: sshExec,
+        SOVEREIGN_PROMOTE_CONFIG: '/dev/null',
+        CT114_HOST: 'prod-host.example',
+        CT114_VMID: '9114',
         CT114_STATE_DIR: stateDir,
         CT114_RELEASES_DIR: releasesDir,
       },
