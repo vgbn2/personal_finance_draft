@@ -15,9 +15,9 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir -- "$work/app" "$work/home"
 
-# What: Release input allowlist. Does: Exports committed runtime trees only.
+# What: Release input allowlist. Does: Exports committed runtime and compose trees only.
 # Why: Worktree state, host config and the tracked developer build symlink must not enter the artifact.
-git -C "$repo" archive "$sha" -- CMakeLists.txt package.json package-lock.json tsconfig.json sv backend frontend shared configs tools | tar -x -C "$work/app"
+git -C "$repo" archive "$sha" -- CMakeLists.txt Dockerfile docker-compose.yml .dockerignore package.json package-lock.json tsconfig.json sv backend frontend shared configs tools | tar -x -C "$work/app"
 cd "$work/app"
 export TZ=UTC LC_ALL=C SOURCE_DATE_EPOCH=0
 npm_options=(--ignore-scripts --no-audit --no-fund)
@@ -40,9 +40,9 @@ install -m 755 "$work/core/sovereign_wealth" build/core/sovereign_wealth
 printf '%s\n' "$sha" > RELEASE_COMMIT
 
 # What: Normalized archive. Does: Fixes path order, timestamps, and user/group metadata.
-# Why: Independent clean builds with matching inputs can be compared byte for byte.
+# Why: Independent clean builds with matching inputs (both native and compose) can be compared byte for byte.
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --format=gnu \
-  -cf - RELEASE_COMMIT package.json sv backend frontend shared configs tools build node_modules |
+  -cf - RELEASE_COMMIT CMakeLists.txt Dockerfile docker-compose.yml .dockerignore package.json package-lock.json tsconfig.json sv backend frontend shared configs tools build node_modules |
   gzip -n > "$work/sovereign.tar.gz"
 (cd "$work" && sha256sum sovereign.tar.gz > sovereign.tar.gz.sha256)
 mv -- "$work/sovereign.tar.gz" "$work/sovereign.tar.gz.sha256" "$output/"
