@@ -4,7 +4,7 @@ import {
   type MarketScope,
   type WorkspaceId,
 } from '../../lib/terminal_workspace';
-import { useFooterTelemetry } from '../../lib/use_runtime_safety';
+import { useFooterTelemetry, type ServiceAndSafetyState } from '../../lib/use_runtime_safety';
 import { cn } from '../../lib/utils';
 
 interface StatusFooterProps {
@@ -12,6 +12,7 @@ interface StatusFooterProps {
   showSplit: boolean;
   marketScope: MarketScope;
   onJumpToSafety: () => void;
+  telemetry?: ServiceAndSafetyState & { refresh: () => Promise<void> };
 }
 
 // Permanent 28px bottom telemetry and fail-closed kill-switch footer.
@@ -22,8 +23,10 @@ export function StatusFooter({
   showSplit,
   marketScope,
   onJumpToSafety,
+  telemetry,
 }: StatusFooterProps) {
-  const { servicesOk, killSwitch, loading, refresh } = useFooterTelemetry();
+  const ownTelemetry = useFooterTelemetry();
+  const { servicesOk, killSwitch, loading, refresh } = telemetry ?? ownTelemetry;
 
   const wsPreset = getWorkspacePreset(workspace);
   const serviceDotColor = servicesOk === true

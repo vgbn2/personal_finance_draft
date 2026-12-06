@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { cn } from '../../lib/utils';
 import { ShieldCheck, Calendar, Info, AlertTriangle, ShieldAlert } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { DataGrid, type DataGridColumn } from '../common/DataGrid';
 
 interface AuditEvent {
   id: string;
@@ -14,6 +15,58 @@ interface AuditEvent {
 export function AuditLogPanel() {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [severityFilter, setSeverityFilter] = useState('all');
+
+  const filteredEvents = useMemo(
+    () => (severityFilter === 'all' ? events : events.filter((e) => e.severity === severityFilter)),
+    [events, severityFilter],
+  );
+
+  const columns = useMemo<DataGridColumn<AuditEvent>[]>(
+    () => [
+      {
+        accessorKey: 'created_at',
+        header: 'Timestamp',
+        cell: ({ row }) => (
+          <span className="font-mono text-[10px] text-[var(--text-muted)] whitespace-nowrap tabular-nums">
+            {new Date(row.original.created_at).toLocaleString()}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'severity',
+        header: 'Severity',
+        cell: ({ row }) => (
+          <span className="inline-flex items-center gap-1.5">
+            {getSeverityIcon(row.original.severity)}
+            <span className={cn('font-mono text-[10px] uppercase font-bold', getSeverityColor(row.original.severity))}>
+              {row.original.severity}
+            </span>
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'event_type',
+        header: 'Event',
+        cell: ({ row }) => (
+          <span className={cn('font-mono text-xs font-bold tracking-wider uppercase', getSeverityColor(row.original.severity))}>
+            [{row.original.event_type}]
+          </span>
+        ),
+      },
+      {
+        id: 'metadata',
+        enableSorting: false,
+        header: 'Payload',
+        cell: ({ row }) => (
+          <span className="text-[var(--text-main)] whitespace-pre-wrap font-mono text-[11px]">
+            {JSON.stringify(row.original.metadata)}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
 
   useEffect(() => {
     const fetchEvents = async () => {
@@ -94,7 +147,21 @@ export function AuditLogPanel() {
              <Calendar className="w-4 h-4 text-[var(--color-brand-green)]" />
              <span className="font-mono text-[10px] text-slate-400 tracking-widest uppercase">Chronological Event Stream</span>
            </div>
-           <div className="w-2 h-2 rounded-full bg-[var(--color-brand-cyan)] animate-pulse shadow-[0_0_8px_var(--color-brand-cyan)]" />
+           <div className="flex items-center gap-2">
+             <select
+               aria-label="Filter audit severity"
+               value={severityFilter}
+               onChange={(e) => setSeverityFilter(e.target.value)}
+               className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-[10px] font-mono px-2 py-1"
+             >
+               <option value="all">All Severities</option>
+               <option value="info">Info</option>
+               <option value="warn">Warn</option>
+               <option value="error">Error</option>
+               <option value="critical">Critical</option>
+             </select>
+             <div className="w-2 h-2 rounded-full bg-[var(--color-brand-cyan)] animate-pulse shadow-[0_0_8px_var(--color-brand-cyan)]" />
+           </div>
         </div>
         
         <div className="flex-1 p-0 overflow-y-auto">
@@ -106,33 +173,15 @@ export function AuditLogPanel() {
             <div className="p-8 text-center font-mono text-[10px] text-[var(--text-faint)]">
               Local audit mode active. Audit events are recorded in local disk ledger.
             </div>
-          ) : events.length === 0 ? (
-            <div className="p-8 text-center font-mono text-[10px] text-[var(--text-faint)]">
-              No audit events found.
-            </div>
           ) : (
-            <table className="w-full text-left border-collapse">
-              <tbody>
-                {events.map((event) => (
-                  <tr key={event.id} className="border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors">
-                    <td className="p-4 w-48 font-mono text-[10px] text-slate-500 whitespace-nowrap">
-                      {new Date(event.created_at).toLocaleString()}
-                    </td>
-                    <td className="p-4 w-12 text-center">
-                      {getSeverityIcon(event.severity)}
-                    </td>
-                    <td className="p-4 font-mono text-xs">
-                      <span className={cn("font-bold tracking-widest uppercase mr-3", getSeverityColor(event.severity))}>
-                        [{event.event_type}]
-                      </span>
-                      <span className="text-slate-300 whitespace-pre-wrap font-sans text-sm">
-                        {JSON.stringify(event.metadata)}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataGrid
+              data={filteredEvents}
+              columns={columns}
+              pageSize={25}
+              getRowId={(row) => row.id}
+              emptyMessage="No audit events found."
+              paginationResetKey={severityFilter}
+            />
           )}
         </div>
       </div>

@@ -94,6 +94,7 @@ Key variable groups in [`.env.example`](.env.example):
 ./sv market monitor                          # Read-only latest-price/freshness monitor
 ./sv trade                                   # Manage broker connections and paper/gated orders
 ./sv cockpit                                 # Launch interactive terminal TUI cockpit
+./sv web url|status|open|start|expose|unexpose # Manage local/Tailscale web dashboard & API
 ./sv help commands                           # Full command map
 ./sv help examples                           # Copyable CLI examples
 ```
