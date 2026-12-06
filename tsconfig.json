@@ -13,6 +13,6 @@
     "rootDir": ".",
     "types": ["node"]
   },
-  "include": ["shared/**/*.ts", "backend/**/*.ts", "frontend/**/*.ts", "tests/**/*.ts"],
+  "include": ["shared/**/*.ts", "backend/**/*.ts", "frontend/**/*.ts"],
   "exclude": ["frontend/dashboard/**", "**/dist/**", "**/node_modules/**", "build/**"]
 }

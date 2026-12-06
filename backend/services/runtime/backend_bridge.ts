@@ -245,7 +245,7 @@ function executeSovereignCommand(
 
   const safeCommand = String(command).trim();
   const result = spawnSync(safeCommand, [...args], spawnOptions);
-  recordComputeEvent({ stage: 'backend_command', command: safeCommand, engine: 'native_cpp', binaryPath: safeCommand, ok: result.status === 0, detail: args[0] ?? undefined });
+  recordComputeEvent({ stage: 'backend_command', command: safeCommand, engine: 'native_cpp', binaryPath: safeCommand, ok: result.status === 0, ...(args[0] !== undefined ? { detail: args[0] } : {}) });
 
   if (process.argv.includes('--verbose') && result.stderr && options.stdio !== 'inherit') {
     process.stderr.write(result.stderr);

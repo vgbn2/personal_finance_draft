@@ -26,13 +26,41 @@ function createSovereignSupabaseClient(_req?: unknown): null {
   return null;
 }
 
-async function getAuthStatus(_req?: unknown): Promise<{
-  type: string;
-  ok: boolean;
+/**
+ * 1. Test hook state for overriding Supabase auth lookup in ESM unit tests.
+ * 2. Stores an optional async stub invoked by `getAuthStatus` when non-null.
+ * 3. Needed because ESM module namespace exports are immutable, so tests cannot reassign `supabaseClient.getAuthStatus` directly.
+ */
+let authStatusOverride: ((req?: unknown) => Promise<{
+  type?: string;
+  ok?: boolean;
   authenticated: boolean;
-  configured: boolean;
-  user: null;
+  configured?: boolean;
+  user?: unknown;
+}>) | null = null;
+
+function setAuthStatusForTest(
+  fn: ((req?: unknown) => Promise<{
+    type?: string;
+    ok?: boolean;
+    authenticated: boolean;
+    configured?: boolean;
+    user?: unknown;
+  }>) | null,
+): void {
+  authStatusOverride = fn;
+}
+
+async function getAuthStatus(_req?: unknown): Promise<{
+  type?: string;
+  ok?: boolean;
+  authenticated: boolean;
+  configured?: boolean;
+  user?: unknown;
 }> {
+  if (authStatusOverride) {
+    return authStatusOverride(_req);
+  }
   return {
     type: 'auth_status',
     ok: true,
@@ -119,6 +147,7 @@ export {
   getClient,
   createSovereignSupabaseClient,
   getAuthStatus,
+  setAuthStatusForTest,
   getDatabaseStatus,
   recordAuditEvent,
   getUserConfig,
