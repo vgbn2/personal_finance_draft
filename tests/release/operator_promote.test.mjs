@@ -110,3 +110,27 @@ test('rollback-ct114 enforces --confirm-ct114 and supports --dry-run offline', (
   assert.match(dry.stdout, /\[dry-run\] CT 114 rollback plan/);
   assert.equal(existsSync(f.sshLog), false);
 });
+
+test('operator_promote.sh symlinks workspace, enforces >=9 containers, pins COMPOSE_PROJECT_NAME=sv, and handles legacy searxng', () => {
+  const script = readFileSync(operatorPromote, 'utf8');
+  assert.match(script, /CT100_STATE_DIR\/workspace/);
+  assert.match(script, /count -ge 9/);
+  assert.match(script, /COMPOSE_PROJECT_NAME=sv/);
+  assert.match(script, /build web feedd/);
+  assert.match(script, /searxng\/compose\.yml/);
+  assert.match(script, /SOVEREIGN_WEB_BIND=/);
+});
+
+test('stage publishes a valid receipt cleanly without unbound variable errors using ssh spy', (t) => {
+  const f = setup(t);
+  const receiptOut = `${f.stageReceipt}.live-spy`;
+  const stageRes = f.exec(['stage', f.archive, commit, f.digest, run, receiptOut]);
+  assert.equal(stageRes.status, 0, stageRes.stderr);
+  assert.doesNotMatch(stageRes.stderr, /unbound variable/);
+  assert.equal(existsSync(receiptOut), true);
+  assert.equal(existsSync(f.sshLog), true);
+
+  const prodDry = f.exec(['promote-ct114', f.archive, commit, f.digest, run, receiptOut, f.prodReceipt, '--confirm-ct114', '--dry-run']);
+  assert.equal(prodDry.status, 0, prodDry.stderr);
+  assert.match(prodDry.stdout, /\[dry-run\] CT 114 promotion plan/);
+});

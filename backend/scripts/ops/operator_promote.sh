@@ -26,6 +26,7 @@ CT114_RELEASES_DIR=${CT114_RELEASES_DIR:-/home/vgbn/sovereign-releases}
 CT114_LEGACY_COMPOSE_DIR=${CT114_LEGACY_COMPOSE_DIR:-/home/vgbn/sovereign-trades/infra/docker}
 
 PROFILES=(--profile paper-alpaca --profile writer --profile monitoring --profile quant --profile search)
+LEGACY_PROFILES=(--profile paper-alpaca --profile writer --profile monitoring --profile quant)
 
 usage() {
   cat >&2 <<'EOF'
@@ -45,9 +46,11 @@ publish_receipt() {
   local phase=$1 archive=$2 commit=$3 digest=$4 run=$5 out=$6 json_body=$7
   local pending
   pending=$(mktemp -- "${out}.XXXXXXXX")
-  trap 'rm -f -- "$pending"' RETURN
   printf '%s\n' "$json_body" > "$pending"
-  "$NODE_BIN" "$GATE" "$phase" "$archive" "$commit" "$digest" "$run" "$pending"
+  if ! "$NODE_BIN" "$GATE" "$phase" "$archive" "$commit" "$digest" "$run" "$pending"; then
+    rm -f -- "$pending"
+    return 1
+  fi
   mv -- "$pending" "$out"
 }
 
@@ -144,13 +147,20 @@ EOF
     [[ \$(cat \"\$rel/RELEASE_COMMIT\") == \"$commit\" ]]
     ln -sfn \"$CT100_STATE_DIR/.env\" \"\$rel/.env\"
     rm -rf \"\$rel/storage\" && ln -sfn \"$CT100_STATE_DIR/storage\" \"\$rel/storage\"
+    rm -rf \"\$rel/workspace\" && ln -sfn \"$CT100_STATE_DIR/workspace\" \"\$rel/workspace\"
     chown -R sovereign:sovereign \"\$rel\"
+    (cd \"\$rel\" && LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str build web feedd)
+    trap \"if ! (cd \\\"\$rel\\\" && LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str down --remove-orphans) >/dev/null 2>&1; then echo warn_ct100_down_failed >&2; fi; if ! (cd \\\"$CT100_STATE_DIR\\\" && LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose up -d web) >/dev/null 2>&1; then echo warn_ct100_restore_failed >&2; fi\" EXIT
+    if ! (cd \"$CT100_STATE_DIR\" && LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str down --remove-orphans) >/dev/null 2>&1; then
+      echo \"warn: ct100 pre-stage down returned nonzero\" >&2
+    fi
     cd \"\$rel\"
-    trap \"if ! LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str down --remove-orphans >/dev/null 2>&1; then echo warn_ct100_down_failed >&2; fi; if ! LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose -f \\\"$CT100_STATE_DIR/docker-compose.yml\\\" up -d web >/dev/null 2>&1; then echo warn_ct100_restore_failed >&2; fi\" EXIT
-    LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str build
     LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str up -d
     sleep 15
-    for c in \$(docker compose $profile_str ps -q); do
+    containers=\$(docker compose $profile_str ps -q)
+    count=\$(printf \"%s\n\" \"\$containers\" | sed \"/^$/d\" | wc -l)
+    [[ \$count -ge 9 ]]
+    for c in \$containers; do
       restarts=\$(docker inspect -f \"{{.RestartCount}}\" \"\$c\")
       status=\$(docker inspect -f \"{{.State.Status}}\" \"\$c\")
       [[ \$restarts == 0 && \$status == running ]]
@@ -205,6 +215,7 @@ EOF
   fi
 
   local profile_str="${PROFILES[*]}"
+  local legacy_profile_str="${LEGACY_PROFILES[*]}"
   "$SSH_BIN" -o BatchMode=yes "$CT114_HOST" "pct exec $CT114_VMID -- bash -lc '
     set -euo pipefail
     rel=\"$CT114_RELEASES_DIR/$commit\"
@@ -219,38 +230,61 @@ EOF
     rm -rf \"\$rel/storage\" && ln -sfn \"$CT114_STATE_DIR/storage\" \"\$rel/storage\"
     rm -rf \"\$rel/workspace\" && ln -sfn \"$CT114_STATE_DIR/workspace\" \"\$rel/workspace\"
 
+    # What: Pre-build new release images before stopping the active stack.
+    # Does: Compiles the Docker images in \$rel while previous services remain online.
+    # Why: Minimizes CT 114 cutover downtime and avoids tearing down production if the image build fails.
+    (cd \"\$rel\" && COMPOSE_PROJECT_NAME=sv LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str build web feedd)
+
     if prev_dir=\$(readlink -f \"$CT114_RELEASES_DIR/current\" 2>/dev/null); then
       :
     else
       prev_dir=\"$CT114_LEGACY_COMPOSE_DIR\"
     fi
     printf \"%s\\n\" \"\$prev_dir\" > \"$CT114_RELEASES_DIR/previous\"
+    prev_profiles=\"$profile_str\"
+    if [[ \"\$prev_dir\" == \"$CT114_LEGACY_COMPOSE_DIR\" ]]; then
+      prev_profiles=\"$legacy_profile_str\"
+    fi
     if [[ -f \"\$prev_dir/docker-compose.yml\" ]]; then
-      if ! (cd \"\$prev_dir\" && docker compose $profile_str down --remove-orphans); then
+      if ! (cd \"\$prev_dir\" && COMPOSE_PROJECT_NAME=sv docker compose \$prev_profiles down --remove-orphans); then
         echo \"warn: previous compose down returned nonzero\" >&2
+      fi
+    fi
+    if [[ \"\$prev_dir\" == \"$CT114_LEGACY_COMPOSE_DIR\" && -f \"\$prev_dir/searxng/compose.yml\" ]]; then
+      if ! COMPOSE_PROJECT_NAME=sv docker compose -f \"\$prev_dir/searxng/compose.yml\" down --remove-orphans; then
+        echo \"warn: legacy searxng down returned nonzero\" >&2
       fi
     fi
     ln -sfn \"\$rel\" \"$CT114_RELEASES_DIR/current\"
 
     if ! (
       cd \"\$rel\"
-      LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str build
-      LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str up -d
+      COMPOSE_PROJECT_NAME=sv LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str up -d
       sleep 15
-      for c in \$(docker compose $profile_str ps -q); do
+      containers=\$(COMPOSE_PROJECT_NAME=sv docker compose $profile_str ps -q)
+      count=\$(printf \"%s\n\" \"\$containers\" | sed \"/^$/d\" | wc -l)
+      [[ \$count -ge 9 ]]
+      for c in \$containers; do
         restarts=\$(docker inspect -f \"{{.RestartCount}}\" \"\$c\")
         status=\$(docker inspect -f \"{{.State.Status}}\" \"\$c\")
         [[ \$restarts == 0 && \$status == running ]]
       done
       docker exec sv-bot-alpaca-paper test -S /var/run/sovereign/feedd.sock
-      curl -sf http://127.0.0.1:8787/health >/dev/null
+      bind=127.0.0.1
+      if bind_line=\$(grep -E \"^SOVEREIGN_WEB_BIND=\" \"$CT114_STATE_DIR/.env\" 2>/dev/null); then
+        bind=\${bind_line#*=}
+      fi
+      curl -sf \"http://\${bind}:8787/health\" >/dev/null
     ); then
-      if ! (cd \"\$rel\" && docker compose $profile_str down --remove-orphans); then
+      if ! (cd \"\$rel\" && COMPOSE_PROJECT_NAME=sv docker compose $profile_str down --remove-orphans); then
         echo \"warn: failed release cleanup returned nonzero\" >&2
       fi
       ln -sfn \"\$prev_dir\" \"$CT114_RELEASES_DIR/current\"
       if [[ -f \"\$prev_dir/docker-compose.yml\" ]]; then
-        (cd \"\$prev_dir\" && LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str up -d)
+        (cd \"\$prev_dir\" && COMPOSE_PROJECT_NAME=sv LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose \$prev_profiles up -d)
+      fi
+      if [[ \"\$prev_dir\" == \"$CT114_LEGACY_COMPOSE_DIR\" && -f \"\$prev_dir/searxng/compose.yml\" ]]; then
+        COMPOSE_PROJECT_NAME=sv docker compose -f \"\$prev_dir/searxng/compose.yml\" up -d
       fi
       exit 1
     fi
@@ -285,22 +319,34 @@ EOF
   fi
 
   local profile_str="${PROFILES[*]}"
+  local legacy_profile_str="${LEGACY_PROFILES[*]}"
   "$SSH_BIN" -o BatchMode=yes "$CT114_HOST" "pct exec $CT114_VMID -- bash -lc '
     set -euo pipefail
     prev_dir=\$(cat \"$CT114_RELEASES_DIR/previous\" 2>/dev/null || echo \"$CT114_LEGACY_COMPOSE_DIR\")
     [[ -f \"\$prev_dir/docker-compose.yml\" ]]
     if cur_dir=\$(readlink -f \"$CT114_RELEASES_DIR/current\" 2>/dev/null); then
       if [[ -n \$cur_dir && -f \"\$cur_dir/docker-compose.yml\" ]]; then
-        if ! (cd \"\$cur_dir\" && docker compose $profile_str down --remove-orphans); then
+        if ! (cd \"\$cur_dir\" && COMPOSE_PROJECT_NAME=sv docker compose $profile_str down --remove-orphans); then
           echo \"warn: current compose down returned nonzero\" >&2
         fi
       fi
     fi
     ln -sfn \"\$prev_dir\" \"$CT114_RELEASES_DIR/current\"
+    prev_profiles=\"$profile_str\"
+    if [[ \"\$prev_dir\" == \"$CT114_LEGACY_COMPOSE_DIR\" ]]; then
+      prev_profiles=\"$legacy_profile_str\"
+    fi
     cd \"\$prev_dir\"
-    LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose $profile_str up -d
+    COMPOSE_PROJECT_NAME=sv LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false docker compose \$prev_profiles up -d
+    if [[ \"\$prev_dir\" == \"$CT114_LEGACY_COMPOSE_DIR\" && -f \"\$prev_dir/searxng/compose.yml\" ]]; then
+      COMPOSE_PROJECT_NAME=sv docker compose -f \"\$prev_dir/searxng/compose.yml\" up -d
+    fi
     sleep 10
-    curl -sf http://127.0.0.1:8787/health >/dev/null
+    bind=127.0.0.1
+    if bind_line=\$(grep -E \"^SOVEREIGN_WEB_BIND=\" \"$CT114_STATE_DIR/.env\" 2>/dev/null); then
+      bind=\${bind_line#*=}
+    fi
+    curl -sf \"http://\${bind}:8787/health\" >/dev/null
   '"
 }
 
