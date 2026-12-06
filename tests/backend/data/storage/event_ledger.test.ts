@@ -1,11 +1,12 @@
 const test = require('node:test');
+const os = require('node:os');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventLedger, GENESIS_PREV_HASH } = require('../../../../backend/data/storage/event_ledger.ts');
 
 test('Pillar 3: EventLedger maintains unbroken SHA-256 hash chain and detects tampering', () => {
-  const tmpDir = fs.mkdtempSync(path.join('/tmp/opencode', 'sovereign-event-ledger-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-event-ledger-'));
   const tmpFile = path.join(tmpDir, 'ledger.jsonl');
   try {
     const ledger = new EventLedger(tmpFile);

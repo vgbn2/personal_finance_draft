@@ -98,14 +98,32 @@ function getDirectorySizeBytes(dirPath: string): number {
 const STATUS_FLUSH_INTERVAL_MS = 5000;
 let lastDaemonStatusWrite = 0;
 
-function writeDaemonStatus(status: Record<string, unknown>, { force = false } = {}): void {
-  const now = Date.now();
-  if (!force && now - lastDaemonStatusWrite < STATUS_FLUSH_INTERVAL_MS) return;
-  lastDaemonStatusWrite = now;
-  fs.mkdirSync(path.dirname(DAEMON_STATUS_PATH), { recursive: true });
-  const tempPath = `${DAEMON_STATUS_PATH}.${process.pid}.${now}.tmp`;
+const lastDaemonStatusWriteByPath = new Map<string, number>();
+
+/**
+ * What is it?
+ *   Throttled atomic status writer for the backfill daemon.
+ * What does it do?
+ *   Writes the daemon status JSON atomically via temp-file rename when forced or past the flush interval.
+ * Why is it needed?
+ *   Prevents high-frequency job progress updates from saturating disk I/O while keeping status files crash-safe.
+ */
+function writeBackfillDaemonStatus(
+  status: Record<string, unknown>,
+  { force = false, path: targetPath = DAEMON_STATUS_PATH, nowMs = Date.now() }: { force?: boolean; path?: string; nowMs?: number } = {},
+): boolean {
+  const prev = lastDaemonStatusWriteByPath.get(targetPath) ?? 0;
+  if (!force && prev > 0 && nowMs - prev < STATUS_FLUSH_INTERVAL_MS) return false;
+  lastDaemonStatusWriteByPath.set(targetPath, nowMs);
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  const tempPath = `${targetPath}.${process.pid}.${nowMs}.tmp`;
   fs.writeFileSync(tempPath, `${JSON.stringify(status, null, 2)}\n`);
-  fs.renameSync(tempPath, DAEMON_STATUS_PATH);
+  fs.renameSync(tempPath, targetPath);
+  return true;
+}
+
+function writeDaemonStatus(status: Record<string, unknown>, opts: { force?: boolean; path?: string; nowMs?: number } = {}): boolean {
+  return writeBackfillDaemonStatus(status, opts);
 }
 
 let lastBackfillHeartbeatWrite = 0;
@@ -126,38 +144,57 @@ function stopResult(args: string[], payload: { ok: boolean } & Record<string, un
   return payload.ok ? 0 : 1;
 }
 
-async function commandStopBackfillDaemon(args: string[]): Promise<number> {
+interface StopBackfillDaemonOptions {
+  statusPath?: string;
+  readFile?: (filePath: string) => string;
+  kill?: (pid: number, signal: number | NodeJS.Signals) => void;
+  now?: () => number;
+  writeStatus?: (status: Record<string, unknown>, opts?: { force?: boolean; path?: string; nowMs?: number }) => boolean;
+}
+
+function stopBackfillDaemon(opts: StopBackfillDaemonOptions = {}): { ok: boolean; pid?: number; status?: string; error?: string } {
+  const statusPath = opts.statusPath || DAEMON_STATUS_PATH;
+  const readFile = opts.readFile || ((p: string) => fs.readFileSync(p, 'utf8'));
+  const killFn = opts.kill || ((pid: number, sig: number | NodeJS.Signals) => { process.kill(pid, sig); });
+  const nowFn = opts.now || Date.now;
+  const writeStatus = opts.writeStatus || ((st: Record<string, unknown>, o?: { force?: boolean }) => writeBackfillDaemonStatus(st, { ...o, path: statusPath, nowMs: nowFn() }));
+
   let status: Record<string, unknown>;
   try {
-    status = JSON.parse(fs.readFileSync(DAEMON_STATUS_PATH, 'utf8'));
+    status = JSON.parse(readFile(statusPath));
   } catch (_error) {
-    return stopResult(args, { ok: false, error: 'Backfill daemon status file is missing or unreadable.' });
+    return { ok: false, error: 'Backfill daemon status file is missing or unreadable.' };
   }
 
   const pid = Number(status.pid);
   if (!Number.isInteger(pid) || pid <= 0) {
-    return stopResult(args, { ok: false, error: 'Backfill daemon status does not contain a valid PID.' });
+    return { ok: false, error: 'Backfill daemon status does not contain a valid PID.' };
   }
   try {
-    process.kill(pid, 0);
+    killFn(pid, 0);
   } catch (_error) {
-    return stopResult(args, { ok: false, error: `Backfill daemon PID ${pid} is not running.` });
+    return { ok: false, error: `Backfill daemon PID ${pid} is not running.` };
   }
 
   try {
-    process.kill(pid, 'SIGTERM');
+    killFn(pid, 'SIGTERM');
   } catch (error: unknown) {
     const errMsg = error instanceof Error ? error.message : String(error);
-    return stopResult(args, { ok: false, error: `Could not stop backfill daemon PID ${pid}: ${errMsg}` });
+    return { ok: false, error: `Could not stop backfill daemon PID ${pid}: ${errMsg}` };
   }
-  writeDaemonStatus({
+  const isoNow = new Date(nowFn()).toISOString();
+  writeStatus({
     ...status,
     status: 'stopped',
-    stopped_at: new Date().toISOString(),
+    stopped_at: isoNow,
     stopped_by: 'stop-backfill-daemon',
-    updated_at: new Date().toISOString(),
+    updated_at: isoNow,
   }, { force: true });
-  return stopResult(args, { ok: true, pid, status: 'stopped' });
+  return { ok: true, pid, status: 'stopped' };
+}
+
+async function commandStopBackfillDaemon(args: string[]): Promise<number> {
+  return stopResult(args, stopBackfillDaemon());
 }
 // Floor a timestamp to its UTC-day boundary — a multiple of every intraday interval up
 // to 4h, so a rollup window starting here produces no partial coarse bars.
@@ -460,6 +497,14 @@ interface BackfillCycleSummary {
 }
 
 async function runBackfillCycle(o: BackfillCycleOptions): Promise<BackfillCycleSummary> {
+  // What is it? Path-traversal and identity guard for backfill jobs.
+  // What does it do? Validates every job symbol before reading coverage, creating locks, or invoking executors.
+  // Why is it needed? Prevents path-like symbols (such as ../outside) from escaping tsDir during storage or rollup operations.
+  for (const job of o.jobs || []) {
+    if (!job?.symbol || typeof job.symbol !== 'string' || job.symbol.includes('..') || !/^[A-Za-z0-9._:-]+$/.test(job.symbol)) {
+      throw new Error(`invalid backfill job identity: ${String(job?.symbol)}`);
+    }
+  }
   const tsDir = o.tsDir;
   const now = o.now || Date.now();
   const log = o.log || (() => {});
@@ -838,9 +883,165 @@ async function commandBackfillDaemon(args: string[]): Promise<number> {
   return lastSummary && lastSummary.errors === 0 ? 0 : 1;
 }
 
+interface BackfillDaemonLifecycleOptions {
+  once?: boolean;
+  intervalMs?: number;
+  lockPath?: string;
+  acquireLock?: (lockPath: string) => unknown;
+  releaseLock?: (lockPath: string, lock?: unknown) => unknown;
+  addSignalListener?: (event: string, listener: () => void) => void;
+  removeSignalListener?: (event: string, listener: () => void) => void;
+  writeStatus?: (status: Record<string, unknown>, opts?: { force?: boolean }) => boolean;
+  writeHeartbeat?: (patch: Record<string, unknown>, opts?: { force?: boolean }) => boolean;
+  sleep?: (ms: number) => Promise<void>;
+  cycle: (cycleNumber: number, hooks: {
+    onJobsReady: (totalJobs: number) => void;
+    onPollStart: (job: BackfillJob, pacing: PacingInfo) => void;
+    onJobDone: (job: BackfillJob, outcome: unknown) => void;
+  }) => Promise<BackfillCycleSummary>;
+  pid?: number;
+}
+
+/**
+ * What is it?
+ *   Test-injectable lifecycle loop for the backfill daemon.
+ * What does it do?
+ *   Acquires the daemon lock, runs cycles with progress hooks, handles interval sleep and stop signals, and releases the lock on exit.
+ * Why is it needed?
+ *   Decouples lock ownership, status throttling, and signal shutdown from CLI argument parsing and process.exit.
+ */
+async function runBackfillDaemonLifecycle(opts: BackfillDaemonLifecycleOptions): Promise<{
+  ok: boolean;
+  stopped: boolean;
+  summary: BackfillCycleSummary | null;
+}> {
+  const once = Boolean(opts.once);
+  const intervalMs = opts.intervalMs ?? 60_000;
+  const lockPath = opts.lockPath || DAEMON_LOCK_PATH;
+  const acquire = opts.acquireLock || ((p: string) => {
+    const { acquireLock } = require('../../../../backend/services/runtime/process_lock.ts');
+    return acquireLock(p);
+  });
+  const release = opts.releaseLock || ((p: string) => {
+    const { releaseLock } = require('../../../../backend/services/runtime/process_lock.ts');
+    return releaseLock(p);
+  });
+  const addListener = opts.addSignalListener || ((ev: string, fn: () => void) => process.once(ev, fn));
+  const removeListener = opts.removeSignalListener || ((ev: string, fn: () => void) => process.removeListener(ev, fn));
+  const writeStatus = opts.writeStatus || ((st: Record<string, unknown>, o?: { force?: boolean }) => writeBackfillDaemonStatus(st, o));
+  const writeHeartbeat = opts.writeHeartbeat || ((patch: Record<string, unknown>, o?: { force?: boolean }) => { writeBackfillHeartbeat(patch, o); return true; });
+  const sleep = opts.sleep || ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const pid = opts.pid ?? process.pid;
+
+  const lock = acquire(lockPath);
+  let stopped = false;
+  let cycleCount = 0;
+  let lastSummary: BackfillCycleSummary | null = null;
+  const onStop = () => {
+    stopped = true;
+  };
+  addListener('SIGINT', onStop);
+  addListener('SIGTERM', onStop);
+
+  try {
+    /* eslint-disable no-await-in-loop */
+    while (!stopped) {
+      cycleCount += 1;
+      const status: Record<string, unknown> & { completed_jobs: number; total_jobs: number } = {
+        status: 'running',
+        pid,
+        cycle: cycleCount,
+        total_jobs: 0,
+        completed_jobs: 0,
+        current_symbol: null,
+        started_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      writeStatus(status, { force: true });
+      writeHeartbeat({ state: 'running', next_run_at: null }, { force: true });
+
+      lastSummary = await opts.cycle(cycleCount, {
+        onJobsReady: (totalJobs: number) => {
+          status.total_jobs = totalJobs;
+          status.updated_at = new Date().toISOString();
+          writeStatus(status, { force: true });
+        },
+        onPollStart: (job: BackfillJob, pacing: PacingInfo) => {
+          status.current_symbol = job.symbol;
+          status.last_poll_start = new Date().toISOString();
+          status.last_poll_lane = pacing.lane;
+          status.last_poll_wait_ms = pacing.wait_ms;
+          status.polls_started = pacing.started;
+          status.updated_at = new Date().toISOString();
+          writeStatus(status);
+        },
+        onJobDone: (job: BackfillJob, outcome: unknown) => {
+          const outcomeObj = typeof outcome === 'object' && outcome !== null ? (outcome as Record<string, unknown>) : null;
+          const outcomeStr = typeof outcome === 'string' ? outcome : null;
+          status.completed_jobs += 1;
+          status.current_symbol = job.symbol;
+          status.last_outcome = {
+            ok: outcomeObj ? outcomeObj.ok === true : outcomeStr === 'ok',
+            symbol: job.symbol,
+            family: job.family,
+            action: outcomeObj && outcomeObj.action ? String(outcomeObj.action).slice(0, 48) : outcomeStr,
+            error_code: outcomeObj && outcomeObj.error ? errorCode(outcomeObj.error) : (outcomeStr && outcomeStr !== 'ok' ? outcomeStr : null),
+          };
+          status.updated_at = new Date().toISOString();
+          writeStatus(status);
+        },
+      });
+
+      if (once) {
+        writeStatus({
+          ...status,
+          status: 'idle',
+          completed_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }, { force: true });
+        writeHeartbeat({ state: lastSummary.errors === 0 ? 'healthy' : 'degraded', success: lastSummary.errors === 0 }, { force: true });
+        break;
+      }
+
+      if (stopped) break;
+      writeStatus({
+        ...status,
+        status: 'sleeping',
+        next_run_at: new Date(Date.now() + intervalMs).toISOString(),
+        updated_at: new Date().toISOString(),
+      }, { force: true });
+      await sleep(intervalMs);
+    }
+    /* eslint-enable no-await-in-loop */
+    if (stopped) {
+      writeStatus({
+        status: 'stopped',
+        pid,
+        cycle: cycleCount,
+        stopped_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }, { force: true });
+      writeHeartbeat({ state: 'stopped', attempted: false, next_run_at: null }, { force: true });
+    }
+  } finally {
+    removeListener('SIGINT', onStop);
+    removeListener('SIGTERM', onStop);
+    try { release(lockPath, lock); } catch (_) {}
+  }
+
+  return {
+    ok: Boolean(lastSummary && lastSummary.errors === 0),
+    stopped,
+    summary: lastSummary,
+  };
+}
+
 module.exports = {
   commandBackfillDaemon,
   commandStopBackfillDaemon,
+  runBackfillDaemonLifecycle,
+  stopBackfillDaemon,
+  writeBackfillDaemonStatus,
   runBackfillCycle,
   buildJobUniverse,
   groupIntoLanes,

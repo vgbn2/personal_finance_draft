@@ -1,9 +1,9 @@
 'use strict';
 
-import test from 'node:test';
-import assert from 'node:assert/strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
 
-import {
+const {
   ALL_CAPABILITIES,
   CAPABILITIES,
   CLIENT_ROUTE_CAPABILITIES,
@@ -15,7 +15,7 @@ import {
   authorize,
   buildPrincipal,
   requiredCapabilities,
-} from '../../../../backend/api/auth/access_policy.ts';
+} = require('../../../../backend/api/auth/access_policy.ts');
 
 test('role capabilities are monotonic and live execution remains owner-only', () => {
   assert.deepEqual(VALID_ROLES, ['viewer', 'analyst', 'operator', 'owner', 'service']);

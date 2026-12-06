@@ -19,8 +19,8 @@ const PRINCIPAL = Object.freeze({
 });
 
 function isolatedRegistryRoot(): string {
-  fs.mkdirSync('/tmp/opencode', { recursive: true });
-  return fs.mkdtempSync(path.join('/tmp/opencode', 'sovereign-auth-registry-'));
+  fs.mkdirSync(os.tmpdir(), { recursive: true });
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-auth-registry-'));
 }
 
 test('network context ignores forwarded headers unless proxy trust is explicit', () => {

@@ -1,11 +1,12 @@
-import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+const { pathToFileURL: __pathToFileURL } = require('node:url');
+const assert = require('node:assert/strict');
+const { mkdtemp, mkdir, readFile, rm, writeFile } = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { fileURLToPath } = require('node:url');
 
-const targetRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+const targetRoot = path.resolve(path.dirname(fileURLToPath(__pathToFileURL(__filename).href)), '../../../..');
 const runtimeDir = path.join(targetRoot, 'backend/services/runtime');
 
 async function createRuntimeFixture(): Promise<string> {
@@ -13,7 +14,7 @@ async function createRuntimeFixture(): Promise<string> {
   await mkdir(path.join(fixtureRoot, 'backend/services/runtime'), { recursive: true });
   await mkdir(path.join(fixtureRoot, 'backend/data/providers'), { recursive: true });
   await mkdir(path.join(fixtureRoot, 'configs/system'), { recursive: true });
-  for (const name of ['env.ts', 'env_pipeline.ts', 'environment_manifest.ts']) {
+  for (const name of ['env.ts', 'env_pipeline.ts', 'environment_manifest.ts', 'paths.ts', 'config_loader.ts']) {
     await writeFile(path.join(fixtureRoot, 'backend/services/runtime', name), await readFile(path.join(runtimeDir, name)));
   }
   await writeFile(path.join(fixtureRoot, 'backend/data/providers/common.ts'), await readFile(path.join(targetRoot, 'backend/data/providers/common.ts')));

@@ -1,10 +1,14 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const authRoute = require('../../../../../backend/api/routes/account/auth.ts');
-const configRoute = require('../../../../../backend/api/routes/account/config.ts');
-const { CONFIG_DEFAULTS, isValidConfigValue } = configRoute;
-const databaseRoute = require('../../../../../backend/api/routes/account/database.ts');
-const sessionReauthRoute = require('../../../../../backend/api/routes/account/session_reauth.ts');
+const authMod = require('../../../../../backend/api/routes/account/auth.ts');
+const authRoute = authMod.default || authMod;
+const configMod = require('../../../../../backend/api/routes/account/config.ts');
+const configRoute = configMod.default || configMod;
+const { CONFIG_DEFAULTS, isValidConfigValue } = configMod;
+const databaseMod = require('../../../../../backend/api/routes/account/database.ts');
+const databaseRoute = databaseMod.default || databaseMod;
+const sessionReauthMod = require('../../../../../backend/api/routes/account/session_reauth.ts');
+const sessionReauthRoute = sessionReauthMod.default || sessionReauthMod;
 
 test('account status handlers reflect the unconfigured service without contacting a backend', async () => {
   assert.equal(authRoute.path, '/api/auth/status');

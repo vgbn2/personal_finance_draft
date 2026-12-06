@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { calculateRollingFeatureFrame } = require('../../../../../backend/research/analytics/indicators/feature_frame.ts');
+const { calculateRollingFeatureFrame } = require('../../../../../backend/research/analytics/indicators/indicators.ts');
 
 type SourceFeature = Record<string, unknown> & { volatility: number; return_fast: number | null; atr: number | null };
 

@@ -1,5 +1,7 @@
 import type { SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns, StdioOptions } from 'node:child_process';
-import type { PathsModule } from './paths.ts';
+import { findBackendBinary, REPO_ROOT } from './paths.ts';
+import { recordComputeEvent } from './compute_trace.ts';
+import { buildChildEnvironment } from './environment_manifest.ts';
 import { createRequire as __createRequire } from 'node:module';
 const require = __createRequire(import.meta.url);
 
@@ -7,8 +9,6 @@ const require = __createRequire(import.meta.url);
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
-const { findBackendBinary, REPO_ROOT } = require('./paths.ts') as PathsModule;
-const { recordComputeEvent } = require('./compute_trace.ts') as { recordComputeEvent: (event?: Record<string, unknown>) => void };
 
 export type GatewayEnvironmentSurface = 'gateway_public' | 'gateway_account' | 'execution';
 export type McpCliCapability = 'cached_read' | 'account_read' | 'execution';
@@ -81,7 +81,7 @@ interface EnsureNativeCoreModule {
   ensureNativeCore: (options: { silent?: boolean }) => boolean;
 }
 
-const { buildChildEnvironment } = require('./environment_manifest.ts') as EnvironmentManifestModule;
+// buildChildEnvironment is imported at top-level so tsc rewrites .ts -> .js in dist/
 
 const GATEWAY_PUBLIC_POLYMARKET_COMMANDS = new Set<string>([
   'events',
@@ -245,7 +245,7 @@ function executeSovereignCommand(
 
   const safeCommand = String(command).trim();
   const result = spawnSync(safeCommand, [...args], spawnOptions);
-  recordComputeEvent({ stage: 'backend_command', command: safeCommand, engine: 'native_cpp', binaryPath: safeCommand, ok: result.status === 0, detail: args[0] ?? null });
+  recordComputeEvent({ stage: 'backend_command', command: safeCommand, engine: 'native_cpp', binaryPath: safeCommand, ok: result.status === 0, detail: args[0] ?? undefined });
 
   if (process.argv.includes('--verbose') && result.stderr && options.stdio !== 'inherit') {
     process.stderr.write(result.stderr);

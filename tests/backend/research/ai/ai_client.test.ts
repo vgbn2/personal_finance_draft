@@ -1,13 +1,13 @@
-import assert from 'node:assert/strict';
-import http from 'node:http';
-import { afterEach, describe, it } from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { afterEach, describe, it } = require('node:test');
+const {
   ask,
   isAvailable,
   resetRouterCache,
   resolveAiConfig,
   synthesizeStrategyWithAi,
-} from '../../../../backend/research/ai/ai_client.ts';
+} = require('../../../../backend/research/ai/ai_client.ts');
 
 function startMockServer(
   handler: (req: http.IncomingMessage, res: http.ServerResponse) => void,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const cli = fileURLToPath(new URL('../../../../../frontend/cli/main.ts', import.meta.url));
 
 test('snapshot file -> CLI validation -> persisted quality report preserves JSON/human and exit contracts', () => {
-  const root = mkdtempSync('/tmp/opencode/finance-cli-validate-');
+  const root = mkdtempSync(path.join(os.tmpdir(), 'finance-cli-validate-'));
   const input = path.join(root, 'snapshot.json');
   const output = path.join(root, 'quality.json');
   try {

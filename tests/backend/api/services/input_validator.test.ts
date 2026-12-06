@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import test from 'node:test';
-import { REPO_ROOT } from '../../../../backend/data/providers/common.ts';
-import {
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { REPO_ROOT } = require('../../../../backend/data/providers/common.ts');
+const {
   isPathWithinAllowedRoots,
   isValidPositionId,
   isValidPromotionId,
@@ -11,7 +11,7 @@ import {
   isValidSymbol,
   isValidTimeframe,
   sanitizeSymbol,
-} from '../../../../backend/api/services/input_validator.ts';
+} = require('../../../../backend/api/services/input_validator.ts');
 
 const STORAGE_DATA_DIR = path.join(REPO_ROOT, 'storage', 'data');
 
@@ -35,7 +35,7 @@ test('path validation allows paths lexically inside configured roots only', () =
   assert.equal(isPathWithinAllowedRoots(path.join(REPO_ROOT, 'tests', 'fixture.json')), true);
   assert.equal(isPathWithinAllowedRoots(path.join(STORAGE_DATA_DIR, 'cache', 'item.json')), true);
   assert.equal(isPathWithinAllowedRoots(path.join(os.tmpdir(), 'item.json')), true);
-  assert.equal(isPathWithinAllowedRoots(path.join(REPO_ROOT, '..', 'outside')), false);
+  assert.equal(isPathWithinAllowedRoots(path.resolve(REPO_ROOT, '..', '..', 'outside')), false);
   assert.equal(isPathWithinAllowedRoots(''), false);
   assert.equal(isPathWithinAllowedRoots(undefined), false);
   assert.equal(isPathWithinAllowedRoots('/safe/root/item', ['/safe/root']), true);

@@ -1,17 +1,17 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { once } from 'node:events';
-import { mkdtemp, mkdir, copyFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createServer } = require('node:http');
+const { once } = require('node:events');
+const { mkdtemp, mkdir, copyFile, readdir, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 test('real HTTP JSON, cache hit and status error retain source behavior offline', async () => {
   const root = await mkdtemp(join(tmpdir(), 'finance-http-'));
   const modulePath = join(root, 'backend/data/providers/common.ts');
   await mkdir(join(root, 'backend/data/providers'), { recursive: true });
-  await copyFile(new URL('../../../../backend/data/providers/common.ts', import.meta.url), modulePath);
+  await copyFile(new URL('../../../../backend/data/providers/common.ts', pathToFileURL(__filename).href), modulePath);
   const { cachedFetch, fetchJson, API_CACHE_DIR } = await import(pathToFileURL(modulePath).href) as typeof import('../../../../backend/data/providers/common.ts');
   let requests = 0;
   const server = createServer((request, response) => {

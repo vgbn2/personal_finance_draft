@@ -194,7 +194,13 @@ function quoteRowsFromPayload(payload: unknown): QuoteRecord[] {
   ];
 }
 
-function normalizeExternalQuoteRecord(row: QuoteRecord, provider?: string, options: { family?: string } = {}) {
+function normalizeExternalQuoteRecord(row: QuoteRecord | null | undefined, provider?: string, options: { family?: string } = {}) {
+  // What is it? Null/non-object record guard in quote normalization.
+  // What does it do? Returns null before accessing properties on malformed or null quote rows.
+  // Why is it needed? Without this guard, null entries in external quote payloads crash normalization with TypeError instead of being quarantined.
+  if (!row || typeof row !== 'object') {
+    return null;
+  }
   const sourceProvider = normalizeProvider(row.provider || provider);
   const rawSymbol = row.symbol || row.instrument || row.instrument_id || row.ticker;
   const family = inferFamily(rawSymbol, row.family || options.family);
@@ -309,4 +315,4 @@ function normalizeExternalQuotePayload(payload: unknown, provider?: string, opti
   return normalizeExternalQuotePayloadWithReport(payload, provider, options).records;
 }
 
-export { DEFAULT_PROVIDER_PRIORITY, inferFamily, normalizeExternalQuotePayload, normalizeExternalQuotePayloadWithReport, normalizeExternalQuoteRecord, normalizeFamily, normalizeProvider, normalizeSymbol, providerRank, quoteIdentity, selectPreferredQuoteRecords };
+export { DEFAULT_PROVIDER_PRIORITY, externalQuoteRejection, inferFamily, normalizeExternalQuotePayload, normalizeExternalQuotePayloadWithReport, normalizeExternalQuoteRecord, normalizeFamily, normalizeProvider, normalizeSymbol, providerRank, quoteIdentity, selectPreferredQuoteRecords, summarizeExternalQuoteRejections };

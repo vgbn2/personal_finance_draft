@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fetchYahooBaseCandles } = require('../../../../../backend/data/providers/general_providers/yahoo_finance.ts');
+const { fetchYahooBaseCandles } = require('../../../../../backend/data/providers/general_providers/yahoo.ts');
 
 test('Yahoo maps quote arrays, skips incomplete rows, and sorts timestamps', async () => {
   const originalFetch = globalThis.fetch;

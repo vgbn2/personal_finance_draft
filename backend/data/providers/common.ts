@@ -3,10 +3,13 @@ import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-export const REPO_ROOT = fileURLToPath(new URL(
-  import.meta.url.endsWith('.ts') ? '../../../' : '../../../../../',
-  import.meta.url,
-));
+// What is it? Canonical repository root path derived from module location.
+// What does it do? Resolves three directory levels above backend/data/providers/common.ts or dist/data/providers/common.js, and five levels above builds/ts/backend/data/providers/common.js.
+// Why is it needed? Supports source TS, compiled dist/ output, and isolated builds/ts/ compilation roots without resolving to builds/ts or filesystem root.
+const _threeUp = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+export const REPO_ROOT = _threeUp.endsWith(`${path.sep}builds${path.sep}ts`)
+  ? path.resolve(_threeUp, '..', '..')
+  : _threeUp;
 export const API_CACHE_DIR = path.join(REPO_ROOT, 'storage', 'data', 'cache', 'api_responses');
 export const API_CACHE_TTL_MS = 60 * 60 * 1000;
 export const API_CACHE_PRUNE_AGE_MS = 2 * API_CACHE_TTL_MS;

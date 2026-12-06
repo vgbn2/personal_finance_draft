@@ -1,13 +1,13 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
-import path from 'node:path';
-import readline from 'node:readline';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const readline = require('node:readline');
 
-import { MagicCodec } from '../../../backend/execution/intergrations/MT5/mt5_magic_codec.ts';
-import {
+const { MagicCodec } = require('../../../backend/execution/intergrations/MT5/mt5_magic_codec.ts');
+const {
   MT5_PROFILE_SLOTS,
   decryptSecret,
   deleteMt5Profile,
@@ -19,9 +19,9 @@ import {
   slotLabel,
   summarizeMt5Profile,
   upsertMt5Profile,
-} from '../../../backend/execution/intergrations/MT5/mt5_profiles.ts';
-import { buildMt5Report, resolveMt5Settings } from '../../../backend/execution/brokers/mt5_env.ts';
-import { Mt5Adapter } from '../../../backend/execution/src/adapters/mt5_adapter.ts';
+} = require('../../../backend/execution/intergrations/MT5/mt5_profiles.ts');
+const { buildMt5Report, resolveMt5Settings } = require('../../../backend/execution/brokers/mt5_env.ts');
+const { Mt5Adapter } = require('../../../backend/execution/src/adapters/mt5_adapter.ts');
 
 test('MagicCodec encodes and decodes 64-bit MT5 magic numbers with clear sign bit', () => {
   assert.equal(MagicCodec.SYSTEM_ID, 0x534f);

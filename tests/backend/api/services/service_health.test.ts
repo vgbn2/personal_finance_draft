@@ -1,11 +1,13 @@
 const test = require('node:test');
+const os = require('node:os');
+const path = require('node:path');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { buildServiceHealth } = require('../../../../backend/api/services/service_health.ts');
 const { writeServiceHeartbeat } = require('../../../../backend/services/runtime/service_heartbeat.ts');
 
 test('service health projects a real persisted heartbeat from its supplied directory', () => {
-  const directory = fs.mkdtempSync('/tmp/opencode/service-health-');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'service-health-'));
   try {
     const nowMs = Date.parse('2026-07-30T10:00:00.000Z');
     writeServiceHeartbeat('host_health', {

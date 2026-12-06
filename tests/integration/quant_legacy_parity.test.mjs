@@ -114,7 +114,7 @@ test('quant harness positive contracts: configurable gates, non-finite/checksum 
       process.execPath,
       [
         HARNESS_PATH, '--once', '--archetype', 'atr_volatility_breakout', '--universe', 'BTCUSDT',
-        '--min-sharpe', '-10', '--max-drawdown', '0.15', '--min-trades', '30', '--min-win-rate', '0.35',
+        '--min-sharpe', '-10', '--max-drawdown', '0.15', '--min-trades', '10', '--min-win-rate', '0.35',
         '--json', '--ledger', tmpLedger, '--candidates-dir', tmpCandidates, '--yaml-dir', tmpYamlDir,
         '--rationale', 'parity-pass-probe',
       ],

@@ -1,9 +1,10 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { EphemeralKeyVault } from '../../../../backend/api/auth/ephemeral_key_vault.ts';
+const { pathToFileURL: __pathToFileURL } = require('node:url');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { fileURLToPath } = require('node:url');
+const { EphemeralKeyVault } = require('../../../../backend/api/auth/ephemeral_key_vault.ts');
 
 test('EphemeralKeyVault: registers and retrieves credentials in memory', () => {
   const vault = new EphemeralKeyVault();
@@ -73,7 +74,7 @@ test('EphemeralKeyVault: telemetry redacts secret values without leaks', () => {
 });
 
 test('EphemeralKeyVault: strictly preserves zero-disk persistence', () => {
-  const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
+  const repoRoot = fileURLToPath(new URL('../../../../', __pathToFileURL(__filename).href));
   const storageRuntime = path.resolve(repoRoot, 'storage/runtime');
   const filesBefore = fs.existsSync(storageRuntime) ? fs.readdirSync(storageRuntime) : [];
 

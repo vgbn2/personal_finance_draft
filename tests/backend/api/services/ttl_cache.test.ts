@@ -1,5 +1,5 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+const assert = require('node:assert/strict');
+const test = require('node:test');
 
 async function loadCacheModule() {
   return import(`../../../../backend/api/services/ttl_cache.ts?fresh=${Date.now()}-${Math.random()}`);

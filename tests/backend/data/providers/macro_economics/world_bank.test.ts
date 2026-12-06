@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fetchWorldBankHistory, fetchWorldBankLatest } = require('../../../../../backend/data/providers/macro_economics/world_bank.ts');
+const { fetchWorldBankHistory, fetchWorldBankLatest } = require('../../../../../backend/data/providers/macro_economics/macro.ts');
 
 test('World Bank latest maps the first non-null observation and keeps request defaults', async () => {
   const originalFetch = globalThis.fetch;

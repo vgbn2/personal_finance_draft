@@ -220,12 +220,29 @@ function classifyRawEntry(sourceFamily: string, entry: RawEntry): { asset: Exact
 function evidenceDimensions(family: string, config: FamilyConfig): EvidenceDimension[] {
   const dimensions: EvidenceDimension[] = [];
   const addSingle = (field: string) => {
-    const list = Array.isArray(config[field]) ? config[field] : [];
+    const raw = config[field];
+    /*
+     * What: Strict array guard on evidence-dimension list fields.
+     * Does: Throws TypeError when a configured dimension field is non-null/defined and not an Array.
+     * Why: Matches original JS (config[field] || []).forEach(...) fail-closed behavior; without it, scalar strings like "CPI" are silently dropped.
+     */
+    if (raw !== undefined && raw !== null && !Array.isArray(raw)) {
+      throw new TypeError(`${family}.${field} must be an array`);
+    }
+    const list = Array.isArray(raw) ? raw : [];
     list.forEach((value, index) => dimensions.push({ parts: [value], sourcePath: `${family}.${field}[${index}]` }));
   };
   const addCross = (scopeField: string, metricField: string) => {
-    const scopes = Array.isArray(config[scopeField]) ? config[scopeField] : [];
-    const metrics = Array.isArray(config[metricField]) ? config[metricField] : [];
+    const rawScopes = config[scopeField];
+    const rawMetrics = config[metricField];
+    if (rawScopes !== undefined && rawScopes !== null && !Array.isArray(rawScopes)) {
+      throw new TypeError(`${family}.${scopeField} must be an array`);
+    }
+    if (rawMetrics !== undefined && rawMetrics !== null && !Array.isArray(rawMetrics)) {
+      throw new TypeError(`${family}.${metricField} must be an array`);
+    }
+    const scopes = Array.isArray(rawScopes) ? rawScopes : [];
+    const metrics = Array.isArray(rawMetrics) ? rawMetrics : [];
     scopes.forEach((scope, scopeIndex) => metrics.forEach((metric, metricIndex) => dimensions.push({ parts: [scope, metric], sourcePath: `${family}.${scopeField}[${scopeIndex}]+${metricField}[${metricIndex}]` })));
   };
 

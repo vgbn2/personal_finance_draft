@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fetchFredHistory, fetchFredLatest } = require('../../../../../backend/data/providers/macro_economics/fred.ts');
+const { fetchFredHistory, fetchFredLatest } = require('../../../../../backend/data/providers/macro_economics/macro.ts');
 
 test('FRED latest maps observations and requests descending single result', async () => {
   const originalFetch = globalThis.fetch;

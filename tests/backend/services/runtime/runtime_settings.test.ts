@@ -1,4 +1,5 @@
 const test = require('node:test');
+const os = require('node:os');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,7 +9,7 @@ const {
   isFeatureEnabled,
   layoutConfig,
   loadRuntimeSettings,
-} = require('../../../../backend/services/runtime/runtime_settings.ts');
+} = require('../../../../backend/services/runtime/runtime.ts');
 
 test('layout config preserves original compact, research, and default page sizes', () => {
   assert.deepEqual(layoutConfig({ layout: 'compact' }), { name: 'compact', selectPageSize: 8, multiSelectPageSize: 10 });
@@ -35,7 +36,7 @@ test('feature gates use strict true, source labels, surface, and CLI hint', () =
 });
 
 test('runtime settings load from an explicit real JSON path', () => {
-  const root = '/tmp/opencode/runtime-settings';
+  const root = path.join(os.tmpdir(), 'runtime-settings');
   fs.mkdirSync(root, { recursive: true });
   const dir = fs.mkdtempSync(path.join(root, 'case-'));
   const file = path.join(dir, 'settings.json');

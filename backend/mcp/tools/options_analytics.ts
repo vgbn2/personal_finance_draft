@@ -1,16 +1,18 @@
+import path from 'node:path';
 import { z } from 'zod';
+import { REPO_ROOT } from '../../services/runtime/paths.ts';
 import type { ToolResponse } from '../lib/schemas.ts';
 import { createRequire as __createRequire } from "node:module";
 const require = __createRequire(import.meta.url);
 
 
-// CommonJS shared imports
+// CommonJS shared imports resolved from REPO_ROOT so both TS and compiled dist/ work.
 // @ts-ignore
-const { getDefaultAnalyticsEngine } = require('../../data/storage/sqlite_analytics.ts');
+const { getDefaultAnalyticsEngine } = require(path.join(REPO_ROOT, 'backend/data/storage/sqlite_analytics.ts'));
 // @ts-ignore
-const { calculate25DeltaSkew } = require('../../research/strategies/options_smile_model.ts');
+const { calculate25DeltaSkew } = require(path.join(REPO_ROOT, 'backend/research/strategies/options_smile_model.ts'));
 // @ts-ignore
-const { buildDeribitReport, resolveDeribitSettings } = require('../../execution/brokers/deribit_env.ts');
+const { buildDeribitReport, resolveDeribitSettings } = require(path.join(REPO_ROOT, 'backend/execution/brokers/deribit_env.ts'));
 
 export const getOptionsAnalyticsSchema = z.object({
   currency: z.enum(['BTC', 'ETH', 'SOL']).optional().default('BTC').describe('Underlying crypto currency (default: BTC)'),

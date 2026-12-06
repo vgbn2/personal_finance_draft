@@ -1,7 +1,7 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
 
-import { cachedFetch } from '../../../../backend/data/providers/common.ts';
+const { cachedFetch } = require('../../../../backend/data/providers/common.ts');
 
 test('cachedFetch skips writing to disk by default unless SOVEREIGN_ENABLE_RAW_HTTP_DISK_CACHE is true', async () => {
   const originalEnv = process.env.SOVEREIGN_ENABLE_RAW_HTTP_DISK_CACHE;

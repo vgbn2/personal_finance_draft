@@ -15,7 +15,12 @@ jobs:
   build:
     if: >-
       github.repository == 'vgbn2/personal_finance_draft' &&
-      (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+      (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') &&
+      (github.event_name == 'workflow_dispatch' || (
+        !startsWith(github.event.head_commit.message, 'revert:') &&
+        !startsWith(github.event.head_commit.message, 'Revert "') &&
+        !startsWith(github.event.head_commit.message, 'chore(release):')
+      ))
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     permissions:

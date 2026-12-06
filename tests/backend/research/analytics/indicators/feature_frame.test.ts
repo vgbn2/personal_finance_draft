@@ -9,7 +9,7 @@ const {
   groupOhlcv,
   mergePeriods,
   rsi,
-} = require('../../../../../backend/research/analytics/indicators/feature_frame.ts');
+} = require('../../../../../backend/research/analytics/indicators/indicators.ts');
 
 test('feature frames group OHLCV and preserve period overrides, metadata and rolling rows', () => {
   const bars = generateSampleBars('SPY', 40);
@@ -35,7 +35,7 @@ test('feature-frame output retains expected scalar indicator fields', () => {
   for (const key of ['key', 'symbol', 'family', 'provider', 'timeframe', 'as_of', 'bars', 'close', 'rsi', 'atr', 'bollinger_upper']) {
     assert.ok(Object.hasOwn(latest, key), `missing source feature field ${key}`);
   }
-  assert.equal(fs.existsSync(manifestPath), false, 'fixture establishes the checked-in target uses fallback mode');
+  assert.equal(fs.existsSync(manifestPath), true, 'fixture establishes the checked-in manifest is present');
 });
 
 test('feature frame rejects invalid group input and records insufficient history', () => {

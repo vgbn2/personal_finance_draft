@@ -1,7 +1,7 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { formatTableRow, summarizeStatus } from '../../../../backend/api/services/data_formatter.ts';
-import * as jobQueue from '../../../../backend/api/services/job_queue.ts';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { formatTableRow, summarizeStatus } = require('../../../../backend/api/services/data_formatter.ts');
+const jobQueue = require('../../../../backend/api/services/job_queue.ts');
 
 test('web helpers format rows and queue jobs', () => {
   const row = formatTableRow('Symbol', 'BTCUSDT');

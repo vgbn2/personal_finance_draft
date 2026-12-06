@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const artifact = require('../../../../../../backend/research/analytics/analysis/fixtures/sec_companyfacts_aapl_recorded.json');
+const artifact = require('../../../../../../shared/fixtures/analysis/sec_companyfacts_aapl_recorded.json');
 const { POLICY, composeEquity3mShadow } = require('../../../../../../backend/research/analytics/analysis/policies/equity_3m_v1.ts');
 const { buildSecFundamentalFactor, normalizeSecCompanyFacts } = require('../../../../../../backend/research/analytics/analysis/analyzers/sec_companyfacts.ts');
 const AS_OF = '2026-07-10T00:00:00.000Z';

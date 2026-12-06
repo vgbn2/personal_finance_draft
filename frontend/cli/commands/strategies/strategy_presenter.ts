@@ -242,6 +242,12 @@ function parseStrategyYaml(text: string): StrategyRecord {
   const lines = text.split(/\r?\n/);
   const [yaml] = parseYamlRecursive(lines);
   const sec = (yaml.sections && typeof yaml.sections === 'object') ? (yaml.sections as Record<string, unknown>) : yaml;
+  // What is it? Fail-closed JSON validation for inline rules_json in strategy YAML.
+  // What does it do? Parses sec.rules_json when provided as a string so malformed JSON throws SyntaxError immediately.
+  // Why is it needed? Without eager validation, malformed rules_json is silently ignored at parse time and breaks downstream strategy execution.
+  if (typeof sec.rules_json === 'string') {
+    JSON.parse(sec.rules_json);
+  }
   const rawFeatures = asObj(sec.features);
 
   return {

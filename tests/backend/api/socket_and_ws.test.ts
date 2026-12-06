@@ -1,19 +1,19 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
-import { WebSocketServer } from 'ws';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { WebSocketServer } = require('ws');
 
-import { createSocketAuthProvider } from '../../../frontend/dashboard/src/lib/socket_auth.ts';
-import {
+const { createSocketAuthProvider } = require('../../../frontend/dashboard/src/lib/socket_auth.ts');
+const {
   POLYBOLT_URL,
   reconnectDelayMs,
   startPolyBoltBboMonitor,
-} from '../../../backend/execution/src/polymarket/polybolt_bbo_monitor.ts';
-import { startBinanceLiveFeed } from '../../../backend/data/providers/crypto_exchanges/binance.ts';
-import { DEFAULT_SNAPSHOT, io, server } from '../../../backend/api/app.ts';
+} = require('../../../backend/execution/src/polymarket/polybolt_bbo_monitor.ts');
+const { startBinanceLiveFeed } = require('../../../backend/data/providers/crypto_exchanges/binance.ts');
+const { DEFAULT_SNAPSHOT, io, server } = require('../../../backend/api/app.ts');
 
 test('createSocketAuthProvider refreshes auth on each handshake and fails safe on errors', async () => {
   assert.throws(() => createSocketAuthProvider(null as unknown as () => Promise<Record<string, string>>), TypeError);

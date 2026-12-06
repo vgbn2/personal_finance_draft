@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { sigmaBandRoute } = require('../../../../../backend/api/routes/market/sigma_band.ts');
+const sigmaBandMod = require('../../../../../backend/api/routes/market/sigma_band.ts');
+const sigmaBandRoute = sigmaBandMod.default || sigmaBandMod;
 
 test('sigma_band route - status status code mapping', () => {
   assert.equal(sigmaBandRoute.status({ ok: true }), 200);

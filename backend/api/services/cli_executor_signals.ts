@@ -384,18 +384,19 @@ function signalStatus(
     }
   }
   const request = resolveSignalRequest(query, runtime);
-  return withCache(request.cacheKey, () => {
-    const reports: SignalReports = {
-      model: regenerateSignalModelReport(query, request, readJsonFile(request.modelPath)),
-      backtest: readJsonFile(request.backtestPath),
-    };
-    const freshness = signalReportFreshness(reports.model, request);
-    const perSymbol = Array.isArray(reports.model?.per_symbol_winners)
-      ? (reports.model.per_symbol_winners as Record<string, unknown>[])
-      : [];
-    const signals = projectSignalCandidates(perSymbol, reports, request, freshness);
-    return buildSignalStatusResponse(reports, perSymbol, signals, request, freshness);
-  });
+  // What is it? Report-only cache wrapper for signalStatus.
+  // What does it do? Caches disk report loading and regeneration while computing freshness and active-signal status against the live clock and reportMaxAgeMs.
+  // Why is it needed? Caching the final freshness payload hides report expiry when Date.now() advances or reportMaxAgeMs changes between calls.
+  const reports = withCache(request.cacheKey, () => ({
+    model: regenerateSignalModelReport(query, request, readJsonFile(request.modelPath)),
+    backtest: readJsonFile(request.backtestPath),
+  })) as unknown as SignalReports;
+  const freshness = signalReportFreshness(reports.model, request);
+  const perSymbol = Array.isArray(reports.model?.per_symbol_winners)
+    ? (reports.model.per_symbol_winners as Record<string, unknown>[])
+    : [];
+  const signals = projectSignalCandidates(perSymbol, reports, request, freshness);
+  return buildSignalStatusResponse(reports, perSymbol, signals, request, freshness);
 }
 
 async function backendScorecard(query: Record<string, unknown> = {}): Promise<Record<string, unknown>> {

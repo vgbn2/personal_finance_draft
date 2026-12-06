@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
@@ -12,7 +13,7 @@ const {
   } = require('../../../../../backend/research/contracts/analysis/validation.ts');
 
 function tempDirectory(): string {
-  const root = '/tmp/opencode';
+  const root = os.tmpdir();
   fs.mkdirSync(root, { recursive: true });
   return fs.mkdtempSync(path.join(root, 'market-validation-'));
 }

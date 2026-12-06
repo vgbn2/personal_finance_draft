@@ -1,9 +1,10 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { createRequire, syncBuiltinESMExports } from 'node:module';
-import fs from 'node:fs';
-import path from 'node:path';
-const require = createRequire(import.meta.url);
+const { pathToFileURL: __pathToFileURL } = require('node:url');
+const test = require('node:test');
+const os = require('node:os');
+const assert = require('node:assert/strict');
+const { createRequire, syncBuiltinESMExports } = require('node:module');
+const fs = require('node:fs');
+const path = require('node:path');
 const { writeTsIndex } = require('../../../../backend/data/storage/ts_index_storage.ts');
 const {
   buildCachedBias,
@@ -16,7 +17,7 @@ const childProcess = require('node:child_process') as { spawnSync: (...args: unk
 
 test('client snapshot builders use cached readers and no side-effect primitives', async () => {
   const now = Date.parse('2026-07-24T00:00:00.000Z');
-  const source = fs.readFileSync(new URL('../../../../backend/api/services/client_snapshot.ts', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../../../../backend/api/services/client_snapshot.ts', __pathToFileURL(__filename).href), 'utf8');
   assert.doesNotMatch(source, /\b(?:spawn|spawnSync|exec|execFile|fetch)\s*\(/);
   assert.doesNotMatch(source, /\b(?:writeFile|appendFile|rename|unlink|mkdir)Sync?\s*\(/);
   assert.doesNotMatch(source, /\b(?:runNodeCli|backendStatus|botCycle|botSell)\s*\(/);
@@ -78,7 +79,7 @@ test('client snapshot builders use cached readers and no side-effect primitives'
 
     const bias = await buildCachedBias({ symbol: 'btcusdt' }, {
       now,
-      tsDir: '/tmp/opencode/client-snapshot-cache/ts',
+      tsDir: path.join(os.tmpdir(), 'client-snapshot-cache/ts'),
       computeCachedBias: async (symbol: string, options: Record<string, any>) => {
         assert.equal(symbol, 'BTCUSDT');
         assert.equal(options.includeMl, false);
@@ -131,7 +132,7 @@ test('all source summary builders remain exported', () => {
 });
 
 test('cached bias snapshot reads actual TS-index data through its backend computation owner', async (t) => {
-  const tsDir = fs.mkdtempSync('/tmp/opencode/client-bias-storage-');
+  const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'client-bias-storage-'));
   t.after(() => fs.rmSync(tsDir, { recursive: true, force: true }));
   const now = Date.parse('2026-07-24T12:00:00.000Z');
   const hour = 60 * 60 * 1000;

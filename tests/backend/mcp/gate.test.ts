@@ -1,11 +1,11 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {
   hasValidMcpGateToken,
   isMcpAllowed,
   isMcpRequest,
   redactDeep,
-} from '../../../backend/mcp/gate.ts';
+} = require('../../../backend/mcp/gate.ts');
 
 function request(headers: Record<string, unknown> = {}): { headers: Record<string, unknown> } {
   return { headers };

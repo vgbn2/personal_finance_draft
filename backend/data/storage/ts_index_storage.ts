@@ -11,7 +11,7 @@ const {
 const { findBackendBinary } = require('../../services/runtime/paths.ts');
 const { isCppDisabled } = require('../../services/runtime/backend_bridge.ts');
 const { recordComputeEvent } = require('../../services/runtime/compute_trace.ts');
-const PROVIDER_PRIORITY = require('../providers/provider_priority.ts');
+const { PROVIDER_PRIORITY } = require('../providers/provider_priority.ts') as { PROVIDER_PRIORITY: Readonly<Record<string, number>> };
 
 const OHLCV_FAMILIES = new Set(['equities', 'indices', 'commodities', 'crypto', 'fx', 'prediction_market']);
 

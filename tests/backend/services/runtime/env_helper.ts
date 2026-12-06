@@ -1,4 +1,4 @@
-export function withIsolatedEnv<T>(
+function withIsolatedEnv<T>(
   overrides: Record<string, string | undefined>,
   callback: () => T | Promise<T>,
 ): T | Promise<T> {
@@ -29,3 +29,5 @@ export function withIsolatedEnv<T>(
     Object.assign(process.env, original);
   }
 }
+
+module.exports = { withIsolatedEnv };

@@ -1,9 +1,9 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 declare global {
   var __macroStoreClientFactory: ((url: string, key: string, options: {
@@ -24,11 +24,14 @@ async function withIsolatedStore(
     'backend/services/runtime/env.ts',
     'backend/services/runtime/env_pipeline.ts',
     'backend/services/runtime/environment_manifest.ts',
+    'backend/services/runtime/paths.ts',
+    'backend/services/runtime/config_loader.ts',
+    'backend/data/providers/common.ts',
   ];
   for (const file of files) {
     const destination = path.join(root, file);
     await fs.mkdir(path.dirname(destination), { recursive: true });
-    await fs.copyFile(new URL(`../../../../${file}`, import.meta.url), destination);
+    await fs.copyFile(new URL(`../../../../${file}`, pathToFileURL(__filename).href), destination);
   }
 
   const previous: Record<string, string | undefined> = {};

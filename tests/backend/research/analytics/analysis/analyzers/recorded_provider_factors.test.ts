@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const fx = require('../../../../../../backend/research/analytics/analysis/fixtures/providers/fx_macro_recorded.json');
-const eia = require('../../../../../../backend/research/analytics/analysis/fixtures/providers/eia_energy_recorded.json');
-const defi = require('../../../../../../backend/research/analytics/analysis/fixtures/providers/defillama_aave_recorded.json');
+const fx = require('../../../../../../shared/fixtures/analysis/providers/fx_macro_recorded.json');
+const eia = require('../../../../../../shared/fixtures/analysis/providers/eia_energy_recorded.json');
+const defi = require('../../../../../../shared/fixtures/analysis/providers/defillama_aave_recorded.json');
 const { buildDefillamaProtocolFactor, buildEiaEnergyFactor, buildFxMacroFactor } = require('../../../../../../backend/research/analytics/analysis/analyzers/recorded_provider_factors.ts');
 
 test('recorded FX, EIA, and DefiLlama payloads produce validated family factors', () => {

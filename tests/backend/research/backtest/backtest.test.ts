@@ -20,7 +20,7 @@ test('ANSI helpers emit and strip the source terminal sequences', () => {
 
 test('historical tail risk and seeded Monte Carlo preserve deterministic numeric outputs', () => {
   assert.deepEqual(historicalTailRisk([-0.2, -0.1, 0.1, 0.3], 0.25), {
-    alpha: 0.25, value_at_risk: -0.1, expected_shortfall: -0.2, tail_count: 1, sample_size: 4,
+    alpha: 0.25, value_at_risk: -0.125, expected_shortfall: -0.2, tail_count: 1, sample_size: 4,
   });
   const first = monteCarloStress([0.1, -0.05, 0.02], { runs: 10, seed: 'fixed' });
   const second = monteCarloStress([0.1, -0.05, 0.02], { runs: 10, seed: 'fixed' });

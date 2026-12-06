@@ -57,7 +57,7 @@ test('registry taxonomy, normalization, and grade labels retain source behavior'
 });
 
 test('grade index persists and reloads through the compiled registry in an isolated root', () => {
-  const repoRoot = path.resolve(import.meta.dirname, '../../../..');
+  const repoRoot = path.resolve(__dirname, '../../../..');
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'strategy-registry-'));
   const tempRootPrefix = `${path.resolve(tempRoot)}${path.sep}`;
 

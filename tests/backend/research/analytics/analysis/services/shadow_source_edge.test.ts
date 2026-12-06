@@ -1,12 +1,11 @@
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import test from 'node:test';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
+const { pathToFileURL: __pathToFileURL } = require('node:url');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const test = require('node:test');
 const { AAPL_ASSET, buildEquity3mShadow } = require('../../../../../../backend/research/analytics/analysis/services/equity_3m_shadow.ts');
 type FactorResult = Record<string, any>;
 
-const secArtifact: unknown = JSON.parse(readFileSync(new URL('../../../../../../backend/research/analytics/analysis/fixtures/sec_companyfacts_aapl_recorded.json', import.meta.url), 'utf8'));
+const secArtifact: unknown = JSON.parse(readFileSync(new URL('../../../../../../shared/fixtures/analysis/sec_companyfacts_aapl_recorded.json', __pathToFileURL(__filename).href), 'utf8'));
 const sec = secArtifact as { provenance: { retrieved_at: string } };
 function factor(domain: FactorResult['domain'], score: number): FactorResult {
   return {

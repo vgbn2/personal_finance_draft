@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fetchTwelveDataSnapshot, normalizeSymbol } = require('../../../../../backend/data/providers/general_providers/twelve_data.ts');
+const { fetchTwelveDataSnapshot, normalizeSymbol } = require('../../../../../backend/data/providers/general_providers/twelve.ts');
 
 test('Twelve Data builds request and converts response rows into ordered OHLCV candles', async () => {
   const originalFetch = globalThis.fetch;

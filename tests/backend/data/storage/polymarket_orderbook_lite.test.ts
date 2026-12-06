@@ -1,16 +1,16 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
-import {
+const {
   capturePolymarketOrderbookLite,
   loadArchivedOrderbookLite,
   normalizePmxtOrderBookSnapshot,
   summarizeArchiveCoverage,
   writePolymarketArchiveChunk,
-} from '../../../../backend/data/storage/polymarket_history.ts';
+} = require('../../../../backend/data/storage/polymarket_history.ts');
 
 function tempArchive() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'polyob-'));

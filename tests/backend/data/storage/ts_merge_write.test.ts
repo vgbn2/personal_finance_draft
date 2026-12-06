@@ -1,3 +1,4 @@
+const { pathToFileURL: __pathToFileURL } = require('node:url');
 'use strict';
 
 // ts-index streaming merge-write: equivalence + the actual OOM regression.
@@ -19,16 +20,14 @@
 //      merge against a deep bin completes; a skip-safe companion shows the ORIGINAL merge
 //      OOMs under the identical cap (the regression was real).
 
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { spawn, spawnSync, execSync } from 'node:child_process';
-import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn, spawnSync, execSync } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
+const { fileURLToPath } = require('node:url');
 const { REPO_ROOT } = require('../../../../backend/data/providers/common.ts');
 const { writeTsIndex, readTsIndex, tsWriteLockPath } = require('../../../../backend/data/storage/ts_index_storage.ts');
 type TsIndexInputRecord = Record<string, any>;
@@ -39,7 +38,7 @@ const {
 } = require('../../../../backend/services/runtime/file_lock.ts');
 
 const REPO = REPO_ROOT;
-const NEW_MODULE = fileURLToPath(new URL('../../../../backend/data/storage/ts_index_storage.ts', import.meta.url));
+const NEW_MODULE = fileURLToPath(new URL('../../../../backend/data/storage/ts_index_storage.ts', __pathToFileURL(__filename).href));
 
 type Snapshot = { sources?: TsIndexInputRecord[] };
 type ReferenceMeta = Pick<TsIndexInputRecord, 'symbol' | 'timeframe'> & {

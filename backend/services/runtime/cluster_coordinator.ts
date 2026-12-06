@@ -499,14 +499,24 @@ class ClusterCoordinator {
     };
   }
 
-  releaseOrderLock(idempotencyKey: string): { ok: true; released: boolean } {
+  /**
+   * What is it?
+   *   Order lock release method on ClusterCoordinator.
+   * What does it do?
+   *   Verifies lock ownership by nodeId and unlinks the lock file, surfacing filesystem errors instead of swallowing them.
+   * Why is it needed?
+   *   Without propagating unlinkSync failures, callers and HTTP routes falsely report a failed unlock as released.
+   */
+  releaseOrderLock(idempotencyKey: string): { ok: boolean; released: boolean; error?: string } {
     const lockPath = this.getOrderLockPath(idempotencyKey);
     const existing = readJsonSync<OrderLockRecord>(lockPath, this.fsImpl);
     if (existing && existing.owner_node === this.nodeId) {
       try {
         this.fsImpl.unlinkSync(lockPath);
-      } catch (_) {}
-      return { ok: true, released: true };
+        return { ok: true, released: true };
+      } catch (err) {
+        return { ok: false, released: false, error: err instanceof Error ? err.message : String(err) };
+      }
     }
     return { ok: true, released: false };
   }

@@ -3,9 +3,9 @@ import { createRequire as __createRequire } from 'node:module';
 const require = __createRequire(import.meta.url);
 
 
+import { REPO_ROOT } from './paths.ts';
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
-const { REPO_ROOT } = require('./paths.ts') as { REPO_ROOT: string };
 
 export interface ManifestEntry {
   name: string;

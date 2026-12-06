@@ -14,3 +14,4 @@ export * from './general_providers/finnhub.ts';
 export * from './general_providers/twelve.ts';
 export { normalizeSymbol } from './general_providers/twelve.ts';
 export * from './macro_economics/ecb.ts';
+export * from './provider_priority.ts';

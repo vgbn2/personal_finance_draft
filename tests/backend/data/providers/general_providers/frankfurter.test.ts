@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fetchFrankfurterFx, fetchFrankfurterHistory, resolveCurrencyPair } = require('../../../../../backend/data/providers/general_providers/frankfurter.ts');
+const { fetchFrankfurterFx, fetchFrankfurterHistory, resolveCurrencyPair } = require('../../../../../backend/data/providers/macro_economics/fx.ts');
 
 test('Frankfurter normalizes pairs and maps latest quote with its source URL', async () => {
   const originalFetch = globalThis.fetch;

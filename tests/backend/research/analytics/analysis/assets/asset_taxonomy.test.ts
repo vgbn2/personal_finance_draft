@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
-const { validateAssetDescriptor } = require('../../../../../../backend/research/contracts/analysis/validation.ts');
+const { validateAssetDescriptor } = require('../../../../../../shared/contracts/analysis/validation.ts');
 const { loadMarketConfig } = require('../../../../../../backend/services/runtime/config_loader.ts');
 const { EVIDENCE_FAMILIES, inventoryMarketConfig } = require('../../../../../../backend/research/analytics/analysis/assets/index.ts');
 

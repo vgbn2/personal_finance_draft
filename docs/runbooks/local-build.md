@@ -1,51 +1,53 @@
-# Local C++ / TypeScript build
+# Local C++ / TypeScript Build
 
 ## 1. Inspection (read-only)
 
-Run from the `personal_finance` root.
+Run from the repository root.
 
 ```bash
-node --version # Requires Node 24+ for native TypeScript execution
-cmake --version # Requires CMake 3.15+
-c++ --version # Requires C++20 support
+node --version   # Requires Node 24+ (CI uses 24.19.0) for native TypeScript execution
+cmake --version  # Requires CMake 3.15+ (root CMakeLists.txt sets 3.20)
+c++ --version    # Requires C++20 support
 ```
 
 ## 2. Build
 
 ```bash
-npm ci --ignore-scripts # Install locked development tools without lifecycle hooks
-make build # Native executable in builds/native; TypeScript/source maps in builds/ts
+npm ci --ignore-scripts      # Install locked workspace dependencies without lifecycle hooks
+npm run native:build         # Build C++20 core into build/core (Release, ONNX Runtime OFF)
+npm run build                # Build frontend/dashboard into frontend/dashboard/dist
 ```
 
-No `.env` or API credentials are needed. Build setup only installs development
-dependencies; execution and tests make no network requests.
+No `.env` or API credentials are needed. Local setup and tests run keyless against committed fixtures (`tests/fixtures/`) without making network requests.
 
 ## 3. Verification
 
 ```bash
-make test # C++ kernels via CTest; TypeScript CLI tests via Node; strict typecheck
-npm start -- ema 3 1 2 3 4 5 # -- forwards arguments; expect [null,null,2,3,4]
+# Structural hygiene, secret scan, and TypeScript checks
+npm run hygiene
+npm run typecheck:workspaces
+
+# C++20 core + CTest suite (seeds master fixture, builds native core, runs CTest)
+npm run test:core
+
+# Dashboard lint, production build, and responsive viewport contract
+npm --prefix frontend/dashboard run lint
+npm --prefix frontend/dashboard run test:responsive
+
+# Node native test suites
+npm test
+npm run test:cli
+npm run test:data
+npm run test:contracts
+node --test tests/scripts/config_integrity.test.js
 ```
 
-Native failure must produce a nonzero exit and stderr, not an empty successful
-result. `FINANCE_NATIVE_PATH` overrides the default native executable path;
-`BUILD_DIR` overrides the Make native build directory. TypeScript emission stays
-under `builds/ts`; tests receive the chosen native path explicitly. For an external
-native build, set `FINANCE_NATIVE_PATH` when invoking the CLI yourself.
+## 4. Rollback / Clean
 
-CTest executable compilation explicitly undefines `NDEBUG`, including for Release
-builds, so assert-based checks remain active. Recorded-data tests use the target's
-committed fixtures and real snapshot loader; no draft checkout is needed at runtime.
+There is no installed service, timer, or persistent runtime state to roll back from a local build.
 
-Current migration caveat: `backtester_accounting` is deliberately still failing
-at the user's request, with an incorrect new dynamic-cost expectation recorded in
-`../../workspace/migration/migration-wave-3.md`. It remains in normal discovery. A nonzero full CTest exit
-must be reported, not suppressed or converted into a green build. All other wave-3
-tests passed in Debug, Release and a fresh build without optional OpenMP.
+```bash
+npm run clean  # Removes build/, dist/, backend/cpp_core/build/, and frontend/dashboard/dist/
+```
 
-## 4. Rollback / stop
-
-There is no installed service, timer or persistent runtime state to roll back.
-Stop the foreground command with Ctrl-C; build artifacts are temporary. Review
-the issue's scoped patch before removing batch-owned additions. Do not reset or
-restore the repository wholesale: it contains unrelated user edits/deletions.
+Do not reset or restore the repository wholesale when reverting a scoped change; inspect `git status` and `git diff` first to preserve unrelated worktree modifications.

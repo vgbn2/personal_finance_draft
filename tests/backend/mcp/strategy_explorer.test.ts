@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import test from 'node:test';
-import { exploreStrategy, exploreStrategySchema } from '../../../backend/mcp/tools/strategy_explorer.ts';
+const assert = require('node:assert/strict');
+const { existsSync, readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
+const test = require('node:test');
+const { exploreStrategy, exploreStrategySchema } = require('../../../backend/mcp/tools/strategy_explorer.ts');
 
 test('explore_strategy evaluates custom spec via quant_research_harness without stub error', async () => {
   const parsed = exploreStrategySchema.parse({
@@ -37,7 +37,7 @@ test('explore_strategy runs autonomous cycle when name/hypothesis omitted', asyn
 });
 
 test('backend/mcp package.json and tsconfig.json align on dist/mcp/index.js', () => {
-  const mcpDir = resolve(import.meta.dirname, '../../../backend/mcp');
+  const mcpDir = resolve(__dirname, '../../../backend/mcp');
   const pkg = JSON.parse(readFileSync(resolve(mcpDir, 'package.json'), 'utf8'));
   const tsconfig = JSON.parse(readFileSync(resolve(mcpDir, 'tsconfig.json'), 'utf8'));
   assert.equal(tsconfig.compilerOptions.outDir, '../../dist');

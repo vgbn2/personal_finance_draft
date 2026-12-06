@@ -80,12 +80,11 @@ function localStatsFromEquityCsv(equityCsv: unknown): Record<string, unknown> {
   const values = parseEquityCsv(equityCsv);
   if (values.length < 2) {
     return {
-      available: true,
       ok: false,
       type: 'backend_stats',
       engine: 'sovereign_web_api',
       schema_version: 1,
-      error: 'At least two numeric equity values are required in --equity CSV',
+      error: 'invalid --equity CSV',
     };
   }
 
@@ -280,7 +279,7 @@ function buildMarketDataSummary(query: Record<string, unknown> = {}): Record<str
   return {
     available: slice.length > 0,
     ok: slice.length > 0,
-    type: 'data_summary',
+    type: 'market_data_summary',
     engine: 'sovereign_web_api',
     schema_version: 1,
     source: 'local_fixture',
@@ -444,7 +443,7 @@ function buildMarketUniverse(query: Record<string, unknown> = {}): Record<string
   return {
     available: entries.length > 0,
     ok: entries.length > 0,
-    type: 'universe_summary',
+    type: 'market_universe',
     engine: 'sovereign_web_api',
     schema_version: 1,
     source: 'local_fixture',

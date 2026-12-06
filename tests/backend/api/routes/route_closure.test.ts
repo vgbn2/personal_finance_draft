@@ -1,11 +1,12 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import routesModule from '../../../../backend/api/routes/index.ts';
-import {
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const _routesModule_mod = require('../../../../backend/api/routes/index.ts');
+const routesModule = _routesModule_mod.default || _routesModule_mod;
+const {
   MUTATION_CAPABILITIES,
   PROTECTED_GET_CAPABILITIES,
   PUBLIC_GET_ROUTES,
-} from '../../../../backend/api/auth/access_policy.ts';
+} = require('../../../../backend/api/auth/access_policy.ts');
 
 const routes = ((routesModule as Record<string, any>).default || routesModule) as Record<string, any>;
 

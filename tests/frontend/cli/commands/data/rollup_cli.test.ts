@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ const { readTsIndex, writeTsIndex } = require('../../../../../backend/data/stora
 const cli = fileURLToPath(new URL('../../../../../frontend/cli/main.ts', import.meta.url));
 
 test('CLI rollup discovers actual SOVT bins, derives hourly OHLCV and preserves the base bytes', () => {
-  const root = mkdtempSync('/tmp/opencode/finance-rollup-cli-');
+  const root = mkdtempSync(path.join(os.tmpdir(), 'finance-rollup-cli-'));
   try {
     const base = Date.UTC(2026, 5, 12, 14);
     writeTsIndex(root, {

@@ -12,15 +12,24 @@ Describe the problem, the change, and why this scope is necessary.
 
 - [ ] C++ core / analytics / backtesting
 - [ ] CLI / TUI
-- [ ] Private API / dashboard
+- [ ] Private API / dashboard (`frontend/dashboard`)
 - [ ] Gateway / execution / runtime policy
 - [ ] Auth / credentials / provider integration
 - [ ] Configuration / strategy policy
 - [ ] Infrastructure / GitHub Actions / deployment
-- [ ] Documentation / governance
-- [ ] Other: <!-- describe -->
+- [ ] Canonical runbooks (`docs/runbooks/`)
 
-## Evidence
+## Mandatory Pre-Merge Parity Gates
+
+Every PR MUST satisfy all applicable gates before merge:
+
+- [ ] **Branch Target Rule**: Feature/fix PRs target `refactor/v2`. Promotion to `main` (`refactor/v2 -> main`) occurs ONLY via a single qualified release PR.
+- [ ] **Side-by-Side `origin/main` Baseline Diff**: Refactored modules were diffed side-by-side against `origin/main` (`git show origin/main:<path>`) with zero unintended behavioral regressions or dropped guards.
+- [ ] **Compose & Environment-Manifest Parity**: Changes affecting services, env vars, or profiles preserve parity across `docker-compose.yml` and `configs/system/environment_manifest.json` (`npm run test:deploy`, `node --test tests/backend/services/runtime/environment_manifest.test.ts`).
+- [ ] **Strict `docs/` Allowlist Compliance**: `docs/` contains ONLY the 4 canonical runbooks (`container-runtime.md`, `local-build.md`, `release-promotion.md`, `research-auth-ownership.md`). Workspace/design notes live in `workspace/` (untracked). Verified via `node --test tests/scripts/structure_contract.test.js`.
+- [ ] **CT 100 Staging Qualification Proof** *(required for `refactor/v2 -> main` release PRs)*: Qualified archive built, attested, and staged on CT 100 with verified `ct100.json` receipt before any CT 114 production promotion.
+
+## Verification & Evidence
 
 List commands actually run and their outcomes. State what was not run and why.
 
@@ -30,18 +39,11 @@ outcome:
 evidence scope:
 ```
 
-### Canonical Skill Protocols Executed
-- [ ] `skills/mass-implement`: Implementation was bounded, deduplicated, and preserved zero-key development.
-- [ ] `skills/verify-test-integrity`: Test suite passed anti-cheating audit (`npm run audit:test-integrity`).
-- [ ] `skills/native-core-verify`: C++ test suite passed completely (`npm run test:core`, 34/34 CTests).
-- [ ] `skills/repo-hygiene`: Workspace is clean with 0 untracked noise (`npm run hygiene`).
-- [ ] `skills/audit-documentation`: Documentation manifest and Atlas are 100% consistent (`npm run audit:documentation`).
-- [ ] Reviewer / Audit: `skills/blast-through` audit executed with explicit defect fault attribution.
-
-### Test Verification
-- [ ] Behavior changes include an appropriate test, or this PR explains why one is not useful.
-- [ ] Integration or regression evidence shows relevant input, transforms, counts, rejected/skipped records, output, and invariants where applicable.
-- [ ] No test was weakened, skipped, suppressed, or replaced merely to create a passing result.
+- [ ] `npm run hygiene` (`test:structure`, `test:secrets`, `typecheck`)
+- [ ] `npm run typecheck:workspaces`
+- [ ] `npm run test:core` (C++20 native build + CTest)
+- [ ] `npm --prefix frontend/dashboard run lint && npm --prefix frontend/dashboard run test:responsive`
+- [ ] Relevant `node --test` / `npm test` suites executed without weakening, skipping, or suppressing assertions.
 
 ## Safety and Operations
 
@@ -51,24 +53,11 @@ evidence scope:
 
 A pull request does not authorize an order, provider mutation, credential use, data write, host change, deployment, or execution.
 
-## Breaking Changes & Migration
-
-- [ ] **No Breaking Changes**: 100% backward-compatible with preceding minor release.
-- [ ] **Deprecation Notice**: Follows `docs/reference/standards/deprecation_and_versioning_policy.md` with registered `SOV_DEP_xxx` code.
-- [ ] **Breaking Change**: Major version bump required; migration instructions and tooling provided: <!-- details -->
-
 ## Rollback Plan
 
-<!-- Describe steps to cleanly roll back this PR if unexpected defects arise in staging or production -->
-- [ ] Git revert is clean and leaves no orphaned database/cache artifacts.
-- [ ] Rollback procedure tested: `git revert -m 1 <merge_commit_sha>`
+- [ ] Git revert is clean and leaves no orphaned runtime/cache artifacts.
+- [ ] Rollback command verified: `git revert -m 1 <merge_commit_sha>` (or `operator_promote.sh rollback-ct114 --confirm-ct114` for production).
 - [ ] Special rollback considerations: <!-- list if any -->
-
-## Documentation and State
-
-- [ ] Relevant docs are updated.
-- [ ] `workspace/STATE.md` is unchanged because current project direction did not change.
-- [ ] `workspace/STATE.md` was updated because: <!-- explain -->
 
 ## Contribution Attestation
 

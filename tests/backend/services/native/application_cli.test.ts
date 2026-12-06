@@ -1,11 +1,12 @@
-import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { findBackendBinary } = require('../../../../backend/services/runtime/paths.ts');
 
-const binary = process.env.FINANCE_APPLICATION_PATH;
+const binary = process.env.FINANCE_APPLICATION_PATH || findBackendBinary();
 assert.ok(binary, 'FINANCE_APPLICATION_PATH must identify the built sovereign_wealth executable');
 assert.ok(fs.existsSync(binary), `native application binary not found: ${binary}`);
 

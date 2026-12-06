@@ -4,6 +4,12 @@ GitHub Actions (`release.yml`) builds a reproducible, CTest-qualified archive (`
 
 Both targets keep `.env`, `.env.services/`, `storage/`, `workspace/`, and host-owned `configs/strategies/{automated,curated}` outside immutable release directories (`CT100_RELEASES_DIR/<sha>` and `CT114_RELEASES_DIR/<sha>`), configured via `SOVEREIGN_PROMOTE_CONFIG` (default `~/.config/sovereign/promote.env`; see `configs/ops/promote.env.example`), and default `LIVE_TRADING=false` + `SOVEREIGN_EXECUTION_AUTHORIZED=false`.
 
+## Branch-Target & Pre-Merge Gates
+
+- **Branch Target Rule**: Feature and fix PRs target `refactor/v2`. Promotion to `main` (`refactor/v2 -> main`) happens **only** via a single qualified release PR after all `.github/PULL_REQUEST_TEMPLATE.md` parity gates pass.
+- **Revert & Release Commit Guard**: `.github/workflows/release.yml` skips automatic release builds on `revert:`, `Revert "`, and `chore(release):` commits pushed to `main` (manual `workflow_dispatch` remains available when explicitly needed).
+- **CT 100 Staging Proof**: Production promotion to CT 114 is blocked unless a matching CT 100 staging receipt (`ct100.json`) for the exact `(commit, digest, run)` exists and passes verification.
+
 ## Security Hardening
 - Verify GitHub build provenance before staging (`gh attestation verify`, enforced by `operator_promote.sh fetch`).
 - Gate production SSH access with a passphrase-protected or hardware-backed key (`ed25519-sk` or `ssh-add -t 900`) rather than an always-unlocked agent.
@@ -15,6 +21,7 @@ Both targets keep `.env`, `.env.services/`, `storage/`, `workspace/`, and host-o
 ```bash
 node --test tests/release/*.test.mjs              # Verify receipt & Plan B gate tests
 ruby tests/release/workflow.test.rb               # Verify release.yml workflow invariants
+node --test tests/scripts/structure_contract.test.js  # Verify docs/ allowlist & repo contracts
 gh run list --workflow release.yml --branch main  # Check latest attested main artifact
 ```
 

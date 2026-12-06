@@ -12,7 +12,7 @@ const {
 const { readTsIndex, tsIndexPath } = require('../../../../backend/data/storage/ts_index_storage.ts');
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join('/tmp/opencode', 'multi-grain-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'multi-grain-'));
 }
 
 function generate1mBars(symbol: string, count = 60, startIso = '2026-06-12T14:00:00.000Z') {

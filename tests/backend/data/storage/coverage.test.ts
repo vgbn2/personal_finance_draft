@@ -8,7 +8,7 @@ const { familyFreshnessThresholdMs } = require('../../../../backend/research/con
 const { appendSegment } = require('../../../../backend/data/storage/append_only_segments.ts');
 
 function fixture(callback: (directory: string) => void) {
-  const tempRoot = '/tmp/opencode';
+  const tempRoot = os.tmpdir();
   fs.mkdirSync(tempRoot, { recursive: true });
   const directory = fs.mkdtempSync(path.join(tempRoot, 'coverage-'));
   try { callback(directory); } finally { fs.rmSync(directory, { recursive: true, force: true }); }

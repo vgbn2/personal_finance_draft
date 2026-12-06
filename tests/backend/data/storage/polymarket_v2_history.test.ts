@@ -1,13 +1,13 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
 
-import {
+const {
   fetchClobPriceHistory,
   fetchPolymarketV2TradesHistory,
   buildPriceSeries,
   normalizePriceHistory,
   DATA_API_BASE,
-} from '../../../../backend/data/storage/polymarket_history.ts';
+} = require('../../../../backend/data/storage/polymarket_history.ts');
 
 test('DATA_API_BASE points to Polymarket Data API v2', () => {
   assert.equal(DATA_API_BASE, 'https://data-api.polymarket.com/v2');

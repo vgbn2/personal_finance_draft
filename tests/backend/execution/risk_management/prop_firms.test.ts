@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
@@ -17,7 +18,7 @@ const {
 } = require('../../../../backend/execution/risk_management/prop_firms.ts');
 
 function withStore(run: (storePath: string) => void): void {
-  const root = fs.mkdtempSync(path.join('/tmp/opencode', 'prop-firm-store-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-firm-store-'));
   try { run(path.join(root, 'prop_firms.json')); }
   finally { fs.rmSync(root, { recursive: true, force: true }); }
 }

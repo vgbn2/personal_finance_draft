@@ -3,18 +3,15 @@ import { createRequire as __createRequire } from 'node:module';
 const require = __createRequire(import.meta.url);
 import { fileURLToPath as __fileURLToPath } from 'node:url';
 import * as __pathMod from 'node:path';
+import { REPO_ROOT } from '../services/runtime/paths.ts';
+import { buildChildEnvironment } from '../services/runtime/environment_manifest.ts';
+import { classifyMcpCliCapability } from '../services/runtime/backend_bridge.ts';
 const __filename = __fileURLToPath(import.meta.url);
 const __dirname = __pathMod.dirname(__filename);
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
 const path = require('node:path') as typeof import('node:path');
-const { ask } = require('../research/ai/ai_client.ts') as {
+const { ask } = require(path.join(REPO_ROOT, 'backend/research/ai/ai_client.ts')) as {
   ask: (prompt: string, systemPrompt?: string) => Promise<{ text: string; source: string } | null>;
-};
-const { buildChildEnvironment } = require('../services/runtime/environment_manifest.ts') as {
-  buildChildEnvironment: (env: NodeJS.ProcessEnv, surface: string, opts: Record<string, unknown>) => NodeJS.ProcessEnv;
-};
-const { classifyMcpCliCapability } = require('../services/runtime/backend_bridge.ts') as {
-  classifyMcpCliCapability: (args: string[]) => string;
 };
 
 const ROOT = path.resolve(__dirname, '..', '..');

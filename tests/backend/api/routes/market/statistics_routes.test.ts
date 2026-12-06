@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const correlationRoute = require('../../../../../backend/api/routes/market/correlation.ts');
 const statsRoute = require('../../../../../backend/api/routes/market/stats.ts');
+const { BACKEND_CANDIDATES, CLI_CANDIDATES } = require('../../../../../backend/services/runtime/paths.ts');
 
 test('statistics route descriptors preserve source paths and status rules', () => {
   assert.equal(correlationRoute.path, '/api/correlation');
@@ -21,7 +22,13 @@ test('correlation route denies disallowed explicit input before invoking executo
   assert.match(String(response.error), /Path traversal denied/);
 });
 
-test('stats route calculates local equity statistics from an explicit equity curve', () => {
+test('stats route calculates local equity statistics from an explicit equity curve', (t: any) => {
+  const backendCandidates = BACKEND_CANDIDATES.splice(0);
+  const cliCandidates = CLI_CANDIDATES.splice(0);
+  t.after(() => {
+    BACKEND_CANDIDATES.push(...backendCandidates);
+    CLI_CANDIDATES.push(...cliCandidates);
+  });
   const response = statsRoute.handle({ equity: '100,110,99' });
   assert.equal(response.ok, true);
   assert.ok('source' in response && 'observations' in response && 'cumulative_return' in response);

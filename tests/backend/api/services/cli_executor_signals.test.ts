@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -14,7 +15,7 @@ type SignalPayload = {
 };
 
 test('signal status projects real recorded candidate and backtest reports as research-only', (t: any) => {
-  const reportRoot = fs.mkdtempSync(path.join('/tmp/opencode', 'cli-executor-signals-'));
+  const reportRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-executor-signals-'));
   t.after(() => fs.rmSync(reportRoot, { recursive: true, force: true }));
   const modelReportPath = path.join(reportRoot, 'model.json');
   const backtestReportPath = path.join(reportRoot, 'backtest.json');
@@ -57,7 +58,7 @@ test('signal status projects real recorded candidate and backtest reports as res
 });
 
 test('signal status expires old reports and blocks paths outside allowed roots', (t: any) => {
-  const reportRoot = fs.mkdtempSync(path.join('/tmp/opencode', 'cli-executor-signals-stale-'));
+  const reportRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-executor-signals-stale-'));
   t.after(() => fs.rmSync(reportRoot, { recursive: true, force: true }));
   const modelReportPath = path.join(reportRoot, 'model.json');
   const backtestReportPath = path.join(reportRoot, 'backtest.json');
@@ -72,7 +73,7 @@ test('signal status expires old reports and blocks paths outside allowed roots',
 });
 
 test('signal status cache distinguishes freshness limits without a fixed clock', (t: any) => {
-  const reportRoot = fs.mkdtempSync(path.join('/tmp/opencode', 'signal-freshness-cache-'));
+  const reportRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-freshness-cache-'));
   t.after(() => fs.rmSync(reportRoot, { recursive: true, force: true }));
   const modelReportPath = path.join(reportRoot, 'model.json');
   const backtestReportPath = path.join(reportRoot, 'backtest.json');
@@ -91,7 +92,7 @@ test('signal status cache distinguishes freshness limits without a fixed clock',
 });
 
 test('signal status cache does not keep a signal active past report expiry', (t: any) => {
-  const reportRoot = fs.mkdtempSync(path.join('/tmp/opencode', 'signal-expiry-cache-'));
+  const reportRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-expiry-cache-'));
   t.after(() => fs.rmSync(reportRoot, { recursive: true, force: true }));
   const modelReportPath = path.join(reportRoot, 'model.json');
   const backtestReportPath = path.join(reportRoot, 'backtest.json');

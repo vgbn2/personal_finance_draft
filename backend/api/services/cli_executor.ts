@@ -96,7 +96,11 @@ function backendStatus(query: Record<string, unknown> = {}): Record<string, unkn
     }
   }
   const input = stringOrFallback(query.input, DEFAULT_SNAPSHOT);
-  return withCache(`status:${input}`, () => {
+  const qualityReport = stringOrFallback(query.quality_report, DEFAULT_QUALITY_REPORT);
+  // What is it? Cache key including both snapshot input and quality report path.
+  // What does it do? Prevents distinct quality_report queries from colliding on the same status cache entry.
+  // Why is it needed? Without qualityReport in the key, callers querying a different quality report receive stale cached status.
+  return withCache(`status:${input}:${qualityReport}`, () => {
     const args = [
       'status',
       '--snapshot',
@@ -205,25 +209,29 @@ function backendCorrelation(query: Record<string, unknown> = {}): Record<string,
 }
 
 function backendStats(query: Record<string, unknown> = {}): Record<string, unknown> {
-  return withCache(`stats:${String(query.equity || 'latest')}`, () => {
+  // What is it? Pre-cache path containment guard for explicit stats input files.
+  // What does it do? Validates query.input against allowed roots before consulting the in-memory response cache.
+  // Why is it needed? Checking path traversal inside withCache lets a valid cached entry mask or bypass validation on later requests.
+  let validatedInputPath: string | null = null;
+  if (!stringOrFallback(query.equity, null) && query.input) {
+    const candidate = path.resolve(REPO_ROOT, String(query.input));
+    if (!isPathWithinAllowedRoots(candidate)) {
+      return {
+        available: Boolean(locateBackendBinary()),
+        ok: false,
+        type: 'backend_stats',
+        engine: 'sovereign_web_api',
+        schema_version: 1,
+        error: 'Path traversal denied: path outside repository root',
+      };
+    }
+    validatedInputPath = candidate;
+  }
+  return withCache(`stats:${String(query.equity || 'latest')}:${String(validatedInputPath || 'default')}`, () => {
     let equityCsv = stringOrFallback(query.equity, null);
     let equitySource: string | null = equityCsv ? 'query' : null;
     if (!equityCsv) {
-      let inputPath = DEFAULT_BACKTEST_REPORT;
-      if (query.input) {
-        const candidate = path.resolve(REPO_ROOT, String(query.input));
-        if (!isPathWithinAllowedRoots(candidate)) {
-          return {
-            available: Boolean(locateBackendBinary()),
-            ok: false,
-            type: 'backend_stats',
-            engine: 'sovereign_web_api',
-            schema_version: 1,
-            error: 'Path traversal denied: path outside repository root',
-          };
-        }
-        inputPath = candidate;
-      }
+      const inputPath = validatedInputPath || DEFAULT_BACKTEST_REPORT;
       try {
         const backtest = JSON.parse(fs.readFileSync(inputPath, 'utf8')) as {
           equity_curve?: Array<{ equity: number }>;
@@ -307,7 +315,10 @@ function backendUniverse(query: Record<string, unknown> = {}): Record<string, un
 }
 
 function backendPortfolio(query: Record<string, unknown> = {}): Record<string, unknown> {
-  return withCache('portfolio:aggregated', () => {
+  // What is it? Query-scoped portfolio cache key.
+  // What does it do? Includes cash and positions query overrides in the cache key for local fixture fallback.
+  // Why is it needed? Without query parameters in the key, sequential fixture requests return the first request's cached snapshot.
+  return withCache(`portfolio:aggregated:${String(query.cash || '')}:${String(query.positions || '')}`, () => {
     const args = [
       'trade',
       'aggregate_portfolio',

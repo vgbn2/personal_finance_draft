@@ -135,4 +135,4 @@ function persistSettings(settings: UserSettings, settingsPath?: string | null): 
   writeJson(target, settings);
 }
 
-export { DEFAULTS, VALID_FLAGS, VALID_LAYOUTS, VALID_TIMEZONES, cloneDefaultSettings, loadSettings, persistSettings, resolveSettingsPath, normalizeFavoriteSymbols };
+export { DEFAULTS, DEFAULT_USER_SETTINGS, VALID_FLAGS, VALID_LAYOUTS, VALID_TIMEZONES, cloneDefaultSettings, loadSettings, persistSettings, resolveSettingsPath, normalizeFavoriteSymbols };

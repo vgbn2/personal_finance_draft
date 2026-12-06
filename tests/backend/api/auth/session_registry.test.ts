@@ -16,7 +16,7 @@ const {
   requestNetworkContext,
 } = require('../../../../backend/api/auth/session_registry.ts');
 
-const TEST_ROOT = '/tmp/opencode/auth-session-registry';
+const TEST_ROOT = path.join(os.tmpdir(), 'auth-session-registry');
 const PRINCIPAL = { authenticated: true, session_id: 'session-one', id: 'user-one', identity_type: 'user', role: 'admin' };
 const network = (source_ip: string | null, tunnel_opaque = false) => ({
   source_ip,

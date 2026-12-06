@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
@@ -28,7 +29,7 @@ test('bias compatibility exports retain canonical computation and command identi
 });
 
 test('cached bias computation reports provenance without invoking a backfill', async () => {
-  const tsDir = fs.mkdtempSync(path.join('/tmp/opencode', 'sovereign-empty-ts-'));
+  const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-empty-ts-'));
   try {
     const result = await computeCachedBias('btcusdt', {
       tsDir,

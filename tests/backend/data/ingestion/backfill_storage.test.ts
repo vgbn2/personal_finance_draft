@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
 const { mkdtempSync, rmSync } = require('node:fs');
 const { test } = require('node:test');
 const { fetchPaginated } = require('../../../../backend/data/ingestion/backfill.ts');
@@ -6,7 +8,7 @@ const { readCoverage } = require('../../../../backend/data/storage/coverage.ts')
 const { readLatestTsRecord, readTsIndex, writeTsIndex } = require('../../../../backend/data/storage/ts_index_storage.ts');
 
 test('backfill -> canonical SOVT -> coverage -> narrowed backfill -> locked merge retains actual rows', async () => {
-  const tsDir = mkdtempSync('/tmp/opencode/finance-backfill-seam-');
+  const tsDir = mkdtempSync(path.join(os.tmpdir(), 'finance-backfill-seam-'));
   const day = 86_400_000;
   const end = Date.UTC(2026, 10, 12);
   const calls: Array<{ start: number; end: number }> = [];
@@ -44,7 +46,7 @@ test('backfill -> canonical SOVT -> coverage -> narrowed backfill -> locked merg
     const records = readTsIndex(tsDir, 'BTCUSDT', '1d');
     assert.equal(records?.length, 6);
     assert.equal(new Set(records!.map((row: Record<string, any>) => row.timestamp)).size, 6);
-    assert.equal(readLatestTsRecord(tsDir, 'BTCUSDT', '1d')?.timestamp, new Date(end + day).toISOString());
+    assert.equal(readLatestTsRecord(tsDir, 'BTCUSDT', '1d')?.record?.timestamp, new Date(end + day).toISOString());
     assert.equal(readCoverage(tsDir, 'BTCUSDT', '1d').count, 6);
     console.log('backfill 5 bars -> SOVT 5 -> overlap-narrowed 3 -> merged 6 unique; latest advances one day');
   } finally {

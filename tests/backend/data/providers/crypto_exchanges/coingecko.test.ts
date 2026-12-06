@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import test from 'node:test';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const test = require('node:test');
 type Provider = Record<string, any>;
 type FetchHandler = (url: URL) => unknown | Promise<unknown>;
 
@@ -12,26 +12,26 @@ async function withTemporaryProvider(
   handleFetch: FetchHandler,
   prepareRoot?: (root: string) => Promise<void>,
 ) {
-  const root = await fs.mkdtemp(path.join('/tmp/opencode', 'coingecko-'));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'coingecko-'));
   const providerDir = path.join(root, 'backend/data/providers');
   const cryptoDir = path.join(providerDir, 'crypto_exchanges');
   const runtimeDir = path.join(root, 'backend/services/runtime');
   await fs.mkdir(cryptoDir, { recursive: true });
   await fs.mkdir(runtimeDir, { recursive: true });
   await fs.copyFile(
-    new URL('../../../../../backend/data/providers/crypto_exchanges/coingecko.ts', import.meta.url),
+    new URL('../../../../../backend/data/providers/crypto_exchanges/coingecko.ts', pathToFileURL(__filename).href),
     path.join(cryptoDir, 'coingecko.ts'),
   );
   await fs.copyFile(
-    new URL('../../../../../backend/data/providers/common.ts', import.meta.url),
+    new URL('../../../../../backend/data/providers/common.ts', pathToFileURL(__filename).href),
     path.join(providerDir, 'common.ts'),
   );
   await fs.copyFile(
-    new URL('../../../../../backend/services/runtime/paths.ts', import.meta.url),
+    new URL('../../../../../backend/services/runtime/paths.ts', pathToFileURL(__filename).href),
     path.join(runtimeDir, 'paths.ts'),
   );
   await fs.copyFile(
-    new URL('../../../../../backend/services/runtime/config_loader.ts', import.meta.url),
+    new URL('../../../../../backend/services/runtime/config_loader.ts', pathToFileURL(__filename).href),
     path.join(runtimeDir, 'config_loader.ts'),
   );
   await prepareRoot?.(root);

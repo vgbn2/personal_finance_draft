@@ -1,15 +1,16 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { test } from 'node:test';
-import {
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const {
   BACKEND_CANDIDATES,
   REPO_ROOT,
   buildBackendCandidates,
   findBackendBinary,
   findNodeCli,
   findTool,
-} from '../../../../backend/services/runtime/paths.ts';
+} = require('../../../../backend/services/runtime/paths.ts');
 
 test('backend discovery includes the standard single-config CMake output', () => {
   const binaryName = process.platform === 'win32' ? 'sovereign_wealth.exe' : 'sovereign_wealth';
@@ -18,7 +19,7 @@ test('backend discovery includes the standard single-config CMake output', () =>
 });
 
 test('discovery retains platform paths, environment precedence, real file lookup and honest absence', () => {
-  const root = fs.mkdtempSync('/tmp/opencode/finance-paths-');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'finance-paths-'));
   const previous = process.env.FINANCE_TEST_TOOL;
   try {
     const candidate = path.join(root, 'backend', 'cpp_core', 'build', 'sovereign_wealth');

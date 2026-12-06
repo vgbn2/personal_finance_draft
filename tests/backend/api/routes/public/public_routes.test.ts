@@ -4,11 +4,22 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { assertIsolatedArtifactDir, loadArtifactModule } = require('../../public_artifact_test_fixture.ts');
 
-const { ARTIFACTS_DIR, generatePublicMarketArtifacts } = await loadArtifactModule('backend/api/services/public_artifact_publisher.ts');
-const { default: publicMarketSummary } = await loadArtifactModule('backend/api/routes/public/public_market_summary.ts');
-const { default: publicFreshness } = await loadArtifactModule('backend/api/routes/public/public_freshness.ts');
-const { default: publicResearchSummary } = await loadArtifactModule('backend/api/routes/public/public_research_summary.ts');
-assertIsolatedArtifactDir(ARTIFACTS_DIR);
+const { before } = require('node:test');
+let ARTIFACTS_DIR: string;
+let generatePublicMarketArtifacts: () => void;
+let publicMarketSummary: { path: string; handle: () => Promise<{ ok: boolean }>; status: (res: unknown) => number };
+let publicFreshness: { path: string; handle: () => Promise<{ ok: boolean }>; status: (res: unknown) => number };
+let publicResearchSummary: { path: string; handle: () => Promise<{ ok: boolean }>; status: (res: unknown) => number };
+
+before(async () => {
+  const publisher = await loadArtifactModule('backend/api/services/public_artifact_publisher.ts');
+  ARTIFACTS_DIR = publisher.ARTIFACTS_DIR;
+  generatePublicMarketArtifacts = publisher.generatePublicMarketArtifacts;
+  publicMarketSummary = (await loadArtifactModule('backend/api/routes/public/public_market_summary.ts')).default;
+  publicFreshness = (await loadArtifactModule('backend/api/routes/public/public_freshness.ts')).default;
+  publicResearchSummary = (await loadArtifactModule('backend/api/routes/public/public_research_summary.ts')).default;
+  assertIsolatedArtifactDir(ARTIFACTS_DIR);
+});
 
 test('public handlers retain source paths and map successful artifact results to 200', async () => {
   fs.rmSync(ARTIFACTS_DIR, { recursive: true, force: true });

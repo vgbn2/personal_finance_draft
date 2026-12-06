@@ -38,7 +38,11 @@ function extractBars(payload: SnapshotPayload, symbol: string, timeframe: string
     .filter((r) => {
       const sym = String(r.symbol || '').toUpperCase();
       const tf = String(r.timeframe || '');
-      return (!symbol || sym === symbol) && (!timeframe || tf === timeframe);
+      // What is it? Finite close-price bar filter.
+      // What does it do? Drops records with missing, empty, or non-finite close prices before sorting and counting bars.
+      // Why is it needed? Without filtering here, non-finite closes pass the period-length gate and skew bars_available vs closes.length.
+      const close = Number(r.close);
+      return (!symbol || sym === symbol) && (!timeframe || tf === timeframe) && r.close !== '' && r.close != null && Number.isFinite(close);
     })
     .sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')));
 }

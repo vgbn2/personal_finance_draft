@@ -10,7 +10,7 @@ const {
 } = require('../../../../backend/services/runtime/cluster_coordinator.ts');
 
 function withDirectory(run: (directory: string) => void): void {
-  const directory = fs.mkdtempSync(path.join('/tmp/opencode', 'cluster-coordinator-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cluster-coordinator-'));
   try {
     run(directory);
   } finally {
@@ -19,7 +19,7 @@ function withDirectory(run: (directory: string) => void): void {
 }
 
 test('source defaults and parsed peers are preserved', () => {
-  const coordinator = new ClusterCoordinator({ directory: '/tmp/opencode/unused-cluster-path', peers: 'http://a, http://b' });
+  const coordinator = new ClusterCoordinator({ directory: path.join(os.tmpdir(), 'unused-cluster-path'), peers: 'http://a, http://b' });
   assert.equal(DEFAULT_LEASE_TTL_MS, 15000);
   assert.equal(DEFAULT_HEARTBEAT_TTL_MS, 15000);
   assert.equal(coordinator.leaseTtlMs, 15000);

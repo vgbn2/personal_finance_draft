@@ -3,14 +3,17 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const strategiesRoute = require('../../../../../backend/api/routes/market/strategies.ts');
+const strategiesMod = require('../../../../../backend/api/routes/market/strategies.ts');
+const strategiesRoute = strategiesMod.default || strategiesMod;
 const {
   getStrategyRegistryPath,
   inspectStrategyFile,
-  parseStrategyYaml,
   readStrategyRegistry,
   strategySectionPresent,
-} = require('../../../../../backend/research/strategies/registry.ts');
+} = require('../../../../../frontend/cli/commands/strategies/strategy.ts');
+const {
+  parseStrategyYaml,
+} = require('../../../../../frontend/cli/commands/strategies/strategy_presenter.ts');
 
 test('strategies route preserves path, status mapping, and catalog shape', async () => {
   assert.equal(strategiesRoute.path, '/api/strategies');

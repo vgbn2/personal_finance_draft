@@ -1,18 +1,17 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+const { pathToFileURL: __pathToFileURL } = require('node:url');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { fileURLToPath } = require('node:url');
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-import {
+const {
   resolveTunableRegressionFidelity,
   bucketTicksToOhlcv,
   timeframeToSeconds,
   backfillPolymarketArchive,
-} from '../../../../backend/data/storage/polymarket_history.ts';
+} = require('../../../../backend/data/storage/polymarket_history.ts');
 
 test('resolveTunableRegressionFidelity computes expected intervals across lifespans', () => {
   // 5-minute market: 300s -> 1s

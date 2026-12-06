@@ -1,9 +1,10 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { after } from 'node:test';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { after } = require('node:test');
 
-const root = fs.mkdtempSync('/tmp/opencode/public-artifact-test-');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'public-artifact-test-'));
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 const files = [
   'backend/api/services/public_artifact_publisher.ts',
@@ -15,19 +16,25 @@ const files = [
   'backend/data/providers/common.ts',
 ];
 
+const repoRoot = path.resolve(__dirname, '../../..');
 for (const file of files) {
   const destination = path.join(root, file);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
-  fs.copyFileSync(new URL(`../../../${file}`, import.meta.url), destination);
+  fs.copyFileSync(path.join(repoRoot, file), destination);
 }
 
-export async function loadArtifactModule<T>(file: string): Promise<T> {
+async function loadArtifactModule<T>(file: string): Promise<T> {
   return import(pathToFileURL(path.join(root, file)).href) as Promise<T>;
 }
 
-export function assertIsolatedArtifactDir(directory: string): void {
+function assertIsolatedArtifactDir(directory: string): void {
   const expected = path.join(root, 'storage', 'data', 'artifacts', 'public');
   if (directory !== expected || fs.realpathSync(root) !== root) {
     throw new Error('Public artifact test storage is not isolated');
   }
 }
+
+module.exports = {
+  loadArtifactModule,
+  assertIsolatedArtifactDir,
+};

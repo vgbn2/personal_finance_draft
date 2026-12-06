@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -8,7 +9,7 @@ import test from 'node:test';
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 
 test('full universe retains first grid identity, source symbol deduplication, and cached history', () => {
-  const stage = fs.mkdtempSync('/tmp/opencode/finance-universe-');
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'finance-universe-'));
   try {
     const config = path.join(stage, 'tsconfig.json');
     fs.writeFileSync(config, JSON.stringify({

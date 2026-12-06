@@ -1,13 +1,12 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
+const { pathToFileURL: __pathToFileURL } = require('node:url');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { fileURLToPath } = require('node:url');
 const { predict, precomputeForFeatures } = require('../../../../../backend/research/analytics/ML_models/onnx_runner.ts');
 
-const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL('../../../../../', __pathToFileURL(__filename).href));
 const MODEL_PATH = path.resolve(REPO_ROOT, 'storage/models/logistic_v1.onnx');
 const MODEL_AVAILABLE = fs.existsSync(MODEL_PATH);
 

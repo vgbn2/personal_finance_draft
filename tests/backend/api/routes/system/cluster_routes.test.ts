@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const route = require('../../../../../backend/api/routes/system/cluster_routes.ts');
+const routeMod = require('../../../../../backend/api/routes/system/cluster_routes.ts');
+const route = routeMod.default || routeMod;
 const { getDefaultClusterCoordinator } = require('../../../../../backend/services/runtime/cluster_coordinator.ts');
 
 test('cluster route status policy and unknown action response preserve source behavior', async () => {
@@ -10,7 +12,7 @@ test('cluster route status policy and unknown action response preserve source be
   assert.equal(route.status({ ok: true }), 200);
   assert.equal(route.status({ ok: false, error: 'method_not_allowed: POST required' }), 405);
   assert.equal(route.status({ ok: false, error: 'other' }), 500);
-  const directory = fs.mkdtempSync(path.join('/tmp/opencode', 'cluster-route-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cluster-route-'));
   try {
     getDefaultClusterCoordinator({ directory, nodeId: 'route-node' });
     assert.deepEqual(await route.handle({ action: 'unknown' }), {
@@ -25,7 +27,7 @@ test('cluster route status policy and unknown action response preserve source be
 });
 
 test('status, doctor and method guard read only a coordinator rooted in the temp directory', async () => {
-  const directory = fs.mkdtempSync(path.join('/tmp/opencode', 'cluster-route-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cluster-route-'));
   try {
     const coordinator = getDefaultClusterCoordinator({ directory, nodeId: 'route-reader' });
     coordinator.registerHeartbeat();
@@ -45,7 +47,7 @@ test('status, doctor and method guard read only a coordinator rooted in the temp
 });
 
 test('cluster route local mutations preserve heartbeat and lock response shapes', async () => {
-  const directory = fs.mkdtempSync(path.join('/tmp/opencode', 'cluster-route-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cluster-route-'));
   try {
     getDefaultClusterCoordinator({ directory, nodeId: 'route-mutator' });
     const heartbeat = await route.handle({ action: 'heartbeat', metadata: { local: true } }, { req: { method: 'POST' } });
@@ -62,7 +64,7 @@ test('cluster route local mutations preserve heartbeat and lock response shapes'
 });
 
 test('cluster route reports an unsuccessful lock release as a server error', async (t: any) => {
-  const directory = fs.mkdtempSync(path.join('/tmp/opencode', 'cluster-route-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cluster-route-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const coordinator = getDefaultClusterCoordinator({ directory, nodeId: 'route-release-failure' });
   const key = 'local-release-failure';

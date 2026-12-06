@@ -7,7 +7,7 @@ const crypto = require('node:crypto') as typeof import('node:crypto');
 const { withFileLockSync } = require('../../services/runtime/file_lock.ts') as {
   withFileLockSync: <T>(lockPath: string, fn: () => T, opts?: { timeoutMs?: number }) => T;
 };
-const PROVIDER_PRIORITY = require('../providers/provider_priority.ts') as Readonly<Record<string, number>>;
+const { PROVIDER_PRIORITY } = require('../providers/provider_priority.ts') as { PROVIDER_PRIORITY: Readonly<Record<string, number>> };
 
 const TS_MAGIC = 'SOVT';
 const HEADER_BYTES = 8;

@@ -1,4 +1,5 @@
 const test = require('node:test');
+const os = require('node:os');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,7 +16,7 @@ const {
   resolveSettingsPath,
 } = require('../../../../backend/services/runtime/user_settings.ts');
 
-const TEST_ROOT = '/tmp/opencode/user-settings';
+const TEST_ROOT = path.join(os.tmpdir(), 'user-settings');
 
 function withTempSettings<T>(run: (file: string) => T): T {
   fs.mkdirSync(TEST_ROOT, { recursive: true });
@@ -79,6 +80,6 @@ test('missing, malformed, and partial settings preserve source fallback and merg
 });
 
 test('settings path uses override, environment, then source-derived default', () => {
-  assert.equal(resolveSettingsPath('/tmp/opencode/explicit.json'), '/tmp/opencode/explicit.json');
+  assert.equal(resolveSettingsPath(path.join(os.tmpdir(), 'explicit.json')), path.join(os.tmpdir(), 'explicit.json'));
   assert.equal(DEFAULT_USER_SETTINGS, path.join(process.cwd(), 'storage', 'data', 'user_settings.json'));
 });

@@ -1,4 +1,6 @@
-import test, { after, before, describe } from 'node:test';
+const _mod_test = require('node:test');
+const test = _mod_test.default || _mod_test;
+const { after, before, describe } = _mod_test;
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

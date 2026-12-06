@@ -1,9 +1,10 @@
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const { after, test } = require('node:test');
 
-const tmpDir = fs.mkdtempSync('/tmp/opencode/sovereign-run-loop-');
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-run-loop-'));
 process.env.SOVEREIGN_RUN_STATUS_PATH = path.join(tmpDir, 'run_status.json');
 const { startLoop, stopLoop, getStatus, isRunning, stopAll } = require('../../../../backend/services/runtime/run_loop.ts');
 

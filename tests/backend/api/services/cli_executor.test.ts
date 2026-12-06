@@ -1,8 +1,11 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { backendDataSummary, backendStatus, backendStats, backendUniverse, botSell } = require('../../../../backend/api/services/cli_executor.ts');
+const { BACKEND_CANDIDATES } = require('../../../../backend/services/runtime/paths.ts');
 
-test('executor rejects explicit paths outside configured roots before subprocess execution', () => {
+test('executor rejects explicit paths outside configured roots before subprocess execution', (t: any) => {
+  const candidates = BACKEND_CANDIDATES.splice(0);
+  t.after(() => BACKEND_CANDIDATES.push(...candidates));
   assert.deepEqual(backendStatus({ input: '../../etc/passwd' }), { ok: false, error: 'Path traversal denied: input outside allowed roots' });
   assert.deepEqual(backendStatus({ quality_report: '../../etc/passwd' }), { ok: false, error: 'Path traversal denied: quality_report outside allowed roots' });
   assert.deepEqual(backendDataSummary({ input: '../../etc/passwd' }), { ok: false, error: 'Path traversal denied: input outside allowed roots' });

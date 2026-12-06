@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const artifact = require('../../../../../../backend/research/analytics/analysis/fixtures/sec_companyfacts_aapl_recorded.json');
+const artifact = require('../../../../../../shared/fixtures/analysis/sec_companyfacts_aapl_recorded.json');
 const { availabilityAfterFiled, buildSecFundamentalFactor, normalizeSecCompanyFacts } = require('../../../../../../backend/research/analytics/analysis/analyzers/sec_companyfacts.ts');
 
 const AS_OF = artifact.provenance.retrieved_at;

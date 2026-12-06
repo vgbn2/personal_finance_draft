@@ -3,7 +3,7 @@ import { createRequire as __createRequire } from 'node:module';
 const require = __createRequire(import.meta.url);
 const fs = require('node:fs');
 const path = require('node:path');
-const { REPO_ROOT, STORAGE_DATA_DIR } = require('../../services/runtime/paths.ts');
+import { REPO_ROOT, STORAGE_DATA_DIR } from '../../services/runtime/paths.ts';
 
 const STRATEGY_GRADE_INDEX_PATH = path.join(STORAGE_DATA_DIR, 'strategy_grade_index.json');
 

@@ -1,11 +1,10 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { createRequire } from 'node:module';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
+const { pathToFileURL: __pathToFileURL } = require('node:url');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
 
-const require = createRequire(import.meta.url);
 
 const {
   EXECUTION_ONLY_KEYS,

@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import test from 'node:test';
-import { loadMarketConfig, parseYamlList, parseYamlRecursive } from '../../../../backend/services/runtime/config_loader.ts';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { loadMarketConfig, parseYamlList, parseYamlRecursive } = require('../../../../backend/services/runtime/config_loader.ts');
 
 test('source YAML parser preserves nested objects, block/inline lists, scalar types, and colons', async () => {
   assert.deepEqual(parseYamlList('["a", b, , c]'), ['a', 'b', 'c']);

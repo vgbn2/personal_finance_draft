@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
@@ -32,7 +33,7 @@ function bars(timeframe: '1h' | '4h', count: number) {
 }
 
 test('cached combined research runs exact-asset inventory through real TS-index scorecard and macro composition', async () => {
-  const dir = fs.mkdtempSync('/tmp/opencode/combined-cached-');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'combined-cached-'));
   try {
     const tsDir = path.join(dir, 'ts');
     const marketConfigPath = path.join(dir, 'markets.yaml');

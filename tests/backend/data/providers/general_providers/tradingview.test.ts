@@ -1,15 +1,15 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { createRequire } from 'node:module';
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const test = require('node:test');
+const { mkdtemp, mkdir, readFile, rm, writeFile } = require('node:fs/promises');
+const { join } = require('node:path');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
-const sourceModule = new URL('../../../../../backend/data/providers/general_providers/tradingview.ts', import.meta.url);
-const require = createRequire(import.meta.url);
+const sourceModule = new URL('../../../../../backend/data/providers/general_providers/tradingview.ts', pathToFileURL(__filename).href);
 const { fetchTradingViewQuotes } = require('../../../../../backend/data/providers/general_providers/tradingview.ts');
 async function importWithInstalledFixture(t: test.TestContext, apiSource: string) {
-  const root = await mkdtemp('/tmp/opencode/tradingview-adapter-');
+  const root = await mkdtemp(path.join(os.tmpdir(), 'tradingview-adapter-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const moduleDir = join(root, 'backend/data/providers/general_providers');
   const packageDir = join(root, 'node_modules/@mathieuc/tradingview');

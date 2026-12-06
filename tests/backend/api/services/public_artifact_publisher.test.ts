@@ -1,18 +1,25 @@
 const test = require('node:test');
+const os = require('node:os');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { assertIsolatedArtifactDir, loadArtifactModule } = require('../public_artifact_test_fixture.ts');
 
-const {
-  ARTIFACTS_DIR,
-  DELAY_MS,
-  generatePublicMarketArtifacts,
-  readPublicArtifact,
-} = await loadArtifactModule('backend/api/services/public_artifact_publisher.ts');
+const { before } = require('node:test');
+let ARTIFACTS_DIR: string;
+let DELAY_MS: number;
+let generatePublicMarketArtifacts: () => { ok: boolean };
+let readPublicArtifact: (name: string) => { ok: boolean; status_code: number; artifact?: { delay_hours: number; research_only: boolean; live_authorized: boolean; checksum: string; as_of: string } };
 
-assertIsolatedArtifactDir(ARTIFACTS_DIR);
-assert.ok(ARTIFACTS_DIR.startsWith('/tmp/opencode/'));
+before(async () => {
+  const mod = await loadArtifactModule('backend/api/services/public_artifact_publisher.ts');
+  ARTIFACTS_DIR = mod.ARTIFACTS_DIR;
+  DELAY_MS = mod.DELAY_MS;
+  generatePublicMarketArtifacts = mod.generatePublicMarketArtifacts;
+  readPublicArtifact = mod.readPublicArtifact;
+  assertIsolatedArtifactDir(ARTIFACTS_DIR);
+  assert.ok(ARTIFACTS_DIR.startsWith(os.tmpdir() + path.sep));
+});
 
 test('publisher generates delayed static artifacts with the original payload contract', () => {
   const result = generatePublicMarketArtifacts();

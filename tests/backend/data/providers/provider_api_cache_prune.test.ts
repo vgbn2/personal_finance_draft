@@ -1,10 +1,10 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
-import { pruneApiCache } from '../../../../backend/data/providers/common.ts';
+const { pruneApiCache } = require('../../../../backend/data/providers/common.ts');
 
 test('pruneApiCache removes expired entries and bounds the fresh cache', async () => {
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-api-cache-'));

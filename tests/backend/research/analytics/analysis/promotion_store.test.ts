@@ -1,4 +1,5 @@
 const test = require('node:test');
+const os = require('node:os');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,7 +11,7 @@ const {
 } = require('../../../../../backend/research/analytics/analysis/promotion_store.ts');
 
 test('combined workflow is immutable, idempotent, and isolated by stable principal scope', () => {
-  const root = fs.mkdtempSync('/tmp/opencode/combined-workflow-');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'combined-workflow-'));
   try {
     const actor = { principal_id: 'analyst-service', identity_type: 'service', acting_user_id: 'user-123' };
     const first = appendWorkflowEvent({ root, scopeId: 'user-123', eventType: 'combined_signal_promoted', idempotencyKey: 'promotion-1', actor, payload: { asset_id: 'fx_pair:OTC:EURUSD', live_authorized: false }, now: '2026-07-11T12:00:00.000Z' });
@@ -42,7 +43,7 @@ test('combined workflow is immutable, idempotent, and isolated by stable princip
 });
 
 test('promotion store - cryptographic SHA-256 audit chain integrity', () => {
-  const root = fs.mkdtempSync('/tmp/opencode/promotion-audit-');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'promotion-audit-'));
   const scopeId = 'test_scope_1';
   try {
     const event1 = appendWorkflowEvent({ root, scopeId, eventType: 'signal_promoted', idempotencyKey: 'test_idempotency_1', actor: { principal_id: 'p1', identity_type: 'service', acting_user_id: 'u1' }, payload: { signal_ids: ['sig_1'], promoted_at: new Date().toISOString() } });

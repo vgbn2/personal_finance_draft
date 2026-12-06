@@ -1,4 +1,5 @@
 const test = require('node:test');
+const os = require('node:os');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,7 +11,7 @@ const {
 } = require('../../../../backend/services/runtime/service_heartbeat.ts');
 
 function tempDir(): string {
-  return fs.mkdtempSync('/tmp/opencode/service-heartbeat-');
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'service-heartbeat-'));
 }
 
 test('heartbeat publication is atomic, bounded, and sanitizes authentication failures', () => {

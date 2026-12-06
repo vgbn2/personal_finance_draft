@@ -1,7 +1,9 @@
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
-const { calculateRollingFeatureFrame } = require('../../../../backend/research/analytics/indicators/feature_frame.ts');
+const { calculateRollingFeatureFrame } = require('../../../../backend/research/analytics/indicators/indicators.ts');
 const {
   assessPropFirmSuitability,
   historicalTailRisk,
@@ -220,7 +222,7 @@ test('source contract: selected prop-firm profile is applied and opt-out is hono
   ), null);
 });
 
-const nativeBinary = '/tmp/opencode/finance-migration/native/sovereign_wealth';
+const nativeBinary = path.join(os.tmpdir(), 'finance-migration/native/sovereign_wealth');
 test('source contract: real native frame backend executes deterministic fixture', {
   skip: !fs.existsSync(nativeBinary) || process.env.SOVEREIGN_BACKEND_BIN !== nativeBinary,
 }, () => {

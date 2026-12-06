@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
 const { mkdtempSync, rmSync } = require('node:fs');
 const { test } = require('node:test');
 const { inspectMassBackfillJob, buildMassBackfillExecutionPlan, classifyBackfillError, summarizeMassBackfillByFamily, renderMassBackfillReport } = require('../../../../../frontend/cli/commands/data/mass_backfill.ts');
@@ -6,7 +8,7 @@ const { writeTsIndex } = require('../../../../../backend/data/storage/ts_index_s
 const backendBackfill = require('../../../../../backend/data/ingestion/backfill.ts');
 
 test('freshness inspection reads genuine SOVT data and applies weekend exemption only to daily market data', () => {
-  const tsDir = mkdtempSync('/tmp/opencode/mass-backfill-freshness-');
+  const tsDir = mkdtempSync(path.join(os.tmpdir(), 'mass-backfill-freshness-'));
   try {
     const nowMs = Date.UTC(2026, 6, 6, 12);
     writeTsIndex(tsDir, { sources: [{

@@ -1,22 +1,27 @@
-import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import {
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { pathToFileURL } = require('node:url');
+const {
   MUTATION_CAPABILITIES,
   PROTECTED_GET_CAPABILITIES,
-} from '../../../backend/api/auth/access_policy.ts';
+} = require('../../../backend/api/auth/access_policy.ts');
 
 test('real API starts on loopback and rejects unauthenticated operations', {
   timeout: 20_000,
 }, async () => {
-  const root = fileURLToPath(new URL('../../../', import.meta.url));
-  const app = new URL('../../../backend/api/app.ts', import.meta.url).href;
+  const root = path.resolve(__dirname, '../../../') + path.sep;
+  const app = pathToFileURL(path.join(root, 'backend/api/app.ts')).href;
   const child = spawn(process.execPath, [
     '--permission',
     `--allow-fs-read=${root}backend`,
     `--allow-fs-read=${root}frontend`,
+    `--allow-fs-read=${root}shared`,
+    `--allow-fs-read=${root}build/dashboard`,
+    `--allow-fs-read=${root}storage/data/cache/last_fetch.json`,
     `--allow-fs-read=${root}configs`,
     `--allow-fs-read=${root}package.json`,
     '--input-type=module',
@@ -31,8 +36,8 @@ test('real API starts on loopback and rejects unauthenticated operations', {
     cwd: root,
     env: {
       PATH: process.env.PATH || '',
-      HOME: '/tmp/opencode',
-      TMPDIR: '/tmp/opencode',
+      HOME: os.tmpdir(),
+      TMPDIR: os.tmpdir(),
       SOVEREIGN_SKIP_DOTENV: '1',
       SOVEREIGN_ALLOW_LOCAL_GUEST: 'false',
     },
@@ -104,7 +109,10 @@ test('real API starts on loopback and rejects unauthenticated operations', {
       assert.equal(response.status, 401, `${method} ${route}`);
       const payload = await response.json() as { ok: boolean; error: string };
       assert.equal(payload.ok, false);
-      assert.equal(payload.error, 'authentication_required');
+      assert.equal(
+        payload.error,
+        route === '/api/auth/session/reauth' ? 'ip_reauthentication_required' : 'authentication_required',
+      );
     }
     const invalidToken = await fetch(`${base}/api/status`, {
       headers: {

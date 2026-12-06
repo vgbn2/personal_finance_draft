@@ -7,7 +7,7 @@ const { buildAllRecordedFamilyShadows, buildDefiShadow, buildEnergyShadow, build
 type RecordedProviderFixture = Record<string, any>;
 
 function recordedFixture(name: string): RecordedProviderFixture {
-  return JSON.parse(readFileSync(path.resolve(__dirname, `../../../../../../backend/research/analytics/analysis/fixtures/providers/${name}`), 'utf8')) as RecordedProviderFixture;
+  return JSON.parse(readFileSync(path.resolve(__dirname, `../../../../../../shared/fixtures/analysis/providers/${name}`), 'utf8')) as RecordedProviderFixture;
 }
 const fx = recordedFixture('fx_macro_recorded.json');
 const eia = recordedFixture('eia_energy_recorded.json');

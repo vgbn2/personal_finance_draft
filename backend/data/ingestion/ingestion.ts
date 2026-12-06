@@ -7,7 +7,7 @@ const {
   fetchFrankfurterFx,
   fetchFredLatest,
   fetchAlternativeMeFearGreed,
-} = require('../providers') as {
+} = require('../providers/index.ts') as {
   fetchBinanceBaseCandles: (symbol: string, limit: number, tf: string) => Promise<unknown>;
   fetchYahooBaseCandles: (symbol: string, tf: string) => Promise<unknown>;
   fetchFrankfurterFx: (symbol: string) => Promise<Record<string, unknown>>;

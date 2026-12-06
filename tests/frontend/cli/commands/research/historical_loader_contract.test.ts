@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import os from 'node:os';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../../');
-const TEMP_BASE = '/tmp/opencode';
+const TEMP_BASE = os.tmpdir();
 
 function syncAllowlistedTree(sourceRoot: string, targetRoot: string): void {
   // What: Shallow allowlist tree synchronizer for isolated test workspaces.
