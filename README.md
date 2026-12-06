@@ -119,6 +119,7 @@ docker compose --profile paper-alpaca --profile writer --profile monitoring up -
 | Profile | Service(s) | Purpose |
 |---|---|---|
 | *(default)* | `web` (`sv-web`) | HTTP/WebSocket API & dashboard on `${SOVEREIGN_WEB_BIND:-127.0.0.1}:8787` |
+| `tailscale` | `tailscale` (`sv-tailscale`) | Opt-in Tailscale sidecar (`--profile tailscale`, tailnet-only default; funnel is never enabled implicitly) |
 | `paper` | `paper-bot` (`sv-paper-bot`) | Internal simulated paper trading bot |
 | `paper-alpaca` | `alpaca-paper-bot`, `feedd` | Alpaca paper bot + Go market feed daemon (`feedd-sock`) |
 | `writer` | `backfill` (`sv-backfill`) | Scheduled market data backfill daemon |
@@ -126,7 +127,7 @@ docker compose --profile paper-alpaca --profile writer --profile monitoring up -
 | `quant` | `quant` (`sv-quant`) | Periodic quant research harness |
 | `search` | `searxng` (`sv-searxng`) | Optional SearXNG search sidecar on `127.0.0.1:8888` |
 
-Persistent state lives in `./storage`, `./workspace`, and named Docker volumes (`feedd-sock`, `searxng-config`, `searxng-cache`). See [Container Runtime](docs/runbooks/container-runtime.md) and [Release Promotion](docs/runbooks/release-promotion.md).
+Persistent state lives in `./storage`, `./workspace`, and named Docker volumes (`feedd-sock`, `tailscale_state`, `searxng-config`, `searxng-cache`). See [Container Runtime](docs/runbooks/container-runtime.md) and [Release Promotion](docs/runbooks/release-promotion.md).
 
 ### Core Workflows
 | Workflow | Entrypoint / Location | What It Does |
@@ -160,7 +161,7 @@ Follow the tier that matches what you want to remove:
    - Local processes: press `Ctrl-C` in the terminal running `npm run api:dev` or `./start_local.sh`.
    - Docker Compose:
      ```bash
-     docker compose --profile paper --profile paper-alpaca --profile writer --profile monitoring --profile quant --profile search down
+     docker compose --profile tailscale --profile paper --profile paper-alpaca --profile writer --profile monitoring --profile quant --profile search down
      ```
 2. **Remove build outputs and installed packages (preserves `storage/` and `.env`):**
    ```bash
@@ -168,9 +169,9 @@ Follow the tier that matches what you want to remove:
    rm -rf node_modules backend/*/node_modules frontend/dashboard/node_modules logs
    ```
 3. **Remove Docker named volumes and locally built images:**
-   > **Warning:** `-v` deletes named Docker volumes (`feedd-sock`, `searxng-config`, `searxng-cache`).
+   > **Warning:** `-v` deletes named Docker volumes (`feedd-sock`, `tailscale_state`, `searxng-config`, `searxng-cache`).
    ```bash
-   docker compose --profile paper --profile paper-alpaca --profile writer --profile monitoring --profile quant --profile search down -v --rmi local
+   docker compose --profile tailscale --profile paper --profile paper-alpaca --profile writer --profile monitoring --profile quant --profile search down -v --rmi local
    ```
 4. **Full uninstall & credential/data purge (destructive):**
    > **Warning:** Back up `storage/` (timeseries data, paper ledger, backups) and `.env` first if you want to keep historical records.

@@ -452,12 +452,43 @@ services:
           cpus: '0.1'
           memory: 128M
 
+  # What: Opt-in Tailscale sidecar service for private tailnet access to sv-web.
+  # Does: Connects to the tailnet in userspace networking mode without public ingress and persists node state in tailscale_state.
+  # Why: Supports unprivileged LXC and Docker hosts without /dev/net/tun while keeping sv-web private on the tailnet by default.
+  tailscale:
+    container_name: sv-tailscale
+    logging: *default-logging
+    profiles: [tailscale]
+    image: tailscale/tailscale:stable
+    restart: unless-stopped
+    depends_on: [web]
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME:-sovereign-web}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: ${TS_USERSPACE:-true}
+      TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:-}
+      TS_SERVE_CONFIG: ${TS_SERVE_CONFIG:-}
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+    networks:
+      - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 128M
+        reservations:
+          cpus: '0.05'
+          memory: 32M
+
 networks:
   internal-net:
     driver: bridge
 
 volumes:
   feedd-sock:
+  tailscale_state:
   searxng-config:
     external: ${SEARXNG_EXTERNAL_VOLUMES:-false}
     name: ${SEARXNG_CONFIG_VOLUME:-searxng-config}

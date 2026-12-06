@@ -117,4 +117,28 @@ test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-clos
   assert.match(compose, /HOST_BACKUP_ROOT:\s*\/data\/backups/);
   assert.match(compose, /\$\{SEARXNG_ENV_FILE:-\$\{SOVEREIGN_SEARXNG_ENV_FILE:-\.env\.services\/searxng\.env\}\}/);
   assert.match(compose, /external:\s*\$\{SEARXNG_EXTERNAL_VOLUMES:-false\}/);
+
+  // What: Opt-in Tailscale sidecar profile, userspace default, state volume, and fail-closed safety checks.
+  // Does: Verifies the tailscale service stays behind profiles: [tailscale], defaults TS_USERSPACE to true, mounts/declares tailscale_state, omits funnel flags, and preserves LIVE_TRADING: "false".
+  // Why: Keeps Issue #137 tailnet access strictly opt-in and unprivileged-LXC compatible without exposing public endpoints or altering paper-only defaults.
+  const tailscaleMatch = compose.match(/\n  tailscale:\n([\s\S]*?)\nnetworks:/);
+  assert.ok(tailscaleMatch, 'Missing Compose tailscale service block');
+  const tailscaleBlock = tailscaleMatch[1];
+  assert.match(tailscaleBlock, /container_name:\s*sv-tailscale/);
+  assert.match(tailscaleBlock, /profiles:\s*\[tailscale\]/);
+  assert.match(tailscaleBlock, /image:\s*tailscale\/tailscale:stable/);
+  assert.match(tailscaleBlock, /restart:\s*unless-stopped/);
+  assert.match(tailscaleBlock, /depends_on:\s*\[web\]/);
+  assert.match(tailscaleBlock, /TS_AUTHKEY:\s*\$\{TS_AUTHKEY:-\}/);
+  assert.match(tailscaleBlock, /TS_HOSTNAME:\s*\$\{TS_HOSTNAME:-sovereign-web\}/);
+  assert.match(tailscaleBlock, /TS_STATE_DIR:\s*\/var\/lib\/tailscale/);
+  assert.match(tailscaleBlock, /TS_USERSPACE:\s*\$\{TS_USERSPACE:-true\}/);
+  assert.match(tailscaleBlock, /TS_EXTRA_ARGS:\s*\$\{TS_EXTRA_ARGS:-\}/);
+  assert.match(tailscaleBlock, /TS_SERVE_CONFIG:\s*\$\{TS_SERVE_CONFIG:-\}/);
+  assert.match(tailscaleBlock, /tailscale_state:\/var\/lib\/tailscale/);
+  assert.match(tailscaleBlock, /memory:\s*128M/);
+  assert.doesNotMatch(tailscaleBlock, /--funnel|\bfunnel\b/i);
+  assert.match(compose, /\nvolumes:\n[\s\S]*?\n  tailscale_state:/);
+  assert.match(compose, /LIVE_TRADING:\s*"false"/);
+  assert.match(compose, /SOVEREIGN_EXECUTION_AUTHORIZED:\s*"false"/);
 });
