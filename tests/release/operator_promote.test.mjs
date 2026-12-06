@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -133,4 +133,96 @@ test('stage publishes a valid receipt cleanly without unbound variable errors us
   const prodDry = f.exec(['promote-ct114', f.archive, commit, f.digest, run, receiptOut, f.prodReceipt, '--confirm-ct114', '--dry-run']);
   assert.equal(prodDry.status, 0, prodDry.stderr);
   assert.match(prodDry.stdout, /\[dry-run\] CT 114 promotion plan/);
+  assert.match(prodDry.stdout, /\.env\.central/);
+  assert.match(prodDry.stdout, /\.env\.services/);
+  assert.match(prodDry.stdout, /live-secret fail-closed guard/);
+});
+
+test('operator_promote.sh supports CT114_ENV_FILE, .env.services, configs/strategies/automated, and live-secret guard', () => {
+  const script = readFileSync(operatorPromote, 'utf8');
+  assert.match(script, /CT114_ENV_FILE=\$\{CT114_ENV_FILE:-\$CT114_STATE_DIR\/\.env\.central\}/);
+  assert.match(script, /\.env\.services/);
+  assert.match(script, /configs\/strategies\/automated/);
+  assert.match(script, /ALPACA_LIVE_API_KEY\|ALPACA_LIVE_SECRET_KEY\|POLYMARKET_PRIVATE_KEY/);
+});
+
+test('promote-ct114 live-secret guard aborts with key name only (never value) before stopping stack', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'operator-promote-guard-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  // What: Offline tar.gz release fixture and local ssh/pct harness for CT 114 guard testing.
+  // Does: Executes the remote bash payload locally against a temp state dir containing a forbidden live key.
+  // Why: Verifies the bash guard syntax, secret masking, and fail-closed ordering without touching remote hosts.
+  const srcDir = join(dir, 'relsrc');
+  mkdirSync(srcDir, { recursive: true });
+  writeFileSync(join(srcDir, 'RELEASE_COMMIT'), `${commit}\n`);
+  const archive = join(dir, 'sovereign.tar.gz');
+  const tarRes = spawnSync('tar', ['-czf', archive, '-C', srcDir, 'RELEASE_COMMIT'], { encoding: 'utf8' });
+  assert.equal(tarRes.status, 0, tarRes.stderr);
+  const digest = createHash('sha256').update(readFileSync(archive)).digest('hex');
+
+  const stateDir = join(dir, 'ct114-state');
+  const releasesDir = join(dir, 'ct114-releases');
+  mkdirSync(join(stateDir, '.env.services'), { recursive: true });
+  mkdirSync(releasesDir, { recursive: true });
+  writeFileSync(join(stateDir, '.env.central'), 'ALPACA_LIVE_API_KEY=""\nSOVEREIGN_WEB_BIND=127.0.0.1\n');
+  const secretValue = '0xSuperSecretWalletKeyDoNotLeak';
+  writeFileSync(join(stateDir, '.env.services', 'bot.env'), `POLYMARKET_PRIVATE_KEY=${secretValue}\n`);
+
+  const dockerLog = join(dir, 'docker-called');
+  const binDir = join(dir, 'bin');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'docker'), `#!/bin/sh\necho "$@" >> '${dockerLog}'\nexit 0\n`, { mode: 0o700 });
+
+  const sshExec = join(dir, 'ssh-exec');
+  writeFileSync(
+    sshExec,
+    `#!/usr/bin/env bash
+set -euo pipefail
+remote_cmd="$4"
+bash_cmd="\${remote_cmd#*-- }"
+exec bash -c "$bash_cmd"
+`,
+    { mode: 0o700 },
+  );
+
+  const stageReceipt = join(dir, 'stage-receipt.json');
+  writeFileSync(
+    stageReceipt,
+    JSON.stringify({
+      schema: 1,
+      commit,
+      digest,
+      run,
+      target: 'CT100',
+      profile: 'mock',
+      native: true,
+      api: true,
+      dashboard: true,
+      mockOrder: true,
+      liveDisabled: true,
+      stateExternal: true,
+    }),
+  );
+
+  const res = spawnSync(
+    operatorPromote,
+    ['promote-ct114', archive, commit, digest, run, stageReceipt, join(dir, 'prod-receipt.json'), '--confirm-ct114'],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${binDir}:${process.env.PATH}`,
+        SSH_BIN: sshExec,
+        CT114_STATE_DIR: stateDir,
+        CT114_RELEASES_DIR: releasesDir,
+      },
+    },
+  );
+
+  assert.notEqual(res.status, 0);
+  assert.match(res.stderr, /POLYMARKET_PRIVATE_KEY/);
+  assert.doesNotMatch(res.stderr, new RegExp(secretValue));
+  assert.doesNotMatch(res.stdout, new RegExp(secretValue));
+  assert.equal(existsSync(dockerLog), false, 'docker must not be called when live-secret guard trips');
 });

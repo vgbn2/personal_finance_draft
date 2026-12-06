@@ -17,6 +17,13 @@ All services default to `LIVE_TRADING="false"` and `SOVEREIGN_EXECUTION_AUTHORIZ
 | `monitoring` | `portfolio-monitor`, `host-health`, `host-backup` | `sv-portfolio-monitor`, `sv-host-health`, `sv-host-backup` | Portfolio monitoring, host disk/TS health checks, and scheduled backups |
 | `quant` | `quant` | `sv-quant` | Periodic quant research harness (`backend/scripts/ops/quant_research_harness.ts --once`) |
 
+### Per-Service Environment Isolation & Persistent Mounts
+
+- **Layered `env_file` configuration:** Each Sovereign Compose service (`web`, `paper-bot`, `alpaca-paper-bot`, `backfill`, `portfolio-monitor`, `host-health`, `host-backup`, `quant`) loads `.env` (`required: false`) first and its dedicated `.env.services/<name>.env` (`required: false`) second, so service-specific keys override central defaults without requiring `.env.services/` in local dev.
+- **CT 114 scrubbed central env & live-secret guard:** On CT 114, `operator_promote.sh` resolves `CT114_ENV_FILE` (defaulting to `$CT114_STATE_DIR/.env.central`, falling back to `.env`), symlinks `.env.services/`, and runs a fail-closed live-secret guard across both the central env file and `.env.services/*.env` before linking `.env` or stopping the active stack.
+- **Backup destination (`host-backup`):** `host-backup` mounts `${SOVEREIGN_BACKUP_DIR:-./storage/backups}:/data/backups` and writes scheduled backups to `/data/backups` (set `SOVEREIGN_BACKUP_DIR=/data/backups` or the host backup directory in `.env.services/host-backup.env` / `.env.central`).
+- **Automated quant strategies (`quant`):** `quant` bind-mounts `./configs/strategies/automated:/app/configs/strategies/automated` (symlinked from `$CT114_STATE_DIR/configs/strategies/automated` during immutable releases) so strategy YAMLs written by `quant_research_harness.ts` persist across container rebuilds and release swaps.
+
 ---
 
 ## 1. Inspection (Read-Only)

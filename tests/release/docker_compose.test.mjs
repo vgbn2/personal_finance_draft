@@ -42,4 +42,24 @@ test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-clos
   assert.match(compose, /\$\{SOVEREIGN_WEB_BIND:-127\.0\.0\.1\}:8787:8787/);
   assert.match(compose, /LIVE_TRADING: "false"/);
   assert.match(compose, /SOVEREIGN_EXECUTION_AUTHORIZED: "false"/);
+
+  // What: Per-service env_file isolation and quant automated strategy persistence checks.
+  // Does: Verifies each service loads .env followed by its dedicated .env.services/*.env override and quant mounts configs/strategies/automated.
+  // Why: Prevents regressions that would re-centralize secrets into .env or lose automated quant strategies on container rebuild.
+  for (const envEntry of [
+    '${SOVEREIGN_WEB_ENV_FILE:-.env.services/web.env}',
+    '${SOVEREIGN_BOT_ENV_FILE:-.env.services/bot.env}',
+    '${SOVEREIGN_BOT_ALPACA_PAPER_ENV_FILE:-.env.services/bot-alpaca-paper.env}',
+    '${SOVEREIGN_BACKFILL_ENV_FILE:-.env.services/backfill.env}',
+    '${SOVEREIGN_PORTFOLIO_MONITOR_ENV_FILE:-.env.services/portfolio-monitor.env}',
+    '${SOVEREIGN_HOST_HEALTH_ENV_FILE:-.env.services/host-health.env}',
+    '${SOVEREIGN_HOST_BACKUP_ENV_FILE:-.env.services/host-backup.env}',
+    '${SOVEREIGN_QUANT_ENV_FILE:-.env.services/quant.env}',
+  ]) {
+    assert.ok(compose.includes(envEntry), `Missing per-service env_file entry: ${envEntry}`);
+  }
+  assert.ok(
+    compose.includes('./configs/strategies/automated:/app/configs/strategies/automated'),
+    'Missing quant bind mount: ./configs/strategies/automated:/app/configs/strategies/automated',
+  );
 });

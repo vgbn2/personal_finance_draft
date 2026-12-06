@@ -22,6 +22,7 @@ CT100_RELEASES_DIR=${CT100_RELEASES_DIR:-/home/sovereign/releases}
 CT114_HOST=${CT114_HOST:-hpdesk}
 CT114_VMID=${CT114_VMID:-114}
 CT114_STATE_DIR=${CT114_STATE_DIR:-/home/vgbn/sovereign-trades}
+CT114_ENV_FILE=${CT114_ENV_FILE:-$CT114_STATE_DIR/.env.central}
 CT114_RELEASES_DIR=${CT114_RELEASES_DIR:-/home/vgbn/sovereign-releases}
 CT114_LEGACY_COMPOSE_DIR=${CT114_LEGACY_COMPOSE_DIR:-/home/vgbn/sovereign-trades/infra/docker}
 
@@ -146,6 +147,9 @@ EOF
     rm -f \"\$rel/sovereign.tar.gz\"
     [[ \$(cat \"\$rel/RELEASE_COMMIT\") == \"$commit\" ]]
     ln -sfn \"$CT100_STATE_DIR/.env\" \"\$rel/.env\"
+    if [[ -d \"$CT100_STATE_DIR/.env.services\" ]]; then
+      rm -rf \"\$rel/.env.services\" && ln -sfn \"$CT100_STATE_DIR/.env.services\" \"\$rel/.env.services\"
+    fi
     rm -rf \"\$rel/storage\" && ln -sfn \"$CT100_STATE_DIR/storage\" \"\$rel/storage\"
     rm -rf \"\$rel/workspace\" && ln -sfn \"$CT100_STATE_DIR/workspace\" \"\$rel/workspace\"
     chown -R sovereign:sovereign \"\$rel\"
@@ -205,11 +209,12 @@ cmd_promote_ct114() {
   1. Verify CT 100 staging receipt ($stage_receipt) and archive sha256 ($digest)
   2. Stream $archive -> $CT114_HOST (pct exec $CT114_VMID) $CT114_RELEASES_DIR/$commit
   3. Verify remote sha256sum == $digest and RELEASE_COMMIT == $commit
-  4. Symlink external $CT114_STATE_DIR/.env, storage/, workspace/ into release dir
-  5. Record previous release dir in $CT114_RELEASES_DIR/previous and swap $CT114_RELEASES_DIR/current
-  6. Stop previous compose stack; start new 9-service stack with LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false
-  7. Verify 9/9 running, RestartCount == 0, feedd.sock, /health 200 (auto-rollback on failure)
-  8. Write production receipt -> $prod_receipt_out
+  4. Run live-secret fail-closed guard on $CT114_ENV_FILE (.env.central fallback .env) and $CT114_STATE_DIR/.env.services/*.env
+  5. Symlink external $CT114_ENV_FILE -> .env, .env.services/, storage/, workspace/, configs/strategies/automated/ into release dir
+  6. Record previous release dir in $CT114_RELEASES_DIR/previous and swap $CT114_RELEASES_DIR/current
+  7. Stop previous compose stack; start new 9-service stack with LIVE_TRADING=false SOVEREIGN_EXECUTION_AUTHORIZED=false
+  8. Verify 9/9 running, RestartCount == 0, feedd.sock, /health 200 (auto-rollback on failure)
+  9. Write production receipt -> $prod_receipt_out
 EOF
     return 0
   fi
@@ -226,9 +231,40 @@ EOF
     tar -xzf \"\$rel/sovereign.tar.gz\" -C \"\$rel\"
     rm -f \"\$rel/sovereign.tar.gz\"
     [[ \$(cat \"\$rel/RELEASE_COMMIT\") == \"$commit\" ]]
-    ln -sfn \"$CT114_STATE_DIR/.env\" \"\$rel/.env\"
+
+    # What: Central env resolution and fail-closed live-secret guard for CT 114.
+    # Does: Resolves CT114_ENV_FILE (.env.central with .env fallback) and aborts if any forbidden live/wallet key is non-empty in it or .env.services/*.env.
+    # Why: Prevents live credentials from ever reaching CT 114 paper-only containers or stopping the active stack on misconfiguration.
+    env_src=\"$CT114_ENV_FILE\"
+    if [[ ! -f \"\$env_src\" && -f \"$CT114_STATE_DIR/.env\" ]]; then
+      env_src=\"$CT114_STATE_DIR/.env\"
+    fi
+    shopt -s nullglob
+    for ef in \"\$env_src\" \"$CT114_STATE_DIR/.env.services/\"*.env; do
+      [[ -f \"\$ef\" ]] || continue
+      while IFS= read -r line || [[ -n \"\$line\" ]]; do
+        line=\$(printf \"%s\" \"\$line\" | tr -d \"\\r\")
+        if [[ \"\$line\" =~ ^(ALPACA_LIVE_API_KEY|ALPACA_LIVE_SECRET_KEY|POLYMARKET_PRIVATE_KEY|BINANCE_SECRET_KEY|COINBASE_PRIVATE_KEY|DERIBIT_CLIENT_SECRET|MT5_PASSWORD|SOVEREIGN_TRADE_PIN)=(.*)$ ]]; then
+          key=\${BASH_REMATCH[1]}
+          val=\$(printf \"%s\" \"\${BASH_REMATCH[2]}\" | tr -d \"\\\"\\047[:space:]\")
+          if [[ -n \"\$val\" ]]; then
+            echo \"refusing CT 114 promotion: forbidden live/wallet key \$key is set in \$ef\" >&2
+            exit 1
+          fi
+        fi
+      done < \"\$ef\"
+    done
+    shopt -u nullglob
+
+    ln -sfn \"\$env_src\" \"\$rel/.env\"
+    if [[ -d \"$CT114_STATE_DIR/.env.services\" ]]; then
+      rm -rf \"\$rel/.env.services\" && ln -sfn \"$CT114_STATE_DIR/.env.services\" \"\$rel/.env.services\"
+    fi
     rm -rf \"\$rel/storage\" && ln -sfn \"$CT114_STATE_DIR/storage\" \"\$rel/storage\"
     rm -rf \"\$rel/workspace\" && ln -sfn \"$CT114_STATE_DIR/workspace\" \"\$rel/workspace\"
+    if [[ -d \"$CT114_STATE_DIR/configs/strategies/automated\" ]]; then
+      mkdir -p \"\$rel/configs/strategies\" && rm -rf \"\$rel/configs/strategies/automated\" && ln -sfn \"$CT114_STATE_DIR/configs/strategies/automated\" \"\$rel/configs/strategies/automated\"
+    fi
 
     # What: Pre-build new release images before stopping the active stack.
     # Does: Compiles the Docker images in \$rel while previous services remain online.
@@ -271,7 +307,7 @@ EOF
       done
       docker exec sv-bot-alpaca-paper test -S /var/run/sovereign/feedd.sock
       bind=127.0.0.1
-      if bind_line=\$(grep -E \"^SOVEREIGN_WEB_BIND=\" \"$CT114_STATE_DIR/.env\" 2>/dev/null); then
+      if [[ -f \"\$env_src\" ]] && bind_line=\$(grep -E \"^SOVEREIGN_WEB_BIND=\" \"\$env_src\" 2>/dev/null); then
         bind=\${bind_line#*=}
       fi
       curl -sf \"http://\${bind}:8787/health\" >/dev/null
@@ -342,8 +378,12 @@ EOF
       COMPOSE_PROJECT_NAME=sv docker compose -f \"\$prev_dir/searxng/compose.yml\" up -d
     fi
     sleep 10
+    env_src=\"$CT114_ENV_FILE\"
+    if [[ ! -f \"\$env_src\" && -f \"$CT114_STATE_DIR/.env\" ]]; then
+      env_src=\"$CT114_STATE_DIR/.env\"
+    fi
     bind=127.0.0.1
-    if bind_line=\$(grep -E \"^SOVEREIGN_WEB_BIND=\" \"$CT114_STATE_DIR/.env\" 2>/dev/null); then
+    if [[ -f \"\$env_src\" ]] && bind_line=\$(grep -E \"^SOVEREIGN_WEB_BIND=\" \"\$env_src\" 2>/dev/null); then
       bind=\${bind_line#*=}
     fi
     curl -sf \"http://\${bind}:8787/health\" >/dev/null
