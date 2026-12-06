@@ -8,6 +8,7 @@ import type { Session } from './lib/supabase';
 import { supabase } from './lib/supabase';
 import { canUseMockSession, clearLocalSession, restoreVerifiedSession, verifySession } from './lib/session';
 import { TopBar } from './components/layout/TopBar';
+import { SafetyBanner } from './components/layout/SafetyBanner';
 import { Sidebar } from './components/layout/Sidebar';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { SplitWorkspace } from './components/layout/SplitWorkspace';
@@ -39,7 +40,7 @@ import {
   type TerminalLayoutState,
   type WorkspaceId,
 } from './lib/terminal_workspace';
-import { useExecutionMode } from './lib/use_runtime_safety';
+import { useExecutionMode, useFooterTelemetry } from './lib/use_runtime_safety';
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -59,6 +60,7 @@ export default function App() {
   );
 
   const executionMode = useExecutionMode();
+  const footerTelemetry = useFooterTelemetry();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -388,8 +390,20 @@ export default function App() {
         onSidebarToggle={() => setSidebarOpen((open) => !open)}
       />
 
+      <SafetyBanner
+        executionMode={executionMode}
+        killSwitch={footerTelemetry.killSwitch}
+        onJumpToSafety={() => handleTabChange(activeTab === 'bot' ? 'infra' : 'bot')}
+      />
+
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        <Sidebar
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          activeWorkspace={layout.workspace}
+          onWorkspaceChange={handleWorkspaceChange}
+          onOpenSettings={() => handleTabChange('settings')}
+        />
         {sidebarOpen && (
           <button
             type="button"
@@ -423,6 +437,7 @@ export default function App() {
         showSplit={showSplit}
         marketScope={activeMarketScope}
         onJumpToSafety={() => handleTabChange(activeTab === 'bot' ? 'infra' : 'bot')}
+        telemetry={footerTelemetry}
       />
 
       <CommandPalette

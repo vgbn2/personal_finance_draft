@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "dockview/dist/styles/dockview.css";
 
 @theme {
   --font-sans: ui-sans-serif, system-ui, sans-serif;
@@ -15,10 +16,17 @@
 
 @layer base {
   :root {
-    /* High-density Dark Cyber-Fintech surfaces */
+    /* High-density Dark Cyber-Fintech surfaces (4px grid base) */
     --bg-primary: #07090c;
     --bg-secondary: #0d1117;
     --bg-tertiary: #141a22;
+
+    /* 4px spacing scale */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-6: 24px;
 
     /* Crisp borders */
     --border-subtle: rgba(255, 255, 255, 0.08);
@@ -28,6 +36,19 @@
     --text-main: #f8fafc;
     --text-muted: #94a3b8;
     --text-faint: #8494aa;
+
+    /* Semantic market tokens (overridable by colour-blind-safe mode) */
+    --signal-bull: #26a69a;
+    --signal-bear: #ef5350;
+    --signal-warn: #f59e0b;
+  }
+
+  /* Colour-blind-safe Okabe-Ito-inspired semantic palette */
+  [data-palette="cb-safe"] {
+    --color-brand-green: #3b82f6;
+    --color-brand-red: #f97316;
+    --signal-bull: #3b82f6;
+    --signal-bear: #f97316;
   }
 
   body {
@@ -41,14 +62,59 @@
     font-variant-numeric: tabular-nums;
   }
 
+  *:focus-visible {
+    outline: 2px solid var(--color-brand-cyan);
+    outline-offset: 2px;
+  }
+
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-heading);
     letter-spacing: 0;
   }
 }
 
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sovereign Dark Dockview Theme */
+.dockview-theme-sovereign {
+  --dv-background-color: var(--bg-primary);
+  --dv-paneview-header-border-color: var(--border-subtle);
+  --dv-tabs-and-actions-container-background-color: var(--bg-secondary);
+  --dv-tabs-and-actions-container-height: 28px;
+  --dv-drag-over-background-color: rgba(6, 182, 212, 0.16);
+  --dv-drag-over-border-color: var(--color-brand-cyan);
+  --dv-tabs-container-scrollbar-color: var(--border-subtle);
+  --dv-tab-divider-color: var(--border-subtle);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--bg-tertiary);
+  --dv-activegroup-visiblepanel-tab-color: var(--text-main);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--bg-secondary);
+  --dv-activegroup-hiddenpanel-tab-color: var(--text-muted);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--bg-secondary);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--text-muted);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--bg-secondary);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--text-faint);
+  --dv-separator-border: var(--border-subtle);
+  --dv-group-view-background-color: var(--bg-primary);
+  --dv-floating-box-shadow: none;
+  --dv-sash-color: var(--border-subtle);
+  --dv-active-sash-color: var(--color-brand-cyan);
+}
+
+.dockview-theme-sovereign .dv-tab {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.dockview-theme-sovereign .dv-active-tab {
+  border-top: 2px solid var(--color-brand-cyan);
+}
+
 .dashboard-main { min-width: 0; }
-.dashboard-topbar { min-height: 72px; }
+.dashboard-topbar { min-height: 44px; }
 .dashboard-footer { min-height: 28px; }
 .terminal-pane { container-type: inline-size; }
 .overview-kpi-grid {
@@ -75,7 +141,7 @@
 @media (max-width: 1023px) {
   .dashboard-topbar {
     position: relative;
-    min-height: 76px;
+    min-height: 48px;
   }
   .dashboard-sidebar-toggle {
     display: inline-flex;
@@ -92,10 +158,10 @@
   .dashboard-sidebar {
     position: fixed;
     z-index: 1200;
-    top: 76px;
+    top: 48px;
     bottom: 28px;
     left: 0;
-    width: min(320px, calc(100vw - 32px));
+    width: min(300px, calc(100vw - 32px));
     height: auto;
     transform: translateX(-105%);
     transition: transform 180ms ease-out;
@@ -105,7 +171,7 @@
   .dashboard-sidebar-close {
     display: block;
     align-self: flex-end;
-    margin-bottom: 16px;
+    margin-bottom: 12px;
     color: var(--text-muted);
     font: 600 11px var(--font-mono);
     text-transform: uppercase;
@@ -114,7 +180,7 @@
     display: block;
     position: fixed;
     z-index: 1100;
-    inset: 76px 0 28px;
+    inset: 48px 0 28px;
     border: 0;
     background: rgba(15, 23, 42, 0.36);
   }
@@ -122,8 +188,8 @@
 
 @media (max-width: 639px) {
   .dashboard-tab {
-    height: 36px;
-    padding-inline: 10px;
+    height: 32px;
+    padding-inline: 8px;
     font-size: 11px;
   }
   .dashboard-actions { gap: 4px; }
@@ -137,9 +203,9 @@
 @layer components {
   /* The Pillar System */
   .sb-section {
-    margin-bottom: 24px;
+    margin-bottom: 16px;
     border-left: 3px solid var(--color-brand-cyan);
-    padding-left: 16px;
+    padding-left: 12px;
   }
   .sb-section.model { border-left-color: var(--color-brand-violet); }
   .sb-section.macro { border-left-color: var(--color-brand-amber); }
@@ -151,6 +217,7 @@
     font-size: 11px;
     width: 100%;
     border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
   }
   .data-ledger th {
     text-align: left;

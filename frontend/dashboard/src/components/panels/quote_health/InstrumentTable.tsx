@@ -1,4 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { flexRender } from '@tanstack/react-table';
+import {
+  getCoreRowModel,
+  getPaginationRowModel,
+  useLegacyTable,
+  type LegacyColumnDef,
+} from '@tanstack/react-table/legacy';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { formatMarketAge, formatMarketValue } from '../../../lib/market_monitor';
@@ -40,6 +47,9 @@ function updateTone(state: string) {
   return 'bg-[var(--bg-tertiary)] text-[var(--text-muted)] border border-[var(--border-subtle)]';
 }
 
+// What: Configured instruments ledger table backed by @tanstack/react-table with 25-row bounded pagination.
+// Does: Renders instrument rows with external sort callbacks, family/freshness filters, and Prev/Next pagination controls.
+// Why: Standardizes table rendering on TanStack Table while preserving all QuoteHealthPanel sort/filter/pagination contracts.
 export function InstrumentTable({
   visibleRows,
   totalRows,
@@ -54,20 +64,143 @@ export function InstrumentTable({
   sortDirection,
   onSort,
 }: InstrumentTableProps) {
-  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: PAGE_SIZE });
 
   /* Pagination reset on filter or sort mutation.
      Resets the active page back to 1 whenever search query, family, freshness, or sort order changes.
      Without it, filtering a large table down to fewer rows leaves operators stranded on an out-of-range page. */
   useEffect(() => {
-    setPage(1);
+    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
   }, [query, family, freshness, sortKey, sortDirection]);
 
-  const totalPages = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const startIndex = (currentPage - 1) * PAGE_SIZE;
+  const columns = useMemo<LegacyColumnDef<any, any>[]>(
+    () => [
+      {
+        id: 'symbol',
+        header: () => 'Instrument',
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <>
+              <div className="font-bold text-[var(--text-main)]">{item.symbol}</div>
+              <div
+                className="text-[9px] text-[var(--text-faint)] max-w-40 truncate font-mono"
+                title={item.display_name || item.symbol}
+              >
+                {item.display_name || item.market}
+              </div>
+            </>
+          );
+        },
+      },
+      {
+        id: 'value',
+        header: () => 'Last value',
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <>
+              <div className="font-semibold font-mono tabular-nums">{formatMarketValue(item)}</div>
+              {item.freshness_state === 'stale' && (
+                <div className="text-[9px] text-[var(--color-brand-amber)] font-mono">
+                  last known
+                </div>
+              )}
+            </>
+          );
+        },
+      },
+      {
+        id: 'family',
+        header: () => 'Family',
+        cell: ({ row }) => (
+          <span className="uppercase font-mono text-[10px] text-[var(--text-muted)]">
+            {row.original.family}
+          </span>
+        ),
+      },
+      {
+        id: 'provider',
+        header: () => 'Source',
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <>
+              <div className="max-w-36 truncate font-mono text-[10px]" title={item.provider}>
+                {item.provider}
+              </div>
+              <div className="text-[9px] text-[var(--text-faint)] font-mono">
+                {item.provider_state}
+              </div>
+            </>
+          );
+        },
+      },
+      {
+        id: 'observed_at',
+        header: () => 'Observed',
+        cell: ({ row }) => (
+          <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+            {row.original.observed_at ? new Date(row.original.observed_at).toLocaleString() : 'Never observed'}
+          </span>
+        ),
+      },
+      {
+        id: 'age_ms',
+        header: () => 'Age',
+        cell: ({ row }) => (
+          <span className="font-mono text-[10px] tabular-nums">
+            {formatMarketAge(row.original.age_ms)}
+          </span>
+        ),
+      },
+      {
+        id: 'freshness_state',
+        header: () => 'Freshness',
+        cell: ({ row }) => (
+          <span
+            className={cn(
+              'px-2 py-0.5 rounded text-[9px] font-bold uppercase font-mono tracking-wider',
+              freshnessTone(row.original.freshness_state),
+            )}
+          >
+            {row.original.freshness_state}
+          </span>
+        ),
+      },
+      {
+        id: 'update_state',
+        header: () => 'Update',
+        cell: ({ row }) => (
+          <span
+            className={cn(
+              'px-2 py-0.5 rounded text-[9px] font-bold uppercase font-mono tracking-wider',
+              updateTone(row.original.update_state),
+            )}
+          >
+            {row.original.update_state}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const table = useLegacyTable({
+    data: visibleRows,
+    columns,
+    getRowId: (row, idx) => String(row.instrument_id ?? idx),
+    state: { pagination },
+    onPaginationChange: setPagination,
+    getCoreRowModel: getCoreRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+  });
+
+  const totalPages = Math.max(1, table.getPageCount());
+  const currentPage = Math.min(pagination.pageIndex + 1, totalPages);
+  const startIndex = visibleRows.length === 0 ? 0 : pagination.pageIndex * PAGE_SIZE;
   const endIndex = Math.min(startIndex + PAGE_SIZE, visibleRows.length);
-  const pagedRows = visibleRows.slice(startIndex, endIndex);
+  const pagedRows = table.getRowModel().rows;
 
   return (
     <section className="shrink-0 bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl shadow-sm overflow-hidden min-w-0">
@@ -76,7 +209,7 @@ export function InstrumentTable({
           <h3 className="font-heading text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">
             Configured instruments
           </h3>
-          <p className="font-mono text-[9px] text-[var(--text-faint)]">
+          <p className="font-mono text-[9px] text-[var(--text-faint)] tabular-nums">
             {visibleRows.length === 0
               ? `0 of ${totalRows} verified rows shown`
               : `${startIndex + 1}-${endIndex} of ${visibleRows.length} (${totalRows} total verified rows)`}
@@ -123,31 +256,24 @@ export function InstrumentTable({
       </div>
 
       <div className="overflow-x-auto overflow-y-auto max-h-[420px] min-w-0">
-        <table className="data-ledger min-w-[980px] w-full">
+        <table className="data-ledger min-w-[980px] w-full tabular-nums">
           <thead className="bg-[var(--bg-tertiary)] sticky top-0 z-10">
-            <tr>
-              {[
-                ['symbol', 'Instrument'],
-                ['value', 'Last value'],
-                ['family', 'Family'],
-                ['provider', 'Source'],
-                ['observed_at', 'Observed'],
-                ['age_ms', 'Age'],
-                ['freshness_state', 'Freshness'],
-                ['update_state', 'Update'],
-              ].map(([key, label]) => (
-                <th key={key}>
-                  <button
-                    type="button"
-                    onClick={() => onSort(key)}
-                    className="inline-flex items-center min-h-[28px] py-1 px-1.5 uppercase hover:text-[var(--text-main)] transition-colors font-mono font-semibold cursor-pointer"
-                  >
-                    {label}
-                    {sortKey === key ? (sortDirection === 'asc' ? ' ↑' : ' ↓') : ''}
-                  </button>
-                </th>
-              ))}
-            </tr>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <tr key={headerGroup.id}>
+                {headerGroup.headers.map((header) => (
+                  <th key={header.id}>
+                    <button
+                      type="button"
+                      onClick={() => onSort(header.id)}
+                      className="inline-flex items-center min-h-[28px] py-1 px-1.5 uppercase hover:text-[var(--text-main)] transition-colors font-mono font-semibold cursor-pointer"
+                    >
+                      {flexRender(header.column.columnDef.header, header.getContext())}
+                      {sortKey === header.id ? (sortDirection === 'asc' ? ' ↑' : ' ↓') : ''}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            ))}
           </thead>
           <tbody>
             {pagedRows.length === 0 ? (
@@ -162,63 +288,16 @@ export function InstrumentTable({
                 </td>
               </tr>
             ) : (
-              pagedRows.map((row: any) => (
+              pagedRows.map((row) => (
                 <tr
-                  key={row.instrument_id}
+                  key={row.id}
                   className="hover:bg-[var(--bg-primary)] border-b border-[var(--border-subtle)] last:border-0 transition-colors"
                 >
-                  <td>
-                    <div className="font-bold text-[var(--text-main)]">{row.symbol}</div>
-                    <div
-                      className="text-[9px] text-[var(--text-faint)] max-w-40 truncate font-mono"
-                      title={row.display_name || row.symbol}
-                    >
-                      {row.display_name || row.market}
-                    </div>
-                  </td>
-                  <td>
-                    <div className="font-semibold font-mono">{formatMarketValue(row)}</div>
-                    {row.freshness_state === 'stale' && (
-                      <div className="text-[9px] text-[var(--color-brand-amber)] font-mono">
-                        last known
-                      </div>
-                    )}
-                  </td>
-                  <td className="uppercase font-mono text-[10px] text-[var(--text-muted)]">
-                    {row.family}
-                  </td>
-                  <td>
-                    <div className="max-w-36 truncate font-mono text-[10px]" title={row.provider}>
-                      {row.provider}
-                    </div>
-                    <div className="text-[9px] text-[var(--text-faint)] font-mono">
-                      {row.provider_state}
-                    </div>
-                  </td>
-                  <td className="font-mono text-[10px] text-[var(--text-muted)]">
-                    {row.observed_at ? new Date(row.observed_at).toLocaleString() : 'Never observed'}
-                  </td>
-                  <td className="font-mono text-[10px]">{formatMarketAge(row.age_ms)}</td>
-                  <td>
-                    <span
-                      className={cn(
-                        'px-2 py-0.5 rounded text-[9px] font-bold uppercase font-mono tracking-wider',
-                        freshnessTone(row.freshness_state),
-                      )}
-                    >
-                      {row.freshness_state}
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      className={cn(
-                        'px-2 py-0.5 rounded text-[9px] font-bold uppercase font-mono tracking-wider',
-                        updateTone(row.update_state),
-                      )}
-                    >
-                      {row.update_state}
-                    </span>
-                  </td>
+                  {row.getVisibleCells().map((cell) => (
+                    <td key={cell.id}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
                 </tr>
               ))
             )}
@@ -229,7 +308,7 @@ export function InstrumentTable({
       {visibleRows.length > 0 && (
         <div
           data-instrument-pagination
-          className="px-3 sm:px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-primary)] flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[var(--text-muted)]"
+          className="px-3 sm:px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-primary)] flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[var(--text-muted)] tabular-nums"
         >
           <span>
             {startIndex + 1}-{endIndex} of {visibleRows.length}
@@ -238,8 +317,8 @@ export function InstrumentTable({
             <button
               type="button"
               aria-label="Previous page"
-              disabled={currentPage <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={!table.getCanPreviousPage()}
+              onClick={() => table.previousPage()}
               className="inline-flex items-center gap-1 min-h-[28px] px-2.5 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-main)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -251,8 +330,8 @@ export function InstrumentTable({
             <button
               type="button"
               aria-label="Next page"
-              disabled={currentPage >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={!table.getCanNextPage()}
+              onClick={() => table.nextPage()}
               className="inline-flex items-center gap-1 min-h-[28px] px-2.5 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-main)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               Next

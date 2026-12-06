@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { API_ENDPOINTS, getAuthHeaders } from '../../lib/api';
 import { BotState, BotPosition, BotCycleResult } from '../../types';
 import { cn } from '../../lib/utils';
+import { DataGrid, type DataGridColumn } from '../common/DataGrid';
 
 function formatAge(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
@@ -38,6 +39,126 @@ export function BotPanel() {
   const [error, setError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{ type: 'cycle' | 'sell'; target?: BotPosition } | null>(null);
   const [tradePin, setTradePin] = useState('');
+
+  const positionColumns = useMemo<DataGridColumn<BotPosition>[]>(
+    () => [
+      {
+        accessorKey: 'slug',
+        header: 'Market',
+        cell: ({ row }) => (
+          <span className="max-w-[200px] block truncate text-[var(--text-main)] font-medium" title={row.original.slug}>
+            {row.original.slug}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'side',
+        header: 'Side',
+        cell: ({ row }) => (
+          <span
+            className={cn(
+              'px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider',
+              row.original.side === 'YES'
+                ? 'bg-[var(--color-brand-green)]/10 text-[var(--color-brand-green)]'
+                : 'bg-[var(--color-brand-red)]/10 text-[var(--color-brand-red)]',
+            )}
+          >
+            {row.original.side}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'fillPrice',
+        header: 'Entry',
+        cell: ({ row }) => <span className="text-[var(--text-muted)] font-mono tabular-nums">{row.original.fillPrice.toFixed(3)}</span>,
+      },
+      {
+        accessorKey: 'targetPrice',
+        header: 'Target',
+        cell: ({ row }) => <span className="text-[var(--color-brand-cyan)] font-mono tabular-nums">{row.original.targetPrice.toFixed(3)}</span>,
+      },
+      {
+        accessorKey: 'stopPrice',
+        header: 'Stop',
+        cell: ({ row }) => <span className="text-[var(--color-brand-red)] font-mono tabular-nums">{row.original.stopPrice.toFixed(3)}</span>,
+      },
+      {
+        accessorKey: 'aiProbabilityAtEntry',
+        header: 'AI Prob',
+        cell: ({ row }) => <span className="font-mono tabular-nums">{(row.original.aiProbabilityAtEntry * 100).toFixed(0)}%</span>,
+      },
+      {
+        accessorKey: 'entryTimestamp',
+        header: 'Age',
+        cell: ({ row }) => <span className="text-[var(--text-muted)] font-mono tabular-nums">{formatAge(row.original.entryTimestamp)}</span>,
+      },
+      {
+        id: 'action',
+        enableSorting: false,
+        header: 'Action',
+        cell: ({ row }) => (
+          <button
+            type="button"
+            onClick={() => setConfirmAction({ type: 'sell', target: row.original })}
+            disabled={sellingId === row.original.positionId}
+            className="px-2.5 py-1 rounded border border-[var(--color-brand-red)]/40 text-[var(--color-brand-red)] hover:bg-[var(--color-brand-red)]/20 transition-colors disabled:opacity-40 font-mono text-[10px] cursor-pointer"
+          >
+            {sellingId === row.original.positionId ? '...' : 'Sell'}
+          </button>
+        ),
+      },
+    ],
+    [sellingId],
+  );
+
+  const cycleColumns = useMemo<DataGridColumn<BotCycleResult>[]>(
+    () => [
+      {
+        accessorKey: 'startedAt',
+        header: 'Timestamp',
+        cell: ({ row }) => (
+          <span className="text-[var(--text-muted)] font-mono tabular-nums">
+            {new Date(row.original.startedAt).toLocaleTimeString()}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'sellsExecuted',
+        header: 'Sells',
+        cell: ({ row }) => <span className="text-[var(--color-brand-green)] font-mono tabular-nums">{row.original.sellsExecuted}</span>,
+      },
+      {
+        accessorKey: 'buysFilled',
+        header: 'Buys',
+        cell: ({ row }) => <span className="text-[var(--color-brand-cyan)] font-mono tabular-nums">{row.original.buysFilled}</span>,
+      },
+      {
+        id: 'errors',
+        accessorFn: (row) => row.errors.length,
+        header: 'Errors',
+        cell: ({ row }) => (
+          <span className={cn('font-mono tabular-nums', row.original.errors.length > 0 ? 'text-[var(--color-brand-red)]' : 'text-[var(--text-muted)]')}>
+            {row.original.errors.length}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'dryRun',
+        header: 'Mode',
+        cell: ({ row }) => (
+          <span
+            className={cn(
+              'px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase',
+              row.original.dryRun ? 'bg-slate-800 text-slate-400' : 'bg-[var(--color-brand-amber)]/10 text-[var(--color-brand-amber)]',
+            )}
+          >
+            {row.original.dryRun ? 'dry' : 'live'}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
 
   const hydrate = async () => {
     try {
@@ -204,46 +325,14 @@ export function BotPanel() {
         {!state?.positions.length ? (
           <div className="px-4 py-8 text-center text-[var(--text-muted)] font-mono text-xs">No active positions in current engine cycle</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs font-mono">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] bg-[var(--bg-primary)]">
-                  {['Market', 'Side', 'Entry', 'Target', 'Stop', 'AI Prob', 'Age', 'Action'].map(h => (
-                    <th key={h} className="px-4 py-2.5 text-left font-semibold uppercase text-[10px] tracking-wider">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
-                {state?.positions.map((pos) => (
-                  <tr key={pos.positionId} className="hover:bg-[var(--bg-tertiary)] transition-colors">
-                    <td className="px-4 py-2.5 max-w-[200px] truncate text-[var(--text-main)] font-medium" title={pos.slug}>{pos.slug}</td>
-                    <td className="px-4 py-2.5">
-                      <span className={cn(
-                        'px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider',
-                        pos.side === 'YES' ? 'bg-[var(--color-brand-green)]/10 text-[var(--color-brand-green)]' : 'bg-[var(--color-brand-red)]/10 text-[var(--color-brand-red)]'
-                      )}>
-                        {pos.side}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 text-[var(--text-muted)] font-mono">{pos.fillPrice.toFixed(3)}</td>
-                    <td className="px-4 py-2.5 text-[var(--color-brand-cyan)] font-mono">{pos.targetPrice.toFixed(3)}</td>
-                    <td className="px-4 py-2.5 text-[var(--color-brand-red)] font-mono">{pos.stopPrice.toFixed(3)}</td>
-                    <td className="px-4 py-2.5 font-mono">{(pos.aiProbabilityAtEntry * 100).toFixed(0)}%</td>
-                    <td className="px-4 py-2.5 text-[var(--text-muted)] font-mono">{formatAge(pos.entryTimestamp)}</td>
-                    <td className="px-4 py-2.5">
-                      <button
-                        onClick={() => setConfirmAction({ type: 'sell', target: pos })}
-                        disabled={sellingId === pos.positionId}
-                        className="px-2.5 py-1 rounded border border-[var(--color-brand-red)]/40 text-[var(--color-brand-red)] hover:bg-[var(--color-brand-red)]/20 transition-colors disabled:opacity-40 font-mono text-[10px] cursor-pointer"
-                      >
-                        {sellingId === pos.positionId ? '...' : 'Sell'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataGrid
+            data={state.positions}
+            columns={positionColumns}
+            pageSize={25}
+            getRowId={(row) => row.positionId}
+            showPagination={state.positions.length > 25}
+            emptyMessage="No active positions in current engine cycle"
+          />
         )}
       </div>
 
@@ -253,35 +342,14 @@ export function BotPanel() {
           <div className="px-4 py-3 border-b border-[var(--border-subtle)] text-xs font-mono text-[var(--text-muted)] uppercase tracking-widest">
             Cycle Execution Audit (Last 10 Pass Logs)
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs font-mono">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] bg-[var(--bg-primary)]">
-                  {['Timestamp', 'Sells', 'Buys', 'Errors', 'Mode'].map(h => (
-                    <th key={h} className="px-4 py-2.5 text-left font-semibold uppercase text-[10px] tracking-wider">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
-                {state?.cycleHistory.slice(0, 10).map((c) => (
-                  <tr key={c.cycleId} className="hover:bg-[var(--bg-tertiary)] transition-colors">
-                    <td className="px-4 py-2 text-[var(--text-muted)] font-mono">{new Date(c.startedAt).toLocaleTimeString()}</td>
-                    <td className="px-4 py-2 text-[var(--color-brand-green)] font-mono">{c.sellsExecuted}</td>
-                    <td className="px-4 py-2 text-[var(--color-brand-cyan)] font-mono">{c.buysFilled}</td>
-                    <td className={cn('px-4 py-2 font-mono', c.errors.length > 0 ? 'text-[var(--color-brand-red)]' : 'text-[var(--text-muted)]')}>{c.errors.length}</td>
-                    <td className="px-4 py-2">
-                      <span className={cn(
-                        'px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase',
-                        c.dryRun ? 'bg-slate-800 text-slate-400' : 'bg-[var(--color-brand-amber)]/10 text-[var(--color-brand-amber)]'
-                      )}>
-                        {c.dryRun ? 'dry' : 'live'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataGrid
+            data={state?.cycleHistory.slice(0, 10) ?? []}
+            columns={cycleColumns}
+            pageSize={10}
+            getRowId={(row) => row.cycleId}
+            showPagination={false}
+            emptyMessage="No cycle executions recorded yet."
+          />
         </div>
       )}
 

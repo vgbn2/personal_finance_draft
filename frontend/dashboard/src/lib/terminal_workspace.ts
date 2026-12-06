@@ -52,7 +52,9 @@ export interface TerminalCommand {
   action: TerminalCommandAction;
 }
 
-export const TERMINAL_LAYOUT_STORAGE_KEY = 'sovereign_terminal_layout_v1';
+export const TERMINAL_LAYOUT_STORAGE_KEY = 'sovereign_terminal_layout_v2';
+export const LEGACY_TERMINAL_LAYOUT_STORAGE_KEY = 'sovereign_terminal_layout_v1';
+export const DOCKVIEW_LAYOUT_STORAGE_KEY = 'sovereign_dockview_layout_v2';
 export const MIN_SPLIT_RATIO = 0.35;
 export const MAX_SPLIT_RATIO = 0.75;
 
@@ -368,9 +370,9 @@ export function filterTerminalCommands(query: string): TerminalCommand[] {
   });
 }
 
-// Persistent terminal layout loader with schema validation, per-workspace dock map, and ratio clamping.
-// Reads `sovereign_terminal_layout_v1` from `localStorage` and falls back to `DEFAULT_TERMINAL_LAYOUT` when missing, malformed, or blocked.
-// Without strict bounds validation, corrupted storage values could collapse split panes to 0px or mount unknown tab IDs.
+// What: Persistent terminal layout loader with v1->v2 migration, schema validation, and ratio clamping.
+// Does: Reads `sovereign_terminal_layout_v2` (migrating `sovereign_terminal_layout_v1` if present) and falls back to `DEFAULT_TERMINAL_LAYOUT` when invalid.
+// Why: Preserves existing operator workspace preferences across the v1-to-v2 upgrade while preventing corrupted storage values from breaking pane sizes.
 export function loadTerminalLayout(): TerminalLayoutState {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
@@ -379,7 +381,14 @@ export function loadTerminalLayout(): TerminalLayoutState {
         secondaryByWorkspace: { ...DEFAULT_SECONDARY_BY_WORKSPACE },
       };
     }
-    const raw = window.localStorage.getItem(TERMINAL_LAYOUT_STORAGE_KEY);
+    let raw = window.localStorage.getItem(TERMINAL_LAYOUT_STORAGE_KEY);
+    if (!raw) {
+      const legacyRaw = window.localStorage.getItem(LEGACY_TERMINAL_LAYOUT_STORAGE_KEY);
+      if (legacyRaw) {
+        raw = legacyRaw;
+        window.localStorage.setItem(TERMINAL_LAYOUT_STORAGE_KEY, legacyRaw);
+      }
+    }
     if (!raw) {
       return {
         ...DEFAULT_TERMINAL_LAYOUT,
@@ -456,6 +465,8 @@ export function resetTerminalLayout(): TerminalLayoutState {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem(TERMINAL_LAYOUT_STORAGE_KEY);
+      window.localStorage.removeItem(LEGACY_TERMINAL_LAYOUT_STORAGE_KEY);
+      window.localStorage.removeItem(DOCKVIEW_LAYOUT_STORAGE_KEY);
     }
   } catch {
     // Ignore storage restriction errors.

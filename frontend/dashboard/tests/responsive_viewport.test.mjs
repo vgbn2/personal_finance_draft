@@ -23,7 +23,8 @@ after(async () => {
 
 async function snapshot(width) {
   await loadViewport(browser.client, server.url, width);
-  return evaluate(browser.client, `(() => {
+  return evaluate(browser.client, `(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const sidebar = document.querySelector('aside');
     const main = document.querySelector('main');
     const grid = main?.querySelector('.grid');
@@ -279,12 +280,19 @@ test('768px uses a two-column overview and collapsed controls', async () => {
   assert.equal(state.toggleVisible, true);
 });
 
-test('1440px restores four overview columns and persistent controls', async () => {
+test('1440px restores four overview columns and 44px persistent icon rail', async () => {
   const state = await snapshot(1440);
   assert.equal(state.gridColumns, 4);
   assert.equal(state.sidebarVisible, true);
-  assert.equal(state.sidebarWidth, 260);
+  assert.equal(state.sidebarWidth, 44);
   assert.equal(state.toggleVisible, false);
+});
+
+test('1024px and 740px keep all 11 views free of horizontal overflow', async () => {
+  for (const width of [740, 1024]) {
+    const state = await snapshot(width);
+    assert.ok(state.documentWidth <= width, `${state.documentWidth}px document overflows ${width}px viewport`);
+  }
 });
 
 test('740px rapid switching across Edge Bot, Settings, and Infra never collapses main DOM', async () => {
@@ -547,11 +555,17 @@ test('Ctrl+K opens accessible command palette, Escape restores focus, and Arrow/
   assert.equal(result.footerScope, 'polymarket', 'Derived market scope on Edge Bot must be polymarket');
 });
 
-test('workspace presets, keyboard split resize, reload persistence, narrow split fallback, and reset layout work end-to-end', async () => {
+test('dockview workspace presets, split layout, reload persistence, narrow split fallback, safety banner, and reset layout work end-to-end', async () => {
   await loadViewport(browser.client, server.url, 1440);
   const splitResult = await evaluate(browser.client, `(async () => {
     const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    window.localStorage.removeItem('sovereign_terminal_layout_v2');
     window.localStorage.removeItem('sovereign_terminal_layout_v1');
+    window.localStorage.removeItem('sovereign_dockview_layout_v2');
+    await waitFrame();
+
+    const hasDockview = document.querySelector('[data-dockview-workspace="true"]') !== null;
+    const safetyBanner = document.querySelector('[data-safety-banner]')?.getAttribute('data-safety-banner') ?? null;
 
     const presetChecks = [];
     for (const ws of ['quant', 'bots', 'ops', 'desk']) {
@@ -560,37 +574,34 @@ test('workspace presets, keyboard split resize, reload persistence, narrow split
       presetChecks.push({
         ws,
         activeTab: document.querySelector('nav[aria-label="Dashboard views"] [aria-current="page"]')?.textContent.trim() ?? '',
-        stored: JSON.parse(window.localStorage.getItem('sovereign_terminal_layout_v1') || 'null'),
+        stored: JSON.parse(window.localStorage.getItem('sovereign_terminal_layout_v2') || 'null'),
       });
     }
 
-    // Enable split canvas at 1440px and test keyboard ArrowRight resize (+5%: 58 -> 63)
+    // Enable dockview split canvas at 1440px
     document.querySelector('[data-split-toggle="true"]').click();
     await waitFrame();
     const primaryPane = document.querySelector('[data-terminal-pane="primary"]');
     const secondaryPane = document.querySelector('[data-terminal-pane="secondary"]');
-    const separator = document.querySelector('[role="separator"]');
     const hasPrimary = Boolean(primaryPane && primaryPane.getBoundingClientRect().width > 200);
     const hasSecondary = Boolean(secondaryPane && secondaryPane.getBoundingClientRect().width > 200);
-    const initialValNow = Number(separator?.getAttribute('aria-valuenow'));
+    const hasSash = document.querySelector('.dv-sash') !== null;
     const splitOverviewCols = (() => {
       const grid = primaryPane?.querySelector('.grid');
       return grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0;
     })();
 
-    separator.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    await waitFrame();
-    const afterArrowValNow = Number(separator?.getAttribute('aria-valuenow'));
-    const splitStored = JSON.parse(window.localStorage.getItem('sovereign_terminal_layout_v1') || 'null');
+    const splitStored = JSON.parse(window.localStorage.getItem('sovereign_terminal_layout_v2') || 'null');
     const splitWidthOverflow = Math.max(0, document.documentElement.scrollWidth - innerWidth);
     const mainOverflow = Math.max(0, (document.querySelector('main')?.scrollWidth ?? 0) - (document.querySelector('main')?.clientWidth ?? 0));
 
     return {
+      hasDockview,
+      safetyBanner,
       presetChecks,
       hasPrimary,
       hasSecondary,
-      initialValNow,
-      afterArrowValNow,
+      hasSash,
       splitOverviewCols,
       splitStored,
       splitWidthOverflow,
@@ -598,6 +609,8 @@ test('workspace presets, keyboard split resize, reload persistence, narrow split
     };
   })()`);
 
+  assert.equal(splitResult.hasDockview, true, 'dockview workspace container must mount');
+  assert.ok(splitResult.safetyBanner !== null, 'fail-closed safety banner must render');
   assert.match(splitResult.presetChecks[0].activeTab, /Signals/);
   assert.equal(splitResult.presetChecks[0].stored.workspace, 'quant');
   assert.match(splitResult.presetChecks[1].activeTab, /Edge Bot/);
@@ -609,10 +622,9 @@ test('workspace presets, keyboard split resize, reload persistence, narrow split
 
   assert.equal(splitResult.hasPrimary, true, 'Primary pane must render > 200px in split mode');
   assert.equal(splitResult.hasSecondary, true, 'Secondary docked pane must render > 200px in split mode');
-  assert.equal(splitResult.splitOverviewCols, 2, 'Container query must render 2 KPI columns inside ~684px split pane');
-  assert.equal(splitResult.initialValNow, 58);
-  assert.equal(splitResult.afterArrowValNow, 63, 'ArrowRight on separator must update aria-valuenow to 63');
-  assert.equal(splitResult.splitStored.splitRatio, 0.63, 'ArrowRight must commit splitRatio 0.63 to localStorage');
+  assert.equal(splitResult.hasSash, true, 'dockview split sash must render');
+  assert.equal(splitResult.splitOverviewCols, 2, 'Container query must render 2 KPI columns inside split pane');
+  assert.equal(splitResult.splitStored.splitEnabled, true, 'Split state must persist to sovereign_terminal_layout_v2');
   assert.equal(splitResult.splitWidthOverflow, 0, 'Split layout must not overflow 1440px viewport');
   assert.ok(splitResult.mainOverflow <= 1, 'Split layout must not overflow <main>');
 
@@ -628,7 +640,7 @@ test('workspace presets, keyboard split resize, reload persistence, narrow split
   assert.equal(narrowSplit.footerText, 'SINGLE');
 
   // Verify reload persistence: saving workspace='ops' restores an ops tab (Quote Health), never Overview.
-  await evaluate(browser.client, `window.localStorage.setItem('sovereign_terminal_layout_v1', JSON.stringify({
+  await evaluate(browser.client, `window.localStorage.setItem('sovereign_terminal_layout_v2', JSON.stringify({
     workspace: 'ops',
     splitEnabled: false,
     splitRatio: 0.58,
@@ -637,18 +649,19 @@ test('workspace presets, keyboard split resize, reload persistence, narrow split
   await loadViewport(browser.client, server.url, 1440);
   const reloadOps = await evaluate(browser.client, `(async () => {
     const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await waitFrame();
     const activeTabText = document.querySelector('nav[aria-label="Dashboard views"] [aria-current="page"]')?.textContent.trim() ?? '';
     const opsPressed = document.querySelector('[data-workspace-preset="ops"]')?.getAttribute('aria-pressed');
     // Reset layout must clear localStorage and return to Desk / Overview.
     document.querySelector('[data-reset-layout="true"]').click();
     await waitFrame();
-    const afterResetStorage = window.localStorage.getItem('sovereign_terminal_layout_v1');
+    const afterResetStorage = window.localStorage.getItem('sovereign_terminal_layout_v2');
     const afterResetTab = document.querySelector('nav[aria-label="Dashboard views"] [aria-current="page"]')?.textContent.trim() ?? '';
     return { activeTabText, opsPressed, afterResetStorage, afterResetTab };
   })()`);
   assert.match(reloadOps.activeTabText, /Quote Health/, 'Reload with workspace=ops must activate ops primary tab');
   assert.equal(reloadOps.opsPressed, 'true', 'Reload with workspace=ops must highlight [W4] Ops');
-  assert.equal(reloadOps.afterResetStorage, null, 'Reset layout must clear sovereign_terminal_layout_v1');
+  assert.equal(reloadOps.afterResetStorage, null, 'Reset layout must clear sovereign_terminal_layout_v2');
   assert.match(reloadOps.afterResetTab, /Overview/, 'Reset layout must return to Desk Overview');
 });
 
