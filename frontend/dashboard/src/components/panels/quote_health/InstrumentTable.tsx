@@ -223,14 +223,14 @@ export function InstrumentTable({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Symbol, name, provider"
-              className="w-full sm:w-52 pl-8 pr-2.5 py-1.5 rounded-md bg-[var(--bg-secondary)] border border-[var(--border-subtle)] text-[var(--text-main)] font-mono text-[10px] focus:outline-none focus:border-[var(--color-brand-cyan)] transition-colors"
+              className="w-full sm:w-52 pl-8 pr-2.5 py-1.5 rounded-md bg-[var(--bg-secondary)] border border-[var(--border-subtle)] text-[var(--text-main)] font-mono text-[10px] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)] focus:border-[var(--color-brand-cyan)] transition-colors"
             />
           </label>
           <select
             aria-label="Filter by family"
             value={family}
             onChange={(e) => setFamily(e.target.value)}
-            className="py-1.5 px-2.5 rounded-md bg-[var(--bg-secondary)] border border-[var(--border-subtle)] text-[var(--text-main)] font-mono text-[10px] focus:outline-none focus:border-[var(--color-brand-cyan)] transition-colors cursor-pointer"
+            className="py-1.5 px-2.5 rounded-md bg-[var(--bg-secondary)] border border-[var(--border-subtle)] text-[var(--text-main)] font-mono text-[10px] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)] focus:border-[var(--color-brand-cyan)] transition-colors cursor-pointer"
           >
             <option value="all">All families</option>
             {families.map((value: string) => (
@@ -243,7 +243,7 @@ export function InstrumentTable({
             aria-label="Filter by freshness"
             value={freshness}
             onChange={(e) => setFreshness(e.target.value)}
-            className="py-1.5 px-2.5 rounded-md bg-[var(--bg-secondary)] border border-[var(--border-subtle)] text-[var(--text-main)] font-mono text-[10px] focus:outline-none focus:border-[var(--color-brand-cyan)] transition-colors cursor-pointer"
+            className="py-1.5 px-2.5 rounded-md bg-[var(--bg-secondary)] border border-[var(--border-subtle)] text-[var(--text-main)] font-mono text-[10px] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)] focus:border-[var(--color-brand-cyan)] transition-colors cursor-pointer"
           >
             <option value="all">All freshness</option>
             {['fresh', 'delayed', 'stale', 'missing', 'invalid'].map((value) => (

@@ -389,15 +389,16 @@ export function BotPanel() {
             </p>
             {(cfg?.liveTrading || confirmAction.type === 'sell') && (
               <div className="space-y-1">
-                <label className="text-[10px] font-mono text-[var(--color-brand-red)] uppercase font-semibold">
+                <label htmlFor="bot-trade-pin" className="text-[10px] font-mono text-[var(--color-brand-red)] uppercase font-semibold">
                   {cfg?.liveTrading ? 'Trade PIN Required for Live Execution' : 'Trade PIN Required for Force Liquidation'}
                 </label>
                 <input
+                  id="bot-trade-pin"
                   type="password"
                   value={tradePin}
                   onChange={(e) => setTradePin(e.target.value)}
                   placeholder="Enter Trade PIN"
-                  className="w-full bg-[var(--bg-primary)] border border-slate-700 rounded px-3 py-2 text-xs font-mono text-[var(--text-main)] focus:outline-none focus:border-[var(--color-brand-red)]"
+                  className="w-full bg-[var(--bg-primary)] border border-slate-700 rounded px-3 py-2 text-xs font-mono text-[var(--text-main)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-red)] focus:border-[var(--color-brand-red)]"
                 />
               </div>
             )}

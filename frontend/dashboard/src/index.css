@@ -233,9 +233,11 @@
     color: var(--text-main);
   }
 
-  /* Custom UI Components */
+  /* What: Primary CTA button styling using dark foreground on cyan background.
+     Does: Pairs --bg-primary (#07090c) text with --color-brand-cyan (#06b6d4) and cyan-400 hover.
+     Why: White text on #06b6d4 yields 2.43:1 (< 4.5:1 WCAG AA), whereas #07090c yields 8.21:1. */
   .btn-primary {
-    @apply bg-[var(--color-brand-cyan)] text-white font-medium px-4 py-2 rounded-md text-sm transition-colors hover:bg-indigo-500 flex items-center gap-2 cursor-pointer;
+    @apply bg-[var(--color-brand-cyan)] text-[var(--bg-primary)] font-semibold px-4 py-2 rounded-md text-sm transition-colors hover:bg-cyan-400 flex items-center gap-2 cursor-pointer;
   }
 
   .btn-ghost {

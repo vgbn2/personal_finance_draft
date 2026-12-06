@@ -213,23 +213,26 @@ export function SigmaBandPanel() {
             <div className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
           )}
           <select
+            aria-label="Symbol"
             value={symbol}
             onChange={e => setSymbol(e.target.value)}
-            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus:outline-none focus:border-cyan-500"
+            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)] focus:border-[var(--color-brand-cyan)]"
           >
             {SYMBOLS.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
           <select
+            aria-label="Timeframe"
             value={timeframe}
             onChange={e => setTimeframe(e.target.value)}
-            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus:outline-none focus:border-cyan-500"
+            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)] focus:border-[var(--color-brand-cyan)]"
           >
             {TIMEFRAMES.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
           <select
+            aria-label="Bollinger band period"
             value={period}
             onChange={e => setPeriod(Number(e.target.value))}
-            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus:outline-none focus:border-cyan-500"
+            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)] focus:border-[var(--color-brand-cyan)]"
           >
             {[10, 14, 20, 50].map(p => <option key={p} value={p}>BB{p}</option>)}
           </select>

@@ -145,7 +145,7 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
             }}
             placeholder="Jump to view, market, or sv command…"
             aria-label="Search terminal commands"
-            className="flex-1 min-w-0 bg-transparent text-xs font-mono text-[var(--text-main)] placeholder:text-[var(--text-faint)] focus:outline-none min-h-[28px]"
+            className="flex-1 min-w-0 bg-transparent text-xs font-mono text-[var(--text-main)] placeholder:text-[var(--text-faint)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)] focus-visible:-outline-offset-2 min-h-[28px]"
           />
           <button
             type="button"

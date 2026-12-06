@@ -199,6 +199,7 @@ export function InfraPanel({ onNavigateToBot }: InfraPanelProps = {}) {
         <div className="flex-1 flex flex-col gap-3 overflow-hidden">
           <div className="flex gap-2 items-center">
             <select
+              aria-label="Select container for logs"
               className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded text-xs font-mono text-[var(--text-main)] px-2 py-1"
               value={selectedContainer}
               onChange={(e) => { setSelectedContainer(e.target.value); fetchLogs(e.target.value); }}
