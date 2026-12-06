@@ -20,7 +20,7 @@ const OHLCV_FAMILIES = new Set(['equities', 'indices', 'commodities', 'crypto', 
 const TS_MAGIC = 'SOVT';
 const TS_RECORD_BYTES = 6 * 8; // 6 float64 fields
 const TS_HEADER_BYTES = 8;     // 4 magic + 4 count
-const TS_LATEST_READ_RETRIES = 3;
+const TS_LATEST_READ_RETRIES = 6;
 const TS_META_MAX_BYTES = 1024 * 1024;
 
 export interface TsIndexMeta {
@@ -390,18 +390,23 @@ function mergeWriteBinUnlocked(
   const { bin, meta: metaPath } = tsIndexPath(tsDir, meta.symbol, meta.timeframe);
 
   requireTsWriteLock(lockHandle);
-  const tail = classifyTailOverlap(bin, metaPath, incDedup);
-  if (tail?.kind === 'duplicate') return;
-  if (tail?.kind === 'append' && tryAppendBin(bin, metaPath, meta, tail.records)) return;
-
+  // What: Case-insensitive provider priority resolution shared across append and merge paths.
+  // Does: Reads existing canonical metadata before tryAppendBin and preserves the higher-priority provider in effectiveMeta.
+  // Why: Prevents lower-priority writers (e.g. yahoo) from overwriting higher-priority canonical attribution (e.g. binance) on append or tie.
   let existProvider = '';
   if (fs.existsSync(metaPath)) {
-    try { existProvider = (JSON.parse(fs.readFileSync(metaPath, 'utf8')).provider) || ''; } catch (_) { /* keep '' */ }
+    try { existProvider = String(JSON.parse(fs.readFileSync(metaPath, 'utf8')).provider || '').trim(); } catch (_) { /* keep '' */ }
   }
-
-  const existingPriority = PROVIDER_PRIORITY[existProvider] ?? 0;
-  const incomingPriority = PROVIDER_PRIORITY[meta.provider || ''] ?? 0;
+  const existingPriority = PROVIDER_PRIORITY[existProvider.toLowerCase()] ?? 0;
+  const incomingPriority = PROVIDER_PRIORITY[String(meta.provider || '').trim().toLowerCase()] ?? 0;
   const existingWinsOnTie = existingPriority > incomingPriority;
+  const effectiveMeta: TsIndexMeta = existingWinsOnTie && existProvider
+    ? { ...meta, provider: existProvider }
+    : meta;
+
+  const tail = classifyTailOverlap(bin, metaPath, incDedup);
+  if (tail?.kind === 'duplicate') return;
+  if (tail?.kind === 'append' && tryAppendBin(bin, metaPath, effectiveMeta, tail.records)) return;
 
   // Fail-closed C++ streaming merger path.
   // Discovers sovereign_wealth via canonical findBackendBinary() and delegates binary TS merges strictly to C++.
@@ -419,6 +424,7 @@ function mergeWriteBinUnlocked(
   }
 
   const outTmp = atomicTempPath(bin);
+  let tmpMeta: string | null = null;
   try {
     const incBuffer = encodeTsRecords(incDedup);
     const incHeader = Buffer.allocUnsafe(TS_HEADER_BYTES);
@@ -459,13 +465,17 @@ function mergeWriteBinUnlocked(
       throw new TsIndexIntegrityError('native_ts_merge_invalid_payload');
     }
     requireTsWriteLock(lockHandle);
-    renameWithRetry(outTmp, bin);
+    // What: Staged metadata preparation prior to canonical bin publication.
+    // Does: Writes tmpMeta before renaming outTmp -> bin, then immediately renames tmpMeta -> metaPath.
+    // Why: Minimizes the initial-creation window where .bin exists without .meta.json under concurrent readers.
     const count = payload.count;
-    const tmpMeta = atomicTempPath(metaPath);
-    fs.writeFileSync(tmpMeta, JSON.stringify({ ...meta, count }), 'utf8');
+    tmpMeta = atomicTempPath(metaPath);
+    fs.writeFileSync(tmpMeta, JSON.stringify({ ...effectiveMeta, count }), 'utf8');
+    renameWithRetry(outTmp, bin);
     renameWithRetry(tmpMeta, metaPath);
   } finally {
     try { if (fs.existsSync(outTmp)) fs.unlinkSync(outTmp); } catch (_) {}
+    try { if (tmpMeta && fs.existsSync(tmpMeta)) fs.unlinkSync(tmpMeta); } catch (_) {}
   }
 }
 
@@ -582,7 +592,10 @@ function readLatestCanonicalOnce(tsDir: string, symbol: string, timeframe: strin
     binFd = openLatestReadFile(bin, 'canonical_bin');
     metaFd = openLatestReadFile(metaPath, 'canonical_meta');
     if (binFd === null && metaFd === null) return null;
-    if (metaFd === null) throw new TsIndexIntegrityError('missing_canonical_metadata');
+    // What: Retryable missing-metadata check during initial canonical index creation.
+    // Does: Throws TsIndexRetryError so readLatestCanonical retries before failing closed with TsIndexIntegrityError.
+    // Why: Prevents transient false-positive missing_canonical_metadata errors between .bin rename and .meta.json rename.
+    if (metaFd === null) throw new TsIndexRetryError('missing_canonical_metadata');
 
     const meta = readLatestMeta(metaFd);
     if (meta.symbol !== symbol || meta.timeframe !== timeframe) {

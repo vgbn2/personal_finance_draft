@@ -9,6 +9,8 @@ const path = require('node:path');
 const {
   TsIndexIntegrityError,
   readLatestTsRecord,
+  writeTsIndex,
+  readTsIndex,
 } = require('../../../../backend/data/storage/ts_index_storage.ts');
 const {
   SegmentIntegrityError,
@@ -381,6 +383,66 @@ test('active segment corruption fails closed in the latest-record path', () => {
       () => readLatestTsRecord(dir, 'BTCUSDT', '1m'),
       (error: any) => error instanceof SegmentIntegrityError && error.reason === 'segment_length_mismatch',
     );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('initial creation meta race retries to success while permanently absent meta still fails closed', () => {
+  const raceDir = tempDir('init-race');
+  const absentDir = tempDir('init-absent');
+  const first = record('2026-07-01T00:00:00.000Z', 100);
+  const racePaths = writeCanonical(raceDir, [first]);
+  const savedMeta = fs.readFileSync(racePaths.meta, 'utf8');
+  fs.unlinkSync(racePaths.meta);
+
+  const originalOpenSync = fs.openSync;
+  let metaProbeCount = 0;
+  fs.openSync = ((filePath: import('node:fs').PathLike, flags: import('node:fs').OpenMode, mode?: import('node:fs').Mode) => {
+    if (path.resolve(String(filePath)) === path.resolve(racePaths.meta)) {
+      metaProbeCount += 1;
+      if (metaProbeCount === 2) {
+        fs.writeFileSync(racePaths.meta, savedMeta, 'utf8');
+      }
+    }
+    return originalOpenSync(filePath, flags, mode);
+  }) as typeof fs.openSync;
+
+  try {
+    const latest = readLatestTsRecord(raceDir, 'BTCUSDT', '1m');
+    assert.ok(metaProbeCount >= 2, 'Expected readLatestTsRecord to retry missing_canonical_metadata');
+    assert.equal(latest!.record.close, 100);
+
+    const absentPaths = writeCanonical(absentDir, [first]);
+    fs.unlinkSync(absentPaths.meta);
+    assert.throws(
+      () => readLatestTsRecord(absentDir, 'BTCUSDT', '1m'),
+      (error: any) => error instanceof TsIndexIntegrityError && error.reason === 'missing_canonical_metadata',
+    );
+  } finally {
+    fs.openSync = originalOpenSync;
+    fs.rmSync(raceDir, { recursive: true, force: true });
+    fs.rmSync(absentDir, { recursive: true, force: true });
+  }
+});
+
+test('higher-priority provider attribution is preserved across overlapping and appended lower-priority writes', () => {
+  const dir = tempDir('provider-tie');
+  const t1 = '2026-07-01T00:00:00.000Z';
+  const t2 = '2026-07-01T00:01:00.000Z';
+  try {
+    writeTsIndex(dir, { sources: [record(t1, 100, 'binance')] });
+    writeTsIndex(dir, { sources: [record(t1, 50, 'yahoo')] });
+    writeTsIndex(dir, { sources: [record(t2, 102, 'yahoo')] });
+
+    const meta = JSON.parse(fs.readFileSync(paths(dir).meta, 'utf8'));
+    assert.equal(meta.provider, 'binance');
+
+    const rows = readTsIndex(dir, 'BTCUSDT', '1m') as TsRecord[];
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0]!.close, 100, 'existing binance close must win on timestamp tie');
+    assert.equal(rows[0]!.provider, 'binance');
+    assert.equal(rows[1]!.close, 102);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

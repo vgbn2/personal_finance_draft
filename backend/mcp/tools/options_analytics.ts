@@ -1,18 +1,11 @@
-import path from 'node:path';
 import { z } from 'zod';
-import { REPO_ROOT } from '../../services/runtime/paths.ts';
+import { loadRepoModule } from '../lib/repo_module.ts';
 import type { ToolResponse } from '../lib/schemas.ts';
-import { createRequire as __createRequire } from "node:module";
-const require = __createRequire(import.meta.url);
 
-
-// CommonJS shared imports resolved from REPO_ROOT so both TS and compiled dist/ work.
-// @ts-ignore
-const { getDefaultAnalyticsEngine } = require(path.join(REPO_ROOT, 'backend/data/storage/sqlite_analytics.ts'));
-// @ts-ignore
-const { calculate25DeltaSkew } = require(path.join(REPO_ROOT, 'backend/research/strategies/options_smile_model.ts'));
-// @ts-ignore
-const { buildDeribitReport, resolveDeribitSettings } = require(path.join(REPO_ROOT, 'backend/execution/brokers/deribit_env.ts'));
+// Resolved via loadRepoModule so both TypeScript source and compiled dist/mcp/ work cleanly.
+const { getDefaultAnalyticsEngine } = loadRepoModule('backend/data/storage/sqlite_analytics');
+const { calculate25DeltaSkew } = loadRepoModule('backend/research/strategies/options_smile_model');
+const { buildDeribitReport, resolveDeribitSettings } = loadRepoModule('backend/execution/brokers/deribit_env');
 
 export const getOptionsAnalyticsSchema = z.object({
   currency: z.enum(['BTC', 'ETH', 'SOL']).optional().default('BTC').describe('Underlying crypto currency (default: BTC)'),

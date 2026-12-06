@@ -1,13 +1,8 @@
 
-import path from 'node:path';
-import { createRequire as __createRequire } from "node:module";
-import { REPO_ROOT } from '../../services/runtime/paths.ts';
-const require = __createRequire(import.meta.url);
+import { loadRepoModule } from './repo_module.ts';
 // Shared auth modules are CommonJS and compile outside this TypeScript package.
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const { authenticateServiceToken } = require(path.join(REPO_ROOT, 'backend/api/auth/service_principals.ts'));
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const { authorize, CAPABILITIES } = require(path.join(REPO_ROOT, 'backend/api/auth/access_policy.ts'));
+const { authenticateServiceToken } = loadRepoModule('backend/api/auth/service_principals');
+const { authorize, CAPABILITIES } = loadRepoModule('backend/api/auth/access_policy');
 
 const TOOL_CAPABILITIES: Record<string, string> = Object.freeze({
   get_system_status: CAPABILITIES.STATUS_READ,

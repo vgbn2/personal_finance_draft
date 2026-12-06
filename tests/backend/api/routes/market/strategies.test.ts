@@ -142,6 +142,18 @@ test('registry parser enforces negative contracts for missing paths and malforme
       (err: unknown) => err instanceof SyntaxError,
       'malformed rules_json must throw SyntaxError',
     );
+
+    // 4. inspectStrategyFile returns structured failure rather than crashing on malformed rules_json
+    const malformedFile = 'configs/strategies/curated/broken_rules_strategy.yaml';
+    fs.mkdirSync(path.join(tempDir, 'configs/strategies/curated'), { recursive: true });
+    fs.writeFileSync(path.join(tempDir, malformedFile), malformedYaml, 'utf8');
+    const malformedInfo = inspectStrategyFile(malformedFile, { repoRoot: tempDir });
+    assert.equal(malformedInfo.exists, true);
+    assert.equal(malformedInfo.ok, false);
+    assert.ok(
+      malformedInfo.issues.some((issue: string) => issue.startsWith('invalid_strategy_yaml:')),
+      `expected invalid_strategy_yaml issue, got ${JSON.stringify(malformedInfo.issues)}`,
+    );
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }

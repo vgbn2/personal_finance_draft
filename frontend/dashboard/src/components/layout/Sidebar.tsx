@@ -80,10 +80,10 @@ export function Sidebar({
     <div className="space-y-4">
       {/* Pillar 1: Data Ingestion */}
       <div className="sb-section">
-        <h3 className="font-heading text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-3 flex items-center gap-2">
+        <h2 className="font-heading text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-3 flex items-center gap-2">
           <Database className="w-3.5 h-3.5 text-[var(--color-brand-cyan)]" />
           <span>Data Ingestion</span>
-        </h3>
+        </h2>
 
         <div className="space-y-4">
           <div className="space-y-1.5">
@@ -124,10 +124,10 @@ export function Sidebar({
 
       {/* Pillar 2: Intelligence Engine */}
       <div className="sb-section model">
-        <h3 className="font-heading text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-3 flex items-center gap-2">
+        <h2 className="font-heading text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-3 flex items-center gap-2">
           <Cpu className="w-3.5 h-3.5 text-[var(--color-brand-violet)]" />
           <span>Intelligence Engine</span>
-        </h3>
+        </h2>
 
         <div className="space-y-3">
           <div className="space-y-1.5">
@@ -149,10 +149,10 @@ export function Sidebar({
 
       {/* Pillar 3: Macro Regime */}
       <div className="sb-section macro">
-        <h3 className="font-heading text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-3 flex items-center gap-2">
+        <h2 className="font-heading text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-3 flex items-center gap-2">
           <Compass className="w-3.5 h-3.5 text-[var(--color-brand-amber)]" />
           <span>Macro Regime</span>
-        </h3>
+        </h2>
         <div className="text-[11px] font-mono text-[var(--text-muted)] space-y-1">
           <div className="flex justify-between">
             <span>Selected TF:</span>
@@ -167,10 +167,10 @@ export function Sidebar({
 
       {/* Pillar 4: Risk & Execution */}
       <div className="sb-section risk">
-        <h3 className="font-heading text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-3 flex items-center gap-2">
+        <h2 className="font-heading text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-3 flex items-center gap-2">
           <Shield className="w-3.5 h-3.5 text-[var(--color-brand-red)]" />
           <span>Risk &amp; Execution</span>
-        </h3>
+        </h2>
         <div className="text-[11px] font-mono text-[var(--text-muted)]">
           Fail-closed execution guard active.
         </div>

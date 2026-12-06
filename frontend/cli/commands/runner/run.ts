@@ -36,6 +36,17 @@ interface RunPaperLoopOptions {
   stopLoop?: (name: string) => unknown;
   waitForShutdown?: boolean;
   runAutomatedStrategies?: (args: string[]) => Promise<unknown>;
+  commandPolymarket?: (args: string[]) => Promise<unknown>;
+  checkAndCloseResolvedPositions?: () => Promise<{ closed: unknown[] }>;
+}
+
+// What: Normalizes one-shot runner return values into a process exit code.
+// Does: Preserves non-zero numeric codes and maps `{ ok: false }` payloads to exit code 1.
+// Why: Without explicit propagation, `--once` loops always return 0 even when the underlying gateway or strategy pass fails.
+function resolveOneShotExitCode(result: unknown): number {
+  if (typeof result === 'number') return result;
+  if (result && typeof result === 'object' && (result as { ok?: unknown }).ok === false) return 1;
+  return 0;
 }
 
 function resolveFinitePasses(opts: RunPaperLoopOptions): number {
@@ -168,8 +179,9 @@ function buildMt5StrategyArgs(options: RunPaperLoopOptions = {}) {
 async function runPaperBotLoop(intervalMin: number | null | undefined, opts: RunPaperLoopOptions = {}) {
   const intervalPolicy = resolvePaperBotInterval(intervalMin, opts.settings);
   const effectiveIntervalMin = intervalPolicy.effective_interval_min;
-  const { commandPolymarket } = require('../trade/trade.ts');
-  const { checkAndCloseResolvedPositions } = require('../../../../backend/execution/src/polymarket/index.ts');
+  const runPolymarket = opts.commandPolymarket || require('../trade/trade.ts').commandPolymarket;
+  const closeResolved = opts.checkAndCloseResolvedPositions
+    || require('../../../../backend/execution/src/polymarket/index.ts').checkAndCloseResolvedPositions;
   const intervalMs = effectiveIntervalMin * 60 * 1000;
   const strategy = opts.strategy || 'low_prob_dip';
   const paperArgs = buildPaperRunArgs({ ...opts, strategy });
@@ -182,10 +194,10 @@ async function runPaperBotLoop(intervalMin: number | null | undefined, opts: Run
       return 1;
     }
     console.log('[run bot paper] Running one-shot paper cycle...');
-    const closed = await checkAndCloseResolvedPositions();
+    const closed = await closeResolved();
     if (closed.closed.length > 0) console.log(`[paper_bot] Auto-closed ${closed.closed.length} resolved position(s)`);
-    await commandPolymarket(paperArgs);
-    return 0;
+    const result = await runPolymarket(paperArgs);
+    return resolveOneShotExitCode(result);
   }
 
   installShutdownHandlers();
@@ -203,9 +215,9 @@ async function runPaperBotLoop(intervalMin: number | null | undefined, opts: Run
       return;
     }
     console.log(`[paper_bot] #${iteration} — ${new Date().toISOString()}`);
-    const closed = await checkAndCloseResolvedPositions();
+    const closed = await closeResolved();
     if (closed.closed.length > 0) console.log(`[paper_bot] Auto-closed ${closed.closed.length} resolved position(s)`);
-    await commandPolymarket(paperArgs);
+    await runPolymarket(paperArgs);
   }, intervalMs, opts);
 }
 
@@ -231,8 +243,8 @@ async function runAlpacaPaperLoop(intervalMin: number, opts: RunPaperLoopOptions
       return 1;
     }
     console.log('[run bot alpaca-paper] Running one-shot automation pass...');
-    await runStrategies(buildAlpacaPaperStrategyArgs(opts));
-    return 0;
+    const result = await runStrategies(buildAlpacaPaperStrategyArgs(opts));
+    return resolveOneShotExitCode(result);
   }
 
   installShutdownHandlers();
@@ -284,8 +296,8 @@ async function runMt5BotLoop(intervalMin: number, opts: RunPaperLoopOptions = {}
 
   if (opts.once) {
     console.log('[run bot mt5] Running one-shot MT5 automation pass...');
-    await runStrategies(strategyArgs);
-    return 0;
+    const result = await runStrategies(strategyArgs);
+    return resolveOneShotExitCode(result);
   }
 
   installShutdownHandlers();
@@ -525,4 +537,4 @@ async function commandRunnerMenu(args: string[]) {
   return 0;
 }
 
-module.exports = { buildPaperRunArgs, commandRun, commandRunnerMenu, resolvePaperBotInterval, runAlpacaPaperLoop, runPaperBotLoop };
+module.exports = { buildPaperRunArgs, commandRun, commandRunnerMenu, resolvePaperBotInterval, runAlpacaPaperLoop, runMt5BotLoop, runPaperBotLoop };

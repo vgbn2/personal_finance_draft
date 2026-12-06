@@ -330,7 +330,35 @@ function inspectStrategyFile(filePath: string, options: { repoRoot?: string } = 
   }
 
   const text = fs.readFileSync(absolutePath, 'utf8');
-  const yaml = parseStrategyYaml(text);
+  let yaml: StrategyRecord;
+  try {
+    yaml = parseStrategyYaml(text);
+  } catch (err: unknown) {
+    // What: Structured validation fallback for malformed strategy YAML files.
+    // Does: Catches parseStrategyYaml errors (e.g. invalid inline rules_json) and returns an invalid StrategyRecord instead of throwing.
+    // Why: Ensures CLI validation and automation discovery report structured issues without crashing the process.
+    return {
+      path: resolvedFilePath,
+      exists: true,
+      ok: false,
+      name: null,
+      kind: null,
+      family: null,
+      lane: null,
+      role: null,
+      status: null,
+      enabled: false,
+      model: null,
+      timeframe: null,
+      universe: [],
+      risk: {},
+      promotion: {},
+      features: { technical: [], relative: [], orderflow: [], custom: [] },
+      indicators: {},
+      indicator_periods: {},
+      issues: [`invalid_strategy_yaml:${err instanceof Error ? err.message : String(err)}`],
+    };
+  }
   const requiredTop = ['name', 'kind', 'status', 'enabled', 'model'];
   const requiredSections = ['hypothesis', 'universe', 'signals', 'data', 'risk', 'promotion', 'notes'];
   const issues: string[] = [];

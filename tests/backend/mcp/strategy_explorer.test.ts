@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
-const { existsSync, readFileSync } = require('node:fs');
-const { resolve } = require('node:path');
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { dirname, join, resolve } = require('node:path');
 const test = require('node:test');
 const { exploreStrategy, exploreStrategySchema } = require('../../../backend/mcp/tools/strategy_explorer.ts');
+const { resolveRepoModulePath } = require('../../../backend/mcp/lib/repo_module.ts');
 
 test('explore_strategy evaluates custom spec via quant_research_harness without stub error', async () => {
   const parsed = exploreStrategySchema.parse({
@@ -44,4 +46,22 @@ test('backend/mcp package.json and tsconfig.json align on dist/mcp/index.js', ()
   assert.equal(pkg.main, '../../dist/mcp/index.js');
   assert.equal(pkg.scripts.start, 'node ../../dist/mcp/index.js');
   assert.equal(existsSync(resolve(mcpDir, '../../frontend/cli/main.ts')), true);
+});
+
+test('resolveRepoModulePath prefers compiled JS when compiled=true and TS source when compiled=false', () => {
+  const tempRoot = mkdtempSync(join(tmpdir(), 'mcp-repo-mod-'));
+  try {
+    const rel = 'backend/api/auth/access_policy';
+    const tsPath = join(tempRoot, `${rel}.ts`);
+    const jsPath = join(tempRoot, 'builds', 'ts', `${rel}.js`);
+    mkdirSync(dirname(tsPath), { recursive: true });
+    mkdirSync(dirname(jsPath), { recursive: true });
+    writeFileSync(tsPath, '// ts\n', 'utf8');
+    writeFileSync(jsPath, '// js\n', 'utf8');
+
+    assert.equal(resolveRepoModulePath(rel, { repoRoot: tempRoot, compiled: false }), tsPath);
+    assert.equal(resolveRepoModulePath(rel, { repoRoot: tempRoot, compiled: true }), jsPath);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
 });

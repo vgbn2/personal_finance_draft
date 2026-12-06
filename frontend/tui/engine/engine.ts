@@ -153,9 +153,13 @@ function visualLineCount(buf: string): number {
   return count;
 }
 
+// What: Rich interactive terminal capability predicate.
+// Does: Fails closed under SOVEREIGN_NONINTERACTIVE=true and requires both stdout and stdin TTYs when not forced.
+// Why: Prevents bare interactive prompts from hanging when stdout is a PTY while stdin is piped/closed or non-interactive mode is requested.
 function isRichTerminal(): boolean {
+  if (isNonInteractive()) return false;
   if (process.env.SOVEREIGN_FORCE_TUI === 'true') return true;
-  return Boolean(process.stdout.isTTY && !process.env.CI);
+  return Boolean(process.stdout.isTTY && process.stdin.isTTY && !process.env.CI);
 }
 
 // What: Strict live-confirmation interactivity predicate.

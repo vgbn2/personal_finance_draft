@@ -248,7 +248,18 @@ function helpText(topic: string): string {
 
 function pageText(text: string, args: string[]): void {
   const platform: string = process.platform;
-  if (platform === 'win32' || hasFlag(args, '--no-pager') || hasFlag(args, '--json') || !process.stdout.isTTY) {
+  // What: Non-interactive and non-TTY pager bypass guard.
+  // Does: Prints text directly when stdin/stdout is not a TTY, CI is set, or SOVEREIGN_NONINTERACTIVE=true.
+  // Why: Prevents `spawnSync('less', ...)` from blocking automated/PTY-stdout runs waiting for interactive `q` input.
+  if (
+    platform === 'win32'
+    || hasFlag(args, '--no-pager')
+    || hasFlag(args, '--json')
+    || process.env.SOVEREIGN_NONINTERACTIVE === 'true'
+    || Boolean(process.env.CI)
+    || !process.stdout.isTTY
+    || !process.stdin.isTTY
+  ) {
     console.log(text);
     return;
   }

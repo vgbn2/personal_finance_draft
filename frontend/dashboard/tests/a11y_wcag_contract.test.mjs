@@ -200,6 +200,7 @@ test('Accessible landmarks, persistent SafetyBanner, and data-reset-layout contr
   const safetyBannerSource = fs.readFileSync(path.join(SRC_ROOT, 'components/layout/SafetyBanner.tsx'), 'utf8');
 
   assert.match(topBarSource, /<header\b/, 'TopBar must render a <header> landmark');
+  assert.match(topBarSource, /<h1\b/, 'TopBar must render a primary <h1> heading for page-has-heading-one');
   assert.match(topBarSource, /<nav\b[^>]*aria-label="[^"]+"/s, 'TopBar must render a labeled <nav> landmark');
   assert.match(topBarSource, /data-reset-layout="true"/, 'TopBar must expose data-reset-layout control');
 
@@ -207,6 +208,8 @@ test('Accessible landmarks, persistent SafetyBanner, and data-reset-layout contr
   assert.match(appSource, /<SafetyBanner\b/, 'App must mount persistent SafetyBanner');
 
   assert.match(sidebarSource, /<aside\b[^>]*aria-label="[^"]+"/s, 'Sidebar must render a labeled <aside> landmark');
+  assert.match(sidebarSource, /<h2\b/, 'Sidebar must use <h2> headings directly under the shell <h1>');
+  assert.doesNotMatch(sidebarSource, /<h3\b/, 'Sidebar must not skip heading level <h2> by jumping to <h3>');
   assert.match(sidebarSource, /data-palette-toggle="true"/, 'Sidebar must expose cb-safe palette toggle');
 
   assert.match(footerSource, /<footer\b[^>]*aria-label="[^"]+"/s, 'StatusFooter must render a labeled <footer> landmark');

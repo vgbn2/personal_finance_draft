@@ -603,7 +603,7 @@ function readStrategyRegistry(options: { registryPath?: string } = {}): string[]
 
 function listStrategyFiles(options: { repoRoot?: string; strategyDir?: string } = {}): string[] {
   const repoRoot = options.repoRoot || REPO_ROOT;
-  const strategyDir = getStrategyDirectory(options);
+  const strategyDir = options.strategyDir || (options.repoRoot ? path.join(repoRoot, 'configs', 'strategies') : getStrategyDirectory(options));
   if (!fs.existsSync(strategyDir)) {
     return [];
   }
@@ -621,6 +621,18 @@ function listStrategyFiles(options: { repoRoot?: string; strategyDir?: string } 
   }
   walk(strategyDir);
   return files.sort((a, b) => a.localeCompare(b));
+}
+
+// What: Read-only automation strategy file discovery combining registry and directory scan.
+// Does: Merges readStrategyRegistry() and listStrategyFiles() while excluding `_`-prefixed templates without mutating strategies.yaml.
+// Why: Ensures curated/ and automated/ YAMLs run in automation even when strategies.yaml was not manually synced or is mounted read-only.
+function discoverAutomationStrategyFiles(options: { repoRoot?: string; registryPath?: string; strategyDir?: string } = {}): string[] {
+  const registryOptions = options.registryPath
+    ? options
+    : (options.repoRoot ? { ...options, registryPath: path.join(options.repoRoot, 'configs', 'trading', 'strategies.yaml') } : options);
+  const registryFiles = readStrategyRegistry(registryOptions);
+  const directoryFiles = listStrategyFiles(options).filter((filePath) => !path.basename(filePath).startsWith('_'));
+  return [...new Set([...registryFiles, ...directoryFiles])].sort((a, b) => a.localeCompare(b));
 }
 
 function syncStrategyRegistry(options: { dryRun?: boolean; registryPath?: string; repoRoot?: string; strategyDir?: string } = {}) {
@@ -828,8 +840,11 @@ async function runAutomationPass(args: string[], strategiesOverride: StrategyRec
     if (strategiesOverride) {
         targetStrategies = selectAutomationStrategies(strategiesOverride, { isLive, onSkip: onSkipLive });
     } else {
-        const files = readStrategyRegistry();
-        targetStrategies = selectAutomationStrategies(files.map(inspectStrategyFile), { isLive, onSkip: onSkipLive });
+        const files = discoverAutomationStrategyFiles();
+        const inspected = files
+            .map((filePath) => inspectStrategyFile(filePath))
+            .filter((strategy) => strategy.exists && strategy.ok);
+        targetStrategies = selectAutomationStrategies(inspected, { isLive, onSkip: onSkipLive });
     }
 
     const allowedTimeframes = providerPaper
@@ -1502,5 +1517,5 @@ async function commandPropFirmMenu(args: string[]): Promise<number> {
 }
 
 module.exports = {
-  slugifyStrategyName, get_Current_Universe_Symbols, buildStrategyPlan, getStrategyRegistryPath, getStrategyDirectory, readStrategyRegistry, listStrategyFiles, strategySectionPresent, inspectStrategyFile, isLiveEligibleStrategy, selectAutomationStrategies, syncStrategyRegistry, strategyRegistryReport, registeredStrategyOptions, writeStrategyRegistry, interactiveStrategyWizard, commandPropFirmProfiles, commandStrategy, commandStrategyMenu, commandPropFirmMenu, runAutomatedStrategies, runAutomationPass, buildAutomationTrustDecision, buildStrategySizingDecision, deriveLiveStrategySignal, maybeRecordAlpacaPaperEntry, executeOrderForTrade, resolveSignalThreshold, fetchAutomationEquity
+  slugifyStrategyName, get_Current_Universe_Symbols, buildStrategyPlan, getStrategyRegistryPath, getStrategyDirectory, readStrategyRegistry, listStrategyFiles, discoverAutomationStrategyFiles, strategySectionPresent, inspectStrategyFile, isLiveEligibleStrategy, selectAutomationStrategies, syncStrategyRegistry, strategyRegistryReport, registeredStrategyOptions, writeStrategyRegistry, interactiveStrategyWizard, commandPropFirmProfiles, commandStrategy, commandStrategyMenu, commandPropFirmMenu, runAutomatedStrategies, runAutomationPass, buildAutomationTrustDecision, buildStrategySizingDecision, deriveLiveStrategySignal, maybeRecordAlpacaPaperEntry, executeOrderForTrade, resolveSignalThreshold, fetchAutomationEquity
 };

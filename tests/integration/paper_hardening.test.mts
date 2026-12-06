@@ -14,7 +14,8 @@ const { DEFAULT_STORAGE_DIR, runPolymarketPaperRun } = require(path.join(REPO_RO
 const tradeModule = require(path.join(REPO_ROOT, 'frontend/cli/commands/trade/trade.ts'));
 const { authorizePolymarketLive } = require(path.join(REPO_ROOT, 'frontend/cli/commands/trade/trade_polymarket.ts'));
 const strategyModule = require(path.join(REPO_ROOT, 'frontend/cli/commands/strategies/strategy.ts'));
-const { runAlpacaPaperLoop } = require(path.join(REPO_ROOT, 'frontend/cli/commands/runner/run.ts'));
+const { runAlpacaPaperLoop, runMt5BotLoop, runPaperBotLoop } = require(path.join(REPO_ROOT, 'frontend/cli/commands/runner/run.ts'));
+const { pageText, isRichTerminal } = require(path.join(REPO_ROOT, 'frontend/cli/lib/utils.ts'));
 
 function withTimeout(promise, ms, message) {
   let timer;
@@ -174,5 +175,107 @@ test('ExecutionGateway with SimulationAdapter completes buy/sell without quarant
     assert.deepEqual(ledgerWarnings, [], `Unexpected legacy sub-ledger warnings: ${ledgerWarnings.join(' | ')}`);
   } finally {
     console.warn = origWarn;
+  }
+});
+
+test('one-shot bot loops propagate non-zero child exit codes', async () => {
+  const settings = { feature_flags: { bot_autopilot: true } };
+
+  const polyFail = await runPaperBotLoop(1, {
+    once: true,
+    settings,
+    checkAndCloseResolvedPositions: async () => ({ closed: [] }),
+    commandPolymarket: async () => 1,
+  });
+  assert.equal(polyFail, 1);
+
+  const polyOk = await runPaperBotLoop(1, {
+    once: true,
+    settings,
+    checkAndCloseResolvedPositions: async () => ({ closed: [] }),
+    commandPolymarket: async () => 0,
+  });
+  assert.equal(polyOk, 0);
+
+  const alpacaFail = await runAlpacaPaperLoop(1, {
+    once: true,
+    settings,
+    runAutomatedStrategies: async () => ({ ok: false, blocked: true }),
+  });
+  assert.equal(alpacaFail, 1);
+
+  const mt5Fail = await runMt5BotLoop(1, {
+    once: true,
+    settings,
+    runAutomatedStrategies: async () => 2,
+  });
+  assert.equal(mt5Fail, 2);
+});
+
+test('discoverAutomationStrategyFiles discovers curated and automated YAMLs without mutating strategies.yaml', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'strat-discover-'));
+  try {
+    const registryPath = path.join(tmpDir, 'configs/trading/strategies.yaml');
+    fs.mkdirSync(path.dirname(registryPath), { recursive: true });
+    const registryBody = 'registry:\n  files:\n    - "configs/strategies/fixtures/paper_dca_test.yaml"\n';
+    fs.writeFileSync(registryPath, registryBody, 'utf8');
+
+    for (const rel of [
+      'configs/strategies/_template.yaml',
+      'configs/strategies/curated/mean_reversion.yaml',
+      'configs/strategies/automated/auto_alpha.yaml',
+      'configs/strategies/fixtures/paper_dca_test.yaml',
+    ]) {
+      const abs = path.join(tmpDir, rel);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, 'name: test\n', 'utf8');
+    }
+
+    const discovered = strategyModule.discoverAutomationStrategyFiles({ repoRoot: tmpDir });
+    assert.deepEqual(discovered, [
+      'configs/strategies/automated/auto_alpha.yaml',
+      'configs/strategies/curated/mean_reversion.yaml',
+      'configs/strategies/fixtures/paper_dca_test.yaml',
+    ]);
+    assert.equal(fs.readFileSync(registryPath, 'utf8'), registryBody, 'strategies.yaml must remain untouched');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('pageText and isRichTerminal bypass interactive pager/prompts when stdin is non-TTY or SOVEREIGN_NONINTERACTIVE=true', () => {
+  const prevNonInteractive = process.env.SOVEREIGN_NONINTERACTIVE;
+  const prevForceTui = process.env.SOVEREIGN_FORCE_TUI;
+  const prevCi = process.env.CI;
+  const stdoutDesc = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY');
+  const stdinDesc = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+  const origLog = console.log;
+  const printed = [];
+  console.log = (...args) => printed.push(args.join(' '));
+
+  try {
+    delete process.env.CI;
+    delete process.env.SOVEREIGN_FORCE_TUI;
+    delete process.env.SOVEREIGN_NONINTERACTIVE;
+    Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+    Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });
+
+    assert.equal(isRichTerminal(), false, 'isRichTerminal must return false when stdin is non-TTY');
+    pageText('doctor-line-1', []);
+    assert.deepEqual(printed, ['doctor-line-1']);
+
+    process.env.SOVEREIGN_FORCE_TUI = 'true';
+    process.env.SOVEREIGN_NONINTERACTIVE = 'true';
+    assert.equal(isRichTerminal(), false, 'SOVEREIGN_NONINTERACTIVE=true must override SOVEREIGN_FORCE_TUI');
+  } finally {
+    console.log = origLog;
+    if (prevNonInteractive === undefined) delete process.env.SOVEREIGN_NONINTERACTIVE;
+    else process.env.SOVEREIGN_NONINTERACTIVE = prevNonInteractive;
+    if (prevForceTui === undefined) delete process.env.SOVEREIGN_FORCE_TUI;
+    else process.env.SOVEREIGN_FORCE_TUI = prevForceTui;
+    if (prevCi === undefined) delete process.env.CI;
+    else process.env.CI = prevCi;
+    if (stdoutDesc) Object.defineProperty(process.stdout, 'isTTY', stdoutDesc);
+    if (stdinDesc) Object.defineProperty(process.stdin, 'isTTY', stdinDesc);
   }
 });

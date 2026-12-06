@@ -125,9 +125,9 @@ export function TopBar({
             >
               {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
-            <span>
+            <h1 className="m-0 text-inherit font-inherit leading-none">
               Sovereign <em className="not-italic text-[var(--color-brand-cyan)] font-normal hidden sm:inline">Research OS</em>
-            </span>
+            </h1>
           </div>
 
           {/* 4 TUI-aligned Workspace Preset Pills */}
