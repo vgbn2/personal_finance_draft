@@ -1,10 +1,3 @@
-# Sovereign Trading Platform — Root Docker Compose Manifest
-# Zero-config local-first default: running `docker compose up` starts sv-web on http://127.0.0.1:8787
-# Optional profiles:
-#   docker compose --profile paper up      -> starts web + virtual paper trading bot
-#   docker compose --profile mt5 up        -> starts unified Wine 9 / MT5 bridge container
-#   docker compose --profile backfill up   -> runs 20-year data backfill job
-
 name: sovereign
 
 x-logging: &default-logging
@@ -13,40 +6,56 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
-x-common-build: &common-build
+x-runtime-build: &runtime-build
   context: .
   dockerfile: Dockerfile
+  target: runtime
   args:
     SOVEREIGN_SOURCE_REVISION: ${SOVEREIGN_SOURCE_REVISION:-unverified}
     SOVEREIGN_SOURCE_TREE: ${SOVEREIGN_SOURCE_TREE:-unverified}
+
+x-runtime-env: &runtime-env
+  NODE_ENV: production
+  SOVEREIGN_DEPLOYMENT_PROFILE: ${SOVEREIGN_DEPLOYMENT_PROFILE:-all-in-one}
+  SOVEREIGN_RUNTIME_MODE: ${SOVEREIGN_RUNTIME_MODE:-local-compute}
+  LIVE_TRADING: "false"
+  SOVEREIGN_EXECUTION_AUTHORIZED: "false"
 
 services:
   web:
     container_name: sv-web
     logging: *default-logging
-    build: *common-build
-    image: ${SOVEREIGN_IMAGE_REF:-ghcr.io/vgbn2/sovereign-trades:latest}
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
     restart: unless-stopped
     ports:
       - "${SOVEREIGN_WEB_BIND:-127.0.0.1}:8787:8787"
+    # What: Layered environment configuration for the web control plane.
+    # Does: Loads central non-secret defaults from .env first and overrides with per-service keys from .env.services/web.env.
+    # Why: Isolates service-specific credentials and flags per container while keeping local dev without .env.services/ working unchanged.
     env_file:
       - path: .env
         required: false
+      - path: ${SOVEREIGN_WEB_ENV_FILE:-.env.services/web.env}
+        required: false
     environment:
-      - NODE_ENV=production
-      - SOVEREIGN_WEB_HOST=0.0.0.0
-      - SOVEREIGN_WEB_PORT=8787
-      - SOVEREIGN_DEPLOYMENT_PROFILE=${SOVEREIGN_DEPLOYMENT_PROFILE:-local}
-      - SOVEREIGN_RUNTIME_MODE=${SOVEREIGN_RUNTIME_MODE:-local-compute}
-      - LIVE_TRADING=${LIVE_TRADING:-false}
-      - SOVEREIGN_EXECUTION_AUTHORIZED=${SOVEREIGN_EXECUTION_AUTHORIZED:-false}
-      - SOVEREIGN_ALLOW_LOCAL_GUEST=${SOVEREIGN_ALLOW_LOCAL_GUEST:-true}
-      - SOVEREIGN_CACHE_TTL_MS=30000
-      - SOVEREIGN_CACHE_MAX_ENTRIES=100
-      - NODE_OPTIONS=--max-old-space-size=1024
+      <<: *runtime-env
+      SOVEREIGN_WEB_HOST: 0.0.0.0
+      SOVEREIGN_WEB_PORT: 8787
+      SOVEREIGN_ALLOW_LOCAL_GUEST: ${SOVEREIGN_ALLOW_LOCAL_GUEST:-false}
+      SOVEREIGN_CACHE_TTL_MS: 30000
+      SOVEREIGN_CACHE_MAX_ENTRIES: 100
+      NODE_OPTIONS: --max-old-space-size=1024
     volumes:
       - ./storage:/app/storage
       - ./workspace:/app/workspace
+      # What: Read-only bind mounts for host-owned gitignored strategy YAMLs.
+      # Does: Exposes host-maintained curated and automated strategy files inside the web API container without baking them into the image.
+      # Why: Keeps strategy YAML catalogs out of git while preserving API/dashboard strategy listing parity.
+      - ./configs/strategies/curated:/app/configs/strategies/curated:ro
+      - ./configs/strategies/automated:/app/configs/strategies/automated:ro
+    networks:
+      - internal-net
     deploy:
       resources:
         limits:
@@ -66,8 +75,8 @@ services:
     container_name: sv-paper-bot
     logging: *default-logging
     profiles: [paper]
-    build: *common-build
-    image: ${SOVEREIGN_IMAGE_REF:-ghcr.io/vgbn2/sovereign-trades:latest}
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
     restart: unless-stopped
     depends_on:
       web:
@@ -75,60 +84,130 @@ services:
     env_file:
       - path: .env
         required: false
+      - path: ${SOVEREIGN_BOT_ENV_FILE:-.env.services/bot.env}
+        required: false
     environment:
-      - NODE_ENV=production
-      - SOVEREIGN_DEPLOYMENT_PROFILE=${SOVEREIGN_DEPLOYMENT_PROFILE:-local}
-      - SOVEREIGN_RUNTIME_MODE=${SOVEREIGN_RUNTIME_MODE:-local-compute}
-      - LIVE_TRADING=false
-      - SOVEREIGN_EXECUTION_AUTHORIZED=false
-      - NODE_OPTIONS=--max-old-space-size=768
+      <<: *runtime-env
+      NODE_OPTIONS: --max-old-space-size=768
     volumes:
       - ./storage:/app/storage
-    command:
-      - node
-      - frontend/cli-tui/sovereign_cli.js
-      - run
-      - bot
-      - paper
-      - --strategy
-      - low_prob_dip
+    networks:
+      - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    command: ["node", "frontend/cli/sovereign_cli.ts", "run", "bot", "paper"]
     healthcheck:
-      disable: true
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
-  allinone:
-    container_name: sv-allinone
+  alpaca-paper-bot:
+    container_name: sv-bot-alpaca-paper
     logging: *default-logging
-    profiles: [mt5, allinone]
-    build:
-      context: .
-      dockerfile: infra/docker/Dockerfile.allinone
-      args:
-        SOVEREIGN_SOURCE_REVISION: ${SOVEREIGN_SOURCE_REVISION:-unverified}
-        SOVEREIGN_SOURCE_TREE: ${SOVEREIGN_SOURCE_TREE:-unverified}
-    image: ${SOVEREIGN_ALLINONE_IMAGE_REF:-ghcr.io/vgbn2/sovereign-trades:allinone}
+    profiles: [paper-alpaca]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
     restart: unless-stopped
-    ports:
-      - "${SOVEREIGN_WEB_BIND:-127.0.0.1}:8787:8787"
-      - "${SOVEREIGN_MT5_BIND:-127.0.0.1}:8282:8282"
+    depends_on:
+      web:
+        condition: service_healthy
     env_file:
       - path: .env
         required: false
+      - path: ${SOVEREIGN_BOT_ALPACA_PAPER_ENV_FILE:-.env.services/bot-alpaca-paper.env}
+        required: false
     environment:
-      - NODE_ENV=production
-      - SOVEREIGN_WEB_HOST=0.0.0.0
-      - SOVEREIGN_WEB_PORT=8787
-      - SOVEREIGN_DEPLOYMENT_PROFILE=${SOVEREIGN_DEPLOYMENT_PROFILE:-local}
-      - SOVEREIGN_RUNTIME_MODE=${SOVEREIGN_RUNTIME_MODE:-local-compute}
-      - LIVE_TRADING=${LIVE_TRADING:-false}
-      - SOVEREIGN_EXECUTION_AUTHORIZED=${SOVEREIGN_EXECUTION_AUTHORIZED:-false}
-      - SOVEREIGN_ALLOW_LOCAL_GUEST=${SOVEREIGN_ALLOW_LOCAL_GUEST:-true}
-      - SOVEREIGN_CACHE_TTL_MS=30000
-      - SOVEREIGN_CACHE_MAX_ENTRIES=100
-      - NODE_OPTIONS=--max-old-space-size=2560
+      <<: *runtime-env
+      SOVEREIGN_FEEDD_SOCK: /var/run/sovereign/feedd.sock
+      SOVEREIGN_FEEDD_SOCKET: /var/run/sovereign/feedd.sock
+      NODE_OPTIONS: --max-old-space-size=768
     volumes:
       - ./storage:/app/storage
-      - ./workspace:/app/workspace
-      - ${SOVEREIGN_MT5_PATH:-./storage/mt5/terminal}:/opt/mt5/terminal
+      - feedd-sock:/var/run/sovereign
+      - ./configs/strategies/curated:/app/configs/strategies/curated:ro
+      - ./configs/strategies/automated:/app/configs/strategies/automated:ro
+    networks:
+      - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    command:
+      - sh
+      - -ec
+      - |
+        exec node frontend/cli/sovereign_cli.ts run bot alpaca-paper \
+          --interval "$${ALPACA_PAPER_INTERVAL_MIN:-5}" \
+          --min-trust-score "$${ALPACA_PAPER_MIN_TRUST_SCORE:-50}" \
+          --paper-max-notional "$${ALPACA_PAPER_MAX_NOTIONAL:-100}" \
+          --paper-daily-max-notional "$${ALPACA_PAPER_DAILY_MAX_NOTIONAL:-2500}" \
+          --allowed-timeframes "$${ALPACA_PAPER_ALLOWED_TIMEFRAMES:-1m,5m,15m,1h,1d}"
+    healthcheck:
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  feedd:
+    container_name: sv-feedd
+    logging: *default-logging
+    profiles: [paper-alpaca]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: feedd-runtime
+    image: ${SOVEREIGN_FEEDD_IMAGE_REF:-sovereign-trades:feedd-refactor}
+    restart: unless-stopped
+    environment:
+      SOVEREIGN_FEEDD_SOCKET: /var/run/sovereign/feedd.sock
+    volumes:
+      - feedd-sock:/var/run/sovereign
+    networks:
+      - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "test", "-S", "/var/run/sovereign/feedd.sock"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  backfill:
+    container_name: sv-backfill
+    logging: *default-logging
+    profiles: [writer]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+      - path: ${SOVEREIGN_BACKFILL_ENV_FILE:-.env.services/backfill.env}
+        required: false
+    environment:
+      <<: *runtime-env
+      NODE_OPTIONS: --max-old-space-size=2560
+    volumes:
+      - ./storage:/app/storage
+    networks:
+      - internal-net
     deploy:
       resources:
         limits:
@@ -137,31 +216,282 @@ services:
         reservations:
           cpus: '0.5'
           memory: 512M
+    command:
+      - sh
+      - -ec
+      - |
+        set -- --interval-secs "$${BACKFILL_INTERVAL_SECS:-1800}"
+        if [ "$${BACKFILL_DEEP_ALL:-false}" = "true" ]; then
+          set -- "$$@" --deep-all
+        fi
+        exec node frontend/cli/sovereign_cli.ts backfill-daemon "$$@"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 15s
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
+      interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 15s
 
-  backfill:
-    container_name: sv-backfill
+  portfolio-monitor:
+    container_name: sv-portfolio-monitor
     logging: *default-logging
-    profiles: [backfill]
-    build: *common-build
-    image: ${SOVEREIGN_IMAGE_REF:-ghcr.io/vgbn2/sovereign-trades:latest}
+    profiles: [monitoring]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
     env_file:
       - path: .env
         required: false
+      - path: ${SOVEREIGN_PORTFOLIO_MONITOR_ENV_FILE:-.env.services/portfolio-monitor.env}
+        required: false
     environment:
-      - NODE_ENV=production
-      - SOVEREIGN_DEPLOYMENT_PROFILE=${SOVEREIGN_DEPLOYMENT_PROFILE:-local}
-      - SOVEREIGN_RUNTIME_MODE=${SOVEREIGN_RUNTIME_MODE:-local-compute}
-      - NODE_OPTIONS=--max-old-space-size=1024
+      <<: *runtime-env
     volumes:
       - ./storage:/app/storage
-    command:
-      - node
-      - tools/data_ops/backfill_20_years.js
+    networks:
+      - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+    command: ["node", "frontend/cli/sovereign_cli.ts", "portfolio-monitor", "--json"]
     healthcheck:
-      disable: true
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('sovereign_cli')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  host-health:
+    container_name: sv-host-health
+    logging: *default-logging
+    profiles: [monitoring]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+      - path: ${SOVEREIGN_HOST_HEALTH_ENV_FILE:-.env.services/host-health.env}
+        required: false
+    environment:
+      <<: *runtime-env
+    volumes:
+      - ./storage:/app/storage
+      - ./workspace:/app/workspace
+    networks:
+      - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+    command:
+      - sh
+      - -ec
+      - |
+        exec node backend/scripts/ops/host_health.ts --watch \
+          --no-runner \
+          --interval-secs "$${HOST_HEALTH_INTERVAL_SECS:-300}" \
+          --ts-max-age-min "$${HOST_HEALTH_TS_MAX_AGE_MIN:-120}" \
+          --min-free-gb "$${HOST_HEALTH_MIN_FREE_GB:-10}" \
+          --min-free-percent "$${HOST_HEALTH_MIN_FREE_PERCENT:-10}"
+    healthcheck:
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('host_health')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  host-backup:
+    container_name: sv-host-backup
+    logging: *default-logging
+    profiles: [monitoring]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+      - path: ${SOVEREIGN_HOST_BACKUP_ENV_FILE:-.env.services/host-backup.env}
+        required: false
+    environment:
+      <<: *runtime-env
+      # What: Container-local backup destination override for sv-host-backup.
+      # Does: Pins HOST_BACKUP_ROOT to /data/backups inside the container so it matches the external volume mount.
+      # Why: Without this, .env's host-side HOST_BACKUP_ROOT=/app/storage/backups/host overrides the container mountpoint.
+      HOST_BACKUP_ROOT: /data/backups
+    volumes:
+      - ./storage:/app/storage
+      - ${HOST_BACKUP_EXTERNAL_DIR:-${SOVEREIGN_BACKUP_DIR:-./storage/backups}}:/data/backups
+    networks:
+      - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+    command:
+      - sh
+      - -ec
+      - |
+        exec node backend/scripts/ops/host_backup.ts --watch \
+          --interval-secs "$${HOST_BACKUP_INTERVAL_SECS:-86400}" \
+          --destination "$${HOST_BACKUP_ROOT:-/data/backups}" \
+          --retention-days "$${HOST_BACKUP_RETENTION_DAYS:-30}" \
+          --max-count "$${HOST_BACKUP_MAX_COUNT:-14}"
+    healthcheck:
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('host_backup')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  quant:
+    container_name: sv-quant
+    logging: *default-logging
+    profiles: [quant]
+    build: *runtime-build
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+      - path: ${SOVEREIGN_QUANT_ENV_FILE:-.env.services/quant.env}
+        required: false
+    environment:
+      <<: *runtime-env
+      # What: Pass-through AI router configuration for sv-quant.
+      # Does: Forwards host SOVEREIGN_ROUTER_* variables when set without clobbering .env.services/quant.env when unset.
+      # Why: Preserves quant research LLM routing parity while keeping per-service env_file isolation intact.
+      SOVEREIGN_ROUTER_URL:
+      SOVEREIGN_ROUTER_URLS:
+      SOVEREIGN_ROUTER_KEY:
+      SOVEREIGN_ROUTER_MODEL:
+      SOVEREIGN_ROUTER_FALLBACK_MODELS:
+      SOVEREIGN_ROUTER_TIMEOUT_MS:
+      NODE_OPTIONS: --max-old-space-size=1536
+    volumes:
+      - ./storage:/app/storage
+      - ./workspace:/app/workspace
+      # What: Bind mount for automated quant strategy definitions.
+      # Does: Persists strategy YAMLs written by quant_research_harness.ts on the host outside the container filesystem.
+      # Why: Prevents automated strategies from being lost across container rebuilds or immutable release swaps.
+      - ./configs/strategies/automated:/app/configs/strategies/automated
+    networks:
+      - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2048M
+        reservations:
+          cpus: '0.2'
+          memory: 256M
+    command:
+      - sh
+      - -ec
+      - |
+        while true; do
+          set -- --once
+          if [ "$${QUANT_ALL_MARKETS:-false}" = "true" ]; then
+            set -- "$$@" --all-markets
+          elif [ -n "$${QUANT_UNIVERSE:-}" ]; then
+            set -- "$$@" --universe "$$QUANT_UNIVERSE"
+          fi
+          if [ -n "$${QUANT_FROM:-}" ]; then
+            set -- "$$@" --from "$$QUANT_FROM"
+          fi
+          if [ -n "$${QUANT_TO:-}" ]; then
+            set -- "$$@" --to "$$QUANT_TO"
+          fi
+          node backend/scripts/ops/quant_research_harness.ts "$$@"
+          sleep "$${QUANT_INTERVAL_SECS:-60}"
+        done
+    healthcheck:
+      test: ["CMD", "node", "-e", "const c=require('node:fs').readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('quant_research_harness')||c.includes('sh')?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  searxng:
+    container_name: sv-searxng
+    logging: *default-logging
+    profiles: [search]
+    image: ${SOVEREIGN_SEARXNG_IMAGE:-searxng/searxng@sha256:6d4c6fa77ff704d35d4123613986a14ef1555e9e8a64b11c0a44d8c0b94988f7}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+      - path: ${SEARXNG_ENV_FILE:-${SOVEREIGN_SEARXNG_ENV_FILE:-.env.services/searxng.env}}
+        required: false
+    ports:
+      - "${SOVEREIGN_SEARXNG_BIND:-127.0.0.1}:8888:8080"
+    volumes:
+      - searxng-config:/etc/searxng
+      - searxng-cache:/var/cache/searxng
+    networks:
+      - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+
+  # What: Opt-in Tailscale sidecar service for private tailnet access to sv-web.
+  # Does: Connects to the tailnet in userspace networking mode without public ingress and persists node state in tailscale_state.
+  # Why: Supports unprivileged LXC and Docker hosts without /dev/net/tun while keeping sv-web private on the tailnet by default.
+  tailscale:
+    container_name: sv-tailscale
+    logging: *default-logging
+    profiles: [tailscale]
+    image: tailscale/tailscale:stable
+    restart: unless-stopped
+    depends_on: [web]
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME:-sovereign-web}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: ${TS_USERSPACE:-true}
+      TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:-}
+      TS_SERVE_CONFIG: ${TS_SERVE_CONFIG:-}
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+    networks:
+      - internal-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 128M
+        reservations:
+          cpus: '0.05'
+          memory: 32M
+
+networks:
+  internal-net:
+    driver: bridge
+
+volumes:
+  feedd-sock:
+  tailscale_state:
+  searxng-config:
+    external: ${SEARXNG_EXTERNAL_VOLUMES:-false}
+    name: ${SEARXNG_CONFIG_VOLUME:-searxng-config}
+  searxng-cache:
+    external: ${SEARXNG_EXTERNAL_VOLUMES:-false}
+    name: ${SEARXNG_CACHE_VOLUME:-searxng-cache}

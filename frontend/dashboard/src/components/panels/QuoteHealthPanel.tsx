@@ -246,7 +246,7 @@ export function QuoteHealthPanel() {
           <p className="mt-2 font-mono text-[10px] text-[var(--text-muted)]">
             {SAFE_ERROR_MESSAGES[errorCode || 'api_error']}
           </p>
-          <button type="button" onClick={fetchStatus} className="btn-primary mx-auto mt-4">
+          <button type="button" onClick={fetchStatus} className="btn-primary min-h-[28px] px-2.5 py-1 mx-auto mt-4">
             <RefreshCw className="w-3 h-3" /> Retry
           </button>
         </div>
@@ -289,7 +289,7 @@ export function QuoteHealthPanel() {
           aria-label="Refresh global market monitor"
           onClick={fetchStatus}
           disabled={refreshing}
-          className="self-start lg:self-auto px-3 py-2 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-tertiary)] transition-colors text-[var(--text-muted)] hover:text-[var(--text-main)] flex items-center gap-2 font-mono text-[10px] cursor-pointer"
+          className="self-start lg:self-auto min-h-[28px] px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-tertiary)] transition-colors text-[var(--text-muted)] hover:text-[var(--text-main)] flex items-center gap-2 font-mono text-[10px] cursor-pointer"
         >
           <RefreshCw className={cn('w-4 h-4', refreshing && 'animate-spin')} />
           {refreshing ? 'Refreshing' : 'Refresh'}

@@ -1,0 +1,40 @@
+name: Dependabot Security Auto-Merge
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    name: Auto-merge Dependabot security fixes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    if: github.actor == 'dependabot[bot]'
+    steps:
+      - name: Read Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Approve eligible security update
+        if: >-
+          steps.metadata.outputs.alert-state == 'OPEN' &&
+          (steps.metadata.outputs.update-type != 'version-update:semver-major' || contains(github.event.pull_request.labels.*.name, 'security-major-approved'))
+        run: gh pr review --approve "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Enable auto-merge for eligible security update
+        if: >-
+          steps.metadata.outputs.alert-state == 'OPEN' &&
+          (steps.metadata.outputs.update-type != 'version-update:semver-major' || contains(github.event.pull_request.labels.*.name, 'security-major-approved'))
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

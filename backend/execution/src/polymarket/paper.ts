@@ -3,20 +3,31 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 // @ts-ignore
-const { GAMMA_BASE, inferWinner } = require('../../../../shared/lib/market/polymarket_history');
+import polymarketHistory from '../../../data/storage/polymarket_history.ts';
 // @ts-ignore
-const { resolveRuntimePolicy } = require('../../../../shared/lib/settings/runtime_policy');
+import runtimePolicy from '../../../services/runtime/runtime_policy.ts';
 // @ts-ignore
-const { SIZING_MODES, normalizeSizingIntent } = require('../../../../shared/lib/trading/position_sizing.js');
-import { classifyPolymarketGatewayError } from './errors';
+import positionSizing from '../../risk_management/position_sizing.ts';
+import { classifyPolymarketGatewayError } from './errors.ts';
 import {
   appendLedgerEvents,
   initializeLedger,
   ledgerPaths,
   loadLedgerProjection,
-} from './paper_ledger';
+} from './paper_ledger.ts';
+import { fileURLToPath as __fileURLToPath } from "node:url";
+import * as __pathMod from "node:path";
+const __filename = __fileURLToPath(import.meta.url);
+const __dirname = __pathMod.dirname(__filename);
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+
+const { GAMMA_BASE, inferWinner } = polymarketHistory;
+const { resolveRuntimePolicy } = runtimePolicy;
+const { SIZING_MODES, normalizeSizingIntent } = positionSizing;
+
+const REPO_ROOT = typeof __dirname === 'string'
+  ? path.resolve(__dirname, '..', '..', '..', '..')
+  : process.cwd();
 export const DEFAULT_STORAGE_DIR = path.join(REPO_ROOT, 'storage', 'data', 'paper_trading');
 export const DEFAULT_PORTFOLIO = {
   virtual_balance: 100,
@@ -35,7 +46,11 @@ function toNumber(value: any, fallback = 0): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-export function loadPortfolio(storageDir = DEFAULT_STORAGE_DIR, virtualBalance = 100, options: { asOf?: string | number } = {}): any {
+export function loadPortfolio(
+  storageDir = process.env.SOVEREIGN_POLYMARKET_PAPER_DIR || DEFAULT_STORAGE_DIR,
+  virtualBalance = 100,
+  options: { asOf?: string | number } = {},
+): any {
   ensureDir(storageDir);
   if (fs.existsSync(ledgerPaths(storageDir).ledger)) {
     const loaded = loadLedgerProjection(storageDir, virtualBalance, options);
@@ -69,7 +84,8 @@ export function loadPortfolio(storageDir = DEFAULT_STORAGE_DIR, virtualBalance =
 export function migrateLegacyPaperState(storageDir = DEFAULT_STORAGE_DIR, options: { virtualBalance?: number; now?: string; asOf?: string | number } = {}): any {
   ensureDir(storageDir);
   if (fs.existsSync(ledgerPaths(storageDir).ledger)) {
-    const loaded = loadLedgerProjection(storageDir, options.virtualBalance || 100, { asOf: options.asOf ?? options.now });
+    const asOfVal = options.asOf ?? options.now;
+    const loaded = loadLedgerProjection(storageDir, options.virtualBalance || 100, asOfVal !== undefined ? { asOf: asOfVal } : {});
     return loaded.ok ? { ok: true, migrated: false, projection: loaded.projection } : loaded;
   }
   const portfolioPath = path.join(storageDir, 'portfolio.json');
@@ -241,8 +257,15 @@ export function summarizePortfolio(portfolio: any): Record<string, any> {
   };
 }
 
+function resolvePaperStorageDir(explicitDir?: string): string {
+  return explicitDir || process.env.SOVEREIGN_POLYMARKET_PAPER_DIR || DEFAULT_STORAGE_DIR;
+}
+
 export async function runPolymarketPaperRun(options: any = {}): Promise<any> {
-  const storageDir = options.storageDir || DEFAULT_STORAGE_DIR;
+  // What: Environment-overridable paper trading storage directory resolution.
+  // Does: Honors explicit options.storageDir, then SOVEREIGN_POLYMARKET_PAPER_DIR, then REPO_ROOT/storage/data/paper_trading.
+  // Why: Without 4-level REPO_ROOT resolution and env var fallback, runs write inside backend/storage or ignore isolated staging/test dirs.
+  const storageDir = resolvePaperStorageDir(options.storageDir);
   const strategy = options.strategy || 'low_prob_dip';
   const virtualBalance = toNumber(options.virtualBalance, 100);
   const maxPositionUsd = toNumber(options.maxPositionUsd, 1);
@@ -264,7 +287,7 @@ export async function runPolymarketPaperRun(options: any = {}): Promise<any> {
     currency: 'USD',
   };
   const sizingMode = String(sizingIntent.mode || '').trim().toLowerCase();
-  if (!SIZING_MODES.includes(sizingMode) || !Number.isFinite(Number(sizingIntent.value)) || Number(sizingIntent.value) <= 0) {
+  if (!(SIZING_MODES as readonly string[]).includes(sizingMode) || !Number.isFinite(Number(sizingIntent.value)) || Number(sizingIntent.value) <= 0) {
     return { ok: false, error: 'paper sizing mode and value must form a supported positive sizing intent' };
   }
   if (['contracts', 'lots'].includes(sizingMode)) {
@@ -422,7 +445,7 @@ export async function runPolymarketPaperRun(options: any = {}): Promise<any> {
       reason: strategy,
       market: position.question,
       virtual: true,
-      sizing_mode: sizing.requested_intent.mode,
+      sizing_mode: (sizing.requested_intent ?? sizingIntent).mode,
       projected_notional: spend,
     };
     proposedEvents.push({
@@ -483,10 +506,11 @@ export async function runPolymarketPaperRun(options: any = {}): Promise<any> {
   };
 }
 
-export async function checkAndCloseResolvedPositions(storageDir = DEFAULT_STORAGE_DIR): Promise<any> {
-  const migration = migrateLegacyPaperState(storageDir);
+export async function checkAndCloseResolvedPositions(storageDir?: string): Promise<any> {
+  const resolvedDir = resolvePaperStorageDir(storageDir);
+  const migration = migrateLegacyPaperState(resolvedDir);
   if (!migration.ok) return migration;
-  const portfolio = loadPortfolio(storageDir);
+  const portfolio = loadPortfolio(resolvedDir);
   if ((portfolio.positions || []).length === 0) return { ok: true, closed: [] };
 
   const now = new Date().toISOString();
@@ -540,7 +564,7 @@ export async function checkAndCloseResolvedPositions(storageDir = DEFAULT_STORAG
     const cashCredit = Number((pos.shares * tokenPrice).toFixed(6));
     portfolio.virtual_balance = Number((toNumber(portfolio.virtual_balance) + cashCredit).toFixed(6));
     portfolio.positions.splice(i, 1);
-    const settled = appendLedgerEvents(storageDir, [{
+    const settled = appendLedgerEvents(resolvedDir, [{
       event_type: 'position_settled',
       idempotency_key: `settlement:${pos.position_id || crypto
         .createHash('sha256')

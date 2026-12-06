@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { TradeSignal } from '../../types';
 import { cn } from '../../lib/utils';
 import { Eye, ShieldAlert } from 'lucide-react';
 import { API_ENDPOINTS, getAuthHeaders } from '../../lib/api';
+import { DataGrid, type DataGridColumn } from '../common/DataGrid';
 
 export function SignalPanel() {
   const [signals, setSignals] = useState<TradeSignal[]>([]);
@@ -102,133 +103,44 @@ export function SignalPanel() {
   return (
     <div className="flex-1 overflow-y-auto flex flex-col bg-[var(--bg-primary)] animate-in slide-in-from-bottom-2 duration-300">
       
-      <div className="p-6 pb-2">
-        <h2 className="text-[32px] text-[var(--text-main)] mb-1">Candidate Signal Queue</h2>
-        <p className="text-[var(--text-muted)] text-sm mb-6 max-w-2xl">
+      <div className="p-4 sm:p-5 pb-2">
+        <h2 className="text-base font-mono font-bold uppercase tracking-wider text-[var(--text-main)] mb-1">Candidate Signal Queue</h2>
+        <p className="text-[var(--text-muted)] text-xs mb-4 max-w-2xl">
           Review fresh model candidates before recording a decision. This queue does not execute orders.
         </p>
       </div>
 
-      <div className="px-6 flex-1">
+      <div className="px-4 sm:px-5 flex-1">
         <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl shadow-sm overflow-hidden">
-          <table className="data-ledger">
-            <thead>
-              <tr>
-                <th className="w-8">
-                  <input
-                    type="checkbox"
-                    onChange={(e) => {
-                      const gated = signals.filter(s => s.status === 'GATED');
-                      if (e.target.checked) setSelectedIds(gated.map(s => s.id));
-                      else setSelectedIds([]);
-                    }}
-                    checked={(() => {
-                      const gatedCount = signals.filter(s => s.status === 'GATED').length;
-                      return gatedCount > 0 && selectedIds.length === gatedCount;
-                    })()}
-                    className="accent-[var(--color-brand-cyan)] rounded"
-                  />
-                </th>
-                <th>Asset</th>
-                <th>Model</th>
-                <th>Direction</th>
-                <th className="w-48">Confidence</th>
-                <th>Status</th>
-                <th className="text-right">Evidence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="text-center py-8 font-mono text-[10px] text-[var(--text-faint)]">
-                    Hydrating from backend matrix...
-                  </td>
-                </tr>
-              ) : signals.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="text-center py-8 font-mono text-[10px] text-[var(--text-faint)]">
-                    No active signals found in current research window.
-                  </td>
-                </tr>
-              ) : signals.map(signal => {
-                const isSelected = selectedIds.includes(signal.id);
-                return (
-                  <tr key={signal.id} className={cn("hover:bg-[var(--bg-primary)] transition-colors group cursor-pointer", isSelected && "bg-[var(--bg-tertiary)]")}>
-                    <td onClick={() => toggleSelect(signal.id)}>
-                      <input 
-                        type="checkbox" 
-                        checked={isSelected} 
-                        onChange={() => {}}
-                        className="accent-[var(--color-brand-cyan)] rounded" 
-                      />
-                    </td>
-                    <td className="font-bold flex flex-col group relative" title={`Source report: ${signal.timestamp || 'unknown'}`}>
-                      <span className="border-b border-dashed border-gray-400 w-fit">{signal.asset}</span>
-                      <span className="text-[9px] text-[var(--text-faint)] absolute -bottom-3 hidden group-hover:block whitespace-nowrap bg-[var(--bg-secondary)] border border-[var(--border-subtle)] px-1 rounded shadow-sm z-10 text-[var(--color-brand-green)]">
-                        {signal.status === 'REJECTED' ? 'Expired or inactive source report' : `Valid until ${signal.validUntil ? new Date(signal.validUntil).toLocaleString() : 'unknown'}`}
-                      </span>
-                    </td>
-                    <td className="text-[var(--color-brand-violet)]">{signal.model}</td>
-                    <td>
-                      <span className={cn(
-                        "px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider",
-                        signal.direction === 'LONG'
-                          ? "bg-[var(--color-brand-green)]/10 text-[var(--color-brand-green)]"
-                          : signal.direction === 'SHORT'
-                            ? "bg-[var(--color-brand-red)]/10 text-[var(--color-brand-red)]"
-                            : "bg-[var(--color-brand-amber)]/10 text-[var(--color-brand-amber)]"
-                      )}>
-                        {signal.direction}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="flex items-center gap-2">
-                        <span className="block w-8 text-right">{(signal.confidence * 100).toFixed(0)}%</span>
-                        <div className="flex-1 h-1 bg-[var(--bg-tertiary)] rounded overflow-hidden">
-                          <div 
-                            className="h-full bg-[var(--color-brand-violet)] transition-all" 
-                            style={{ width: `${signal.confidence * 100}%` }} 
-                          />
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <span className={cn(
-                        "px-2 py-0.5 rounded-full text-[10px] uppercase font-bold tracking-widest border",
-                        signal.status === 'GATED' ? "border-[var(--color-brand-amber)] text-[var(--color-brand-amber)]" :
-                        signal.status === 'REJECTED' ? "border-[var(--color-brand-red)] text-[var(--color-brand-red)] opacity-50" :
-                        "border-[var(--color-brand-green)] text-[var(--color-brand-green)]"
-                      )}>
-                        {signal.status}
-                      </span>
-                    </td>
-                    <td className="text-right">
-                      <button className="inline-flex items-center justify-center gap-1.5 px-2 py-1 text-[10px] border border-[var(--border-focus)] rounded bg-white hover:bg-[var(--bg-tertiary)] hover:border-[var(--color-brand-cyan)] text-[var(--text-main)] transition-colors">
-                        <Eye className="w-3 h-3 text-[var(--color-brand-cyan)]" />
-                        [VIEW]
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          {loading ? (
+            <div className="text-center py-8 font-mono text-[10px] text-[var(--text-faint)]">
+              Hydrating from backend matrix...
+            </div>
+          ) : (
+            <SignalDataGrid
+              signals={signals}
+              selectedIds={selectedIds}
+              setSelectedIds={setSelectedIds}
+              toggleSelect={toggleSelect}
+            />
+          )}
         </div>
       </div>
 
       {/* Promotion Gate */}
-      <div className="mt-auto bg-white border-t border-[var(--border-subtle)] p-4 flex items-center justify-between shrink-0 shadow-[0_-4px_12px_rgba(0,0,0,0.03)] z-10 px-6">
-        <div className="flex items-center gap-3 text-sm">
-          <ShieldAlert className="w-5 h-5 text-[var(--color-brand-amber)]" />
-          <span className="font-heading font-bold">{gatedCount} Candidates Pending Review</span>
-          <span className="text-[var(--text-muted)] ml-2 text-xs font-mono">({selectedIds.length} Selected)</span>
+      <div className="mt-auto bg-[var(--bg-secondary)] border-t border-[var(--border-subtle)] text-[var(--text-main)] p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shrink-0 z-10 px-4 sm:px-5">
+        <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+          <ShieldAlert className="w-4 h-4 text-[var(--color-brand-amber)] shrink-0" />
+          <span className="font-mono font-bold text-[var(--text-main)]">{gatedCount} Candidates Pending Review</span>
+          <span className="text-[var(--text-muted)] text-xs font-mono">({selectedIds.length} Selected)</span>
         </div>
         
         <button 
+          type="button"
           onMouseDown={startHold}
           className={cn(
-            "relative bg-[var(--color-brand-cyan)] hover:bg-opacity-90 text-white font-heading font-medium tracking-wide uppercase text-xs px-8 py-3 rounded shadow-md transition-all active:scale-95 overflow-hidden",
-            (selectedIds.length === 0 || verifying) && "opacity-50 cursor-not-allowed grayscale"
+            "min-h-[28px] relative bg-[var(--color-brand-cyan)] hover:bg-opacity-90 text-slate-950 font-mono font-bold tracking-wide uppercase text-xs px-4 py-2 transition-all active:scale-95 overflow-hidden",
+            (selectedIds.length === 0 || verifying) && "opacity-60 cursor-not-allowed bg-[var(--bg-tertiary)] text-[var(--text-muted)] border border-[var(--border-subtle)]"
           )}
         >
           <span className="relative z-10">
@@ -244,5 +156,159 @@ export function SignalPanel() {
       </div>
 
     </div>
+  );
+}
+
+// What: TanStack Table wrapper for the Candidate Signal Queue.
+// Does: Provides sortable columns, bounded pagination, and gated-signal selection checkboxes.
+// Why: Standardizes SignalPanel on @tanstack/react-table without altering the hold-to-record promotion guard.
+function SignalDataGrid({
+  signals,
+  selectedIds,
+  setSelectedIds,
+  toggleSelect,
+}: {
+  signals: TradeSignal[];
+  selectedIds: string[];
+  setSelectedIds: React.Dispatch<React.SetStateAction<string[]>>;
+  toggleSelect: (id: string) => void;
+}) {
+  const columns = useMemo<DataGridColumn<TradeSignal>[]>(
+    () => [
+      {
+        id: 'select',
+        enableSorting: false,
+        header: () => {
+          const gated = signals.filter((s) => s.status === 'GATED');
+          return (
+            <input
+              type="checkbox"
+              aria-label="Select all gated signals"
+              onChange={(e) => {
+                if (e.target.checked) setSelectedIds(gated.map((s) => s.id));
+                else setSelectedIds([]);
+              }}
+              checked={gated.length > 0 && selectedIds.length === gated.length}
+              className="accent-[var(--color-brand-cyan)] rounded"
+            />
+          );
+        },
+        cell: ({ row }) => {
+          const signal = row.original;
+          const isSelected = selectedIds.includes(signal.id);
+          return (
+            <input
+              type="checkbox"
+              aria-label={`Select signal ${signal.asset}`}
+              checked={isSelected}
+              disabled={signal.status !== 'GATED'}
+              onChange={() => toggleSelect(signal.id)}
+              className="accent-[var(--color-brand-cyan)] rounded"
+            />
+          );
+        },
+      },
+      {
+        accessorKey: 'asset',
+        header: 'Asset',
+        cell: ({ row }) => {
+          const signal = row.original;
+          return (
+            <div className="font-bold flex flex-col group relative" title={`Source report: ${signal.timestamp || 'unknown'}`}>
+              <span className="border-b border-dashed border-gray-400 w-fit">{signal.asset}</span>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'model',
+        header: 'Model',
+        cell: ({ row }) => <span className="text-[var(--color-brand-violet)]">{row.original.model}</span>,
+      },
+      {
+        accessorKey: 'direction',
+        header: 'Direction',
+        cell: ({ row }) => {
+          const dir = row.original.direction;
+          return (
+            <span
+              className={cn(
+                'px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider',
+                dir === 'LONG'
+                  ? 'bg-[var(--color-brand-green)]/10 text-[var(--color-brand-green)]'
+                  : dir === 'SHORT'
+                    ? 'bg-[var(--color-brand-red)]/10 text-[var(--color-brand-red)]'
+                    : 'bg-[var(--color-brand-amber)]/10 text-[var(--color-brand-amber)]',
+              )}
+            >
+              {dir}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: 'confidence',
+        header: 'Confidence',
+        cell: ({ row }) => (
+          <div className="flex items-center gap-2 min-w-[120px]">
+            <span className="block w-8 text-right tabular-nums">{(row.original.confidence * 100).toFixed(0)}%</span>
+            <div className="flex-1 h-1 bg-[var(--bg-tertiary)] rounded overflow-hidden">
+              <div
+                className="h-full bg-[var(--color-brand-violet)] transition-all"
+                style={{ width: `${row.original.confidence * 100}%` }}
+              />
+            </div>
+          </div>
+        ),
+      },
+      {
+        accessorKey: 'status',
+        header: 'Status',
+        cell: ({ row }) => {
+          const status = row.original.status;
+          return (
+            <span
+              className={cn(
+                'px-2 py-0.5 rounded-full text-[10px] uppercase font-bold tracking-widest border',
+                status === 'GATED'
+                  ? 'border-[var(--color-brand-amber)] text-[var(--color-brand-amber)]'
+                  : status === 'REJECTED'
+                    ? 'border-[var(--color-brand-red)] text-[var(--color-brand-red)] opacity-50'
+                    : 'border-[var(--color-brand-green)] text-[var(--color-brand-green)]',
+              )}
+            >
+              {status}
+            </span>
+          );
+        },
+      },
+      {
+        id: 'evidence',
+        enableSorting: false,
+        header: 'Evidence',
+        cell: () => (
+          <div className="text-right">
+            <button
+              type="button"
+              className="min-h-[28px] inline-flex items-center justify-center gap-1.5 px-2 py-1 text-[10px] border border-[var(--border-focus)] bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)] hover:border-[var(--color-brand-cyan)] text-[var(--text-main)] transition-colors"
+            >
+              <Eye className="w-3 h-3 text-[var(--color-brand-cyan)]" />
+              [VIEW]
+            </button>
+          </div>
+        ),
+      },
+    ],
+    [signals, selectedIds, setSelectedIds, toggleSelect],
+  );
+
+  return (
+    <DataGrid
+      data={signals}
+      columns={columns}
+      pageSize={25}
+      getRowId={(row) => row.id}
+      emptyMessage="No active signals found in current research window."
+    />
   );
 }

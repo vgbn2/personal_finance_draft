@@ -96,7 +96,7 @@ export function readLedger(storageDir: string): { ok: boolean; events: LedgerEve
   for (let index = 0; index < lines.length; index++) {
     let event: LedgerEvent;
     try {
-      event = JSON.parse(lines[index]);
+      event = JSON.parse(lines[index]!);
     } catch {
       return { ok: false, error: `paper ledger event ${index + 1} is malformed`, events, last_checksum: priorChecksum };
     }
@@ -192,7 +192,7 @@ export function replayLedger(
   return {
     schema_version: LEDGER_SCHEMA_VERSION,
     ledger_sequence: events.length,
-    ledger_checksum: events.length ? events[events.length - 1].event_checksum : GENESIS_CHECKSUM,
+    ledger_checksum: events.length ? (events[events.length - 1]?.event_checksum ?? GENESIS_CHECKSUM) : GENESIS_CHECKSUM,
     virtual_balance: cash,
     settled_cash: settledCash,
     pending_receivables: roundedReceivables,

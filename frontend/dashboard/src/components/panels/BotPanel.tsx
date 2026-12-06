@@ -1,13 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { API_ENDPOINTS, getAuthHeaders } from '../../lib/api';
 import { BotState, BotPosition, BotCycleResult } from '../../types';
 import { cn } from '../../lib/utils';
+import { DataGrid, type DataGridColumn } from '../common/DataGrid';
 
 function formatAge(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
   const h  = Math.floor(ms / 3600000);
   const m  = Math.floor((ms % 3600000) / 60000);
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+// Safe JSON body reader for bot API calls.
+// Checks HTTP status and parses JSON inside a guard so HTML SPA fallbacks or 503 gateways render an actionable message instead of raw syntax errors.
+// Without guarded parsing, Vite preview or disconnected backends surface `Unexpected token '<', "<!doctype "...` to operators.
+async function readBotJsonResponse(res: Response): Promise<{ ok: boolean; data: any; error?: string }> {
+  const contentType = res.headers.get('content-type') || '';
+  if (!res.ok) {
+    return { ok: false, data: null, error: `API unreachable (HTTP ${res.status})` };
+  }
+  if (contentType && !contentType.toLowerCase().includes('application/json')) {
+    return { ok: false, data: null, error: 'API unreachable (non-JSON response)' };
+  }
+  try {
+    const data = await res.json();
+    return { ok: true, data };
+  } catch {
+    return { ok: false, data: null, error: 'API unreachable (non-JSON response)' };
+  }
 }
 
 export function BotPanel() {
@@ -20,14 +40,140 @@ export function BotPanel() {
   const [confirmAction, setConfirmAction] = useState<{ type: 'cycle' | 'sell'; target?: BotPosition } | null>(null);
   const [tradePin, setTradePin] = useState('');
 
+  const positionColumns = useMemo<DataGridColumn<BotPosition>[]>(
+    () => [
+      {
+        accessorKey: 'slug',
+        header: 'Market',
+        cell: ({ row }) => (
+          <span className="max-w-[200px] block truncate text-[var(--text-main)] font-medium" title={row.original.slug}>
+            {row.original.slug}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'side',
+        header: 'Side',
+        cell: ({ row }) => (
+          <span
+            className={cn(
+              'px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider',
+              row.original.side === 'YES'
+                ? 'bg-[var(--color-brand-green)]/10 text-[var(--color-brand-green)]'
+                : 'bg-[var(--color-brand-red)]/10 text-[var(--color-brand-red)]',
+            )}
+          >
+            {row.original.side}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'fillPrice',
+        header: 'Entry',
+        cell: ({ row }) => <span className="text-[var(--text-muted)] font-mono tabular-nums">{row.original.fillPrice.toFixed(3)}</span>,
+      },
+      {
+        accessorKey: 'targetPrice',
+        header: 'Target',
+        cell: ({ row }) => <span className="text-[var(--color-brand-cyan)] font-mono tabular-nums">{row.original.targetPrice.toFixed(3)}</span>,
+      },
+      {
+        accessorKey: 'stopPrice',
+        header: 'Stop',
+        cell: ({ row }) => <span className="text-[var(--color-brand-red)] font-mono tabular-nums">{row.original.stopPrice.toFixed(3)}</span>,
+      },
+      {
+        accessorKey: 'aiProbabilityAtEntry',
+        header: 'AI Prob',
+        cell: ({ row }) => <span className="font-mono tabular-nums">{(row.original.aiProbabilityAtEntry * 100).toFixed(0)}%</span>,
+      },
+      {
+        accessorKey: 'entryTimestamp',
+        header: 'Age',
+        cell: ({ row }) => <span className="text-[var(--text-muted)] font-mono tabular-nums">{formatAge(row.original.entryTimestamp)}</span>,
+      },
+      {
+        id: 'action',
+        enableSorting: false,
+        header: 'Action',
+        cell: ({ row }) => (
+          <button
+            type="button"
+            onClick={() => setConfirmAction({ type: 'sell', target: row.original })}
+            disabled={sellingId === row.original.positionId}
+            className="px-2.5 py-1 rounded border border-[var(--color-brand-red)]/40 text-[var(--color-brand-red)] hover:bg-[var(--color-brand-red)]/20 transition-colors disabled:opacity-40 font-mono text-[10px] cursor-pointer"
+          >
+            {sellingId === row.original.positionId ? '...' : 'Sell'}
+          </button>
+        ),
+      },
+    ],
+    [sellingId],
+  );
+
+  const cycleColumns = useMemo<DataGridColumn<BotCycleResult>[]>(
+    () => [
+      {
+        accessorKey: 'startedAt',
+        header: 'Timestamp',
+        cell: ({ row }) => (
+          <span className="text-[var(--text-muted)] font-mono tabular-nums">
+            {new Date(row.original.startedAt).toLocaleTimeString()}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'sellsExecuted',
+        header: 'Sells',
+        cell: ({ row }) => <span className="text-[var(--color-brand-green)] font-mono tabular-nums">{row.original.sellsExecuted}</span>,
+      },
+      {
+        accessorKey: 'buysFilled',
+        header: 'Buys',
+        cell: ({ row }) => <span className="text-[var(--color-brand-cyan)] font-mono tabular-nums">{row.original.buysFilled}</span>,
+      },
+      {
+        id: 'errors',
+        accessorFn: (row) => row.errors.length,
+        header: 'Errors',
+        cell: ({ row }) => (
+          <span className={cn('font-mono tabular-nums', row.original.errors.length > 0 ? 'text-[var(--color-brand-red)]' : 'text-[var(--text-muted)]')}>
+            {row.original.errors.length}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'dryRun',
+        header: 'Mode',
+        cell: ({ row }) => (
+          <span
+            className={cn(
+              'px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase',
+              row.original.dryRun ? 'bg-slate-800 text-slate-400' : 'bg-[var(--color-brand-amber)]/10 text-[var(--color-brand-amber)]',
+            )}
+          >
+            {row.original.dryRun ? 'dry' : 'live'}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
   const hydrate = async () => {
     try {
       const res  = await fetch(API_ENDPOINTS.BOT_STATUS, { headers: await getAuthHeaders() });
-      const data = await res.json();
-      if (data.ok) setState(data);
-      else setError(data.error ?? 'Failed to load bot state');
+      const parsed = await readBotJsonResponse(res);
+      if (!parsed.ok) {
+        setError(parsed.error ?? 'API unreachable (non-JSON response)');
+      } else if (parsed.data?.ok) {
+        setState(parsed.data);
+        setError(null);
+      } else {
+        setError(parsed.data?.error ?? 'Failed to load bot state');
+      }
     } catch (e: any) {
-      setError(e.message);
+      setError(e?.message || 'API unreachable');
     } finally {
       setLoading(false);
     }
@@ -47,9 +193,10 @@ export function BotPanel() {
           pin: tradePin || undefined,
         }),
       });
-      const data = await res.json();
-      if (data.cycleId) setLastResult(data);
-      else setError(data.error ?? 'Cycle failed');
+      const parsed = await readBotJsonResponse(res);
+      if (!parsed.ok) setError(parsed.error ?? 'API unreachable (non-JSON response)');
+      else if (parsed.data?.cycleId) setLastResult(parsed.data);
+      else setError(parsed.data?.error ?? 'Cycle failed');
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -72,8 +219,9 @@ export function BotPanel() {
           pin: tradePin || undefined,
         }),
       });
-      const data = await res.json();
-      if (!data.ok) setError(data.error ?? 'Sell failed');
+      const parsed = await readBotJsonResponse(res);
+      if (!parsed.ok) setError(parsed.error ?? 'API unreachable (non-JSON response)');
+      else if (!parsed.data?.ok) setError(parsed.data?.error ?? 'Sell failed');
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -84,27 +232,19 @@ export function BotPanel() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-[var(--text-muted)] font-mono text-xs animate-pulse">
-        Loading Sovereign Execution State...
-      </div>
-    );
-  }
-
   const cfg = state?.config;
 
+  /* Persistent panel shell during initial hydration.
+     Renders the header, status badge, disabled action button, and inline loading state instead of collapsing to a single div.
+     Without it, rapid tab switches onto [09] Edge Bot while /api/bot/status is pending leave <main> with only 1 DOM node and 0 controls. */
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
 
       {/* ── Header ── */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <h2 className="font-heading font-bold text-xl text-[var(--text-main)] flex items-center gap-2">
+          <h2 className="font-heading font-bold text-base uppercase tracking-wider text-[var(--text-main)] flex items-center gap-2">
             <span>Sovereign Execution Engine</span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--color-brand-cyan)]/10 border border-[var(--color-brand-cyan)]/30 text-[var(--color-brand-cyan)] font-semibold uppercase tracking-wider">
-              Dark Cyber-Fintech
-            </span>
           </h2>
           <span className={cn(
             'text-[10px] font-mono px-2 py-0.5 rounded border font-semibold tracking-wider',
@@ -112,7 +252,7 @@ export function BotPanel() {
               ? 'bg-[var(--color-brand-green)]/10 border-[var(--color-brand-green)]/40 text-[var(--color-brand-green)]'
               : 'bg-slate-900/60 border-slate-700 text-slate-400'
           )}>
-            {cfg?.enabled ? 'ACTIVE' : 'DISABLED'}
+            {loading ? 'LOADING' : cfg?.enabled ? 'ACTIVE' : 'DISABLED'}
           </span>
           {cfg?.liveTrading && (
             <span className="text-[10px] font-mono px-2 py-0.5 rounded border bg-[var(--color-brand-red)]/10 border-[var(--color-brand-red)]/40 text-[var(--color-brand-red)] animate-pulse font-semibold">
@@ -121,11 +261,12 @@ export function BotPanel() {
           )}
         </div>
         <button
+          type="button"
           onClick={() => setConfirmAction({ type: 'cycle' })}
-          disabled={cycling}
+          disabled={loading || cycling}
           className={cn(
-            'px-4 py-1.5 rounded border text-xs font-mono font-semibold transition-all shadow-sm cursor-pointer',
-            cycling
+            'min-h-[28px] px-4 py-1.5 rounded border text-xs font-mono font-semibold transition-all shadow-sm cursor-pointer',
+            loading || cycling
               ? 'border-slate-700 text-slate-500 bg-slate-900/50 cursor-not-allowed'
               : 'border-[var(--color-brand-cyan)]/50 text-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)]/10 hover:bg-[var(--color-brand-cyan)]/20 hover:border-[var(--color-brand-cyan)]'
           )}
@@ -134,14 +275,22 @@ export function BotPanel() {
         </button>
       </div>
 
-      {error && (
+      {loading && (
+        <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl p-6 text-center text-[var(--text-muted)] font-mono text-xs animate-pulse">
+          Loading Sovereign Execution State...
+        </div>
+      )}
+
+      {!loading && error && (
         <div className="text-xs font-mono text-[var(--color-brand-red)] bg-[var(--color-brand-red)]/10 border border-[var(--color-brand-red)]/30 rounded px-3 py-2">
           {error}
         </div>
       )}
 
-      {/* ── Stats grid ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      {!loading && (
+        <>
+          {/* ── Stats grid ── */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {[
           { label: 'Balance (pUSD)', value: cfg ? `$${(state?.balance ?? 0).toFixed(2)}` : '—', color: 'var(--color-brand-cyan)' },
           { label: 'Open Positions', value: `${state?.positions.length ?? 0} / ${cfg?.maxPositions ?? 0}`, color: 'var(--color-brand-violet)' },
@@ -176,46 +325,14 @@ export function BotPanel() {
         {!state?.positions.length ? (
           <div className="px-4 py-8 text-center text-[var(--text-muted)] font-mono text-xs">No active positions in current engine cycle</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs font-mono">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] bg-[var(--bg-primary)]">
-                  {['Market', 'Side', 'Entry', 'Target', 'Stop', 'AI Prob', 'Age', 'Action'].map(h => (
-                    <th key={h} className="px-4 py-2.5 text-left font-semibold uppercase text-[10px] tracking-wider">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
-                {state?.positions.map((pos) => (
-                  <tr key={pos.positionId} className="hover:bg-[var(--bg-tertiary)] transition-colors">
-                    <td className="px-4 py-2.5 max-w-[200px] truncate text-[var(--text-main)] font-medium" title={pos.slug}>{pos.slug}</td>
-                    <td className="px-4 py-2.5">
-                      <span className={cn(
-                        'px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider',
-                        pos.side === 'YES' ? 'bg-[var(--color-brand-green)]/10 text-[var(--color-brand-green)]' : 'bg-[var(--color-brand-red)]/10 text-[var(--color-brand-red)]'
-                      )}>
-                        {pos.side}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 text-[var(--text-muted)] font-mono">{pos.fillPrice.toFixed(3)}</td>
-                    <td className="px-4 py-2.5 text-[var(--color-brand-cyan)] font-mono">{pos.targetPrice.toFixed(3)}</td>
-                    <td className="px-4 py-2.5 text-[var(--color-brand-red)] font-mono">{pos.stopPrice.toFixed(3)}</td>
-                    <td className="px-4 py-2.5 font-mono">{(pos.aiProbabilityAtEntry * 100).toFixed(0)}%</td>
-                    <td className="px-4 py-2.5 text-[var(--text-muted)] font-mono">{formatAge(pos.entryTimestamp)}</td>
-                    <td className="px-4 py-2.5">
-                      <button
-                        onClick={() => setConfirmAction({ type: 'sell', target: pos })}
-                        disabled={sellingId === pos.positionId}
-                        className="px-2.5 py-1 rounded border border-[var(--color-brand-red)]/40 text-[var(--color-brand-red)] hover:bg-[var(--color-brand-red)]/20 transition-colors disabled:opacity-40 font-mono text-[10px] cursor-pointer"
-                      >
-                        {sellingId === pos.positionId ? '...' : 'Sell'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataGrid
+            data={state.positions}
+            columns={positionColumns}
+            pageSize={25}
+            getRowId={(row) => row.positionId}
+            showPagination={state.positions.length > 25}
+            emptyMessage="No active positions in current engine cycle"
+          />
         )}
       </div>
 
@@ -225,57 +342,38 @@ export function BotPanel() {
           <div className="px-4 py-3 border-b border-[var(--border-subtle)] text-xs font-mono text-[var(--text-muted)] uppercase tracking-widest">
             Cycle Execution Audit (Last 10 Pass Logs)
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs font-mono">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] bg-[var(--bg-primary)]">
-                  {['Timestamp', 'Sells', 'Buys', 'Errors', 'Mode'].map(h => (
-                    <th key={h} className="px-4 py-2.5 text-left font-semibold uppercase text-[10px] tracking-wider">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
-                {state?.cycleHistory.slice(0, 10).map((c) => (
-                  <tr key={c.cycleId} className="hover:bg-[var(--bg-tertiary)] transition-colors">
-                    <td className="px-4 py-2 text-[var(--text-muted)] font-mono">{new Date(c.startedAt).toLocaleTimeString()}</td>
-                    <td className="px-4 py-2 text-[var(--color-brand-green)] font-mono">{c.sellsExecuted}</td>
-                    <td className="px-4 py-2 text-[var(--color-brand-cyan)] font-mono">{c.buysFilled}</td>
-                    <td className={cn('px-4 py-2 font-mono', c.errors.length > 0 ? 'text-[var(--color-brand-red)]' : 'text-[var(--text-muted)]')}>{c.errors.length}</td>
-                    <td className="px-4 py-2">
-                      <span className={cn(
-                        'px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase',
-                        c.dryRun ? 'bg-slate-800 text-slate-400' : 'bg-[var(--color-brand-amber)]/10 text-[var(--color-brand-amber)]'
-                      )}>
-                        {c.dryRun ? 'dry' : 'live'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataGrid
+            data={state?.cycleHistory.slice(0, 10) ?? []}
+            columns={cycleColumns}
+            pageSize={10}
+            getRowId={(row) => row.cycleId}
+            showPagination={false}
+            emptyMessage="No cycle executions recorded yet."
+          />
         </div>
       )}
 
-      {/* ── Config summary ── */}
-      <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl p-4 shadow-sm">
-        <div className="text-xs font-mono text-[var(--text-muted)] uppercase tracking-widest mb-3">Bot Parameter Matrix</div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-          {cfg && Object.entries({
-            'Min Edge Floor':   `${((cfg.minEdgeThreshold ?? 0) * 100).toFixed(0)}%`,
-            'Bet Size (USDC)': `$${cfg.positionSizeUsdc}`,
-            'Max Positions':   cfg.maxPositions,
-            'Stop Loss Floor': `${((cfg.stopLossPct ?? 0) * 100).toFixed(0)}%`,
-            'Capture Ratio':   `${((cfg.edgeCaptureRatio ?? 0) * 100).toFixed(0)}%`,
-            'Cycle Interval':  `${cfg.intervalMinutes} min`,
-          }).map(([k, v]) => (
-            <div key={k} className="flex justify-between items-center p-2 rounded bg-[var(--bg-primary)] border border-[var(--border-subtle)]">
-              <span className="text-[var(--text-muted)]">{k}</span>
-              <span className="text-[var(--text-main)] font-semibold">{v}</span>
+          {/* ── Config summary ── */}
+          <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-xl p-4 shadow-sm">
+            <div className="text-xs font-mono text-[var(--text-muted)] uppercase tracking-widest mb-3">Bot Parameter Matrix</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+              {cfg && Object.entries({
+                'Min Edge Floor':   `${((cfg.minEdgeThreshold ?? 0) * 100).toFixed(0)}%`,
+                'Bet Size (USDC)': `$${cfg.positionSizeUsdc}`,
+                'Max Positions':   cfg.maxPositions,
+                'Stop Loss Floor': `${((cfg.stopLossPct ?? 0) * 100).toFixed(0)}%`,
+                'Capture Ratio':   `${((cfg.edgeCaptureRatio ?? 0) * 100).toFixed(0)}%`,
+                'Cycle Interval':  `${cfg.intervalMinutes} min`,
+              }).map(([k, v]) => (
+                <div key={k} className="flex justify-between items-center p-2 rounded bg-[var(--bg-primary)] border border-[var(--border-subtle)]">
+                  <span className="text-[var(--text-muted)]">{k}</span>
+                  <span className="text-[var(--text-main)] font-semibold">{v}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </div>
+          </div>
+        </>
+      )}
 
       {/* ── Confirmation Modal ── */}
       {confirmAction && (
@@ -291,15 +389,16 @@ export function BotPanel() {
             </p>
             {(cfg?.liveTrading || confirmAction.type === 'sell') && (
               <div className="space-y-1">
-                <label className="text-[10px] font-mono text-[var(--color-brand-red)] uppercase font-semibold">
+                <label htmlFor="bot-trade-pin" className="text-[10px] font-mono text-[var(--color-brand-red)] uppercase font-semibold">
                   {cfg?.liveTrading ? 'Trade PIN Required for Live Execution' : 'Trade PIN Required for Force Liquidation'}
                 </label>
                 <input
+                  id="bot-trade-pin"
                   type="password"
                   value={tradePin}
                   onChange={(e) => setTradePin(e.target.value)}
                   placeholder="Enter Trade PIN"
-                  className="w-full bg-[var(--bg-primary)] border border-slate-700 rounded px-3 py-2 text-xs font-mono text-[var(--text-main)] focus:outline-none focus:border-[var(--color-brand-red)]"
+                  className="w-full bg-[var(--bg-primary)] border border-slate-700 rounded px-3 py-2 text-xs font-mono text-[var(--text-main)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-red)] focus:border-[var(--color-brand-red)]"
                 />
               </div>
             )}

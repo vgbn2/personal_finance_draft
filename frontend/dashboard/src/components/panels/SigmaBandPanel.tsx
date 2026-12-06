@@ -1,17 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ComposedChart,
-  Line,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ReferenceLine,
-  ResponsiveContainer,
-  Legend,
-} from 'recharts';
-import { API_ENDPOINTS, DEFAULT_HEADERS, getAuthHeaders } from '../../lib/api';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LineStyle, type Time } from 'lightweight-charts';
+import { API_ENDPOINTS, getAuthHeaders } from '../../lib/api';
+import { LightweightChart, type ChartSeriesSpec } from '../common/LightweightChart';
 
 const POLL_INTERVAL_MS = 30_000;
 const SYMBOLS = ['AAPL', 'BTC', 'ETH', 'SPY', 'QQQ', 'MSFT', 'NVDA'];
@@ -69,13 +59,75 @@ function positionLabel(pos: number) {
   return 'Mid Zone';
 }
 
-function formatTs(ts: string) {
-  try {
-    const d = new Date(ts);
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  } catch {
-    return ts.slice(0, 10);
+// What: Converts backend timestamp strings into strictly ascending UTC epoch seconds for lightweight-charts.
+// Does: Parses ISO timestamps and bumps non-monotonic duplicates by 1s so canvas series initialization never throws.
+// Why: TradingView lightweight-charts throws a runtime error if any point has a non-ascending or duplicate time key.
+function buildChartSeries(
+  series: BandPoint[],
+  currentClose: number | undefined,
+  direction: string | undefined,
+): ChartSeriesSpec[] {
+  let prevSec = 0;
+  const closePts: { time: Time; value: number }[] = [];
+  const upperPts: { time: Time; value: number }[] = [];
+  const middlePts: { time: Time; value: number }[] = [];
+  const lowerPts: { time: Time; value: number }[] = [];
+
+  for (let i = 0; i < series.length; i++) {
+    const p = series[i];
+    const parsed = Math.floor(Date.parse(p.t) / 1000);
+    const sec = Number.isFinite(parsed) && parsed > prevSec ? parsed : prevSec + 60;
+    prevSec = sec;
+    const t = sec as Time;
+    closePts.push({ time: t, value: p.close });
+    upperPts.push({ time: t, value: p.upper });
+    middlePts.push({ time: t, value: p.middle });
+    lowerPts.push({ time: t, value: p.lower });
   }
+
+  const refColor = direction === 'long' ? '#26a69a' : direction === 'short' ? '#ef5350' : '#94a3b8';
+
+  return [
+    {
+      id: 'upper',
+      title: 'Upper Band',
+      kind: 'line',
+      color: '#22d3ee',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      data: upperPts,
+    },
+    {
+      id: 'middle',
+      title: 'Middle (SMA)',
+      kind: 'line',
+      color: '#94a3b8',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dotted,
+      data: middlePts,
+    },
+    {
+      id: 'lower',
+      title: 'Lower Band',
+      kind: 'line',
+      color: '#22d3ee',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      data: lowerPts,
+    },
+    {
+      id: 'close',
+      title: 'Close',
+      kind: 'area',
+      color: '#f8fafc',
+      lineWidth: 2,
+      topColor: 'rgba(6, 182, 212, 0.14)',
+      bottomColor: 'rgba(6, 182, 212, 0.01)',
+      data: closePts,
+      priceLineValue: currentClose,
+      priceLineColor: refColor,
+    },
+  ];
 }
 
 function PositionBar({ position }: { position: number }) {
@@ -133,17 +185,13 @@ export function SigmaBandPanel() {
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [fetch]);
 
-  const chartData = data?.series?.map(p => ({
-    label: formatTs(p.t),
-    close: p.close,
-    upper: p.upper,
-    middle: p.middle,
-    lower: p.lower,
-    band: [p.lower, p.upper],
-  })) ?? [];
-
   const pred = data?.prediction;
   const cur = data?.current;
+
+  const chartSeries = useMemo(
+    () => buildChartSeries(data?.series ?? [], cur?.close, pred?.direction),
+    [data?.series, cur?.close, pred?.direction],
+  );
 
   return (
     <div className="flex-1 overflow-auto p-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -165,23 +213,26 @@ export function SigmaBandPanel() {
             <div className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
           )}
           <select
+            aria-label="Symbol"
             value={symbol}
             onChange={e => setSymbol(e.target.value)}
-            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus:outline-none focus:border-cyan-500"
+            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)] focus:border-[var(--color-brand-cyan)]"
           >
             {SYMBOLS.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
           <select
+            aria-label="Timeframe"
             value={timeframe}
             onChange={e => setTimeframe(e.target.value)}
-            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus:outline-none focus:border-cyan-500"
+            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)] focus:border-[var(--color-brand-cyan)]"
           >
             {TIMEFRAMES.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
           <select
+            aria-label="Bollinger band period"
             value={period}
             onChange={e => setPeriod(Number(e.target.value))}
-            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus:outline-none focus:border-cyan-500"
+            className="bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[var(--text-main)] text-xs font-mono rounded px-2 py-1.5 focus-visible:outline-2 focus-visible:outline-[var(--color-brand-cyan)] focus:border-[var(--color-brand-cyan)]"
           >
             {[10, 14, 20, 50].map(p => <option key={p} value={p}>BB{p}</option>)}
           </select>
@@ -259,65 +310,13 @@ export function SigmaBandPanel() {
             <div className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-widest mb-4">
               {symbol} · {timeframe} · Bollinger Band (BB{period})
             </div>
-            <ResponsiveContainer width="100%" height={320}>
-              <ComposedChart data={chartData} margin={{ top: 4, right: 8, bottom: 4, left: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }}
-                  tickLine={false}
-                  interval="preserveStartEnd"
-                />
-                <YAxis
-                  tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }}
-                  tickLine={false}
-                  axisLine={false}
-                  width={60}
-                  domain={['auto', 'auto']}
-                />
-                <Tooltip
-                  contentStyle={{
-                    background: 'var(--bg-secondary, #1e293b)',
-                    border: '1px solid rgba(255,255,255,0.08)',
-                    borderRadius: '6px',
-                    fontSize: '11px',
-                    fontFamily: 'monospace',
-                  }}
-                  labelStyle={{ color: '#94a3b8' }}
-                />
-                <Legend wrapperStyle={{ fontSize: '10px', fontFamily: 'monospace', color: '#64748b' }} />
-
-                {/* Band fill: range area between lower and upper */}
-                <Area
-                  dataKey="band"
-                  stroke="transparent"
-                  fill="rgba(34,211,238,0.07)"
-                  fillOpacity={1}
-                  legendType="none"
-                  name="Band"
-                  isAnimationActive={false}
-                />
-
-                {/* Band lines */}
-                <Line dataKey="upper" stroke="#22d3ee" strokeWidth={1} dot={false} strokeDasharray="4 2" name="Upper Band" isAnimationActive={false} />
-                <Line dataKey="middle" stroke="#64748b" strokeWidth={1} dot={false} strokeDasharray="2 2" name="Middle (SMA)" isAnimationActive={false} />
-                <Line dataKey="lower" stroke="#22d3ee" strokeWidth={1} dot={false} strokeDasharray="4 2" name="Lower Band" isAnimationActive={false} />
-
-                {/* Price */}
-                <Line dataKey="close" stroke="#f8fafc" strokeWidth={2} dot={false} name="Close" isAnimationActive={false} />
-
-                {/* Current price reference */}
-                {cur && (
-                  <ReferenceLine
-                    y={cur.close}
-                    stroke={directionColor(pred.direction)}
-                    strokeDasharray="6 3"
-                    strokeWidth={1.5}
-                    label={{ value: cur.close.toFixed(2), position: 'right', fill: directionColor(pred.direction), fontSize: 10, fontFamily: 'monospace' }}
-                  />
-                )}
-              </ComposedChart>
-            </ResponsiveContainer>
+            <LightweightChart
+              series={chartSeries}
+              height={320}
+              loading={loading}
+              emptyMessage="No sigma band series points returned."
+              ariaLabel={`${symbol} ${timeframe} Bollinger Band chart`}
+            />
           </div>
         </>
       )}

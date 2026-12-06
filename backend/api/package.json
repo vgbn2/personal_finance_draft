@@ -2,12 +2,13 @@
   "name": "sovereign-web",
   "private": true,
   "version": "1.0.0",
+  "type": "module",
   "description": "Sovereign Intelligence Suite Dashboard",
   "license": "SEE LICENSE IN ../../LICENSE",
-  "main": "app.js",
+  "main": "app.ts",
   "scripts": {
-    "start": "node app.js",
-    "dev": "nodemon app.js"
+    "start": "node app.ts",
+    "dev": "nodemon app.ts"
   },
   "dependencies": {
     "socket.io": "^4.8.4"
