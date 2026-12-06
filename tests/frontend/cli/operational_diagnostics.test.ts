@@ -15,6 +15,7 @@ const diagnosticsMod = require('../../../frontend/cli/commands/operational/opera
 const statusMod = require('../../../frontend/cli/commands/operational/status.ts');
 const cockpitMod = require('../../../frontend/cli/commands/operational/cockpit.ts');
 const marketMod = require('../../../frontend/cli/commands/operational/market_monitor.ts');
+const updateMod = require('../../../frontend/cli/commands/operational/update.ts');
 
 function parseLastJsonObject(raw: string): Record<string, any> {
   const trimmed = String(raw || '').trim();
@@ -232,4 +233,34 @@ test('status.ts and cockpit.ts preserve all exported functions and CLI JSON cont
   assert.equal(Array.isArray(cockpitJson.cards), true);
   assert.equal(cockpitJson.cards.length, 6);
   assert.ok(cockpitJson.status && typeof cockpitJson.status.backend === 'string');
+});
+
+test('detectUpdateMode checks root docker-compose.yml and commandUpdate cites operator_promote.sh', async () => {
+  const prevProfile = process.env.SOVEREIGN_DEPLOYMENT_PROFILE;
+  delete process.env.SOVEREIGN_DEPLOYMENT_PROFILE;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-update-mode-'));
+  try {
+    assert.equal(updateMod.detectUpdateMode({}, { cwd: tmpDir, hasCmake: false }), 'dev');
+
+    fs.writeFileSync(path.join(tmpDir, 'docker-compose.yml'), 'services: {}\n', 'utf8');
+    assert.equal(updateMod.detectUpdateMode({}, { cwd: tmpDir, hasCmake: false }), 'ct');
+  } finally {
+    if (prevProfile === undefined) delete process.env.SOVEREIGN_DEPLOYMENT_PROFILE;
+    else process.env.SOVEREIGN_DEPLOYMENT_PROFILE = prevProfile;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  let capturedErr = '';
+  const origError = console.error;
+  console.error = (...parts: unknown[]) => {
+    capturedErr += parts.map((p) => String(p)).join(' ');
+  };
+  try {
+    const exitCode = await updateMod.commandUpdate([]);
+    assert.equal(exitCode, 1);
+    assert.match(capturedErr, /backend\/scripts\/ops\/operator_promote\.sh/);
+    assert.equal(capturedErr.includes('promote_release.sh'), false);
+  } finally {
+    console.error = origError;
+  }
 });

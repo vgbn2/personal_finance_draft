@@ -77,10 +77,6 @@ interface EnvironmentManifestModule {
   ) => NodeJS.ProcessEnv;
 }
 
-interface EnsureNativeCoreModule {
-  ensureNativeCore: (options: { silent?: boolean }) => boolean;
-}
-
 // buildChildEnvironment is imported at top-level so tsc rewrites .ts -> .js in dist/
 
 const GATEWAY_PUBLIC_POLYMARKET_COMMANDS = new Set<string>([
@@ -163,24 +159,14 @@ function classifyMcpCliCapability(args: readonly unknown[] = []): McpCliCapabili
   return 'cached_read';
 }
 
-let autoBuildAttempted = false;
-
-function backendAvailable(options: BackendAvailableOptions = {}): boolean {
+// What: Fail-closed native C++ backend availability check.
+// Does: Returns false when SOVEREIGN_DISABLE_CPP is enabled, otherwise checks findBackendBinary().
+// Why: Removes the dead auto-build stub while preserving fail-closed availability semantics and caller options compatibility.
+function backendAvailable(_options: BackendAvailableOptions = {}): boolean {
   if (isCppDisabled()) {
     return false;
   }
-  const binary = findBackendBinary();
-  if (binary) return true;
-
-  if (!autoBuildAttempted && options.allowAutoBuild !== false) {
-    autoBuildAttempted = true;
-    try {
-      return false;
-    } catch {
-      // Auto-build is best effort; availability fails closed below.
-    }
-  }
-  return false;
+  return Boolean(findBackendBinary());
 }
 
 // Fail-closed C++ engine resolver.

@@ -132,9 +132,12 @@ function detectUpdateMode(
   if (env.SOVEREIGN_DEPLOYMENT_PROFILE === 'central-host') return 'ct';
   const hasCmake = typeof probe.hasCmake === 'boolean' ? probe.hasCmake : commandExists('cmake');
   const cwd = probe.cwd || utils.REPO_ROOT;
+  // What: Detect Compose presence from the canonical root layout or legacy infra/docker fallback.
+  // Does: Checks `docker-compose.yml` at `cwd` first, then `infra/docker/docker-compose.yml` when `probe.hasCompose` is unset.
+  // Why: Root `docker-compose.yml` is the canonical Compose definition while legacy installs may still hold `infra/docker/docker-compose.yml`.
   const hasCompose = typeof probe.hasCompose === 'boolean'
     ? probe.hasCompose
-    : fs.existsSync(path.join(cwd, 'infra', 'docker', 'docker-compose.yml'));
+    : fs.existsSync(path.join(cwd, 'docker-compose.yml')) || fs.existsSync(path.join(cwd, 'infra', 'docker', 'docker-compose.yml'));
   if (!hasCmake && hasCompose) return 'ct';
   return 'dev';
 }
@@ -261,7 +264,7 @@ async function commandUpdate(args: string[] = []): Promise<number> {
     ok: false,
     command: 'update',
     host_mutation: false,
-    error: 'Host self-update is disabled in-CLI; run `update --check --json` to inspect readiness or use backend/scripts/ops/promote_release.sh.',
+    error: 'Host self-update is disabled in-CLI; run `update --check --json` to inspect readiness or use backend/scripts/ops/operator_promote.sh.',
   };
   if (utils.hasFlag(args, '--json')) {
     utils.printPayload(blocked, args);
