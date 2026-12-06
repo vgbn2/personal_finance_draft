@@ -131,7 +131,10 @@ export const DEFAULT_KILL_SWITCH_LOCK = path.join(STORAGE_DATA_DIR, 'cache', 'ki
 export const DEFAULT_MODELS_DIR = path.join(REPO_ROOT, 'storage', 'models');
 export const DEFAULT_PUBLIC_ARTIFACTS = path.join(STORAGE_DATA_DIR, 'artifacts', 'public');
 export const DEFAULT_INDICATOR_MANIFEST = path.join(REPO_ROOT, 'configs', 'system', 'indicator_manifest.yaml');
-export const DEFAULT_DATA_SOURCES_CONFIG = path.join(REPO_ROOT, 'configs', 'data_sources.yaml');
+// What: Canonical path to the market data sources configuration YAML.
+// Does: Points runtime consumers to configs/markets/data_sources.yaml after removing the root-level duplicate.
+// Why: Prevents split-brain config resolution where CLI/API/tests read different data_sources.yaml files.
+export const DEFAULT_DATA_SOURCES_CONFIG = path.join(REPO_ROOT, 'configs', 'markets', 'data_sources.yaml');
 export const DEFAULT_TOOLS_CONFIG = path.join(REPO_ROOT, 'configs', 'system', 'tools.yaml');
 
 export const PATHS = {

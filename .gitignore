@@ -218,6 +218,13 @@ docss/
 # Quarantine data dumps
 _quarantine_grain/
 
+# Strategy YAMLs are host-owned runtime/research state; keep only template and minimal CI fixtures tracked.
+configs/strategies/**/*.yaml
+configs/strategies/**/*.yml
+!configs/strategies/_template.yaml
+!configs/strategies/curated/mean_reversion.yaml
+!configs/strategies/fixtures/paper_dca_test.yaml
+
 # Local unreferenced scripts and legacy configs (local-only, untracked)
 configs/strategies/trad/
 reports/restricted_dependency_advisory_2026-07-28.json
