@@ -126,7 +126,7 @@ test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-clos
   const tailscaleBlock = tailscaleMatch[1];
   assert.match(tailscaleBlock, /container_name:\s*sv-tailscale/);
   assert.match(tailscaleBlock, /profiles:\s*\[tailscale\]/);
-  assert.match(tailscaleBlock, /image:\s*tailscale\/tailscale:stable/);
+  assert.match(tailscaleBlock, /image:\s*\$\{SOVEREIGN_TAILSCALE_IMAGE:-tailscale\/tailscale:stable@sha256:[a-f0-9]{64}\}/);
   assert.match(tailscaleBlock, /restart:\s*unless-stopped/);
   assert.match(tailscaleBlock, /depends_on:\s*\[web\]/);
   assert.match(tailscaleBlock, /TS_AUTHKEY:\s*\$\{TS_AUTHKEY:-\}/);
