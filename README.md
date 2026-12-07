@@ -46,7 +46,7 @@ npm run native:doctor
 | **C++20 Analytics & Risk Core** | `npm run native:build` | `build/core/sovereign_wealth` |
 | **React 19 Web Dashboard** | `npm run build` | `build/dashboard/` |
 | **Go Market Feed Daemon** *(optional)* | `cd backend/go && go build -o ../../build/sovereign-feedd ./cmd/sovereign-feedd` | `build/sovereign-feedd` |
-| **Docker Images** *(optional)* | `docker compose build web feedd` | `sovereign-trades:refactor` + `sovereign-trades:feedd-refactor` |
+| **Docker Images** *(optional)* | `docker compose build web feedd` | `sovereign-trades:runtime` + `sovereign-trades:feedd` |
 
 ---
 

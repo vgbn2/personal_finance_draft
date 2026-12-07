@@ -40,10 +40,10 @@ docker version
 docker compose config --profiles
 
 # Inspect built runtime image user and size
-docker image inspect sovereign-trades:refactor --format 'Id: {{.Id}} | User: {{.Config.User}} | Size: {{.Size}} bytes'
+docker image inspect sovereign-trades:runtime --format 'Id: {{.Id}} | User: {{.Config.User}} | Size: {{.Size}} bytes'
 
 # Verify native binary shared library resolution inside the runtime image
-docker run --rm --entrypoint ldd sovereign-trades:refactor /app/build/core/sovereign_wealth
+docker run --rm --entrypoint ldd sovereign-trades:runtime /app/build/core/sovereign_wealth
 ```
 
 *Healthy signature:* `User: node`, all shared libraries (including `libgomp.so.1`) resolved.
@@ -69,10 +69,10 @@ docker compose --profile monitoring up -d
 
 ```bash
 # 1. Non-root execution check (expect UID 1000)
-docker run --rm --network none --read-only --tmpfs /tmp --entrypoint id sovereign-trades:refactor -u
+docker run --rm --network none --read-only --tmpfs /tmp --entrypoint id sovereign-trades:runtime -u
 
 # 2. Native core binary check
-docker run --rm --network none --read-only --tmpfs /tmp --entrypoint /app/build/core/sovereign_wealth sovereign-trades:refactor --help
+docker run --rm --network none --read-only --tmpfs /tmp --entrypoint /app/build/core/sovereign_wealth sovereign-trades:runtime --help
 
 # 3. Compose contract tests
 npm run test:deploy
@@ -90,5 +90,5 @@ curl -fsS http://127.0.0.1:8787/health
 docker compose --profile paper --profile paper-alpaca --profile writer --profile monitoring --profile quant down
 
 # Remove local image tag if needed
-docker rmi sovereign-trades:refactor
+docker rmi sovereign-trades:runtime
 ```

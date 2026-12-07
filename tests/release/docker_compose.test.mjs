@@ -6,7 +6,7 @@ import test from 'node:test';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-closed defaults', () => {
+test('Dockerfile and docker-compose.yml match v2 entrypoints, clean image tags, and fail-closed defaults', () => {
   const dockerfile = readFileSync(resolve(root, 'Dockerfile'), 'utf8');
   const compose = readFileSync(resolve(root, 'docker-compose.yml'), 'utf8');
 
@@ -141,4 +141,11 @@ test('Dockerfile and docker-compose.yml match refactor entrypoints and fail-clos
   assert.match(compose, /\nvolumes:\n[\s\S]*?\n  tailscale_state:/);
   assert.match(compose, /LIVE_TRADING:\s*"false"/);
   assert.match(compose, /SOVEREIGN_EXECUTION_AUTHORIZED:\s*"false"/);
+
+  // What: Canonical default Docker image tag contract.
+  // Does: Asserts Compose defaults use sovereign-trades:runtime and sovereign-trades:feedd and rejects any "refactor" tag in image lines.
+  // Why: Prevents temporary branch names from leaking into production container tags on CT 100/CT 114.
+  assert.match(compose, /image:\s*\$\{SOVEREIGN_IMAGE_REF:-sovereign-trades:runtime\}/);
+  assert.match(compose, /image:\s*\$\{SOVEREIGN_FEEDD_IMAGE_REF:-sovereign-trades:feedd\}/);
+  assert.doesNotMatch(compose, /image:[^\n]*refactor/i);
 });

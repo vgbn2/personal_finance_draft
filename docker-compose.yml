@@ -26,7 +26,7 @@ services:
     container_name: sv-web
     logging: *default-logging
     build: *runtime-build
-    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:runtime}
     restart: unless-stopped
     ports:
       - "${SOVEREIGN_WEB_BIND:-127.0.0.1}:8787:8787"
@@ -76,7 +76,7 @@ services:
     logging: *default-logging
     profiles: [paper]
     build: *runtime-build
-    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:runtime}
     restart: unless-stopped
     depends_on:
       web:
@@ -114,7 +114,7 @@ services:
     logging: *default-logging
     profiles: [paper-alpaca]
     build: *runtime-build
-    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:runtime}
     restart: unless-stopped
     depends_on:
       web:
@@ -169,7 +169,7 @@ services:
       context: .
       dockerfile: Dockerfile
       target: feedd-runtime
-    image: ${SOVEREIGN_FEEDD_IMAGE_REF:-sovereign-trades:feedd-refactor}
+    image: ${SOVEREIGN_FEEDD_IMAGE_REF:-sovereign-trades:feedd}
     restart: unless-stopped
     environment:
       SOVEREIGN_FEEDD_SOCKET: /var/run/sovereign/feedd.sock
@@ -194,7 +194,7 @@ services:
     logging: *default-logging
     profiles: [writer]
     build: *runtime-build
-    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:runtime}
     restart: unless-stopped
     env_file:
       - path: .env
@@ -237,7 +237,7 @@ services:
     logging: *default-logging
     profiles: [monitoring]
     build: *runtime-build
-    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:runtime}
     restart: unless-stopped
     env_file:
       - path: .env
@@ -271,7 +271,7 @@ services:
     logging: *default-logging
     profiles: [monitoring]
     build: *runtime-build
-    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:runtime}
     restart: unless-stopped
     env_file:
       - path: .env
@@ -315,7 +315,7 @@ services:
     logging: *default-logging
     profiles: [monitoring]
     build: *runtime-build
-    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:runtime}
     restart: unless-stopped
     env_file:
       - path: .env
@@ -362,7 +362,7 @@ services:
     logging: *default-logging
     profiles: [quant]
     build: *runtime-build
-    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:refactor}
+    image: ${SOVEREIGN_IMAGE_REF:-sovereign-trades:runtime}
     restart: unless-stopped
     env_file:
       - path: .env
