@@ -1,0 +1,4 @@
+interface:
+  display_name: "Research Quant"
+  short_description: "Deterministic anti-cheat quant strategy research"
+  default_prompt: "Use $research-quant to formulate alpha hypotheses, execute intercepted native backtests, and commit verified results to the research ledger."

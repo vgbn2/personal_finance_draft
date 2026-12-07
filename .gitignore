@@ -93,7 +93,9 @@ skills-lock.json
 .windsurf/
 .zencoder/
 .skills/
-skills/
+skills/*
+!skills/research-quant/
+!skills/research-quant/**
 skill-lock.json
 CLAUDE.md
 GEMINI.md

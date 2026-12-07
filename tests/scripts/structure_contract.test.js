@@ -81,7 +81,19 @@ test('generated and local-only paths are not tracked', () => {
   assert.equal(result.stdout.trim(), '', 'generated/local-only paths should not be tracked');
 });
 
-test('local skills, agent configs, and workspace paths are not tracked', () => {
+// What: Tracked skill allowlist and host agent isolation contract.
+// Does: Verifies local agent configs/workspaces stay untracked and only the canonical repo-shared research-quant skill is tracked under skills/.
+// Why: Prevents host-specific agent configs and arbitrary skills from polluting git history while allowing CI-verified sharing of skills/research-quant/.
+test('local skills, agent configs, and workspace paths are not tracked except research-quant', () => {
+  const ignoredSkills = [
+    'skills/custom-local-skill/SKILL.md',
+    '.agents/skills/research-quant/SKILL.md',
+  ];
+  for (const relPath of ignoredSkills) {
+    const ignored = git(['check-ignore', '--no-index', relPath]);
+    assert.equal(ignored.status, 0, `${relPath} must remain ignored by .gitignore`);
+  }
+
   const result = git([
     'ls-files',
     'skills',
@@ -99,7 +111,11 @@ test('local skills, agent configs, and workspace paths are not tracked', () => {
   ]);
 
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.trim(), '', 'local skills, agent configs, and workspace paths should not be tracked');
+  const trackedFiles = result.stdout.split(/\r?\n/).filter(Boolean).sort();
+  assert.deepEqual(trackedFiles, [
+    'skills/research-quant/SKILL.md',
+    'skills/research-quant/agents/openai.yaml',
+  ]);
 });
 
 // What: Repository contract guards for strategy YAMLs and canonical docs/ hygiene.
