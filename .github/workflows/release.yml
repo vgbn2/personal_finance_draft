@@ -1,95 +1,64 @@
-name: Release & Versioning
+name: Sovereign release promotion
 
-on:
+"on":
   push:
-    branches:
-      - main
-    paths-ignore:
-      - 'docs/**'
-      - '.github/workflows/deploy-docs.yml'
-      - 'workspace/**'
-      - 'README.md'
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      bump:
-        description: 'Version bump level'
-        required: true
-        default: 'auto'
-        type: choice
-        options:
-          - auto
-          - patch
-          - minor
-          - major
 
-permissions:
-  contents: write
-  packages: write
+permissions: {}
 
 concurrency:
-  group: release-main
+  group: sovereign-release-promotion
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Evaluate & Publish Release
-    runs-on: ubuntu-latest
-    if: "!startsWith(github.event.head_commit.message, 'chore(release):')"
+  build:
+    if: >-
+      github.repository == 'vgbn2/personal_finance_draft' &&
+      (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') &&
+      (github.event_name == 'workflow_dispatch' || (
+        !startsWith(github.event.head_commit.message, 'revert:') &&
+        !startsWith(github.event.head_commit.message, 'Revert "') &&
+        !startsWith(github.event.head_commit.message, 'chore(release):')
+      ))
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     outputs:
-      release_created: ${{ steps.version.outputs.release_created }}
-      new_version: ${{ steps.version.outputs.new_version }}
-      tag_name: ${{ steps.version.outputs.tag_name }}
+      digest: ${{ steps.package.outputs.digest }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
         with:
-          node-version: '22'
-
-      - name: Evaluate next version
-        id: version
-        env:
-          BUMP_INPUT: ${{ inputs.bump || 'auto' }}
+          node-version: '24.19.0'
+          package-manager-cache: false
+      - name: Verify release gates
         run: |
-          node tools/operational/release_version.js --bump="$BUMP_INPUT" --apply --json > release_result.json
-          cat release_result.json
-
-          RELEASE_NEEDED=$(node -e "const r = JSON.parse(require('fs').readFileSync('release_result.json')); console.log(r.releaseNeeded);")
-          NEW_VERSION=$(node -e "const r = JSON.parse(require('fs').readFileSync('release_result.json')); console.log(r.newVersion);")
-          TAG_NAME=$(node -e "const r = JSON.parse(require('fs').readFileSync('release_result.json')); console.log(r.tag);")
-
-          echo "release_created=$RELEASE_NEEDED" >> "$GITHUB_OUTPUT"
-          echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
-
-          if [ "$RELEASE_NEEDED" = "true" ]; then
-            node -e "const r = JSON.parse(require('fs').readFileSync('release_result.json')); require('fs').writeFileSync('RELEASE_NOTES.md', r.changelog);"
-          fi
-
-      - name: Commit and push tag
-        if: steps.version.outputs.release_created == 'true'
+          node --test tests/release/*.test.mjs
+          ruby tests/release/workflow.test.rb
+      - name: Package exact commit
+        id: package
         env:
-          NEW_VERSION: ${{ steps.version.outputs.new_version }}
-          TAG_NAME: ${{ steps.version.outputs.tag_name }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOVEREIGN_RELEASE_QUALIFY: '1'
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json
-          git commit -m "chore(release): v${NEW_VERSION} [skip ci]"
-          git tag -a "${TAG_NAME}" -m "Release ${TAG_NAME}"
-          git push origin main --follow-tags
-
-      - name: Create GitHub Release
-        if: steps.version.outputs.release_created == 'true'
-        env:
-          TAG_NAME: ${{ steps.version.outputs.tag_name }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release create "${TAG_NAME}" \
-            --title "${TAG_NAME}" \
-            --notes-file RELEASE_NOTES.md
+          backend/scripts/ops/package_release.sh "$GITHUB_SHA" "$RUNNER_TEMP/sovereign"
+          read -r digest _ < "$RUNNER_TEMP/sovereign/sovereign.tar.gz.sha256"
+          node backend/scripts/ops/release_gate.mjs artifact "$RUNNER_TEMP/sovereign/sovereign.tar.gz" "$GITHUB_SHA" "$digest" "$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          printf 'Commit: `%s`\nSHA-256: `%s`\n' "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ runner.temp }}/sovereign/sovereign.tar.gz
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sovereign/
+          if-no-files-found: error
+          compression-level: 0

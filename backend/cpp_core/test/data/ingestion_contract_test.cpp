@@ -39,7 +39,8 @@ bool require_contains(const std::string& haystack, const std::string& needle, co
 
 std::filesystem::path locate_repo_root() {
 #ifdef SOVEREIGN_REPO_ROOT
-    if (std::filesystem::exists(std::filesystem::path(SOVEREIGN_REPO_ROOT) / "configs" / "markets" / "data_sources.yaml")) {
+    if (std::filesystem::exists(std::filesystem::path(SOVEREIGN_REPO_ROOT) / "configs" / "data_sources.yaml") ||
+        std::filesystem::exists(std::filesystem::path(SOVEREIGN_REPO_ROOT) / "configs" / "markets" / "data_sources.yaml")) {
         return SOVEREIGN_REPO_ROOT;
     }
 #endif
@@ -50,7 +51,8 @@ std::filesystem::path locate_repo_root() {
         std::filesystem::current_path().parent_path().parent_path().parent_path(),
     };
     for (const auto& candidate : candidates) {
-        if (std::filesystem::exists(candidate / "configs" / "markets" / "data_sources.yaml")) {
+        if (std::filesystem::exists(candidate / "configs" / "data_sources.yaml") ||
+            std::filesystem::exists(candidate / "configs" / "markets" / "data_sources.yaml")) {
             return candidate;
         }
     }
@@ -61,7 +63,10 @@ std::filesystem::path locate_repo_root() {
 
 int main() {
     const std::filesystem::path repo_root = locate_repo_root();
-    const std::filesystem::path config_path = repo_root / "configs" / "markets" / "data_sources.yaml";
+    const std::filesystem::path primary_config_path = repo_root / "configs" / "data_sources.yaml";
+    const std::filesystem::path config_path = std::filesystem::exists(primary_config_path)
+        ? primary_config_path
+        : (repo_root / "configs" / "markets" / "data_sources.yaml");
     std::ifstream input(config_path);
     if (!input) {
         std::cerr << "Unable to open data source config: " << config_path.string() << "\n";

@@ -44,9 +44,9 @@ export function OverviewPanel() {
             { label: 'Backend Status', value: data.components.backend.available ? 'OK' : 'OFFLINE', status: data.components.backend.available ? 'cyan' : 'red', subtext: data.components.backend.type || 'N/A' },
             { 
               label: 'Kill Switch', 
-              value: killData.ok ? (killData.status === 'engaged' ? 'TRIPPED' : 'NOMINAL') : 'UNKNOWN', 
-              status: killData.ok ? (killData.status === 'engaged' ? 'red' : 'green') : 'amber', 
-              subtext: killData.ok ? (killData.status === 'engaged' ? 'Breach Detected' : 'No Breaches') : 'Checking...' 
+              value: killData.ok ? (killData.status === 'engaged' ? 'ENGAGED' : killData.status === 'disengaged' ? 'DISENGAGED' : 'UNKNOWN') : 'UNKNOWN', 
+              status: killData.ok ? (killData.status === 'engaged' ? 'red' : killData.status === 'disengaged' ? 'green' : 'amber') : 'amber', 
+              subtext: killData.ok ? (killData.status === 'engaged' ? 'Breach Detected' : killData.status === 'disengaged' ? 'No Breaches' : 'Status Unknown') : 'Status Unknown' 
             },
             { 
               label: 'Active Signals', 
@@ -100,7 +100,7 @@ export function OverviewPanel() {
 
       if (order.status === 'risk_rejected') {
         setMetrics(prev => prev.map(m => 
-          m.label === 'Kill Switch' ? { ...m, value: 'TRIPPED', status: 'red', subtext: 'Breach Detected' } : m
+          m.label === 'Kill Switch' ? { ...m, value: 'ENGAGED', status: 'red', subtext: 'Breach Detected' } : m
         ));
       }
     });
@@ -111,8 +111,8 @@ export function OverviewPanel() {
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col gap-4 sm:gap-6 animate-in slide-in-from-bottom-2 duration-300">
       
-      {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* Metrics Row (container-responsive via .overview-kpi-grid so 690px split panes stay 2-col and 1440px single pane uses 4-col) */}
+      <div className="grid overview-kpi-grid gap-4">
         {metrics.map((metric, idx) => {
           const colorMap = {
             cyan: 'var(--color-brand-cyan)',

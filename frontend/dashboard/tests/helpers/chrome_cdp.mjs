@@ -58,9 +58,27 @@ export async function startDashboardServer(port = 4173) {
   };
 }
 
+// What: Portable Chromium/Chrome binary resolver for CDP UI tests.
+// Does: Checks CHROME_PATH first, then standard Chrome and Chromium Linux binary locations.
+// Why: Hardcoding `/usr/bin/google-chrome` breaks out-of-the-box test execution on Debian/Kali systems with Chromium.
+export function resolveChromeBinary() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error(`No Chrome/Chromium binary found. Checked: ${candidates.join(', ')}`);
+}
+
 export async function startChrome() {
   const profileDir = await mkdtemp(path.join(tmpdir(), 'sovereign-responsive-'));
-  const child = spawn('/usr/bin/google-chrome', [
+  const child = spawn(resolveChromeBinary(), [
     '--headless=new',
     '--no-sandbox',
     '--disable-gpu',

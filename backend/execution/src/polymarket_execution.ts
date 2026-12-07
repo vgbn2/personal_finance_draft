@@ -1,14 +1,17 @@
-import { createClobClient, polymarketGet, resolveOwnerAddress } from './clob_factory';
-import { type BotExecutionOptions, type BotOrderIntent } from './cycle';
+import { createClobClient, polymarketGet, resolveOwnerAddress } from './clob_factory.ts';
+import { type BotExecutionOptions, type BotOrderIntent } from './cycle.ts';
 import {
   classifyPolymarketGatewayError,
   validateProposedOrdersPayload,
-} from './polymarket/index.js';
-import { fetchPolymarketOrderBook as fetchOrderBook } from './polymarket_account_adapter.js';
+} from './polymarket/index.ts';
+import { fetchPolymarketOrderBook as fetchOrderBook } from './polymarket_account_adapter.ts';
+import { createRequire as __createRequire } from "node:module";
+const require = __createRequire(import.meta.url);
+
 // @ts-ignore
-const { resolvePolymarketClientSettings } = require('../../../shared/lib/brokers/polymarket_env.js');
+const { resolvePolymarketClientSettings } = require('../brokers/polymarket_env.ts');
 // @ts-ignore
-const { PersistenceBridge } = require('../../../shared/lib/runtime/persistence_bridge');
+const { PersistenceBridge } = require('../../services/runtime/persistence_bridge.ts');
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
@@ -17,18 +20,20 @@ function toFiniteNumber(value: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-export enum OrderSide {
-  BUY = 'buy',
-  SELL = 'sell'
-}
+export const OrderSide = {
+  BUY: 'buy',
+  SELL: 'sell',
+} as const;
+export type OrderSide = (typeof OrderSide)[keyof typeof OrderSide];
 
-export enum OrderStatus {
-  PROPOSED = 'proposed',
-  RISK_REJECTED = 'risk_rejected',
-  SUBMITTED = 'submitted',
-  FILLED = 'filled',
-  FAILED = 'failed'
-}
+export const OrderStatus = {
+  PROPOSED: 'proposed',
+  RISK_REJECTED: 'risk_rejected',
+  SUBMITTED: 'submitted',
+  FILLED: 'filled',
+  FAILED: 'failed',
+} as const;
+export type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus];
 
 export interface TradeOrder {
   instrumentId: string;
@@ -73,7 +78,7 @@ import {
   type PreparedPolymarketOrder,
   VALID_POLYMARKET_TICK_SIZES,
   buildPolymarketOrderError,
-} from './adapters/polymarket_adapter';
+} from './adapters/polymarket_adapter.ts';
 
 export {
   PolymarketAdapter,
@@ -82,7 +87,7 @@ export {
   VALID_POLYMARKET_TICK_SIZES,
   buildPolymarketOrderError,
 };
-export { type BrokerAdapter } from './adapters/types';
+export { type BrokerAdapter } from './adapters/types.ts';
 
 /**
  * Shared core for submitPolymarketOrder and preflightPolymarketOrder.
@@ -114,8 +119,8 @@ async function _polymarketOrderCore(
     instrumentId: tokenId,
     side: side === 'sell' ? OrderSide.SELL : OrderSide.BUY,
     quantity,
-    price: typeof price === 'number' && Number.isFinite(price) ? price : undefined,
-    tickSizeOverride: String(tickSizeOverride || '').trim() || undefined,
+    ...(typeof price === 'number' && Number.isFinite(price) ? { price } : {}),
+    ...(String(tickSizeOverride || '').trim() ? { tickSizeOverride: String(tickSizeOverride).trim() } : {}),
     type: 'limit',
     status: OrderStatus.PROPOSED,
     timestamp: new Date(),
@@ -225,10 +230,9 @@ export function buildPolymarketBotExecutionOptions(executionGatewayFactory: (ada
         timestamp: new Date(),
       };
       const approved = await gateway.validateOrder(order);
-      return {
-        approved,
-        reason: approved ? undefined : 'Order rejected by pre-trade risk controls',
-      };
+      return approved
+        ? { approved }
+        : { approved, reason: 'Order rejected by pre-trade risk controls' };
     },
   };
 }
@@ -262,7 +266,7 @@ export async function processProposedOrdersFile(filePath: string, gateway: any):
         instrumentId: orderData.instrumentId,
         side: orderData.side as OrderSide,
         quantity: Number(orderData.quantity),
-        price: orderData.price !== undefined ? Number(orderData.price) : undefined,
+        ...(orderData.price !== undefined ? { price: Number(orderData.price) } : {}),
         type: orderData.type as 'market' | 'limit',
         status: OrderStatus.PROPOSED,
         timestamp: new Date()

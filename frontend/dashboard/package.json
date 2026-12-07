@@ -10,16 +10,19 @@
     "preview": "vite preview",
     "clean": "powershell -Command \"if (Test-Path dist) { Remove-Item -Recurse -Force dist }\"",
     "lint": "tsc --noEmit",
-    "test:responsive": "npm run build && node --test tests/responsive_viewport.test.mjs"
+    "test:a11y": "node --test tests/a11y_wcag_contract.test.mjs",
+    "test:responsive": "npm run build && node --test tests/a11y_wcag_contract.test.mjs tests/responsive_viewport.test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-table": "^9.3.1",
     "@vitejs/plugin-react": "^6.3.0",
     "clsx": "^2.1.1",
+    "dockview": "^8.11.1",
+    "lightweight-charts": "^5.3.0",
     "lucide-react": "^1.73.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "recharts": "^3.10.1",
     "socket.io-client": "^4.8.4",
     "tailwind-merge": "^3.7.0",
     "tailwindcss": "^4.3.5"

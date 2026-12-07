@@ -5,7 +5,7 @@ This folder contains the React and Vite source for the local Sovereign dashboard
 ## What This Folder Owns
 
 - `src/` contains the active frontend source
-- `dist/` contains the built artifact served by `backend/api/app.js`
+- `build/dashboard/` contains the built artifact served by `backend/api/app.ts`
 - `package.json` contains the frontend-only dev, build, and typecheck scripts
 
 ## Local Development
@@ -43,8 +43,8 @@ allow the headless browser process to start.
 
 ## Runtime Notes
 
-- The local bridge in `backend/api/app.js` serves `dist/index.html`, not `src/` directly.
-- If you change frontend source files, rebuild `dist/` before treating the served bridge as updated.
+- The local bridge in `backend/api/app.ts` serves `build/dashboard/index.html`, not `src/` directly.
+- If you change frontend source files, rebuild `build/dashboard/` before treating the served bridge as updated.
 - API and Supabase configuration come from Vite environment variables such as `VITE_API_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY`.
 - The dashboard build also accepts the repo-native Supabase aliases `SOVEREIGN_SUPABASE_URL` and `SOVEREIGN_SUPABASE_PUBLISHABLE_KEY` for local `.env` files.
 - Vite variables are compiled into public browser assets. Never put broker secrets, a Supabase secret key, or a privileged host token in a `VITE_*` variable; protected API calls use the signed-in user's bearer token.

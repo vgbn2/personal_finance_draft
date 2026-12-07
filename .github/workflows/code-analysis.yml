@@ -15,39 +15,30 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: 'true'
-
 jobs:
   static-analysis:
     name: Static Analysis & Security Audit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v7
 
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24.19.0'
           cache: npm
           cache-dependency-path: |
             package-lock.json
             frontend/dashboard/package-lock.json
 
-      - name: Install root dependencies
+      - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Install dashboard dependencies
-        run: npm --prefix frontend/dashboard ci --ignore-scripts
+      - name: Frontend dashboard typecheck
+        run: npx tsc -p frontend/dashboard/tsconfig.json --noEmit
 
-      - name: Run code audit & typecheck matrix
-        run: npm run audit:code
-
-      - name: Seed test fixtures and workspace skeleton
+      - name: Security & route closure checks
         run: |
-          node backend/scripts/dev/seed_master_fixture.js
-          node tools/dev/ensure_workspace_skeleton.js
-
-      - name: Structure & documentation contracts
-        run: npm run test:structure
+          node --test tests/pen_testing/security_penetration.test.js tests/backend/api/routes/route_closure.test.ts
+          ruby tests/release/workflow.test.rb

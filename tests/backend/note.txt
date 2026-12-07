@@ -1,0 +1,99 @@
+mirror the parent architechture folder here 1-1
+at Thu Nov 12 05:24:56 AM +07 2026
+process to do this next update:
+vgbn@steamlinux:~/Documents/codeptit/personal_finance/backend$ tree
+use
+tree | xclip -selection clipboard
+naming:
+og file+test
+.
+├── api
+├── data
+│   ├── candles
+│   │   └── ohlcv_bar.hpp
+│   ├── ingestion
+│   │   ├── options.ts
+│   │   ├── prediction_markets.ts
+│   │   ├── social_media
+│   │   └── symbols
+│   │       ├── match_symbols.ts
+│   │       ├── merge_symbols.ts
+│   │       ├── metadata.ts
+│   │       └── quotes.ts
+│   ├── providers
+│   │   ├── crypto_exchanges
+│   │   │   ├── binance.ts
+│   │   │   ├── deribit.ts
+│   │   │   └── hyperliquid.ts
+│   │   ├── general_providers
+│   │   │   ├── alpaca.ts
+│   │   │   └── yahoo_finance.ts
+│   │   ├── macro_economics
+│   │   │   └── fred.ts
+│   │   ├── prediction_markets
+│   │   ├── social_media
+│   │   │   └── note.txt
+│   │   └── tradfi_brokers
+│   │       └── note.txt
+│   ├── storage
+│   └── validation
+│       ├── normalized.ts
+│       └── options_binaries
+├── execution
+│   ├── intergrations
+│   │   ├── IBKR
+│   │   └── MT5
+│   ├── paper
+│   │   ├── alpaca_paper.ts
+│   │   └── polymarket_paper.ts
+│   └── risk
+│       └── position_sizing.cpp
+├── mcp
+├── research
+│   ├── analytics
+│   │   ├── defaults.hpp
+│   │   ├── indicators
+│   │   │   ├── atr.cpp
+│   │   │   ├── atr.hpp
+│   │   │   ├── ema.cpp
+│   │   │   ├── ema.hpp
+│   │   │   ├── indicator_engine.cpp
+│   │   │   ├── indicator_engine.hpp
+│   │   │   ├── rsi.cpp
+│   │   │   └── rsi.hpp
+│   │   ├── main.cpp
+│   │   ├── ML_models
+│   │   │   ├── cnn_inference.cpp
+│   │   │   ├── cnn_inference.hpp
+│   │   │   ├── cnn_tensor_builder.cpp
+│   │   │   ├── cnn_tensor_builder.hpp
+│   │   │   ├── feature_tensor.hpp
+│   │   │   ├── kalman_filter.cpp
+│   │   │   ├── kalman_filter.hpp
+│   │   │   ├── kronos_tensor_builder.cpp
+│   │   │   ├── kronos_tensor_builder.hpp
+│   │   │   ├── kronos_tokenizer.cpp
+│   │   │   ├── kronos_tokenizer.hpp
+│   │   │   ├── model_registry.cpp
+│   │   │   ├── model_registry.hpp
+│   │   │   ├── normalization.hpp
+│   │   │   ├── onnx_model.cpp
+│   │   │   └── onnx_model.hpp
+│   │   ├── statistics
+│   │   │   ├── auto_correlation.cpp
+│   │   │   └── auto_correlation.hpp
+│   │   └── strategies
+│   ├── backtest
+│   │   ├── backtester.cpp
+│   │   ├── backtester.hpp
+│   │   ├── equity_curve.hpp
+│   │   ├── frame_backtester.cpp
+│   │   └── frame_backtester.hpp
+│   └── optimization
+│       ├── global_sweep_optimizer.cpp
+│       ├── global_sweep_optimizer.hpp
+│       ├── grid_optimizer.cpp
+│       └── grid_optimizer.hpp
+└── services
+    └── backfill
+        └── backfill_daemon.ts

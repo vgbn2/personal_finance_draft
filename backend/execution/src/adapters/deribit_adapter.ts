@@ -1,7 +1,10 @@
-import { BrokerAdapter, Position, TradeOrder } from './types';
+import type { BrokerAdapter, Position, TradeOrder } from './types.ts';
+import { createRequire as __createRequire } from "node:module";
+const require = __createRequire(import.meta.url);
 
-const { resolveDeribitSettings } = require('../../../../shared/lib/brokers/deribit_env');
-const { fetchWithRetry } = require('../../../../shared/lib/runtime/fetch_retry');
+
+const { resolveDeribitSettings } = require('../../brokers/deribit_env.ts');
+const { fetchWithRetry } = require('../../../services/runtime/fetch_retry.ts');
 
 export interface DeribitAdapterOptions {
   clientId?: string;
@@ -39,9 +42,9 @@ export class DeribitAdapter implements BrokerAdapter {
   private readonly testnet: boolean;
   private readonly simulateIfMissingCredentials: boolean;
   private readonly currencies: string[];
-  private readonly timeoutMs?: number;
-  private readonly attempts?: number;
-  private readonly baseDelayMs?: number;
+  private readonly timeoutMs: number | undefined;
+  private readonly attempts: number | undefined;
+  private readonly baseDelayMs: number | undefined;
 
   private accessToken: string | null = null;
   private tokenExpiresAt: number = 0;

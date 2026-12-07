@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { calculateRollingFeatureFrame } = require('../../../shared/lib/market/indicators');
+const { calculateRollingFeatureFrame } = require('../../../backend/research/analytics/indicators/indicators.ts');
 
 /**
  * TEST: INDICATOR DATA FLOW (REAL DATA)
@@ -22,7 +22,7 @@ test('feature generator handles real market noise from Binance fixture', () => {
   const latest = frame.features[frame.features.length - 1];
   
   // Verify real-world volatility produces non-null results
-  assert.notEqual(latest.rsi, null, 'RSI should be calculated from real noise');
+  assert.ok(latest.rsi !== null, 'RSI should be calculated from real noise');
   assert.ok(latest.volatility > 0, 'Volatility should be positive in real market');
   assert.strictEqual(latest.symbol, 'BTCUSDT');
   
