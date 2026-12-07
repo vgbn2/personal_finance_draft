@@ -66,13 +66,39 @@ The quantitative research loop draws market data strictly from validated, local 
 ### Phase 3: Quantitative Architect Spec & Risk Bounds
 - Formulate:
   1. **Economic Hypothesis**: 1–2 concrete sentences describing the market mechanism (`--rationale "..."`).
-  2. **Declarative Spec**:
-     - Automated YAML prefix grammar: `auto_<family>_<signal_core>_<timeframe>.yaml`
+  2. **Canonical Strategy Naming Grammar (`formatStrategyName` & `validateRiskBounds`)**:
+     Every strategy identifier and staged filename MUST conform to ASCII lowercase `snake_case` (`/^[a-z0-9_]+$/`; zero hyphens `-`, dots `.`, or spaces) enforced in `backend/research/strategies/interval_discovery.ts`:
+     ```ebnf
+     candidate_name ::= "cand_" family "_" signal_core "_" timeframe "_" seed
+     staged_name    ::= "auto_" family "_" signal_core "_" timeframe
+     staged_yaml    ::= "configs/strategies/automated/" staged_name ".yaml"
+
+     family      ::= "momentum" | "mean_reversion" | "breakout" | "microstructure"
+                   | "volatility" | "event_drift" | "stat_arb" | "trend_following"
+                   | "ml_alpha" | "prediction"      (* alias: "orderflow" -> microstructure *)
+     signal_core ::= [a-z0-9_]+                      (* strip any leading "cand_" or "auto_" *)
+     timeframe   ::= "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1d"
+     seed        ::= [0-9a-z]+ "_" [0-9a-z]{4}       (* base36 timestamp + 4-char salt *)
+     ```
+     - **Registered Family -> Archetype -> `signal_core` Matrix** (mismatching an archetype with a different family fails `validateRiskBounds()` with `archetype_family_mismatch`):
+       | `family` | Canonical `<archetype>` | `<signal_core>` | Default `<timeframe>` |
+       |---|---|---|---|
+       | `momentum` | `ema_macd_trend`, `opening_range_momentum` | `ema_macd`, `opening_range` | `1h`, `15m` |
+       | `mean_reversion` | `bollinger_mean_reversion`, `crypto_regime_reversal`, `rsi_stoch_reversal` | `bollinger_rsi`, `crypto_regime`, `rsi_stoch` | `1d` |
+       | `breakout` | `volatility_breakout`, `atr_volatility_breakout` | `volatility_breakout`, `atr_volatility` | `1h` |
+       | `microstructure` | `order_flow_imbalance`, `orderflow_depth` | `order_flow`, `orderflow_depth` | `1h`, `15m` |
+       | `volatility` | `volatility_smile_skew`, `straddle_dispersion` | `volatility_smile`, `straddle_dispersion` | `1d` |
+       | `event_drift` | `pead_earnings_drift`, `fomc_drift` | `pead_earnings`, `fomc_drift` | `1h` |
+       | `stat_arb` | `etf_basket_arb`, `pairs_reversion` | `etf_basket`, `pairs_reversion` | `1h` |
+       | `trend_following` | `macro_trend_ribbon`, `turtle_breakout` | `macro_trend`, `turtle_breakout` | `1d` |
+       | `ml_alpha` | `cnn_window_alpha`, `random_forest_alpha` | `cnn_window`, `random_forest` | `1h` |
+       | `prediction` | `clob_depth_imbalance`, `outcome_skew` | `clob_depth`, `outcome_skew` | `15m` |
+     - Only stage generated YAMLs under `configs/strategies/automated/` (`staged_yaml`). Never hand-create files in `curated/`, `fixtures/`, `options/`, or `polymarket/` during `/research-quant` discovery.
+  3. **Declarative Risk Bounds (`DEFAULT_RISK_BOUNDS` in `backend/research/strategies/interval_discovery.ts`)**:
      - Multi-asset universe (`>= 2` symbols unless a single asset-class slice is explicitly scoped)
-     - Strict risk bounds (`DEFAULT_RISK_BOUNDS` in `backend/research/strategies/interval_discovery.ts`):
-       - `risk_weight` in `[0.01, 0.25]`
-       - `stop_loss_pct` `<= 0.05`
-       - `max_holding_days` in `[1, 30]`
+     - `risk_weight` in `[0.01, 0.25]`
+     - `stop_loss_pct` `<= 0.05`
+     - `max_holding_days` in `[1, 30]`
 
 ### Phase 4: Native Empirical Execution & Interception
 - Canonical CLI harness (`refactor/v2`):
